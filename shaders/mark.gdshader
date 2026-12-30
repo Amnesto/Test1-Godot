@@ -48,7 +48,7 @@ void fragment() {
 	vec3 ec = vec3(0.012, 0.012, 0.014); float mx = max(c.r, max(c.g, c.b)), gray = smoothstep(0.24, 0.16, mx - min(c.r, min(c.g, c.b))) * step(0.6, mx) * snow;    // 雪地上米白的线看不见：换成深蓝的线、白的边
 	c = mix(c, vec3(0.010, 0.030, 0.085), gray); ec = mix(ec, vec3(0.9), gray); e *= mix(0.42, 0.55, snow);
 	vec4 d = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, textureLod(dep, SCREEN_UV, 0.0).r, 1.0);
-	float z = -d.z / d.w, bias = 0.35 + 0.006 * vz;
+	float z = -d.z / d.w, bias = 0.30 + 0.0028 * vz;
 	float o = col.a * mix(1.0, 0.30, smoothstep(bias, bias * 2.2, vz - z));                                                       // 被挡住的地方淡，但看得见
 	ALBEDO = (c * a + ec * e) * o * bright; ALPHA = (a + e) * o;
 }
