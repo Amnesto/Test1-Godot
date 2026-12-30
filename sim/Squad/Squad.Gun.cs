@@ -12,7 +12,7 @@ public sealed partial class SquadBrain
     public sealed class Arty
     {
         public readonly GunPiece P = new(); public readonly Kind K; public readonly Fit F; public readonly KindPhys Kp; public readonly SquadBrain Own; public SquadBrain User; // User 现在归谁使，没人管是 null
-        public readonly bool Mg, Mo, Lob, Msl, Ags, Aag, Heavy, Nest; public readonly float Range, Near, Turn, Setup, Pack, Walk, Run;       // Heavy 抬不动，要推；Nest 能架在胸墙、窗台、碉堡里。Turn 弧度每秒；Setup 架好要几秒，Pack 收起来要几秒
+        public readonly bool Mg, Mo, Lob, Msl, Ags, Aag, Heavy, Nest; public readonly float Range, Near, Turn, Setup, Pack, Walk, Run; public readonly Team T;       // Heavy 抬不动，要推；Nest 能架在胸墙、窗台、碉堡里。Turn 弧度每秒；Setup 架好要几秒，Pack 收起来要几秒
         public float Rounds, Gx, Gz, Nx, Nz = 1; public int Slot = -1; public bool Broken, Dug;                                        // G 要放的地方，N 朝哪边；Slot 炮手占的掩体；Dug 挖了炮位
         public List<Vector2> Road; public int Wi, Tries; public bool Back, Ask, Swing; public float Best = 1e9f, BestT, SwingA;            // 推炮走的路；Back 尾巴朝前拖着走；Ask 走不动了要重新找路；Swing 目标在射界外，要重新架
         public Unit Tgt; public float TgtD; public bool Seen; public int J = -1; public Vector3 Aim; public bool Has;                    // Seen 自己看得见（不然是别人报的）；J 瞄着的兵；Aim 这一发打哪儿
@@ -20,7 +20,7 @@ public sealed partial class SquadBrain
         public Arty(SquadBrain own, Kind k, PhysDb db)
         {
             Own = own; K = k; F = db.GunOf(k); Kp = db.Of(k); P.Model = k.Model; Ags = k.Ags; Aag = k.Aag; Mg = k.Mg && !Aag; Mo = k.Mo; Lob = k.Lob || Mo; Msl = k.Msl != null; Heavy = Aag || !k.Mg && !Mo && !k.Hand; Nest = Mg || Msl; Range = Msl && F?.Msl != null ? F.Msl.R1 * 1.02f : k.Range; Near = Msl && F?.Msl != null ? F.Msl.R0 : k.Near;
-            Turn = Mg ? 1.1f : Mo ? .5f : k.Hand ? .6f : .28f; Setup = Mg ? 2.2f : Mo ? 3 : 3.5f; Pack = Mg ? 1.2f : Mo ? 1.8f : 2; Walk = Mg ? 1.5f : Mo ? 1.6f : k.Lob ? .85f : 1.05f; Run = Mg ? 2.3f : Mo ? 2.4f : k.Hand ? 1.5f : Walk * 1.3f; Rounds = k.Mn > 0 ? k.Mn : k.Rk > 0 ? 6 : Ags ? 50 : Mg || Aag ? 160 : Mo ? 60 : 48; El = 0;
+            Turn = Mg ? 1.1f : Mo ? .5f : k.Hand ? .6f : .28f; Setup = Mg ? 2.2f : Mo ? 3 : 3.5f; Pack = Mg ? 1.2f : Mo ? 1.8f : 2; Walk = Mg ? 1.5f : Mo ? 1.6f : k.Lob ? .85f : 1.05f; Run = Mg ? 2.3f : Mo ? 2.4f : k.Hand ? 1.5f : Walk * 1.3f; Rounds = k.Mn > 0 ? k.Mn : k.Rk > 0 ? 6 : Ags ? 50 : Mg || Aag ? 160 : Mo ? 60 : 48; P.Light = !Heavy; if (Heavy) P.Team = T = Team.Of(k, F);
         }
     }
     Arty A; int _g0 = -1, _g1 = -1; float _packT;                                                // 炮手、副炮手（兵的编号）
@@ -41,16 +41,16 @@ public sealed partial class SquadBrain
             Plan(x, z, tx, tz, U.N, 17, true, out _hin, true); if (_pick.Count > 0) { int c = _pick[0]; if (Cv.S[c].K == CovK.Post) { _hin = -1; _pick.Clear(); } else { a.Slot = c; Cv.Pos(c, tx, tz, out gx, out gz, out nx, out nz); if (nx == 0 && nz == 0) { nx = tx; nz = tz; } float o = Cv.S[c].K == CovK.Win ? .2f : .62f; gx += nx * o; gz += nz * o; } }
             if (a.Slot < 0) { gx = x; gz = z; B.Nav.Snap(NavC.Foot, ref gx, ref gz); }
         }
-        else if (!a.Mo || !Pit(ref gx, ref gz)) { B.Nav.Snap(a.Heavy ? NavC.Gun : NavC.Foot, ref gx, ref gz); Spread(ref gx, ref gz, tx, tz); }
+        else if (!a.Mo || !Pit(ref gx, ref gz)) { B.Nav.Snap(Nc, ref gx, ref gz); Spread(ref gx, ref gz, tx, tz); }
         a.Gx = gx; a.Gz = gz; a.Nx = nx; a.Nz = nz; Face = MathF.Atan2(nx, nz); if (init) U.Dir = Face; bool same = !init && a.P.Set && M0.Hyp(gx - a.P.X, gz - a.P.Z) < .3f; if (!same) { a.P.Set = false; a.Road = null; a.J = -1; a.Has = false; a.Bn = 0; a.Sv = 0; } Places(true); if (!init) return;
-        var g = a.P; g.X = g.Px = gx; g.Z = g.Pz = gz; g.Dir = g.Pdir = Face; g.Set = true; g.Moving = false; g.Tm = .5f + B.Rng(U.Id, Use.Crew).F() * 1.5f; g.Y = g.Py = Rest(); g.Crew = U.N;
+        var g = a.P; g.X = g.Px = gx; g.Z = g.Pz = gz; g.Dir = g.Pdir = Face; g.Set = true; g.Moving = false; g.Tm = .5f + B.Rng(U.Id, Use.Crew).F() * 1.5f; g.Y = g.Py = Rest(); g.Crew = U.N; if (a.T is { } T) { Park(T, gx, gz, Face); T.Set(T.Kx, T.Kz, Face); Show(g, T); }
     }
     // 迫击炮先找弹坑：直径 4 米上下、没积水、没别的炮占着
     bool Pit(ref float x, ref float z) { int b = -1; float bs = -.6f; for (int i = 0; i < L.Craters.Count; i++) { var c = L.Craters[i]; if (c.R < 1.9f || c.Wet) continue; float d = M0.Hyp(c.X - x, c.Z - z); if (d > 15) continue; float s = c.R * .4f - d * .12f; foreach (var u in B.Units) if (u != U && u.Guns != null && u.N > 0 && M0.Hyp(u.Guns[0].X - c.X, u.Guns[0].Z - c.Z) < 3) s -= 9; if (s > bs) { bs = s; b = i; } } if (b < 0) return false; x = L.Craters[b].X; z = L.Craters[b].Z; return true; }
     // 两门炮别架在一起：往两边、往后让出 4 米半
     void Spread(ref float x, ref float z, float tx, float tz)
     {
-        for (int k = 0; k < 11; k++) { float s = k == 0 ? 0 : (k + 1) / 2 * 4.5f * (k % 2 == 1 ? 1 : -1), b = k > 6 ? -5 : 0; if (k > 6) s = (k - 9) * 4.5f; float X = x + tz * s + tx * b, Z = z - tx * s + tz * b; bool bad = k > 0 && B.Nav.Cost(A.Heavy ? NavC.Gun : NavC.Foot, X, Z) > 20; if (!bad) foreach (var u in B.Units) if (u != U && u.Brain is SquadBrain { A: { } q } && (q.User != null || q.P.Set) && M0.Hyp(q.Gx - X, q.Gz - Z) < 4) { bad = true; break; } if (!bad) { x = X; z = Z; return; } }
+        for (int k = 0; k < 11; k++) { float s = k == 0 ? 0 : (k + 1) / 2 * 4.5f * (k % 2 == 1 ? 1 : -1), b = k > 6 ? -5 : 0; if (k > 6) s = (k - 9) * 4.5f; float X = x + tz * s + tx * b, Z = z - tx * s + tz * b; bool bad = k > 0 && B.Nav.Cost(Nc, X, Z) > 20; if (!bad) foreach (var u in B.Units) if (u != U && u.Brain is SquadBrain { A: { } q } && (q.User != null || q.P.Set) && M0.Hyp(q.Gx - X, q.Gz - Z) < 4) { bad = true; break; } if (!bad) { x = X; z = Z; return; } }
     }
     // 炮身搁多高：地上就是地面；胸墙、窗台、碉堡里按炮手的眼睛算，枪管在炮身上方 .62 米
     float Rest() { var a = A; if (a.Slot < 0) return L.Y(a.P.X, a.P.Z); ref var c = ref Cv.S[a.Slot]; float f = Cv.From(a.Slot) == Cover.Src.House && c.K is CovK.Win or CovK.Post && c.Ref >= 0 && L.D.Houses[c.Ref] is { } h ? h.By + Cv.Floor(a.Slot) : L.Y(a.P.X - a.Nx * .62f, a.P.Z - a.Nz * .62f); return f + (Tall(a.Slot) ? .86f : .26f); }
@@ -64,6 +64,7 @@ public sealed partial class SquadBrain
         for (; q < need; q++) { if (q == 0 && _g0 >= 0 || q == 1 && _g1 >= 0) continue; int i = Spare(); if (i < 0) break; S[i - O].Job = (sbyte)q; if (q == 0) _g0 = i; else if (q == 1) _g1 = i; }
         for (q = 0; q < N0; q++) { int i = Seat(q); if (i >= 0 && (fresh || !S[i - O].On || A.Slot < 0 && M0.Hyp(S[i - O].Gx - M.X[i], S[i - O].Gz - M.Z[i]) > .6f)) Sit(i, q); }
     }
+    NavC Nc => !A.Heavy ? NavC.Foot : A.T != null ? NavC.Gun : NavC.Push;                            // 要拉过去的地方得让车队到得了
     int Seat(int job) { for (int j = 0; j < N0; j++) if (S[j].Job == job && Up(O + j)) return O + j; return -1; }
     // 还没派活的里头挑离炮最近的。接别人的炮，先用步枪手
     int Spare(int from = -1) { int b = -1; float bd = 1e9f; for (int j = 0; j < N0; j++) { int i = O + j; if (!Up(i) || S[j].Job >= 0 && (from < 0 || S[j].Job < from)) continue; float d = A.Own == this && from < 0 ? j : M0.Hyp(M.X[i] - A.P.X, M.Z[i] - A.P.Z) + (S[j].G?.T is Arms.Rifle or Arms.Pistol or null ? 0 : 40) + (M.Stunned(i, B.T) ? 20 : 0); if (d < bd) { bd = d; b = i; } } return b; }
@@ -94,7 +95,7 @@ public sealed partial class SquadBrain
     // 重炮推着走：找一条炮能过的路。去的地方就在炮口前面、又不远，就炮口朝前推；不然掉过头拖着走
     void Trundle()
     {
-        var a = A; var g = a.P; var w = B.Nav.Route(NavC.Gun, g.X, g.Z, a.Gx, a.Gz, 0, null, false); a.Road = new(w.Count); foreach (var q in w) a.Road.Add(new(q.X, q.Z)); if (a.Road.Count == 0) a.Road.Add(new(a.Gx, a.Gz)); a.Wi = 0; a.Best = 1e9f; a.BestT = B.T; float len = Nav.Length(w, g.X, g.Z), h = MathF.Atan2(a.Road[0].X - g.X, a.Road[0].Y - g.Z), n = MathF.Atan2(a.Nx, a.Nz); a.Back = len > 15 ? MathF.Abs(M0.Wrap(h - g.Dir)) > .8f || len > 40 : MathF.Abs(M0.Wrap(h - n)) > 1.5f;
+        var a = A; var g = a.P; var w = B.Nav.Route(NavC.Push, g.X, g.Z, a.Gx, a.Gz, 0, null, false); a.Road = new(w.Count); foreach (var q in w) a.Road.Add(new(q.X, q.Z)); if (a.Road.Count == 0) a.Road.Add(new(a.Gx, a.Gz)); a.Wi = 0; a.Best = 1e9f; a.BestT = B.T; float len = Nav.Length(w, g.X, g.Z), h = MathF.Atan2(a.Road[0].X - g.X, a.Road[0].Y - g.Z), n = MathF.Atan2(a.Nx, a.Nz); a.Back = len > 15 ? MathF.Abs(M0.Wrap(h - g.Dir)) > .8f || len > 40 : MathF.Abs(M0.Wrap(h - n)) > 1.5f;
     }
     // 每刻一次：补炮手、换路、重新架、挖炮位
     void GunThink()
@@ -131,12 +132,12 @@ public sealed partial class SquadBrain
     {
         var g = A.P; float a0 = MathF.Atan2(g.X - ex, g.Z - ez), bs = -1e9f; x = ex + MathF.Sin(a0) * r; z = ez + MathF.Cos(a0) * r; for (int k = 0; k < 15; k++)
         {
-            float a = a0 + (k % 5 + 1) / 2 * .22f * (k % 5 % 2 == 1 ? 1 : -1), q = r * (1 - k / 5 * .16f); if (q < A.Near) break; float X = ex + MathF.Sin(a) * q, Z = ez + MathF.Cos(a) * q; if (MathF.Abs(X) > C.Edge || MathF.Abs(Z) > C.Edge || B.Nav.Cost(A.Heavy ? NavC.Gun : NavC.Foot, X, Z) > 20) continue; float s = -M0.Hyp(X - g.X, Z - g.Z) / 60 + (A.Lob || L.Los(X, Z, 1.1f, ex, ez, 1.1f) ? 6 : 0); if (s > bs) { bs = s; x = X; z = Z; }
+            float a = a0 + (k % 5 + 1) / 2 * .22f * (k % 5 % 2 == 1 ? 1 : -1), q = r * (1 - k / 5 * .16f); if (q < A.Near) break; float X = ex + MathF.Sin(a) * q, Z = ez + MathF.Cos(a) * q; if (MathF.Abs(X) > C.Edge || MathF.Abs(Z) > C.Edge || B.Nav.Cost(Nc, X, Z) > 20) continue; float s = -M0.Hyp(X - g.X, Z - g.Z) / 60 + (A.Lob || L.Los(X, Z, 1.1f, ex, ez, 1.1f) ? 6 : 0); if (s > bs) { bs = s; x = X; z = Z; }
         }
     }
 
     // ---- 丢炮、接炮 ----
-    void Abandon() { if (!Armed) return; var a = A; Unhitch(); a.User = null; a.P.Crew = 0; a.P.Moving = false; a.Bn = a.Sv = 0; a.Tgt = null; a.J = -1; a.Has = false; if (!a.P.Set) { a.Slot = -1; a.P.Y = L.Y(a.P.X, a.P.Z); } _g0 = _g1 = -1; foreach (var s in S) s.Job = -1; if (a.Own == this) return; A = null; U.Guns = null; if (a.Own.A == a) a.Own.U.Guns = [a.P]; }
+    void Abandon() { if (!Armed) return; var a = A; if (_team is { } T) Loose(T); a.User = null; a.P.Crew = 0; a.P.Moving = false; a.Bn = a.Sv = 0; a.Tgt = null; a.J = -1; a.Has = false; if (!a.P.Set) { a.Slot = -1; a.P.Y = L.Y(a.P.X, a.P.Z); } _g0 = _g1 = -1; foreach (var s in S) s.Job = -1; if (a.Own == this) return; A = null; U.Guns = null; if (a.Own.A == a) a.Own.U.Guns = [a.P]; }
     // 每秒看一眼（没在干别的时候）：自己的炮丢在那儿、没人占，就回去；步兵班旁边有没人管的炮，就分几个人去使
     void Salvage()
     {

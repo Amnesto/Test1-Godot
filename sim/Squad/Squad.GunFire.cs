@@ -126,13 +126,13 @@ public sealed partial class SquadBrain
 // 炮的公共事务（串行）：发射导弹；炮弹直接砸在炮上把炮打坏
 public sealed class GunSys(Battle b) : ISystem
 {
-    readonly Battle B = b; public void Start() { } public void Think() { } public void Move() { }
+    readonly Battle B = b; public void Start() { } public void Think() { } public void Move() { foreach (var u in B.Units) if (u.State != UState.Wait && u.Brain is SquadBrain { Piece: { T: not null } a } q && a.Own == q) q.Teams(); }
     public void Act() { foreach (var u in B.Units) if (u.Brain is SquadBrain { Asks.Count: > 0 } q) { foreach (var (man, key, from, tu, tm) in q.Asks) if (u.Here && B.M.Alive[man] == 1) Missiles.Launch(B, u, man, key, from, tu, tm); q.Asks.Clear(); } }
     public void After()
     {
         for (int k = 0; k < B.Events.Count; k++)
         {
-            var e = B.Events[k]; if (e.T != EvT.Boom || e.F < .04f) continue; foreach (var u in B.Units) if (u.Guns != null && u.Brain is SquadBrain { Piece: { Broken: false } a } q)
+            var e = B.Events[k]; if (e.T != EvT.Boom || e.F < .04f) continue; if (e.F > .2f) foreach (var u in B.Units) if (u.Brain is SquadBrain q0) q0.Struck(e.P, e.F, k); foreach (var u in B.Units) if (u.Guns != null && u.Brain is SquadBrain { Piece: { Broken: false } a } q)
                 {
                     var g = a.P; if (g.Dead) continue; float d = Vector3.Distance(e.P, new Vector3(g.X, g.Y + .6f, g.Z)), R = (a.Mg || a.Mo || a.K.Hand ? .75f : .45f) * MathF.Pow(e.F / .5f, .4f) + (a.Heavy ? .7f : .2f); if (d < R && B.Rng(u.Id, Use.Blast, 900 + k).P(.75f * (1 - d / R) + .1f)) q.Wrecked(e.F);           // 半千克的炸在一米以内：架子、瞄具、复进机总有一样坏了
                 }

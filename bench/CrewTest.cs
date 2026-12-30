@@ -17,7 +17,7 @@ public static class CrewTest
     static readonly GameDb Db = GameDb.Get; static readonly PhysDb Ph = PhysDb.Get;
     public static int Run(string[] a)
     {
-        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); Tune(); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "mg" => MgT(), "zone" => Zone1(), "gun" => GunT(), "set" => SetT(), _ => 1 };
+        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); Tune(); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "mg" => MgT(), "zone" => Zone1(), "gun" => GunT(), "set" => SetT(), "tows" => Tows(), "tow" => TowT(), _ => 1 };
     }
 
     // 试校准系数：cal=迫击炮.SaK=1.5,xd_88.ReloadK=1.2（类名或者兵种号），临时乘在 phys/kinds.json 的结果上
@@ -66,6 +66,27 @@ public static class CrewTest
     {
         foreach (var k in Pickk("all")) { var b = New(Two(k.Id, Foe0(k), MathF.Min(k.Range * .7f, 500), 3)); var U = b.Units[0]; var g = U.Guns[0]; b.Units[1].Will = false; b.Cmd(U, Order.Move(U.X + 40, U.Z, Gi("run", 0) != 0)); float at = -1, set = -1, fire = -1; float gx = U.X + 40, gz = U.Z; while (b.T < 150 && fire < 0) { Meek(b, 1, "stand"); b.Step(); if (at < 0 && !g.Set && M0.Hyp(g.X - gx, g.Z - gz) < 18 && !g.Moving && b.T > 5) at = b.T; if (g.Set && b.T > 5) { if (set < 0) set = b.T; } foreach (var e in b.Events) if (e.A == 0 && b.T > 3 && set > 0 && e.T is EvT.Shot or EvT.Gun or EvT.Launch && e.A == 0 && set > 0) fire = b.T; b.Events.Clear(); } Console.WriteLine($"{k.Id,-7}{k.Label,-16} 停 {at,5:0.0} 架好 {set,5:0.0} 开火 {fire,5:0.0} 秒  炮离目的地 {M0.Hyp(g.X - gx, g.Z - gz):0.0} 米 组 {g.Crew} 人 {(g.Set ? "" : "没架好")}"); }
         return 0;
+    }
+
+    // 拉炮：在 maps 上给 kinds 的炮下命令去远处（run=1 快走），量多久挂上、走多快、多久到、架好时离目的地多远、朝向差多少
+    static int TowT()
+    {
+        var ks = Pickk("wb_18,wf_155,xd_105,xb_17p,va_102,zr_t12").ToArray(); bool one = Gi("log", 0) != 0; int bad = 0; foreach (var m in Gs("maps", "m084,m061,m101,m059,m001"))
+        {
+            var D = LandData.Load(Skirmish.Map(m).Path); var nav = new Nav(new LandState(D)); for (int q = 0; q < ks.Length; q++)
+            {
+                var k = ks[q]; var r = new Rand((uint)Gi("seed", 3), 0, q * 31 + int.Parse(m[1..]), Use.Setup); float x = 0, z = 0, X = 0, Z = 0, len = 0; bool ok = false; for (int w = 0; w < 300 && !ok; w++) { x = r.R(-420, 420); z = r.R(-420, 420); X = r.R(-420, 420); Z = r.R(-420, 420); if (M0.Hyp(X - x, Z - z) is < 160 or > 320 || nav.Cost(NavC.Gun, x, z) > 4 || nav.Cost(NavC.Gun, X, Z) > 4 || !nav.Reach(NavC.Gun, x, z, X, Z)) continue; len = Nav.Length(nav.Route(NavC.Gun, x, z, X, Z), x, z); ok = len < 420; } if (!ok) { Console.WriteLine($"{m} {k.Id} 找不到合适的起点终点"); continue; }
+                var b = New(Many(m, 5, (k.Id, 0, x, z, r.R(0, C.TAU)), (Foe0(k), 1, x > 0 ? -560 : 560, z > 0 ? -560 : 560, 0))); var U = b.Units[0]; var g = U.Guns[0]; b.Units[1].Will = false; float dir = r.R(0, C.TAU); var o = Order.Move(X, Z, Gi("run", 1) != 0); o.HasDir = o.Face = true; o.Dir = dir; b.Cmd(U, o); float hook = -1, off = -1, set = -1, vmax = 0, odo = 0, jump = 0, sep = 0; int ride = 0; float lx = g.X, lz = g.Z; while (b.T < Gi("t", 320) && !(set > 0 && b.T > set + 1)) { b.Step(); b.Events.Clear(); float st = M0.Hyp(g.X - lx, g.Z - lz); lx = g.X; lz = g.Z; odo += st; jump = MathF.Max(jump, st); if (g.Limbered) { if (hook < 0) hook = b.T; vmax = MathF.Max(vmax, st / C.DT); off = b.T; int n = 0; for (int i = U.O; i < U.O + U.N0; i++) if (b.M.Fl[i] > .5f) n++; ride = Math.Max(ride, n); float hx = g.LimX - g.X, hz = g.LimZ - g.Z; sep = MathF.Max(sep, M0.Hyp(hx, hz)); } if (g.Set && b.T > 2 && set < 0) set = b.T; if (one && b.Tick % 100 == 0) Console.WriteLine($"    {b.T,5:0} 炮 {g.X:0.0},{g.Z:0.0} 朝 {g.Dir * 57.3f:0} 车 {g.LimX:0.0},{g.LimZ:0.0} 挂 {g.Limbered} 架 {g.Set} {U.Order.T} 走 {g.Odo:0.0} {((SquadBrain)U.Brain).Towing}"); }
+                float miss = M0.Hyp(g.X - X, g.Z - Z), turn = MathF.Abs(M0.Wrap(g.Dir - dir)) * 57.3f; bool fine = set > 0 && miss < 8 && turn < 5; if (!fine) bad++; Console.WriteLine($"{(fine ? "  " : "! ")}{m} {k.Id,-6}{k.Label,-14} 路 {len,3:0} 米：{hook,4:0} 秒挂上，坐上 {ride} 人，最快 {vmax:0.0} 米每秒，{off,4:0} 秒摘钩，{set,4:0} 秒架好；离目的地 {miss:0.0} 米，朝向差 {turn:0} 度；炮走了 {odo:0} 米，一刻最多 {jump:0.00} 米，挂钩离炮轴最远 {sep:0.0}");
+            }
+        }
+        return bad > 0 ? 1 : 0;
+    }
+    // 哪些炮用什么拉；哪些车能载人
+    static int Tows()
+    {
+        foreach (var k in Db.Kinds.Where(k => k.Modern && k.Cls == Cls.Art && !k.Mg && !k.Mo && !k.Hand)) { var e = J.E(k.Raw, "tow"); if (e.ValueKind != System.Text.Json.JsonValueKind.Object) e = J.E(J.E(J.E(GameDb.Get.Raw, "resolved"), k.Id), "tow"); Console.WriteLine($"{k.Id,-7}{k.Gen,-5}{k.Label,-16} 口径 {Ph.GunOf(k)?.Main?.Ammo.DRef * 1000,4:0} 山 {k.Hill} 飞 {k.Aag} 火箭 {k.Rk} {(e.ValueKind == System.Text.Json.JsonValueKind.Object ? e.GetRawText() : "没有")}"); }
+        foreach (var v in Db.Veh.Values.Where(v => v.Cap > 0)) Console.WriteLine($"{v.Key} {v.Name} 坐 {v.Cap} 长 {v.Len} 宽 {v.Wid} 速 {v.V} 履带 {v.Trk} 用的兵种 {string.Join(",", Db.Kinds.Where(k => k.Vh == v.Key).Select(k => k.Id))}"); return 0;
     }
 
     // ---- 和网页版记录的单挑比：两边至少有一边是架着武器的，另一边是步兵（或者也是炮组）。同类归成一行 ----

@@ -27,7 +27,7 @@ public sealed partial class SquadBrain : Brain
         public int Bn; public float Bs; public Vector3 Bv; public bool Exp;                // 这次点射还剩几颗、每颗的压制、瞄准解；Exp 探出身子可以打了
         public RoomWalk W; public byte Pass, Jump; public bool Door; public RoomGate Gate; public int Team, Seat, Hf = -1, Eye = -1, Spot = -1; public bool Same, Drop; public float Wait; // Pass 1 正在进门 2 正在出门；Seat 组里第几个；Hf 屋里盯着的敌人；Same 敌人和我同一间；Eye 隔壁哪间有敌人；Spot 已经分到哪间的站位；Drop 位子作废；Wait 堵在路上多久
         public int Veh = -1;                                                                   // 自己找到的战车（编队号）
-        public sbyte Job = -1;                                                                 // 炮组里干什么：0 炮手 1 副炮手 2 以后的帮手，−1 不管炮
+        public sbyte Job = -1; public bool Ride;                                                                 // 炮组里干什么：0 炮手 1 副炮手 2 以后的帮手，−1 不管炮；Ride 坐在炮车、马背、汽车上
     }
 
     readonly Men M; readonly LandState L; readonly Cover Cv; readonly PhysDb Db; readonly KindPhys Kp; readonly Kind K; readonly int O, N0; readonly Sol[] S; readonly Func<int, bool> _free; readonly bool _hq, _flm;
@@ -71,7 +71,7 @@ public sealed partial class SquadBrain : Brain
             case Ord.Stance: Mode = Mode == o.V ? 0 : o.V; for (int i = O; i < O + N0; i++) M.Dk[i] = 0; return true;
             case Ord.Floor:
                 if (FloorPref == o.V) return true; FloorPref = o.V; if (_as != null) return true; int h = _hin >= 0 ? _hin : HomeOf(U); if (h < 0 || !Rooms.Livable(L, h)) return true; var q = L.D.Houses[h]; if (_path != null && U.Order.T == Ord.Move) Go(q.X, q.Z, U.Order.HasDir ? U.Order.Dir : float.NaN, U.Run); else { Post(q.X, q.Z, Face); Start(.8f); } return true;
-            case Ord.Hold or Ord.Halt: Quit(); U.Order = Order.Of(Ord.Hold); U.Charge = false; U.Run = false; _area = -99; if (Mine) { if (_team == null) PostGun(A.P.X, A.P.Z, Face, false, false, true); else Unhitch(); _path = null; Start(.4f); return true; } _path = null; Post(U.X, U.Z, Face, false, 9); Start(.4f); return true;
+            case Ord.Hold or Ord.Halt: Quit(); U.Order = Order.Of(Ord.Hold); U.Charge = false; U.Run = false; _area = -99; if (Mine) { _path = null; if (_team != null) return true; PostGun(A.P.X, A.P.Z, Face, false, false, true); Start(.4f); return true; } _path = null; Post(U.X, U.Z, Face, false, 9); Start(.4f); return true;
             case Ord.Attack:
                 if (o.Target < 0 || o.Target >= B.Units.Count) return false; var e = B.Units[o.Target]; if (e.N < 1 && e.Cls != Cls.Veh || !B.Foe(U, e) || e.Cls == Cls.Air && !K.Aam) return false; Quit(); U.Order = o; U.Order.Run |= o.Charge; if (Mine) { if (e.Cls == Cls.Air) return false; U.Order.Charge = false; _atT = 3; _area = -99; CloseGun(e, true); return true; } U.Charge = o.Charge && e.Cls != Cls.Air; _atT = 0; _area = -99; U.Tgt = e; U.TgtD = M0.Hyp(e.X - U.X, e.Z - U.Z); if (e.Cls != Cls.Air) Close(e, true); return true;
             case Ord.Move or Ord.Garrison:

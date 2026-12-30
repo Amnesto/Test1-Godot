@@ -21,7 +21,7 @@ public sealed partial class SquadBrain
         if (s.Th != 0) { if (t - s.ThT > 1.75f) { s.Th = 0; Act(i, Do.Idle); } else { M.V[i] = 0; Pos(i, Pose.Stand); return; } }
         if (M.Foe[i] >= 0 && !rout) { Grapple(i, s); return; }
         if (M.In[i] >= 0) { s.Trn = false; if (Indoor(i, s)) return; } else if (_as != null && !rout && t >= s.Ab && Stacked(i, s)) return;
-        if (s.Job >= 0 && !rout && Armed && (_team != null ? Walking(i, s) : Rolling)) { if (_team == null) Shove(i, s); return; } float dp = M.Deep[i]; s.Trn = dp > 1.15f; bool go = !s.On && t >= s.Ab || rout; if (go && !rout)
+        if (s.Job >= 0 && !rout && Armed && (_team != null || Rolling)) { if (_team != null) Walking(i, s); else Shove(i, s); return; } float dp = M.Deep[i]; s.Trn = dp > 1.15f; bool go = !s.On && t >= s.Ab || rout; if (go && !rout)
         {
             float ds = M0.Hyp(s.Gx - M.X[i], s.Gz - M.Z[i]); if (U.Pinned && !s.Trn && !U.Charge && ds > 3) go = Mode == 0 && ds < 9;                                    // 压得抬不起头：只往近处的掩体爬
             else if (U.Low && !U.Run && !_trp && !U.Charge && Mode == 0 && _path != null && !s.Trn && ds > 6 && !Wired(M.X[i], M.Z[i]) && ((i - O) & 1) != _bd) go = false; // 交替跃进：轮到另一半

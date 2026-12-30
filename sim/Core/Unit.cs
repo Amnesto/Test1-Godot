@@ -34,7 +34,7 @@ public sealed class Out
 // 一门有架子的炮、机枪、迫击炮
 public sealed class GunPiece
 {
-    public float X, Y, Z, Px, Py, Pz, Dir, Pdir, Pitch, Tm, T0 = -99, Roll, Odo; public int Crew, Burst; public bool Moving, Set, Limbered, Dead; public string Model; public float HookT, TrailV; public object Team; // Roll 退回的距离；Odo 轮子转过的路；Team 由牵引模块使用
+    public float X, Y, Z, Px, Py, Pz, Dir, Pdir, Pitch, Tm, T0 = -99, Roll, Odo; public int Crew, Burst; public bool Moving, Set, Limbered, Dead; public string Model; public float HookT, TrailV; public object Team; public bool Light; public float LimX, LimZ, LimDir; public uint Nags; // Roll 退回的距离；Odo 轮子转过的路；Team 由牵引模块使用；Light 一两个人就能抬走的，不挡路。Lim 前车轴（汽车是后轴）在哪、朝哪；Nags 按位：哪几匹马还活着，最高位是汽车，0 没有车队
 }
 
 public sealed partial class Unit
