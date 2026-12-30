@@ -27,7 +27,7 @@ public static class NavTest
             if (v) foreach (var s in Bad.Skip(bad0).Take(12)) Console.WriteLine("    " + s);
         }
         per.Sort(); sub.Sort(); if (per.Count > 0) Console.WriteLine($"路线用时（微秒，单线程）：中位 {per[per.Count / 2]:f0}，九成 {per[per.Count * 9 / 10]:f0}，最长 {per[^1]:f0}。比最优多走：平均 {(sub.Average() - 1) * 100:f1}%，九成 {(sub[sub.Count * 9 / 10] - 1) * 100:f1}%，最多 {(sub[^1] - 1) * 100:f1}%");
-        Typical(); Column(); Same(ms); Many(); Trenches(); Flee();
+        Typical(); Column(); Same(ms); Many(); Trenches(); Flee(); Hulks(ms); Edges(); Slow(ms);
         foreach (var s in Bad.Take(25)) Console.WriteLine("  ✗ " + s); Console.WriteLine(Bad.Count == 0 ? "寻路：全部通过" : $"寻路：{Bad.Count} 处不对"); return Bad.Count == 0 ? 0 : 1;
     }
     static void Check(bool ok, string s) { if (!ok) Bad.Add(s); }
@@ -109,7 +109,8 @@ public static class NavTest
     static void Many()
     {
         var n = new Nav(new LandState(LandData.Load(Skirmish.Map("m088").Path))); var r = new Random(9); var q = new (float x, float z, float X, float Z)[2000]; for (int i = 0; i < q.Length; i++) { var a = Spot(n, NavC.Foot, r); var b = Spot(n, NavC.Foot, r); q[i] = (a.x, a.z, b.x, b.z); }
-        var A = new List<Vector2>[q.Length]; var B = new List<Vector2>[q.Length]; for (int i = 0; i < q.Length; i++) A[i] = n.Path((NavC)(i % 10), q[i].x, q[i].z, q[i].X, q[i].Z); var sw = Stopwatch.StartNew(); long g0 = GC.GetTotalAllocatedBytes(true); Parallel.For(0, q.Length, i => B[i] = n.Path((NavC)(i % 10), q[i].x, q[i].z, q[i].X, q[i].Z)); double t = sw.Elapsed.TotalMilliseconds; long g = GC.GetTotalAllocatedBytes(true) - g0; int diff = 0; for (int i = 0; i < q.Length; i++) if (!A[i].SequenceEqual(B[i])) diff++;
+        var A = new List<Vector2>[q.Length]; var B = new List<Vector2>[q.Length]; for (int i = 0; i < q.Length; i++) A[i] = n.Path((NavC)(i % 10), q[i].x, q[i].z, q[i].X, q[i].Z); int diff = 0; var fresh = new Nav(new LandState(LandData.Load(Skirmish.Map("m088").Path))); Parallel.For(0, q.Length, i => B[i] = fresh.Path((NavC)(i % 10), q[i].x, q[i].z, q[i].X, q[i].Z)); for (int i = 0; i < q.Length; i++) if (!A[i].SequenceEqual(B[i])) diff++; // 头一遍：连通、宽度也是几个线程抢着建的
+        var sw = Stopwatch.StartNew(); long g0 = GC.GetTotalAllocatedBytes(true); Parallel.For(0, q.Length, i => B[i] = n.Path((NavC)(i % 10), q[i].x, q[i].z, q[i].X, q[i].Z)); double t = sw.Elapsed.TotalMilliseconds; long g = GC.GetTotalAllocatedBytes(true) - g0; for (int i = 0; i < q.Length; i++) if (!A[i].SequenceEqual(B[i])) diff++;
         Console.WriteLine($"2000 条路多线程一起算 {t:f0} 毫秒，每条分配 {g / q.Length} 字节，和单线程不同的 {diff} 条"); Check(diff == 0, "多线程寻路结果不一样");
     }
     static void Trenches()
@@ -131,5 +132,41 @@ public static class NavTest
             var n = new Nav(new LandState(LandData.Load(Skirmish.Map(f).Path))); var sw = Stopwatch.StartNew(); var F = n.Flee(NavC.Foot, 0, 680); double ms = sw.Elapsed.TotalMilliseconds; sw.Restart(); F = n.Flee(NavC.Foot, 480, 480); ms = Math.Min(ms, sw.Elapsed.TotalMilliseconds); var r = new Random(4); int bad = 0; float walk = 0; for (int q = 0; q < 100; q++) { var a = Spot(n, NavC.Foot, r); float x = a.x, z = a.z; int s = 0; while (s++ < 700 && F.Ahead(x, z, out float X, out float Z)) { walk += M0.Hyp(X - x, Z - z); x = X; z = Z; } if (MathF.Max(MathF.Abs(x), MathF.Abs(z)) < 630) bad++; }
             Console.WriteLine($"  {f} 往家跑的路铺满全图 {ms:f1} 毫秒，100 人平均跑 {walk / 100:f0} 米到边，没到边的 {bad}"); Check(bad == 0, f + " 溃兵跑不到边上");
         }
+    }
+    // 残骸停在桥上、门洞里：占掉一边的从另一边过，横着堵死的车过不去（从旁边浅滩过的不算）、人翻得过去，拖走以后和原来一样
+    static void Hulks(string[] ms)
+    {
+        int side = 0, shut = 0, men = 0; foreach (var f in ms)
+        {
+            var L = new LandState(LandData.Load(Skirmish.Map(f).Path)); var n = new Nav(L); var was = All.Select(c => n.Costs(c).ToArray()).ToArray(); int done = 0; foreach (var p in n.Passes.ToArray())
+            {
+                if (p.K is not ("桥" or "门") || p.W < 4 || p.W > 12 || done >= 6) continue; float e = p.Hi + 14, x0 = p.X - p.Nx * e, z0 = p.Z - p.Nz * e, x1 = p.X + p.Nx * e, z1 = p.Z + p.Nz * e; if (MathF.Max(MathF.Max(MathF.Abs(x0), MathF.Abs(z0)), MathF.Max(MathF.Abs(x1), MathF.Abs(z1))) > 600) continue; bool Can(NavC c, out List<NavWay> w) { w = n.Route(c, x0, z0, x1, z1); return M0.Hyp(w[^1].X - x1, w[^1].Z - z1) < 8 && Nav.Length(w, x0, z0) < 2 * e * 1.4f + 14; }
+                if (!Can(NavC.Foot, out _) || !Can(NavC.Tank, out _)) continue; done++; float dir = MathF.Atan2(p.Nx, p.Nz); int v = n.Version;
+                if (p.W >= 7) { float o = p.W / 2 - 1.7f; int id = n.Wreck(p.X + p.Nz * o, p.Z - p.Nx * o, dir, 6.5f, 3.3f); Check(MathF.Abs(p.Gap - (p.W - 3.35f)) < .06f && p.Mid < 0, $"{f} {p.K} 宽 {p.W:f1} 剩 {p.Gap:f1} 偏 {p.Mid:f1}"); bool ok = Can(NavC.Tank, out var w); Check(ok, $"{f} {p.K} {p.X:f0},{p.Z:f0} 宽 {p.W:f1}：旁边还有 {p.Gap:f1} 米，战车过不去"); if (ok) { side++; float px = x0, pz = z0; foreach (var q in w) { float l = M0.Hyp(q.X - px, q.Z - pz); for (float s = 0; s < l; s += .5f) if (!n.Stand(px + (q.X - px) * s / l, pz + (q.Z - pz) * s / l, 0) && L.InBox(px + (q.X - px) * s / l, pz + (q.Z - pz) * s / l) < 0) { Check(false, $"{f} {p.K} {p.X:f0},{p.Z:f0}：路线穿过残骸 沿 {p.Along(px + (q.X - px) * s / l, pz + (q.Z - pz) * s / l):f1} 偏 {p.Side(px + (q.X - px) * s / l, pz + (q.Z - pz) * s / l):f1}"); break; } px = q.X; pz = q.Z; } } n.Unwreck(id); }
+                int a = n.Wreck(p.X, p.Z, dir + MathF.PI / 2, MathF.Max(6.5f, p.W), 3.3f); Check(n.Version > v, "残骸没让 Version 变"); foreach (var c in new[] { NavC.Tank, NavC.Wheel, NavC.Gun, NavC.Horse }) if (Can(c, out var r)) { float px = x0, pz = z0; foreach (var q in r) { float u0 = p.Along(px, pz), u1 = p.Along(q.X, q.Z); if (u0 < 0 != u1 < 0) { float s = p.Side(px, pz) + (p.Side(q.X, q.Z) - p.Side(px, pz)) * u0 / (u0 - u1); Check(MathF.Abs(s) > p.W / 2, $"{f} {p.K} {p.X:f0},{p.Z:f0} 横着堵死了，{c} 还从上头过，偏 {s:f1}"); } px = q.X; pz = q.Z; } } shut++; bool mf = Can(NavC.Foot, out _); Check(mf, $"{f} {p.K} {p.X:f0},{p.Z:f0} 宽 {p.W:f1} 人翻不过残骸"); if (mf) men++; n.Unwreck(a); n.Unwreck(a); Check(p.Gap == p.W && p.Mid == 0, "拖走以后没恢复");
+            }
+            for (int k = 0; k < All.Length; k++) Check(n.Costs(All[k]).SequenceEqual(was[k]), $"{f} {All[k]} 残骸拖走以后路网没恢复");
+        }
+        Console.WriteLine($"残骸：占掉半边从旁边过的桥和门 {side} 处；横着堵死 {shut} 处，车都过不去，人翻得过 {men}");
+    }
+    // 坏输入、图外、没变化的 Touch、盒子格子够不够宽
+    static void Edges()
+    {
+        var L = new LandState(LandData.Load(Skirmish.Map("m084").Path)); var n = new Nav(L); float nan = float.NaN, inf = float.PositiveInfinity; var sw = Stopwatch.StartNew(); foreach (var (a, b, c, d) in new[] { (nan, 0f, 10f, 10f), (0f, 0f, nan, 5f), (0f, 0f, inf, -inf), (-5000f, 90f, 5000f, 90f), (30f, 40f, 30f, 40f), (-648f, -648f, 648f, 648f) }) foreach (var k in All)
+            { var w = n.Route(k, a, b, c, d, 25); Check(w.Count > 0, "空路线"); if (!float.IsNaN(a + b + c + d)) Check(w.All(q => MathF.Abs(q.X) <= 648 && MathF.Abs(q.Z) <= 648), $"{k} {a},{b} → {c},{d} 走到图外 {w[^1]}"); n.Straight(k, a, b, c, d); n.Reach(k, a, b, c, d); n.Width(k, a, b); n.Cost(k, a, b); }
+        n.Trench(nan, 0, 3, 3, 4, out _); n.InTrench(-9000, 9000, 5, out _, out _, out _); Check(n.Avoid([]) == null, "没有火力点也绕路"); var E = n.Spread(NavC.Foot, []); Check(!E.Ahead(0, 0, out _, out _) && float.IsInfinity(E.Dist(0, 0)), "没有目的地的流场"); E.Ahead(nan, nan, out _, out _); E.Ahead(9999, -9999, out _, out _); Check(sw.ElapsedMilliseconds < 3000, $"坏输入花了 {sw.ElapsedMilliseconds} 毫秒");
+        // danger：给不出数、无穷大都要走得完；里头再寻路要报错，不能悄悄算坏
+        foreach (float bad in new[] { nan, inf, -3 }) { var w = n.Route(NavC.Foot, -300, -200, 300, 200, 0, _ => bad); Check(w.Count > 0 && M0.Hyp(w[^1].X - 300, w[^1].Z - 200) < 20, $"danger 返回 {bad} 就走不到"); }
+        bool threw = false; try { n.Route(NavC.Foot, -300, -200, 300, 200, 0, _ => { n.Route(NavC.Foot, 0, 0, 50, 50, 0, _ => 1); return 1; }); } catch (InvalidOperationException) { threw = true; } Check(threw, "danger 里再寻路没报错");
+        // 没改变任何东西的 Touch 不让存着的路线作废
+        int v = n.Version; for (int i = 0; i < 20; i++) n.Touch(i * 20 - 200, 30, 8); Check(n.Version == v, "没变化也加了 Version"); L.Hurt(L.D.Houses.First(h => h.Rooms != null && !h.Ruined).I); var o = L.D.Houses.First(h => h.Rooms != null && !h.Ruined && MathF.Abs(h.X) < 400 && MathF.Abs(h.Z) < 400); L.Hurt(o.I).Razed = true; L.Boxes.RemoveAll(b => b.Hs.Length == 1 && b.Hs[0] == o.I); L.Bin(); n.Touch(o.X, o.Z, o.R + 2); Check(n.Version > v, "房子塌了 Version 没变");
+        // 盒子按 16 米格子存，边上放宽 2.5 米；路网要查到 3.8 米远
+        int far = 0, miss = 0, cells = 0; foreach (var f in new[] { "m000", "m059", "m068", "m084", "m088", "m116", "m119" }) { var l = new LandState(LandData.Load(Skirmish.Map(f).Path)); var near = new HashSet<int>(); for (int i = 0; i < l.Boxes.Count; i++) { var b = l.Boxes[i]; if (b.Lo > 0) continue; float q = b.R + 6; for (int z = Nav.Idx(0, b.Z - q) / Nav.N; z <= Nav.Idx(0, b.Z + q) / Nav.N; z++) for (int x = Nav.Idx(b.X - q, 0) % Nav.N; x <= Nav.Idx(b.X + q, 0) % Nav.N; x++) { float X = Nav.Cx(z * Nav.N + x), Z = Nav.Cz(z * Nav.N + x); if (!b.Has(X, Z, 3.8f)) continue; cells++; if (l.BoxesAt(X, Z).Contains(i)) continue; if (b.Has(X, Z, 2.6f)) miss++; else far++; } } } Console.WriteLine($"房屋边上的格子 {cells} 个：没查到的 2.6 米内 {miss} 个、3.8 米内 {far} 个"); Check(miss == 0 && far < cells / 1000, "盒子格子放宽得不够，路网查不全");
+    }
+    // 最慢的路线到底慢在哪儿：热身以后再走一遍，记分配
+    static void Slow(string[] ms)
+    {
+        var all = new List<(double us, string s)>(); long al = 0; int cnt = 0; foreach (var f in ms.Take(20)) { var n = new Nav(new LandState(LandData.Load(Skirmish.Map(f).Path))); var r = new Random(11); foreach (var c in new[] { NavC.Foot, NavC.Horse, NavC.TankBig, NavC.Wheel }) { var P = Enumerable.Range(0, 40).Select(_ => (a: Spot(n, c, r), b: Spot(n, c, r))).ToArray(); foreach (var (a, b) in P.Take(4)) n.Route(c, a.x, a.z, b.x, b.z); foreach (var (a, b) in P) { double best = 1e9; for (int k = 0; k < 2; k++) { long g = GC.GetAllocatedBytesForCurrentThread(); long t0 = Stopwatch.GetTimestamp(); n.Route(c, a.x, a.z, b.x, b.z); best = Math.Min(best, Stopwatch.GetElapsedTime(t0).TotalMilliseconds * 1000); if (k == 1) { al += GC.GetAllocatedBytesForCurrentThread() - g; cnt++; } } all.Add((best, $"{f} {c} {a.x:f0},{a.z:f0} → {b.x:f0},{b.z:f0}")); } } }
+        all.Sort((a, b) => b.us.CompareTo(a.us)); Console.WriteLine($"热身以后带宽度的路线 {cnt} 条：中位 {all[cnt / 2].us:f0} 微秒，九成 {all[cnt / 10].us:f0}，最长 {all[0].us:f0}（{all[0].s}），第二 {all[1].us:f0}（{all[1].s}）；每条分配 {al / cnt} 字节"); foreach (var g in all.GroupBy(q => q.s.Split(' ')[0] + " " + q.s.Split(' ')[1]).OrderByDescending(g => g.Average(q => q.us)).Take(6)) Console.WriteLine($"    {g.Key} 平均 {g.Average(q => q.us):f0} 微秒"); Check(all[0].us < 12000, "有的路线太慢"); Check(al / cnt < 4000, "寻路分配太多");
     }
 }

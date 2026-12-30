@@ -8,10 +8,10 @@ namespace Era.Sim;
 // 要收窄了才过得去的地方。(X,Z) 中心，(Nx,Nz) 穿过的方向，L 半长，W 能走的宽度（米）。对象在一场仗里不换，正在过的队伍可以一直拿着
 public sealed class NavPass
 {
-    public float X, Z, Nx, Nz, L, W, Lo, Hi; public string K; public int Id; public bool Open = true;          // Lo..Hi：沿穿过的方向，这一段两边是水、是墙，偏不得； K：桥 渡口 门 缺口 院门 坝；Open=false：没了（楼塌了堵上、合并到别的缺口里）
+    public float X, Z, Nx, Nz, L, W, Lo, Hi, Gap, Mid; public string K; public int Id; public bool Open = true; internal List<(float a, float b)> Jam;  // Gap Mid：残骸占掉一部分以后，最宽的空当有多宽、当中偏中线多少（同 Side），没有残骸就是 W 和 0；Jam 残骸占着沿路哪几段。Lo..Hi：沿穿过的方向，这一段两边是水、是墙，偏不得； K：桥 渡口 门 缺口 院门 坝；Open=false：没了（楼塌了堵上、合并到别的缺口里）
     public float Along(float x, float z) => (x - X) * Nx + (z - Z) * Nz; public float Side(float x, float z) => (x - X) * Nz - (z - Z) * Nx;
     // 宽 sx 米一路，能并排走几路
-    public int Files(float sx) => Math.Max(1, (int)((W - .5f) / sx));
+    public int Files(float sx) => Math.Max(1, (int)((Gap - .5f) / sx));
 }
 
 // 过路费：一张 324×324 的图，每格 4 米，盖住 ±648；十种走法各一张。费用是“走一米相当于平地几米”，Inf 过不去。
@@ -66,16 +66,33 @@ public sealed partial class Nav
     // 整张图重算。平时用 Touch
     public void Rebuild() { Parallel.For(0, N, j => { for (int i = 0; i < N; i++) Cell(j * N + i, i, j); }); for (int k = 0; k < K; k++) { _labOk[k] = false; _clrOk[k] = false; } Version++; }
 
+    // Version 只在过路费或窄处真的变了的时候才加：一轮炮击里大多数弹坑改不了路，存着的路线不用重找
     // 地上变了样（弹坑、铁丝网断了、房子塌了、墙开了口子）：重算 (x,z) 周围 r 米
     partial void TouchX(float x, float z, float r)
     {
         bool holes = false; foreach (int i in _cored) { var h = L.D.Houses[i]; if (M0.Hyp(h.X - x, h.Z - z) < h.R + r + 8) { holes = true; break; } } if (!holes) foreach (var f in L.D.Forts) if (MathF.Abs(f.X - x) < f.W / 2 + r + 8 && MathF.Abs(f.Z - z) < f.D / 2 + r + 8) { holes = true; break; }
-        if (holes) Rehole(); r += 6; int i0 = Lim((x - r - O) / 4), i1 = Lim((x + r - O) / 4), j0 = Lim((z - r - O) / 4), j1 = Lim((z + r - O) / 4); for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) Redo(j * N + i); Version++;
+        bool ch = holes && Rehole(); r += 6; int i0 = Lim((x - r - O) / 4), i1 = Lim((x + r - O) / 4), j0 = Lim((z - r - O) / 4), j1 = Lim((z + r - O) / 4); for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) ch |= Redo(j * N + i); if (ch) Version++;
     }
     static int Lim(float v) => Math.Clamp((int)MathF.Floor(v), 0, N - 1);
-    void Redo(int q) { uint a = 0, b = 0; for (int k = 0; k < K; k++) if (_c[k][q] < Inf) a |= 1u << k; Cell(q, q % N, q / N); for (int k = 0; k < K; k++) if (_c[k][q] < Inf) b |= 1u << k; if ((a ^= b) != 0) for (int k = 0; k < K; k++) if ((a >> k & 1) != 0) { _labOk[k] = false; _clrOk[k] = false; } }
-    // 毁掉的车挡路。wid、len 是全宽、全长
-    public void Wreck(float x, float z, float dir, float len, float wid) { _wreck.Add((x, z, MathF.Cos(dir), MathF.Sin(dir), wid / 2 + .8f, len / 2 + .8f)); TouchX(x, z, len * .7f + wid); }
+    bool Redo(int q) { Span<float> o = stackalloc float[K]; for (int k = 0; k < K; k++) o[k] = _c[k][q]; Cell(q, q % N, q / N); bool ch = false; for (int k = 0; k < K; k++) { float c = _c[k][q]; if (c == o[k]) continue; ch = true; if (c < Inf != o[k] < Inf) { _labOk[k] = false; _clrOk[k] = false; } } return ch; }
+    // 毁掉的车挡路，停在桥上、门洞里的把路面占窄。wid、len 是全宽、全长。返回残骸号，拖走、炸散了交给 Unwreck
+    public int Wreck(float x, float z, float dir, float len, float wid) { _wreck.Add((x, z, MathF.Cos(dir), MathF.Sin(dir), wid / 2 + .8f, len / 2 + .8f)); Hulk(x, z, len * .7f + wid); return _wreck.Count - 1; }
+    public void Unwreck(int id) { var w = _wreck[id]; if (w.w <= 0) return; _wreck[id] = (w.x, w.z, w.c, w.s, -1, -1); Hulk(w.x, w.z, (w.l + w.w) * 2); }
+    void Hulk(float x, float z, float r) { int v = Version; bool ch = false; foreach (var p in Passes) if (p.Open && M0.Hyp(p.X - x, p.Z - z) < p.L + p.W / 2 + r) { Clog(p); Cells(p); foreach (int q in _pq) ch |= Redo(q); } TouchX(x, z, r); if (ch && v == Version) Version++; }
+    // 残骸把窄处占掉多少：剩下最宽的一道空当。两辆前后错开的也按并排算，4 米一格画不出绕着走的路
+    void Clog(NavPass p)
+    {
+        p.Gap = p.W; p.Mid = 0; p.Jam = null; if (p.K == "渡口") return; List<(float a, float b)> E = null; foreach (var w in _wreck)
+        {
+            if (w.w <= 0) continue; float hw = w.w - .8f, hl = w.l - .8f, u = p.Along(w.x, w.z), v = p.Side(w.x, w.z), eu = hw * MathF.Abs(w.c * p.Nx - w.s * p.Nz) + hl * MathF.Abs(w.s * p.Nx + w.c * p.Nz), ev = hw * MathF.Abs(w.c * p.Nz + w.s * p.Nx) + hl * MathF.Abs(w.s * p.Nz - w.c * p.Nx);
+            if (u + eu < p.Lo - 1 || u - eu > p.Hi + 1 || MathF.Abs(v) - ev > p.W / 2) continue; (E ??= []).Add((v - ev, v + ev)); (p.Jam ??= []).Add((u - eu - .8f, u + eu + .8f));
+        }
+        if (E == null) return; E.Sort((a, b) => a.a.CompareTo(b.a)); E.Add((p.W / 2, p.W / 2)); float at = -p.W / 2; p.Gap = 0; foreach (var (a, b) in E) { if (a - at > p.Gap) { p.Gap = a - at; p.Mid = (a + at) / 2; } at = MathF.Max(at, b); }
+    }
+    static bool Jammed(NavPass p, float x, float z) { if (p.Jam == null) return false; float u = p.Along(x, z); foreach (var (a, b) in p.Jam) if (u > a && u < b) return true; return false; }
+    // 这种走法过不过得了这个窄处。人能从残骸上翻过去
+
+    static bool Fits(NavPass p, int k) => p.Open && p.W >= Need[k] && (p.Gap >= Need[k] || k <= (int)NavC.Skirm);
 
     // ---- 一格的过路费 ----
     void Cell(int q, int i, int j)
@@ -86,7 +103,7 @@ public sealed partial class Nav
         float a = D.Bare(x + 3, z) - D.Bare(x - 3, z), b = D.Bare(x, z + 3) - D.Bare(x, z - 3), sl = deck ? 0 : MathF.Sqrt(a * a + b * b) / 6; float wr = 0, dp = 0, tw = 0;
         if (L.Wire != null) { if (Wired(x - 1, z - 1)) wr += .25f; if (Wired(x + 1, z - 1)) wr += .25f; if (Wired(x - 1, z + 1)) wr += .25f; if (Wired(x + 1, z + 1)) wr += .25f; }
         if (L.Dt(x - 1.5f, z - 1.5f) is var d0 && L.Det != null) { dp = d0; for (int v = 0; v < 4; v++) for (int u = 0; u < 4; u++) dp = MathF.Min(dp, L.Dt(x - 1.5f + u, z - 1.5f + v)); if (dp < -1.3f && InTrench(x, z, 3.2f, out int tr, out _, out _)) tw = 2 * D.Trenches[tr].Hw; }
-        int box = 0, ru = 0; foreach (int bi in L.BoxesAt(x, z)) { var o = L.Boxes[bi]; if (o.Lo > 0) continue; if (o.Has(x, z, 2.6f)) { if (Ruined(o)) ru = 1; else box = 2; } else if (box == 0 && o.Has(x, z, 3.8f) && !Ruined(o)) box = 1; } foreach (var w in _wreck) { float dx = x - w.x, dz = z - w.z; if (MathF.Abs(w.c * dx - w.s * dz) < w.w && MathF.Abs(w.s * dx + w.c * dz) < w.l) box = 2; }
+        int box = 0, ru = 0; bool wk = false; foreach (int bi in L.BoxesAt(x, z)) { var o = L.Boxes[bi]; if (o.Lo > 0) continue; if (o.Has(x, z, 2.6f)) { if (Ruined(o)) ru = 1; else box = 2; } else if (box == 0 && o.Has(x, z, 3.8f) && !Ruined(o)) box = 1; } foreach (var w in _wreck) { float dx = x - w.x, dz = z - w.z; if (MathF.Abs(w.c * dx - w.s * dz) < w.w && MathF.Abs(w.s * dx + w.c * dz) < w.l) { box = 2; wk = true; } }
         float yard = 0; bool wall = false; foreach (var f in D.Forts) { float d = MathF.Max(MathF.Abs(x - f.X) - f.W / 2, MathF.Abs(z - f.Z) - f.D / 2); if (d >= 2.6f) continue; if (d > -1.7f) wall = true; else yard = d > -6 ? 6 : 14; }
         int wet = 0; if (g != 4 && !deck) { if (L.Code[gc - 1] == 4) wet++; if (L.Code[gc + 1] == 4) wet++; if (L.Code[gc - LandData.NN] == 4) wet++; if (L.Code[gc + LandData.NN] == 4) wet++; }
         float edge = MathF.Max(MathF.Abs(x), MathF.Abs(z)) > 594 ? 1.5f : 1;
@@ -102,7 +119,8 @@ public sealed partial class Nav
             for (int n = _ph[q]; n >= 0; n = _pn[n].next)
             {
                 var p = Passes[_pn[n].p]; if (!p.Open || p.W < Need[k]) continue;
-                float e = p.K switch { "桥" => 1 / Sp[7 * K + k], "坝" => edge / Sp[6 * K + k], "门" => c0 * 1.2f, "缺口" => c0 * Break[k], "院门" => k <= (int)NavC.Skirm ? c0 + 4 : Inf, _ => Inf }; if (e < c) c = e;
+                float e = p.K switch { "桥" => 1 / Sp[7 * K + k], "坝" => edge / Sp[6 * K + k], "门" => c0 * 1.2f, "缺口" => c0 * Break[k], "院门" => k <= (int)NavC.Skirm ? c0 + 4 : Inf, _ => Inf };
+                if (Jammed(p, x, z)) { if (p.Gap >= Need[k]) { if (wk && p.W > 12) continue; e += 1.5f; } else if (k <= (int)NavC.Skirm) e += 6; else { c = Inf; break; } } if (e < c) c = e;      // 残骸：剩下的空当够宽就挤过去（宽过 12 米的从旁边的格子绕），不够宽只有人能翻过去
             }
             _c[k][q] = c;
         }
@@ -130,7 +148,7 @@ public sealed partial class Nav
         for (int fi = 0; fi < L.Forts.Length; fi++) if (L.Forts[fi] is { } h) { var f = h.F; for (int s = 0; s < 4; s++) { var k = h.K[s]; bool xs = (s & 1) == 0; float len = xs ? f.X1 - f.X0 : f.Z1 - f.Z0, st = len / k.Length; int from = -1; for (int i = 0; i <= k.Length; i++) { bool dn = i < k.Length && k[i] <= 0; if (dn && from < 0) from = i; else if (!dn && from >= 0) { float w = (i - from) * st, u = (from + i) * .5f * st; R.Add(new NavPass { X = xs ? f.X0 + u : s == 1 ? f.X1 : f.X0, Z = xs ? s == 0 ? f.Z1 : f.Z0 : f.Z0 + u, Nx = xs ? 0 : 1, Nz = xs ? 1 : 0, L = 5, W = w - .6f, K = "院门" }); from = -1; } } } }
         return R;
     }
-    void Add(NavPass p) { p.Id = Passes.Count; Fit(p); Passes.Add(p); Link(p); }
+    void Add(NavPass p) { p.Id = Passes.Count; Fit(p); Clog(p); Passes.Add(p); Link(p); }
     // 两边真正卡人的是哪一段：桥看水面到哪儿为止，墙看多厚
     void Fit(NavPass p)
     {
@@ -149,14 +167,14 @@ public sealed partial class Nav
     }
     readonly List<Box> _near = [];
     bool Core(Box b) { if (b.Hs == null) return false; foreach (int h in b.Hs) if (h >= 0 && L.D.Houses[h].Cored) return true; return false; }
-    // 缺口变了：老的缺口沿用原来的对象，格子重算
-    void Rehole()
+    // 缺口变了：老的缺口沿用原来的对象，格子重算。返回变没变
+    bool Rehole()
     {
         var H = Holes(); int fix = _fix; bool same = true; var old = new List<NavPass>(); for (int i = fix; i < Passes.Count; i++) if (Passes[i].Open) old.Add(Passes[i]);
-        same = old.Count == H.Count; if (same) for (int i = 0; i < H.Count && same; i++) same = old[i].X == H[i].X && old[i].Z == H[i].Z && old[i].W == H[i].W; if (same) return;
+        same = old.Count == H.Count; for (int i = 0; i < H.Count && same; i++) { same = false; foreach (var p in old) if (p.X == H[i].X && p.Z == H[i].Z && p.W == H[i].W) { same = true; break; } } if (same) return false;
         var dirty = new HashSet<int>(); foreach (var p in old) { p.Open = false; Cells(p); foreach (int q in _pq) dirty.Add(q); }
-        foreach (var n in H) { Fit(n); NavPass o = null; foreach (var p in old) if (!p.Open && p.K == n.K && M0.Hyp(p.X - n.X, p.Z - n.Z) < 1.5f) { o = p; break; } if (o != null) { o.X = n.X; o.Z = n.Z; o.Nx = n.Nx; o.Nz = n.Nz; o.L = n.L; o.W = n.W; o.Lo = n.Lo; o.Hi = n.Hi; o.Open = true; } else { n.Id = Passes.Count; Passes.Add(n); } }
-        Array.Fill(_ph, -1); _pn.Clear(); foreach (var p in Passes) if (p.Open) { Link(p); if (p.Id >= fix) foreach (int q in _pq) dirty.Add(q); } foreach (int q in dirty) Redo(q);
+        foreach (var n in H) { Fit(n); NavPass o = null; foreach (var p in old) if (!p.Open && p.K == n.K && M0.Hyp(p.X - n.X, p.Z - n.Z) < 1.5f) { o = p; break; } if (o != null) { o.X = n.X; o.Z = n.Z; o.Nx = n.Nx; o.Nz = n.Nz; o.L = n.L; o.W = n.W; o.Lo = n.Lo; o.Hi = n.Hi; o.Open = true; } else { n.Id = Passes.Count; Passes.Add(n); o = n; } Clog(o); }
+        Array.Fill(_ph, -1); _pn.Clear(); foreach (var p in Passes) if (p.Open) { Link(p); if (p.Id >= fix) foreach (int q in _pq) dirty.Add(q); } foreach (int q in dirty) Redo(q); return true;
     }
     int _fix; bool Twin(NavPass p) { foreach (var o in Passes) if (o.K == p.K && M0.Hyp(o.X - p.X, o.Z - p.Z) < 3 && MathF.Abs(o.Nx * p.Nx + o.Nz * p.Nz) > .9f) return true; return false; } // 大路正好从两条壕接头的地方过：坝只有一条
 }

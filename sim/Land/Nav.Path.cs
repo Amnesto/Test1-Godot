@@ -23,6 +23,8 @@ public sealed partial class Nav
     {
         public readonly Node[] A = new Node[NN]; public uint Stamp; public readonly int[] Head = new int[BN]; public int[] Next = new int[8192], Q = new int[8192]; public float[] F = new float[8192]; public int Free, Cur, Count;
         public readonly float[] Dg = new float[NN]; public readonly uint[] DgSt = new uint[NN]; public readonly List<int> Cells = new(512); public readonly List<Vector2> P = new(64); public Func<int, float> D;
+        // 草稿纸一个线程一份：danger 里头再去寻路会把正在算的这一趟写花
+        public void Lend(Func<int, float> d) { if (D != null) { D = null; throw new InvalidOperationException("寻路：danger 里不能再寻路，上一次的 danger 也不能抛异常"); } D = d; Open(); }
         public void Open() { if (Stamp > uint.MaxValue - 4) { Array.Clear(A); Array.Clear(DgSt); Stamp = 0; } Stamp += 2; Array.Fill(Head, -1); Free = Count = 0; Cur = int.MaxValue; }
         // 桶队列：每桶 1 米费用，环形
         public void Push(int q, float f) { if (Free == Q.Length) { int n = Free * 2; Array.Resize(ref Next, n); Array.Resize(ref Q, n); Array.Resize(ref F, n); } int b = (int)f; if (b < Cur) Cur = b; else if (b >= Cur + BN && Cur != int.MaxValue) b = Cur + BN - 1; int e = Free++; Q[e] = q; F[e] = f; Next[e] = Head[b & (BN - 1)]; Head[b & (BN - 1)] = e; Count++; }
@@ -42,7 +44,7 @@ public sealed partial class Nav
         int k = (int)c; var C = _c[k]; var R = new List<NavWay>(8); float gx = Math.Clamp(x1, -642, 642), gz = Math.Clamp(z1, -642, 642), ax = x0, az = z0, bx = gx, bz = gz; if (!Snap2(k, ref ax, ref az) || !Snap2(k, ref bx, ref bz)) { R.Add(new(x1, z1, 99, null, 0)); return R; }
         // 起点终点不连着：去终点那边最近的能到的地方；自己困在小块地里就先翻出来
         var lab = Labels(k); int la = lab[Idx(ax, az)], lb = lab[Idx(bx, bz)]; if (la != lb) { if (_size[k][la] < 60 && _size[k][lb] > _size[k][la]) Nearest(k, lb, ref ax, ref az); else Nearest(k, la, ref bx, ref bz); }
-        float[] clr = hw > 0 || widths ? Clear(k) : null; if (hw <= 0) hw = 0; var T = _desk ??= new Desk(); T.D = danger; T.Open(); int s = Idx(ax, az), e = Idx(bx, bz); float d = M0.Hyp(bx - ax, bz - az); var P = T.P; P.Clear();
+        float[] clr = hw > 0 || widths ? Clear(k) : null; if (hw <= 0) hw = 0; var T = _desk ??= new Desk(); T.Lend(danger); int s = Idx(ax, az), e = Idx(bx, bz); float d = M0.Hyp(bx - ax, bz - az); var P = T.P; P.Clear();
         if (s == e || d < 6) P.Add(new(bx, bz));
         else
         {
@@ -56,7 +58,7 @@ public sealed partial class Nav
         // 去掉离得太近的折点；最后一点尽量落在点的地方
         for (int i = R.Count - 2; i >= 0; i--) if (R[i].G == null && (i > 0 ? M0.Hyp(R[i].X - R[i - 1].X, R[i].Z - R[i - 1].Z) < 3 : M0.Hyp(R[i].X - x0, R[i].Z - z0) < 1) && C[Idx(R[i].X, R[i].Z)] < Inf && !Blocked(k, i > 0 ? R[i - 1].X : x0, i > 0 ? R[i - 1].Z : z0, R[i + 1].X, R[i + 1].Z)) R.RemoveAt(i);
         var z = R[^1]; if (la == lb && z.G == null && (gx != z.X || gz != z.Z)) { if (k <= (int)NavC.Skirm && M0.Hyp(gx - z.X, gz - z.Z) < 12 && Stand(gx, gz) && !Wall(z.X, z.Z, gx, gz)) R[^1] = new(gx, gz, 99, null, 0); }
-        if (widths) { float px = x0, pz = z0; for (int i = 0; i < R.Count; i++) { var w = R[i]; R[i] = w with { W = MathF.Min(w.G != null && w.End == 2 ? w.G.W : 99, Width(clr, px, pz, w.X, w.Z, w.End == 2 ? 99 : 0)) }; px = w.X; pz = w.Z; } }
+        if (widths) { float px = x0, pz = z0; for (int i = 0; i < R.Count; i++) { var w = R[i]; R[i] = w with { W = MathF.Min(w.G != null && w.End == 2 ? w.G.Gap : 99, Width(clr, px, pz, w.X, w.Z, w.End == 2 ? 99 : 0)) }; px = w.X; pz = w.Z; } }
         T.D = null; return R;
     }
     // 从 a 直着走到 b 过不过得去
@@ -98,7 +100,7 @@ public sealed partial class Nav
         }
         throw new InvalidOperationException("寻路：连着的两格却走不到");
     }
-    static float Extra(Desk T, float[] clr, float hw, int q) { float m = 1; if (hw > 0 && clr[q] < hw + 2) m += .8f * (1 - clr[q] / (hw + 2)); if (T?.D != null) { if (T.DgSt[q] != T.Stamp) { T.DgSt[q] = T.Stamp; T.Dg[q] = MathF.Max(1, T.D(q)); } m *= T.Dg[q]; } return m; }
+    static float Extra(Desk T, float[] clr, float hw, int q) { float m = 1; if (hw > 0 && clr[q] < hw + 2) m += .8f * (1 - clr[q] / (hw + 2)); if (T?.D != null) { if (T.DgSt[q] != T.Stamp) { T.DgSt[q] = T.Stamp; float v = T.D(q); T.Dg[q] = v > 1 ? v : 1; } m *= T.Dg[q]; } return m; }
 
     // 直着走的花费：逐格算走了多长，碰到过不去的格子返回 Inf
     static float Seg(float[] C, float[] clr, float hw, Desk T, float x0, float z0, float x1, float z1)
@@ -116,11 +118,11 @@ public sealed partial class Nav
     }
     static float Reach(string k) => k switch { "桥" => 4.5f, "坝" => 2.5f, _ => 3.5f };
     // (x,z) 在哪个窄处卡人的那一段里
-    NavPass Within(int k, float x, float z) { foreach (var p in Passes) { if (!p.Open || p.W < Need[k] || p.K == "渡口" || p.K == "坝" && k <= (int)NavC.Skirm) continue; float u = p.Along(x, z); if (u > p.Lo && u < p.Hi && MathF.Abs(p.Side(x, z)) <= p.W / 2 + Reach(p.K)) return p; } return null; }
+    NavPass Within(int k, float x, float z) { foreach (var p in Passes) { if (!Fits(p, k) || p.K == "渡口" || p.K == "坝" && k <= (int)NavC.Skirm) continue; float u = p.Along(x, z); if (u > p.Lo && u < p.Hi && MathF.Abs(p.Side(x, z)) <= p.W / 2 + Reach(p.K)) return p; } return null; }
     // 折点落在桥边、门框里：挪到能走的那一条里
     bool Lane(int k, ref float x, ref float z)
     {
-        bool m = false; foreach (var p in Passes) { if (!p.Open || p.W < Need[k] || p.K == "渡口" || p.K == "坝" && k <= (int)NavC.Skirm) continue; float u = p.Along(x, z), h; if (u <= p.Lo || u >= p.Hi) continue; float v = p.Side(x, z); if (MathF.Abs(v) > p.W / 2 + Reach(p.K) || MathF.Abs(v) <= (h = MathF.Max(0, p.W / 2 - .7f))) continue; float d = Math.Clamp(v, -h, h) - v; x += p.Nz * d; z -= p.Nx * d; m = true; } return m;
+        bool m = false; foreach (var p in Passes) { if (!Fits(p, k) || p.K == "渡口" || p.K == "坝" && k <= (int)NavC.Skirm) continue; float u = p.Along(x, z), h; if (u <= p.Lo || u >= p.Hi) continue; float v = p.Side(x, z); if (MathF.Abs(v) > p.W / 2 + Reach(p.K) || MathF.Abs(v) <= (h = MathF.Max(0, p.W / 2 - .7f))) continue; float d = Math.Clamp(v, -h, h) - v; x += p.Nz * d; z -= p.Nx * d; m = true; } return m;
     }
     // 过桥、过门、过渡口：对准中线，加上入口和出口两个点。起点或终点就在桥上的，只加一个。ga、gb：a、b 是落在这个窄处里的折点，一定要加
     void Through(int k, List<NavWay> R, Vector2 a, Vector2 b, NavPass ga, NavPass gb)
@@ -128,14 +130,14 @@ public sealed partial class Nav
         Span<int> id = stackalloc int[16]; Span<float> at = stackalloc float[16], sd = stackalloc float[16]; int n = 0;
         foreach (var p in Passes)
         {
-            if (!p.Open || p.W < Need[k] || p.K == "坝" && k <= (int)NavC.Skirm) continue; float ua = p.Along(a.X, a.Y), ub = p.Along(b.X, b.Y); if (ua == ub || MathF.Min(ua, ub) >= p.Hi || MathF.Max(ua, ub) <= p.Lo) continue; bool ia = ua > p.Lo && ua < p.Hi, ib = ub > p.Lo && ub < p.Hi; if (ia && ib) continue;
+            if (!Fits(p, k) || p.K == "坝" && k <= (int)NavC.Skirm) continue; float ua = p.Along(a.X, a.Y), ub = p.Along(b.X, b.Y); if (ua == ub || MathF.Min(ua, ub) >= p.Hi || MathF.Max(ua, ub) <= p.Lo) continue; bool ia = ua > p.Lo && ua < p.Hi, ib = ub > p.Lo && ub < p.Hi; if (ia && ib) continue;
             float va = p.Side(a.X, a.Y), vb = p.Side(b.X, b.Y), v = ia ? va : ib ? vb : va + (vb - va) * ua / (ua - ub); if (!ia && !ib && p.K == "桥") { float v0 = va + (vb - va) * (ua - p.Lo) / (ua - ub), v1 = va + (vb - va) * (ua - p.Hi) / (ua - ub); v = v0 * v1 <= 0 ? 0 : MathF.Abs(v0) < MathF.Abs(v1) ? v0 : v1; } if (MathF.Abs(v) > p.W / 2 + (p.K == "渡口" ? 1 : Reach(p.K)) || n == 16 || p.K == "渡口" && (ia || ib)) continue;
-            if ((ia || ib) && p != ga && p != gb) { float e = ub > ua == ia ? p.Hi : p.Lo, o = va + (vb - va) * (ua - e) / (ua - ub); if (MathF.Abs(o) < p.W / 2 - .6f) continue; }          // 斜着走也没出桥面
+            if ((ia || ib) && p != ga && p != gb && p.Jam == null) { float e = ub > ua == ia ? p.Hi : p.Lo, o = va + (vb - va) * (ua - e) / (ua - ub); if (MathF.Abs(o) < p.W / 2 - .6f) continue; }          // 斜着走也没出桥面
             float t = Math.Clamp(ua / (ua - ub), 0, 1); int i = n++; while (i > 0 && at[i - 1] > t) { at[i] = at[i - 1]; id[i] = id[i - 1]; sd[i] = sd[i - 1]; i--; } at[i] = t; id[i] = p.Id; sd[i] = v;
         }
         for (int i = 0; i < n; i++)
         {
-            var p = Passes[id[i]]; float ua = p.Along(a.X, a.Y), ub = p.Along(b.X, b.Y), s = ub > ua ? 1 : -1, c0 = s > 0 ? -p.Lo : p.Hi, c1 = s > 0 ? p.Hi : -p.Lo, m = MathF.Max(0, p.W / 2 - 10), o = p.K == "渡口" || p.W > 24 ? Math.Clamp(sd[i], -m, m) : 0, X = p.X + p.Nz * o, Z = p.Z - p.Nx * o;
+            var p = Passes[id[i]]; float ua = p.Along(a.X, a.Y), ub = p.Along(b.X, b.Y), s = ub > ua ? 1 : -1, c0 = s > 0 ? -p.Lo : p.Hi, c1 = s > 0 ? p.Hi : -p.Lo, m = MathF.Max(0, p.W / 2 - 10), o = p.Jam != null ? p.Mid : p.K == "渡口" || p.W > 24 ? Math.Clamp(sd[i], -m, m) : 0, X = p.X + p.Nz * o, Z = p.Z - p.Nx * o;
             float ul = R.Count > 0 ? p.Along(R[^1].X, R[^1].Z) : ua; if (i > 0 && ul * s > ua * s) ua = ul; if (ua <= p.Lo || ua >= p.Hi) { float len = p.L; while (len > c0 + .5f && !Good(k, X - p.Nx * s * len, Z - p.Nz * s * len)) len -= .5f; if (ua * s < -len + 1) R.Add(new(X - p.Nx * s * len, Z - p.Nz * s * len, 99, p, 1)); else if (MathF.Abs(p.Side(a.X, a.Y) - o) > p.W / 2 - .6f) R.Add(new(X + p.Nx * ua, Z + p.Nz * ua, 99, p, 1)); } // 已经站在门口的不往回走
             if (ub <= p.Lo || ub >= p.Hi) { float len = p.L; while (len > c1 + .5f && !Good(k, X + p.Nx * s * len, Z + p.Nz * s * len)) len -= .5f; if (ub * s > len - 1 || MathF.Abs(p.Side(b.X, b.Y) - o) <= p.W / 2 - .6f) R.Add(new(X + p.Nx * s * MathF.Min(len, ub * s), Z + p.Nz * s * MathF.Min(len, ub * s), 99, p, 2)); else R.Add(new(X + p.Nx * ub, Z + p.Nz * ub, 99, p, 2)); }
         }

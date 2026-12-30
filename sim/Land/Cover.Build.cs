@@ -10,7 +10,7 @@ public sealed partial class Cover
     // 位置是什么东西给的。Ref 是那样东西的号：房屋、碉堡、残骸、院子、树干（D.Trunk 第几棵）、石头（D.Rocks）、沙袋（D.Bags）、线（D.Lines）、弹坑（L.Craters）、战壕
     public enum Src : byte { Trench, Hole, Bag, Line, House, Pill, Tree, Rock, Wreck, Fort, Fence }
     const int GN = 152; const float GS = 8, GO = -608; readonly int[] _head = new int[GN * GN]; int[] _next = []; Src[] _src = []; float[] _rad = [];  // _rad：树干、石头的半径
-    int[] _w0, _w1; bool[] _razed; bool[][] _down; readonly HashSet<long> _holes = []; int _nh, _wrecks, _ver = -1; readonly List<int> _fence = [];
+    int[] _w0, _w1; bool[] _razed; bool[][] _down; readonly HashSet<long> _holes = []; int _nh, _wrecks, _ver = -1; readonly List<int> _fence = [], _hulk = []; bool[] _pill;
     public Src From(int i) => _src[i];
     // 这座房子的窗口和岗位：[a,b)
     public (int a, int b) Berths(int house) => (_w0[house], _w1[house]);
@@ -30,7 +30,7 @@ public sealed partial class Cover
 
     partial void Init()
     {
-        var D = L.D; L.Cover ??= this; Array.Fill(_head, -1); _w0 = new int[D.Houses.Length]; _w1 = new int[D.Houses.Length]; _razed = new bool[D.Houses.Length]; _down = new bool[D.Houses.Length][];
+        var D = L.D; L.Cover ??= this; Array.Fill(_head, -1); _w0 = new int[D.Houses.Length]; _w1 = new int[D.Houses.Length]; _razed = new bool[D.Houses.Length]; _down = new bool[D.Houses.Length][]; _pill = new bool[D.Pills.Length];
         // 战壕：踏台每 1.7 米一个位置，前后两面都能用；交通壕每 3.4 米一个，只能躲
         for (int q = 0; q < D.Trenches.Length; q++)
         {
@@ -41,7 +41,7 @@ public sealed partial class Cover
                 else if (l.K == "c") for (float s = 1.5f; s < len; s += 3.4f) { float x = ax + ux * s, z = az + uz * s; if (Dry(x, z) && L.Dt(x, z) < -1) Add(CovK.Comm, Src.Trench, x, z, 0, l.To == 0 ? 1 : l.To, q); }
             }
         }
-        foreach (var c in L.Craters) Hole(c); _nh = L.Craters.Count;
+        for (; _nh < L.Craters.Count; _nh++) Hole(L.Craters[_nh], _nh);
         for (int q = 0; q < D.Bags.Length; q++) { var g = D.Bags[q]; float c = MathF.Cos(g.A), s = MathF.Sin(g.A); int n = Math.Max(1, (int)(g.L / 1.5f)); for (int i = 0; i < n; i++) for (int e = 1; e >= -1; e -= 2) { float u = (i + .5f) / n * g.L - g.L / 2, o = .72f * e; Out(g.K == "rock" ? CovK.Wall : g.K == "hog" ? CovK.Hog : CovK.Bag, Src.Bag, g.X + c * u + s * o, g.Z - s * u + c * o, -s * e, -c * e, q, false); } }
         // 石墙、树篱、路堤：两边都能趴。木栅栏挡得住人看不见打不着，只能躲
         for (int q = 0; q < D.Lines.Length; q++)
@@ -91,31 +91,32 @@ public sealed partial class Cover
     void KillAll(Src s, int rf) { for (int i = 0; i < N; i++) if (_src[i] == s && S[i].Ref == rf) Kill(i); }
     // 房子塌了：窗口、屋角作废，换成瓦砾堆
     public void Gone(int house) { if (_razed[house]) return; _razed[house] = true; KillAll(Src.House, house); House(L.D.Houses[house]); }
-    // 新弹坑：小坑不够趴；坑里位置朝外
-    public void Hole(in Crater c)
+    // 新弹坑：小坑不够趴；坑里位置朝外。登记进 L.Craters 之前、之后调用都行
+    public void Hole(in Crater c) { int id = L.Craters.Count; for (int i = id - 1; i >= _nh; i--) if (L.Craters[i].X == c.X && L.Craters[i].Z == c.Z) { id = i; break; } Hole(c, id); }
+    void Hole(in Crater c, int id)
     {
-        if (c.R < 1.25f || !_holes.Add((long)(c.X * 8) * 100003 + (long)(c.Z * 8))) return; int n = c.R > 3 ? 7 : c.R > 2 ? 5 : 3; float a0 = (c.X * 3.1f + c.Z * 7.7f) % 6.28f; for (int i = 0; i < n; i++) { float a = a0 + (float)i / n * 6.2831853f, s = MathF.Sin(a), q = MathF.Cos(a), x = c.X + s * c.R * .66f, z = c.Z + q * c.R * .66f; if (L.At(x, z) != 4 && !Inside(x, z, .05f)) Add(CovK.Hole, Src.Hole, x, z, s, q, _nh); }
+        if (c.R < 1.25f || !_holes.Add((long)(c.X * 8) * 100003 + (long)(c.Z * 8))) return; int n = c.R > 3 ? 7 : c.R > 2 ? 5 : 3; float a0 = (c.X * 3.1f + c.Z * 7.7f) % 6.28f; for (int i = 0; i < n; i++) { float a = a0 + (float)i / n * 6.2831853f, s = MathF.Sin(a), q = MathF.Cos(a), x = c.X + s * c.R * .66f, z = c.Z + q * c.R * .66f; if (L.At(x, z) != 4 && !Inside(x, z, .05f)) Add(CovK.Hole, Src.Hole, x, z, s, q, id); }
     }
     // 毁掉的车：四面都能躲。len、wid 全长全宽，h 高（米）；矮的只能趴在后头。返回残骸号
     public int Wreck(float x, float z, float dir, float len, float wid, float h)
     {
         float c = MathF.Cos(dir), s = MathF.Sin(dir), hw = wid / 2 + .55f, hd = len / 2 + .55f; int id = _wrecks++; var k = h < 1.1f ? CovK.Rub : CovK.Wreck; void P(float a, float b, float nx, float nz) => Out(k, Src.Wreck, x + c * a + s * b, z - s * a + c * b, c * nx + s * nz, -s * nx + c * nz, id, false);
         for (int q = -1; q <= 1; q += 2) { for (float u = -hd + 1; u < hd - .6f; u += 1.5f) P(q * hw, u, -q, 0); for (float u = -hw + 1.1f; u < hw - .8f; u += 1.3f) P(u, q * hd, 0, -q); }
-        L.Nav?.Wreck(x, z, dir, len, wid); return id;
+        _hulk.Add(L.Nav?.Wreck(x, z, dir, len, wid) ?? -1); return id;
     }
-    public void Unwreck(int id) => KillAll(Src.Wreck, id);                                  // 残骸拖走、炸散了
+    public void Unwreck(int id) { KillAll(Src.Wreck, id); if (_hulk[id] >= 0) { L.Nav.Unwreck(_hulk[id]); _hulk[id] = -1; } }   // 残骸拖走、炸散了：路也通了
 
     // 对照 LandState 现在的样子补上漏掉的改动：塌了的房子、倒了的墙板、城墙缺口、碉堡、院墙、弹坑、倒下的树、木栅栏。可以随便多调几次；视野每半秒调一次
     public void Sync()
     {
-        for (; _nh < L.Craters.Count; _nh++) Hole(L.Craters[_nh]); var H = L.Houses;
+        for (; _nh < L.Craters.Count; _nh++) Hole(L.Craters[_nh], _nh); var H = L.Houses;
         for (int i = 0; i < H.Length; i++)
         {
             var u = H[i]; if (u == null || _razed[i]) continue; if (u.Razed) { Gone(i); continue; } var h = L.D.Houses[i]; if (h.Ruined) continue;
             if (u.A != null) { var d = _down[i] ??= new bool[u.A.Length]; for (int c = 0; c < d.Length; c++) if (!d[c] && MathF.Max(u.A[c], u.B[c]) * h.H <= 1.5f) { d[c] = true; float a = ((c + .5f) / d.Length - .5f) * h.W, w = h.W / d.Length * .55f; Slide(i, a, w); for (int q = -1; q <= 1; q += 2) { h.World(a, q * (h.D / 2 + .45f), out float x, out float z); Out(CovK.Rub, Src.House, x, z, -q * h.S, -q * h.C, i, false); } } continue; } // 缺口两边的瓦砾坡
             int tot = 0; foreach (var k in u.K) tot += k.Length; var e = _down[i] ??= new bool[tot]; for (int s = 0, o = 0; s < 4; o += u.K[s].Length, s++) for (int p = 0; p < u.K[s].Length; p++) if (!e[o + p] && u.K[s][p] <= 0) { e[o + p] = true; Panel(h, s, p, u.K[s].Length); }
         }
-        for (int i = 0; i < L.PillHp.Length; i++) if (L.PillHp[i] <= 0) KillAll(Src.Pill, i); foreach (var f in L.Forts) if (f != null) for (int i = 0; i < N; i++) if (_src[i] == Src.Fort && !S[i].Dead && S[i].Ref == f.F.I && f.K[S[i].Side][Math.Min((int)S[i].Room, f.K[S[i].Side].Length - 1)] <= 0) Kill(i);
+        for (int i = 0; i < L.PillHp.Length; i++) if (L.PillHp[i] <= 0 && !_pill[i]) { _pill[i] = true; KillAll(Src.Pill, i); } foreach (var f in L.Forts) if (f != null) for (int i = 0; i < N; i++) if (_src[i] == Src.Fort && !S[i].Dead && S[i].Ref == f.F.I && f.K[S[i].Side][Math.Min((int)S[i].Room, f.K[S[i].Side].Length - 1)] <= 0) Kill(i);
         for (; _fell < L.Felled.Count; _fell++) KillAll(Src.Tree, L.Felled[_fell].trunk); if (_ver == L.Version) return; _ver = L.Version; foreach (int i in _fence) if (!S[i].Dead && L.InBox(S[i].X + S[i].Nx * .75f, S[i].Z + S[i].Nz * .75f, .4f, true) < 0) Kill(i);
     }
     int _fell; bool _live;                                                                  // _live：开打以后路网可能还没重算，不拿它挑

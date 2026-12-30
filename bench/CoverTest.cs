@@ -24,7 +24,7 @@ public static class CoverTest
             Rooms(f, L, c); Hurt(f, L, c); if (v) Draw(f, L, c);
         }
         Console.WriteLine($"{ms.Length} 张图平均 {bt / ms.Length:f0} 毫秒。各种合计：{string.Join(" ", Enumerable.Range(0, 18).Select(k => $"{(CovK)k}{sum[k]}"))}"); if (ms.Length >= 16) for (int k = 0; k < 18; k++) if (k != (int)CovK.Wreck) Check(sum[k] > 0, $"{(CovK)k} 一个都没有");
-        Picks("m059"); Picks("m084"); Picks("m014"); Speed(); if (!v) { Draw("m068", null, null); Draw("m088", null, null); }
+        Picks("m059"); Picks("m084"); Picks("m014"); Refs(); Speed(); if (!v) { Draw("m068", null, null); Draw("m088", null, null); }
         foreach (var s in Bad.Take(25)) Console.WriteLine("  ✗ " + s); Console.WriteLine(Bad.Count == 0 ? "掩体：全部通过" : $"掩体：{Bad.Count} 处不对"); return Bad.Count == 0 ? 0 : 1;
     }
     // 屋里的位置都在屋里，窗口朝外
@@ -47,6 +47,20 @@ public static class CoverTest
     {
         var L = new LandState(LandData.Load(Skirmish.Map(f).Path)); _ = new Nav(L); var c = new Cover(L); var r = new Random(3); int got = 0, all = 0, face = 0; var kinds = new int[18]; float dist = 0; for (int q = 0; q < 300; q++) { float x = (float)r.NextDouble() * 1000 - 500, z = (float)r.NextDouble() * 1000 - 500, a = (float)r.NextDouble() * 6.28f, tx = MathF.Sin(a), tz = MathF.Cos(a); var P = c.Pick(x, z, tx, tz, 10, 40, i => c.S[i].Owner < 0, true, true); all++; got += P.Count; for (int i = 0; i < P.Count; i++) { ref var s = ref c.S[P[i]]; kinds[(int)s.K]++; c.Pos(P[i], tx, tz, out float X, out float Z, out float nx, out float nz); dist += M0.Hyp(X - x, Z - z); if (nx * tx + nz * tz > .1f) face++; for (int j = 0; j < i; j++) { c.Pos(P[j], tx, tz, out float X1, out float Z1, out _, out _); Check(M0.Hyp(X - X1, Z - Z1) > 1 || s.Up != c.S[P[j]].Up, f + " 两个人挤在一处"); } } }
         Console.WriteLine($"  {f} 随便 300 处各给 10 人找位置（40 米内）：平均 {got / (float)all:f1} 个，离 {dist / Math.Max(1, got):f0} 米，朝着敌人 {100f * face / Math.Max(1, got):f0}%：{string.Join(" ", Enumerable.Range(0, 18).Where(k => kinds[k] > 0).OrderByDescending(k => kinds[k]).Select(k => $"{Cover.Kinds[k].Name}{100 * kinds[k] / got}%"))}");
+    }
+    // 位置上记的是哪个弹坑、哪辆残骸；坏输入；碉堡炸了；残骸拖走以后路也通了
+    static void Refs()
+    {
+        int holes = 0; foreach (var f in new[] { "m059", "m088", "m084" })
+        {
+            var L = new LandState(LandData.Load(Skirmish.Map(f).Path)); var nv = new Nav(L); var c = new Cover(L); void Right(string when) { for (int i = 0; i < c.N; i++) { if (c.From(i) != Cover.Src.Hole) continue; ref var s = ref c.S[i]; bool ok = s.Ref >= 0 && s.Ref < L.Craters.Count; if (ok) { var k = L.Craters[s.Ref]; ok = MathF.Abs(M0.Hyp(s.X - k.X, s.Z - k.Z) - k.R * .66f) < .01f; } if (!ok) { Check(false, $"{f} {when}：第 {i} 个位置记的弹坑号 {s.Ref} 不对"); return; } if (when != "开局") continue; holes++; } } Right("开局");
+            var r = new Random(4); for (int q = 0; q < 30; q++) { var k = new Crater((float)r.NextDouble() * 900 - 450, (float)r.NextDouble() * 900 - 450, 1.3f + (float)r.NextDouble() * 3, 1, false); if (q % 3 == 0) { c.Hole(k); L.Craters.Add(k); } else { L.Craters.Add(k); if (q % 3 == 1) c.Hole(k); } } Right("半秒里连着炸"); c.Sync(); Right("对照以后"); int n = c.N; c.Sync(); Check(c.N == n, f + " 弹坑重复登记");
+            for (int i = 0; i < L.PillHp.Length; i++) L.PillHp[i] = 0; c.Sync(); for (int i = 0; i < c.N; i++) Check(c.From(i) != Cover.Src.Pill || c.S[i].Dead, f + " 碉堡炸了位置还在");
+            var was = nv.Costs(NavC.Tank).ToArray(); for (int q = 0; q < 6; q++) { int w = c.Wreck(q * 60 - 150, 35, q, 6.5f, 3.2f, 2.4f); if (q % 2 == 0) { c.Unwreck(w); c.Unwreck(w); for (int i = 0; i < c.N; i++) Check(c.From(i) != Cover.Src.Wreck || c.S[i].Ref != w || c.S[i].Dead, "残骸拖走了位置还在"); Check(nv.Costs(NavC.Tank).SequenceEqual(was), f + " 残骸拖走了路还堵着"); } else was = nv.Costs(NavC.Tank).ToArray(); }
+            var o = new List<int>(); foreach (var (x, z, m, R) in new[] { (float.NaN, 0f, 5, 40f), (9999f, -9999f, 5, 40f), (0f, 0f, 0, 40f), (0f, 0f, 5, 0f), (0f, 0f, 5, 4000f), (596f, 596f, 5, 60f), (-648f, 0f, 5, 80f) }) { int g = c.Find(x, z, 0, 1, m, R, null, o); Check(g == o.Count && g <= m, $"{x},{z} 要 {m} 个给了 {g} 个"); }
+            c.Release(77); c.Release(77); int a = Enumerable.Range(0, c.N).First(i => !c.S[i].Dead), b = Enumerable.Range(a + 1, c.N - a - 1).First(i => !c.S[i].Dead); Check(c.Take(a, 5) && c.Take(b, 5) && c.S[a].Owner == -1 && c.Of(5) == b, "换位置没让出原来的"); c.Release(5); Check(c.S[b].Owner == -1 && c.Free(b, 0, 0), "让出来的还占着");
+        }
+        Console.WriteLine($"弹坑位置 {holes} 个，记的弹坑号都对"); Check(holes > 100, "弹坑位置太少");
     }
     static void Speed()
     {

@@ -18,7 +18,7 @@ public struct RoomStairs { public int R; public float X, Z0, Z1, W; public int S
 public sealed class HouseNow
 {
     public readonly House H; public readonly RoomPlan P; public readonly List<RoomGate> Gates = []; public readonly RoomStairs[] St; public readonly int Nr;
-    public int[] Cnt = [], Tot = []; public float[] Cl = []; public int Side = -1; public bool Both; public float Since, Hot = -99, Cens = -1; internal int Holes = -1, Ver = -1; // Cnt[阵营·Nr+房间]、Tot[阵营]：半秒数一遍；Cl 哪一方什么时候清过这间；Side 谁占着，−1 没人；Both 两边都有人
+    public int[] Cnt = [], Tot = []; public float[] Cl = []; public int Side = -1; public bool Both; public float Since, Hot = -99, Cens = -1; internal float Void = -1; internal int Holes = -1, Ver = -1; // Cnt[阵营·Nr+房间]、Tot[阵营]：半秒数一遍；Cl 哪一方什么时候清过这间；Side 谁占着，−1 没人；Both 两边都有人；Void 从什么时候起一个人都没有
     public HouseNow(House h, RoomStairs[] st) { H = h; P = h.Rooms; St = st; Nr = P.Rm.Length; }
     public int In(int fac, int room) => fac * Nr + room < Cnt.Length ? Cnt[fac * Nr + room] : 0;
     public int Foes(Battle b, int fac, int room = -1) { int n = 0; for (int f = 0; f < Tot.Length; f++) if (b.Foe((byte)fac, (byte)f)) n += room < 0 ? Tot[f] : Cnt[f * Nr + room]; return n; }
@@ -49,14 +49,14 @@ public readonly record struct Berth(float X, float Z, float Fl, float Dir, int R
 
 public sealed partial class LandState
 {
-    HouseNow[] _now; public readonly List<HouseNow> Lived = [];                                  // 进过人、问过路的房子（串行阶段用）
+    HouseNow[] _now; public readonly List<HouseNow> Lived = [];                                  // 进过人的房子（串行阶段用）
     // 这座房子的情形；没有房间（塌了、不能进）返回 null
     public HouseNow Now(int h)
     {
         if (h < 0 || h >= D.Houses.Length || !Rooms.Livable(this, h)) return null; if (_now == null) System.Threading.Interlocked.CompareExchange(ref _now, new HouseNow[D.Houses.Length], null); var o = System.Threading.Volatile.Read(ref _now[h]); if (o != null) return o;
         var n = Rooms.Make(this, h); return System.Threading.Interlocked.CompareExchange(ref _now[h], n, null) ?? n;
     }
-    internal HouseNow Now0(int h) => _now?[h];
+    internal ReadOnlySpan<HouseNow> Asked => _now;                                               // 问过情形的房子，没问过的是 null
 }
 
 public static class Rooms
@@ -87,15 +87,16 @@ public static class Rooms
     internal static HouseNow Make(LandState L, int hi)
     {
         var h = L.D.Houses[hi]; var p = h.Rooms; var st = new RoomStairs[p.Stairs.Length]; for (int i = 0; i < st.Length; i++) { var j = p.Stairs[i].Raw; float G(string k, float d = 0) => j.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetSingle() : d; st[i] = new RoomStairs { R = (int)G("r"), X = G("x"), Z0 = G("z0"), Z1 = G("z1"), W = G("w", .86f), Sd = (int)G("sd", 1), Dn = (int)G("dn", 1) }; }
-        var n = new HouseNow(h, st); foreach (var e in p.Exts) { var g = Hole(p, e.K, e.S, e.U, e.W, e.H, e.F); g.Blocked = !Usable(L, h, g); n.Gates.Add(g); } Windows(L, n); Refresh(L, n); return n;
+        var n = new HouseNow(h, st); foreach (var e in p.Exts) { var g = Hole(p, e.K, e.S, e.U, e.W, e.H, e.F); g.Blocked = !Usable(L, h, g); n.Gates.Add(g); } Refresh(L, n); return n;
     }
     // 门全堵死了就翻窗，最多用三扇
-    static void Windows(LandState L, HouseNow n) { foreach (var g in n.Gates) if (!g.Blocked) return; int k = 0; foreach (var w in n.P.Wins) { if (w.F != 0) continue; var g = Hole(n.P, 'w', w.S, w.U, .9f, 1.2f, 0, w.Y); if (!Usable(L, n.H, g)) continue; n.Gates.Add(g); if (++k == 3) return; } }
+    static void Windows(LandState L, HouseNow n) { foreach (var g in n.Gates) if (!g.Blocked || g.K == 'w') return; int k = 0; foreach (var w in n.P.Wins) { if (w.F != 0) continue; var g = Hole(n.P, 'w', w.S, w.U, .9f, 1.2f, 0, w.Y); if (!Usable(L, n.H, g)) continue; n.Gates.Add(g); if (++k == 3) return; } }
     // 墙板倒了就多一个洞；外头的房子塌了，堵着的门可能又通了（串行）
     public static void Refresh(LandState L, HouseNow n)
     {
-        if (n.Ver == L.Version && n.Holes >= 0) return; n.Ver = L.Version; var h = n.H; var p = n.P; if (L.Houses[h.I] is { } u) { int fell = 0; foreach (var k in u.K) foreach (float v in k) if (v <= 0) fell++; if (fell != n.Holes) { n.Holes = fell; for (int s = 0; s < 4; s++) { var k = u.K[s]; float len = HouseHurt.Len(h, s); for (int i = 0; i < k.Length; i++) { if (k[i] > 0 || n.Gates.Count >= 14) continue; float a = Math.Clamp(((i + .5f) / k.Length - .5f) * len, -len / 2 + .9f, len / 2 - .9f); bool has = false; foreach (var g in n.Gates) if (g.K == 'h' && g.S == s && MathF.Abs(g.U - a) < 1.3f) { has = true; break; } if (!has) n.Gates.Add(Hole(p, 'h', s, a, MathF.Max(1.2f, len / k.Length * .8f), 2.2f)); } } } }
-        else n.Holes = 0; foreach (var g in n.Gates) g.Blocked = !Usable(L, h, g);
+        var h = n.H; var p = n.P; var u = L.Houses[h.I]; int fell = 0; if (u != null) foreach (var k in u.K) foreach (float v in k) if (v <= 0) fell++; if (n.Ver == L.Version && fell == n.Holes) return; n.Ver = L.Version;      // 倒一块墙板不一定动盒子，Version 不一定变，所以墙板要自己数
+        if (fell != n.Holes) { n.Holes = fell; for (int s = 0; s < 4 && fell > 0; s++) { var k = u.K[s]; float len = HouseHurt.Len(h, s); for (int i = 0; i < k.Length; i++) { if (k[i] > 0 || n.Gates.Count >= 14) continue; float a = Math.Clamp(((i + .5f) / k.Length - .5f) * len, -len / 2 + .9f, len / 2 - .9f); bool has = false; foreach (var g in n.Gates) if (g.K == 'h' && g.S == s && MathF.Abs(g.U - a) < 1.3f) { has = true; break; } if (!has) n.Gates.Add(Hole(p, 'h', s, a, MathF.Max(1.2f, len / k.Length * .8f), 2.2f)); } } }
+        foreach (var g in n.Gates) g.Blocked = !Usable(L, h, g); Windows(L, n);
     }
     // 从外头 (x,z) 去这座房子走哪个口子。(tx,tz) 是敌人的方向（单位向量，没有就给 0,0），迎着敌人的门不好；storm 是强攻；not 不要这一个。cost 是要多走的路
     public static RoomGate Entry(HouseNow n, float x, float z, float tx, float tz, bool storm, out float cost, RoomGate not = null)
@@ -254,12 +255,12 @@ public static class Rooms
     // ---- 半秒数一遍屋里的人（串行，由视野模块调用）----
     public static void Census(Battle B)
     {
-        var L = B.L; var M = B.M; float t = B.T; int nf = B.Fac.Count; foreach (var n in L.Lived) { if (n.Cnt.Length < nf * n.Nr) { n.Cnt = new int[nf * n.Nr]; n.Tot = new int[nf]; } Array.Clear(n.Cnt); Array.Clear(n.Tot); }
+        var L = B.L; var M = B.M; float t = B.T; int nf = B.Fac.Count; foreach (var n in L.Asked) if (n != null && Livable(L, n.H.I)) Refresh(L, n); foreach (var n in L.Lived) { if (n.Cnt.Length < nf * n.Nr) { n.Cnt = new int[nf * n.Nr]; n.Tot = new int[nf]; } Array.Clear(n.Cnt); Array.Clear(n.Tot); }
         foreach (var u in B.Units) { if (!u.Here || u.Cls is Cls.Veh or Cls.Air) continue; for (int i = u.O; i < u.O + u.N0; i++) { int h = M.In[i]; if (h < 0 || !M.Here(i)) continue; var n = L.Now(h); if (n == null) continue; if (n.Cens < 0) { n.Cens = t; n.Cnt = new int[nf * n.Nr]; n.Tot = new int[nf]; L.Lived.Add(n); } n.Tot[u.Fac]++; if (M.Rm[i] >= 0 && M.Rm[i] < n.Nr) n.Cnt[u.Fac * n.Nr + M.Rm[i]]++; } }
         for (int k = L.Lived.Count - 1; k >= 0; k--)
         {
-            var n = L.Lived[k]; if (!Livable(L, n.H.I)) { L.Lived.RemoveAt(k); n.Cens = -1; continue; } n.Cens = t; Refresh(L, n); int s = -1; bool both = false; for (int f = 0; f < nf; f++) if (n.Tot[f] > 0) { if (s < 0 || n.Tot[f] > n.Tot[s] && !B.Foe((byte)f, (byte)s)) s = f; else if (B.Foe((byte)f, (byte)s)) both = true; } n.Both = both; if (both) { n.Hot = t; n.Since = t; continue; }
-            if (s >= 0 && s != n.Side) { n.Side = s; n.Since = t; } else if (s < 0 && n.Side >= 0 && t - n.Since > 3) { n.Side = -1; foreach (var g in n.Gates) g.Bar = false; } else if (s < 0) continue; if (s >= 0 && t - n.Since > 14 && t > 14) foreach (var g in n.Gates) if (g.K == 'd' && !g.Bar && !g.Blocked && t > g.Q + 5) { g.Bar = true; g.Open = false; } // 站稳 14 秒就把门顶上
+            var n = L.Lived[k]; if (!Livable(L, n.H.I)) { L.Lived.RemoveAt(k); n.Cens = -1; continue; } n.Cens = t; int s = n.Side >= 0 && n.Side < nf && n.Tot[n.Side] > 0 ? n.Side : -1; bool both = false; for (int f = 0; f < nf; f++) if (n.Tot[f] > 0) { if (s < 0 || s != n.Side && n.Tot[f] > n.Tot[s] && !B.Foe((byte)f, (byte)s)) s = f; else if (B.Foe((byte)f, (byte)s)) both = true; } n.Both = both; if (both) { n.Hot = t; n.Since = t; n.Void = -1; continue; }
+            if (s >= 0 && s != n.Side) { n.Side = s; n.Since = t; } if (s >= 0) n.Void = -1; else { if (n.Void < 0) n.Void = t; if (n.Side >= 0 && t - n.Void >= 3) { n.Side = -1; foreach (var g in n.Gates) g.Bar = false; } continue; } if (t - n.Since > 14 && t > 14) foreach (var g in n.Gates) if (g.K == 'd' && !g.Bar && !g.Blocked && t > g.Q + 5) { g.Bar = true; g.Open = false; } // 站稳 14 秒就把门顶上
         }
     }
 

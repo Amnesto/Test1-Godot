@@ -32,7 +32,7 @@ public sealed partial class Nav
     // 多个目的地，v 是到了以后还要再加的路程
     public NavFlow Spread(NavC c, List<(int q, float v)> seeds, Func<int, float> danger = null)
     {
-        var C = _c[(int)c]; var T = _desk ??= new Desk(); T.D = danger; T.Open(); var to = new int[NN]; var D = new float[NN]; Array.Fill(to, -1); Array.Fill(D, Inf); foreach (var (q, v) in seeds) if (C[q] < Inf && v < D[q]) { D[q] = v; T.Push(q, v); }
+        var C = _c[(int)c]; var T = _desk ??= new Desk(); T.Lend(danger); var to = new int[NN]; var D = new float[NN]; Array.Fill(to, -1); Array.Fill(D, Inf); foreach (var (q, v) in seeds) if (C[q] < Inf && v < D[q]) { D[q] = v; T.Push(q, v); }
         while (T.Count > 0) { int q = T.Pop(out float f); float g = D[q]; if (f > g + .001f) continue; float cq = C[q] * (danger != null ? Extra(T, null, 0, q) : 1); for (int d = 0; d < 8; d++) { int o = q + Step8[d]; float co = C[o]; if (!(co < Inf) || d > 3 && (!(C[q + Sx[d]] < Inf) || !(C[q + Sz[d]] < Inf))) continue; if (danger != null) co *= Extra(T, null, 0, o); float t = g + (cq + co) * .5f * Len8[d]; if (t < D[o] - .001f) { D[o] = t; to[o] = q; T.Push(o, t); } } }
         T.D = null; return new NavFlow(to, D, Version);
     }

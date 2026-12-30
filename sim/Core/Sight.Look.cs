@@ -13,7 +13,7 @@ public struct FlareAt { public float X, Z, Y, T, Life; public byte Fac; public i
 // 一支队伍多远能被认出来 = 底数 × 有多扎眼 × 人多的加成 × 观察的人有什么镜子；到了这个距离以内，再抽几对人看中间有没有挡着
 public sealed partial class Sight
 {
-    const float Man = 700, Hull = 960, Flash = 430, Lit = 130, Least = 55;                          // 一个班直着身子走 700 米认得出来，车和高射炮 960；夜里枪口的火光、照明弹照着的 430；照明弹照亮多大一圈；再怎么藏 55 米也看见了（网页版 w1_sim.js）
+    const float Man = 700, Hull = 960, Flash = 430, Lit = 130, Least = 55;                          // 一个班直着身子走 700 米认得出来，车和高射炮 960（大象和坦克差不多大，也算 960，估的）；夜里枪口的火光、照明弹照着的 430；照明弹照亮多大一圈；再怎么藏 55 米也看见了（网页版 w1_sim.js）
     const float HideWood = 75, HideCrop = 85;                                                       // 整队藏在林子里、庄稼里，要走到这么近才发现（tac.js hid）
     float[] _lt = [], _ls = []; int _n, _f; bool _go; float _r0; Action<int> _look, _list; public readonly List<FlareAt> Flares = []; public bool AutoFlares = true; float[] _next = []; // AutoFlares：步兵自己隔一阵打一发照明弹
     public float Range => _r0;                                                                       // 这一仗的天气和钟点，最远能看多远（米）
@@ -43,7 +43,7 @@ public sealed partial class Sight
             for (int f = 0; f < _f; f++) if ((bits >> f & 1) == 0) { float m = _ls[e * _f + f]; for (int g = 0; g < _f; g++) if (B.Fac[g].Team == B.Fac[f].Team) m = MathF.Max(m, _ls[e * _f + g]); _ls[e * _f + f] = m; if (t - m < 4) bits |= 1u << f; best = MathF.Min(best, t - m); }
             U.SeenBy = bits; U.Seen = best;
         }
-        Each(_list); foreach (var u in B.Units) if (u.RideIn >= 0 && u.RideIn < _n) { var c = B.Units[u.RideIn]; u.SeenBy = c.SeenBy; u.Seen = c.Seen; u.Near.Clear(); u.Near.AddRange(c.Near); } // 坐在车里的：车长看见什么就知道什么
+        Each(_list); foreach (var u in B.Units) if (u.RideIn >= 0 && u.RideIn < _n) { var c = B.Units[u.RideIn]; u.SeenBy = c.SeenBy; u.Seen = c.Seen; u.Near.Clear(); foreach (var k in c.Near) if (k.E.Cls != Cls.Air || u.Cls == Cls.Air) u.Near.Add(k); } // 坐在车里的：车长看见什么就知道什么
     }
     Action<int> _mark; void Each(Action<int> f) { if (B.Serial || _n < 8) for (int i = 0; i < _n; i++) f(i); else Parallel.For(0, _n, f); }
 
@@ -59,12 +59,12 @@ public sealed partial class Sight
             if (horse) v = MathF.Min(1.3f, v * 1.25f); int g = L.At(x, z); if (g == 1) { wood++; v *= .55f; } else if (g == 2 && !horse) v *= .8f; if (g != 1 && L.CropAt(x, z) > (h - dp) * .8f && L.CropAt(x, z) > .35f) { crop++; v *= .3f; } s += v;
         }
         if (n == 0) { u.Cn = .3f; u.SeeR = Least; return; } float cn = s / n; bool fired = since < 4; if (fired) cn = MathF.Max(cn, loud ? u.K.At ? MathF.Max(.3f, u.K.Ns) * .9f : u.Guns != null && u.K.Ns > .8f && !u.K.Mg ? .8f : .9f : .6f); // 带消声、无后坐的反坦克武器 Ns 小
-        u.Cn = MathF.Min(1, cn); float r = (u.K.Aa ? Hull : Man) * cn * Size(u.N); if ((wood + crop) * 5 >= n * 4 && u.State == UState.Ok && !u.Charge && u.Engaged <= 0 && since > (loud ? 7 : 3)) { u.Hid = (wood >= crop ? HideWood : HideCrop) * (u.Speed > .4f ? 1.7f : 1); r = MathF.Min(r, u.Hid); } u.SeeR = MathF.Max(Least, r);
+        u.Cn = MathF.Min(1, cn); float r = (u.K.Aa || u.Big == BigK.Elephant ? Hull : Man) * cn * Size(u.N); if ((wood + crop) * 5 >= n * 4 && u.State == UState.Ok && !u.Charge && u.Engaged <= 0 && since > (loud ? 7 : 3)) { u.Hid = (wood >= crop ? HideWood : HideCrop) * (u.Speed > .4f ? 1.7f : 1); r = MathF.Min(r, u.Hid); } u.SeeR = MathF.Max(Least, r);
     }
     // 人多了目标大：12 人是 1，120 人 2.5，500 人 4.4。远处认不出单个人，认得出一片
     static float Size(int n) => n <= 12 ? 1 : MathF.Pow(n / 12f, .4f);
-    // 观察的一方有什么镜子：狙击镜、导弹瞄准镜、坦克的稳像观瞄、将军的千里镜和参谋
-    static float Glass(Unit u) => u.K.Snp ? 1.4f : u.K.Msl != null ? 1.3f : u.Cls == Cls.Gen ? 1.2f : 1;
+    // 观察的一方有什么镜子：狙击镜、导弹瞄准镜、将军的千里镜和参谋。白天的车：冷战坦克的稳像高倍镜 1.35（网页版把这一条记在被看的一方头上，大乱斗里会让古代兵隔着 900 米认出坦克，改记在有镜子的一方），二战的车长镜 1.15 是估的，一战的车只有一条缝
+    float Glass(Unit u) => u.K.Snp ? 1.4f : u.K.Msl != null ? 1.3f : u.Cls == Cls.Gen ? 1.2f : u.Cls == Cls.Veh && !B.Setup.Night && u.K.Vh != null && B.Db.Veh.TryGetValue(u.K.Vh, out var v) ? v.Cw ? 1.35f : v.W2 ? 1.15f : 1 : 1;
     float Nv(Unit u) { if (!B.Setup.Night) return 1; int k = 0; if (u.Cls == Cls.Veh && u.K.Vh != null && B.Db.Veh.TryGetValue(u.K.Vh, out var v)) k = v.Nv; else if (u.Cls == Cls.Air && u.K.Ac != null && B.Db.Air.TryGetValue(u.K.Ac, out var a)) k = J.I(a.Raw, "nv"); return k switch { 0 => 1, 1 => 1.5f, 2 => 2.1f, _ => 3.6f }; } // 红外灯、微光、热像
     public bool InFlare(float x, float z) { foreach (var f in Flares) if (M0.Hyp(f.X - x, f.Z - z) < Lit) return true; return false; }
 
@@ -106,7 +106,7 @@ public sealed partial class Sight
         {
             var E = B.Units[e]; if (!E.Here || E.RideIn >= 0 || !B.Foe(u.Fac, E.Fac)) continue; float dx = E.X - u.X, dz = E.Z - u.Z, d = MathF.Sqrt(dx * dx + dz * dz); if (E.Cls == Cls.Air) { if (Sky1(u, E, night, nv)) _lt[id * _n + e] = t; continue; }
             if (d > 1600) continue; bool lit = night && (E.K.Proj == null && t - E.ShotT < 3 || Flares.Count > 0 && InFlare(E.X, E.Z)); if (d > (lit ? Flash : s0 * nv)) continue; float ago = t - _lt[id * _n + e];
-            float see = lit ? Flash * 1.15f * MathF.Max(.5f, E.Cn) : dim ? MathF.Max(Least, MathF.Min(E.Hid > 0 ? E.Hid : 9999, s0 * nv * MathF.Min(1, E.Cn * Size(E.N)))) : E.SeeR; if (veh && !night) see *= 1.15f; see = MathF.Max(Least, see * gl) * (u.K.Skirm > 0 ? 1.1f : 1); if (d > (ago < 6 ? see * 1.5f : see)) continue; // 盯住了的，再退远一点也跟得住
+            float see = lit ? Flash * 1.15f * MathF.Max(.5f, E.Cn) : dim ? MathF.Max(Least, MathF.Min(E.Hid > 0 ? E.Hid : 9999, s0 * nv * MathF.Min(1, E.Cn * Size(E.N)))) : E.SeeR; see = MathF.Max(Least, see * gl) * (u.K.Skirm > 0 ? 1.1f : 1); if (d > (ago < 6 ? see * 1.5f : see)) continue; // 盯住了的，再退远一点也跟得住
             if (d > 260 && (id + e + step) % (d > 520 && ago < 1.1f ? 3 : 2) != 0 && !(ago > 2 && t - E.ShotT < .6f)) continue;   // 远处的隔一次再看，已经看见的隔两次；刚开火的马上看
             var r = B.Rng(id * 4096 + e, Use.View); bool l = false; int tries = d < 60 ? 5 : 3; float ux = u.X, uz = u.Z, uy = 0; if (veh) uy = u.Veh != null ? VehY(u, 1) : Gy(ux, uz) + 2; bool ev = E.Cls == Cls.Veh; float ey = ev ? E.Veh != null ? VehY(E, .75f) : Gy(E.X, E.Z) + 1.6f : 0;
             for (int q = 0; q < tries && !l; q++)
