@@ -51,11 +51,16 @@ varying float vA; varying float vH; // 冠里透进来几成光；叶片厚薄
 #if defined(LEAF)
 void fragment() {
 	if (vI.y < 1. && gone(FRAGCOORD.xy, vI.y)) discard;
-	vec4 t = texture(leaf, UV); vec3 N = normalize(NORMAL); if (!FRONT_FACING) N = -N; vec3 n0 = N; vec4 m = texture(leafn, UV);
+	vec4 t = texture(leaf, UV, -.6); vec3 N = normalize(NORMAL); if (!FRONT_FACING) N = -N; vec3 n0 = N; vec4 m = texture(leafn, UV);
 #ifdef NEAR
 	float k = 1. - smoothstep(60., 160., length(VERTEX)); if (k > 0.) { vec3 p1 = dFdx(VERTEX), p2 = dFdy(VERTEX); vec2 u1 = dFdx(UV), u2 = dFdy(UV); vec3 q1 = cross(p2, N), q2 = cross(N, p1), T = q1 * u1.x + q2 * u2.x, B = q1 * u1.y + q2 * u2.y; float iv = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12)); vec2 e = (m.xy * 2. - 1.) * 1.25; N = normalize(mix(N, normalize(T * iv * e.x + B * iv * e.y + N * sqrt(max(.05, 1. - dot(e, e)))), k * .9)); }
 #endif
 	vec3 al = t.rgb * tint * (.80 + .40 * COLOR.g); if (COLOR.a < .5) al = mix(al, dot(al, vec3(.33)) * vec3(2.1, 1.45, .80), .85); vec3 w0 = mat3(INV_VIEW_MATRIX) * n0; al = powder(al, vW, w0.y, COLOR.r); al = mix(al, vec3(.020, .017, .014), smoothstep(0., .8, vI.z)); al *= 1. - .22 * g_wet;
+#ifdef NEAR
+	al = max(mix(vec3(dot(al, vec3(.3, .6, .1))), al, 1.10), 0.);
+#else
+	al = max(mix(vec3(dot(al, vec3(.3, .6, .1))), al, 1.18), 0.) * .78; // 大叶片少了互相遮挡，压暗一点才和近处接得上
+#endif
 	FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = N; ROUGHNESS = .8; SPECULAR = .0; vA = COLOR.r; vH = m.z; IRRADIANCE = vec4(g_amb(mat3(INV_VIEW_MATRIX) * N) * .55 + g_amb(w0) * .45, 1.); AO = min(1., .30 + 1.02 * COLOR.r);
 	ALPHA = clamp((t.a - .46) / max(fwidth(t.a), .02) + .5, 0., 1.); ALPHA_SCISSOR_THRESHOLD = .04; // 边缘锐化到一个像素宽再交给多重采样，远处才不会变稀
 }
@@ -95,7 +100,7 @@ if (vI.z != 0.) a -= abs(vI.z) * (.15 + 1.1 * textureLod(g_noise, vW.xz * .13 + 
 	if (vI.y < 1. && gone(FRAGCOORD.xy, vI.y)) discard;
 	float lod = .5 * log2(max(dot(dx, dx), dot(dy, dy)) * pow(float(textureSize(imc, 0).x), 2.) + 1e-9); a *= 1. + max(lod, 0.) * .16;
 	vec4 n4 = im(imn, z0, f0, dx, dy) * vB.x + im(imn, z1, f1, dx, dy) * vB.y + im(imn, z2, f2, dx, dy) * vB.z; float ia = 1. / max(c.a, .02); vec3 al = c.rgb * ia; al *= al; n4 *= ia; vec3 n = n4.xyz * 2. - 1.; float ao = min(length(n), 1.);
-	vec3 N = normalize(vec3(vR.x * n.x - vR.y * n.z, n.y, vR.y * n.x + vR.x * n.z) + 1e-4); al *= tint * (.84 + .32 * fract(vI.x * 7.13)); al = powder(al, vW, N.y, .6); al = mix(al, vec3(.020, .017, .014), smoothstep(0., .8, vI.z)); al *= 1. - .22 * g_wet;
+	vec3 N = normalize(vec3(vR.x * n.x - vR.y * n.z, n.y, vR.y * n.x + vR.x * n.z) + 1e-4); al = max(mix(vec3(dot(al, vec3(.3, .6, .1))), al, 1.25), 0.) * tint * (.56 + .24 * fract(vI.x * 7.13)); al = powder(al, vW, N.y, .6); al = mix(al, vec3(.020, .017, .014), smoothstep(0., .8, vI.z)); al *= 1. - .22 * g_wet;
 	vec3 p = vW + vL * (clamp(n4.a, 0., 1.) * 2. - 1.) * vR.z; LIGHT_VERTEX = (VIEW_MATRIX * vec4(p + g_sun.xyz * vR.z * .22, 1.)).xyz;
 	FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = mat3(VIEW_MATRIX) * N; ROUGHNESS = .8; SPECULAR = 0.; vA = ao * .92; vH = .75; IRRADIANCE = vec4(g_amb(N), 1.); AO = min(1., .30 + .94 * ao);
 	ALPHA = clamp((a - .42) / max(fwidth(a), .02) + .5, 0., 1.); ALPHA_SCISSOR_THRESHOLD = .04;

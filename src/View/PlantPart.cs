@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using Era.Io;
 using Era.Sim;
 using Godot;
@@ -9,24 +10,26 @@ namespace Era.View;
 // 草、庄稼、树、灌木、石头
 public sealed partial class PlantPart : IPart
 {
-    Trees _trees; Soil _soil; ImageTexture _bark; Pak _view; internal Soil Ground => _soil;
+    Trees _trees; Soil _soil; Grass _grass; Wear _wear; ImageTexture _bark; Pak _view; internal Soil Ground => _soil;
 
     public void Prepare(Stage s)
     {
-        var f = Path.ChangeExtension(s.Setup.MapFile, ".view"); _view = File.Exists(f) ? Pak.Read(File.ReadAllBytes(f)) : null; _bark = Assets.Tex("tex/bark.webp"); _trees = new Trees(); _soil = new Soil(); System.Threading.Tasks.Parallel.Invoke(() => _trees.Prepare(s, _view), () => _soil.Prepare(s, _view));
+        var f = Path.ChangeExtension(s.Setup.MapFile, ".view"); _view = File.Exists(f) ? Pak.Read(File.ReadAllBytes(f)) : null; _bark = Assets.Tex("tex/bark.webp"); _trees = new Trees(); _soil = new Soil(); _grass = new Grass(); _wear = new Wear();
+        Parallel.Invoke(() => _trees.Prepare(s, _view), () => _soil.Prepare(s, _view), () => _grass.Prepare(s), () => _wear.Prepare(s)); _view = null;
     }
-    public void Load(Stage s) { _soil.Load(); _trees.Load(s, _bark); }
+    public void Load(Stage s) { _soil.Load(); _wear.Load(); _grass.Load(s, _soil, _wear); _trees.Load(s, _bark); }
 
     public void Frame(Stage s)
     {
         foreach (var e in s.Events) switch (e.T)
             {
                 case EvT.TreeFall: _trees.Topple(s, e.A, e.V.X, e.V.Z, e.Time); break;
-                case EvT.Crater: _trees.Hurt(e.P.X, e.P.Z, 4 + e.F * 3, .7f, false); break;
-                case EvT.Ignite when e.A < 0: _trees.Hurt(e.P.X, e.P.Z, 5 + e.F * 2, 1, true); break;
+                case EvT.Crater: _trees.Hurt(e.P.X, e.P.Z, 4 + e.F * 3, .7f, false); _wear.Crater(e.P.X, e.P.Z, e.F); break;
+                case EvT.Boom: _wear.Boom(e.P.X, e.P.Z, e.F); break;
+                case EvT.Ignite when e.A < 0: _trees.Hurt(e.P.X, e.P.Z, 5 + e.F * 2, 1, true); _wear.Ignite(e.P.X, e.P.Z, 3 + e.F * 2, e.Time); break;
             }
-        _trees.Frame(s);
+        _trees.Frame(s); _wear.Frame(s); _grass.Frame(s);
     }
-    public string Stat() => _trees.Stat(); public int ForceLod { set => _trees.Force = value; }
-    public void Unload(Stage s) { _trees?.Free(); _trees = null; _soil?.Free(); _soil = null; _view = null; _bark = null; }
+    public string Stat() => _trees.Stat() + "  " + _grass.Stat(); public int ForceLod { set => _trees.Force = value; }
+    public void Unload(Stage s) { _trees?.Free(); _grass?.Free(); _wear?.Free(); _soil?.Free(); _trees = null; _grass = null; _wear = null; _soil = null; _bark = null; }
 }
