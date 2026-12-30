@@ -16,7 +16,9 @@ public sealed partial class SquadBrain
         public float Rounds, Gx, Gz, Nx, Nz = 1; public int Slot = -1; public bool Broken, Dug;                                        // G 要放的地方，N 朝哪边；Slot 炮手占的掩体；Dug 挖了炮位
         public List<Vector2> Road; public int Wi, Tries; public bool Back, Ask, Swing; public float Best = 1e9f, BestT, SwingA;            // 推炮走的路；Back 尾巴朝前拖着走；Ask 走不动了要重新找路；Swing 目标在射界外，要重新架
         public Unit Tgt; public float TgtD; public bool Seen; public int J = -1; public Vector3 Aim; public bool Has;                    // Seen 自己看得见（不然是别人报的）；J 瞄着的兵；Aim 这一发打哪儿
-        public float Lx, Lz, Er, El; public int Adj, Hot, Bn, Bj = -1, Sv; public float SvT, Az; public WeaponDef Bw; public Vector3 Bp;    // 上一发瞄的点、弹着偏了多少（远近、左右，米）；校了几发；打了几梭子；这一梭子还剩几颗；火箭还剩几管
+        public float Lx = float.NaN, Lz, Er, El; public int Adj, Hot, Bn, Bj = -1, Sv; public float SvT, Az; public WeaponDef Bw; public Vector3 Bp;    // 上一发瞄的点、弹着偏了多少（远近、左右，米）；校了几发；打了几梭子；这一梭子还剩几颗；火箭还剩几管
+        internal float Series = float.PositiveInfinity; // 本轮曲射首发的出膛时刻，换炮组或重新架炮时失效
+        internal void ResetAim() { Lx = float.NaN; Series = float.PositiveInfinity; Adj = 0; }
         public Arty(SquadBrain own, Kind k, PhysDb db)
         {
             Own = own; K = k; F = db.GunOf(k); Kp = db.Of(k); P.Model = k.Model; Ags = k.Ags; Aag = k.Aag; Mg = k.Mg && !Aag; Mo = k.Mo; Lob = k.Lob || Mo; Msl = k.Msl != null; Heavy = Aag || !k.Mg && !Mo && !k.Hand; Nest = Mg || Msl; Range = Msl && F?.Msl != null ? F.Msl.R1 * 1.02f : k.Range; Near = Msl && F?.Msl != null ? F.Msl.R0 : k.Near;
@@ -153,7 +155,7 @@ public sealed partial class SquadBrain
     // 上炮。别人的炮朝着老地方，转过来对着现在的敌人
     void Man(Arty a)
     {
-        a.User = this; _g0 = _g1 = -1; foreach (var s in S) s.Job = -1; var g = a.P; Threat(g.X, g.Z, U.Danger ? float.NaN : a.Own == this ? Face : float.NaN, out float tx, out float tz); a.Gx = g.X; a.Gz = g.Z; bool slot = a.Slot >= 0 && g.Set && !Cv.S[a.Slot].Dead && Cv.Free(a.Slot, O, N0) && a.Nx * tx + a.Nz * tz > .3f; if (!slot) { a.Slot = -1; a.Nx = tx; a.Nz = tz; } if (g.Set && a.Nx * MathF.Sin(g.Dir) + a.Nz * MathF.Cos(g.Dir) < .7f) g.Set = false; a.Road = null; a.Wi = 0;
+        a.User = this; a.ResetAim(); _g0 = _g1 = -1; foreach (var s in S) s.Job = -1; var g = a.P; Threat(g.X, g.Z, U.Danger ? float.NaN : a.Own == this ? Face : float.NaN, out float tx, out float tz); a.Gx = g.X; a.Gz = g.Z; bool slot = a.Slot >= 0 && g.Set && !Cv.S[a.Slot].Dead && Cv.Free(a.Slot, O, N0) && a.Nx * tx + a.Nz * tz > .3f; if (!slot) { a.Slot = -1; a.Nx = tx; a.Nz = tz; } if (g.Set && a.Nx * MathF.Sin(g.Dir) + a.Nz * MathF.Cos(g.Dir) < .7f) g.Set = false; a.Road = null; a.Wi = 0;
         if (a.Own == this) { _hin = -1; Face = MathF.Atan2(a.Nx, a.Nz); } _pick.Clear(); if (slot) Cv.Find(Cv.S[a.Slot].X, Cv.S[a.Slot].Z, a.Nx, a.Nz, U.N, 9, _free, _pick); Places(true); g.Tm = MathF.Max(g.Tm, 1); _path = null; Start(.4f);
     }
 
@@ -180,7 +182,7 @@ public sealed partial class SquadBrain
         {
             int p = _g0, q = _g1; float X = M.X[p], Z = M.Z[p], y = M.Y[p]; if (q >= 0 && M.In[p] == M.In[q] && M0.Hyp(M.X[q] - X, M.Z[q] - Z) < 2.6f) { X = (X + M.X[q]) / 2; Z = (Z + M.Z[q]) / 2; } if (t < S[p - O].Ab) return; float dx = X - g.X, dz = Z - g.Z, d = M0.Hyp(dx, dz), st = d > 6 ? 1 : MathF.Min(1, 4 * DT / MathF.Max(.01f, d)); g.X += dx * st; g.Z += dz * st; g.Y += (y - g.Y) * .3f; g.Dir = M0.Wrap(M0.To(g.Dir, M.Dir[p], 4 * DT)); g.Moving = M.V[p] > .1f; return;
         }
-        g.Moving = false; if (!There(_g0) || _g1 >= 0 && !There(_g1)) return; float n1 = MathF.Atan2(a.Nx, a.Nz); g.Dir = M0.Wrap(M0.To(g.Dir, n1, (a.Heavy ? .7f : 2.5f) * DT)); if (MathF.Abs(M0.Wrap(n1 - g.Dir)) > .03f) return; g.Dir = n1; g.Set = true; g.Tm = a.Setup * (.85f + .3f * B.Rng(U.Id, Use.Crew, 1).F()); g.Y = Rest(); a.J = -1; a.Has = false; a.Adj = 0; a.Lx = 1e9f; U.Still = 0;
+        g.Moving = false; if (!There(_g0) || _g1 >= 0 && !There(_g1)) return; float n1 = MathF.Atan2(a.Nx, a.Nz); g.Dir = M0.Wrap(M0.To(g.Dir, n1, (a.Heavy ? .7f : 2.5f) * DT)); if (MathF.Abs(M0.Wrap(n1 - g.Dir)) > .03f) return; g.Dir = n1; g.Set = true; g.Tm = a.Setup * (.85f + .3f * B.Rng(U.Id, Use.Crew, 1).F()); g.Y = Rest(); a.J = -1; a.Has = false; a.ResetAim(); U.Still = 0;
     }
     bool Rolling => A.Heavy && !A.P.Set && _team == null && M0.Hyp(A.Gx - A.P.X, A.Gz - A.P.Z) > .13f;
     // 推炮的人跟着炮走：两个扶架尾，两个扳轮子，其余的在旁边

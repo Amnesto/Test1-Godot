@@ -90,9 +90,17 @@ public sealed partial class SquadBrain
     {
         var a = A; var g = a.P; var to = a.Aim; float d = M0.Hyp(to.X - g.X, to.Z - g.Z), t = B.T; bool veh = e?.Cls == Cls.Veh, house = e == null ? U.Order.House >= 0 && _area > t : j >= 0 && !veh && M.In[j] >= 0; var f = a.F; var w = e != null ? Round1(e, d) : f[Rd.He] ?? f.Main; if (e != null && !veh && f[Rd.Shr] is { } sh && !house && e.Cover < .5f && d > 90 && r.P(a.K.Mix.shr * 1.5f)) w = sh; if (w == null) return; bool shr = w == f[Rd.Shr] && w.Ammo.Burst >= 0 && Db.Bursts[w.Ammo.Burst].BallN > 0, high = w.High;
         if (!high && !(house && e == null) && (j >= 0 ? !Looks(_g0, j) : !L.LosY(g.X, g.Z, g.Y + 1.3f, to.X, to.Z, to.Y + .8f))) { g.Tm = 1; a.J = -1; a.Has = false; return; } var vt = veh ? VelOf(e) : j >= 0 && M.V[j] > 1 ? new Vector3(M.Vx[j], 0, M.Vz[j]) : default; bool moves = vt.LengthSquared() > .3f;
-        float k = Skill * a.Kp.SaK * (moves ? 1.45f : 1), er = w.Er * d * k, sa = (veh ? w.Sa : MathF.Max(w.Sa, w.Er * .33f)) * d * k; bool same = M0.Hyp(a.Lx - to.X, a.Lz - to.Z) < 16, obs = a.Seen || e == null || B.Sight.Known(U.Fac, e) < 1.2f; if (!same) { a.Adj = 0; a.Er = er * r.Gauss(); a.El = sa * r.Gauss(); } else if (obs) { a.Adj = Math.Min(4, a.Adj + 1); a.Er *= .5f; a.El *= .5f; } a.Lx = to.X; a.Lz = to.Z;
-        float ex = (to.X - g.X) / d, ez = (to.Z - g.Z) / d, q = a.Er + .4f * er * r.Gauss(), l = a.El + .5f * sa * r.Gauss(), fuse = 0; var at = new Vector3(to.X + ex * q + ez * l, to.Y, to.Z + ez * q - ex * l); if (!veh && !house) at.Y = L.Y(at.X, at.Z) + .1f; else at.Y += .5f * sa * r.Gauss(); if (shr) { B.Phys.At(w.Ammo, d, out _, out float sl, out _); float go = Math.Clamp(d * .1f, 10, 34); at.X -= ex * go; at.Z -= ez * go; at.Y = L.Y(at.X, at.Z) + 1 + go * MathF.Max(.05f, sl); }          // 榴霰弹在前头炸开，钢珠往前泼
+        float k = Skill * a.Kp.SaK * (moves ? 1.45f : 1), er = w.Er * d * k, sa = (veh ? w.Sa : MathF.Max(w.Sa, w.Er * .33f)) * d * k;
+        bool same = high == float.IsFinite(a.Series) && M0.Hyp(a.Lx - to.X, a.Lz - to.Z) < 16;
+        // 未能开火不算试射。曲射等到实际弹着，直射沿用炮手看到目标时的修正。
+        bool correct = !high && same && (a.Seen || e == null || B.Sight.Known(U.Fac, e) < 1.2f);
+        float scale = correct ? .5f : 1;
+        float err = same ? a.Er * scale : er * r.Gauss(), lat = same ? a.El * scale : sa * r.Gauss();
+        float ex = (to.X - g.X) / d, ez = (to.Z - g.Z) / d, q = err + .4f * er * r.Gauss(), l = lat + .5f * sa * r.Gauss(), fuse = 0; var at = new Vector3(to.X + ex * q + ez * l, to.Y, to.Z + ez * q - ex * l); if (!veh && !house) at.Y = L.Y(at.X, at.Z) + .1f; else at.Y += .5f * sa * r.Gauss(); if (shr) { B.Phys.At(w.Ammo, d, out _, out float sl, out _); float go = Math.Clamp(d * .1f, 10, 34); at.X -= ex * go; at.Z -= ez * go; at.Y = L.Y(at.X, at.Z) + 1 + go * MathF.Max(.05f, sl); }          // 榴霰弹在前头炸开，钢珠往前泼
         Out1(w, at, out var p, out _); if (!B.Phys.Aim(w.Ammo, p, at, vt * (.85f + .3f * r.F()), high, out var v, out float tof) || !high && !B.Phys.Clear(_g0, p, to, .04f, MathF.Min(d, 90))) { g.Tm = 1; a.J = -1; a.Has = false; return; } if (shr) fuse = tof * (1 + .012f * r.Gauss());
+        if (!same || !high) a.Series = high ? t - C.DT : float.PositiveInfinity;
+        if (!same) a.Adj = 0; else if (correct) a.Adj = Math.Min(4, a.Adj + 1);
+        a.Er = err; a.El = lat; a.Lx = to.X; a.Lz = to.Z;
         v = Off(v, w.Sm * r.Gauss(), w.Sm * r.Gauss()); a.Rounds--; g.T0 = t; g.Roll = a.Mo ? 0 : .5f; g.Tm = w.Reload * (.88f + .24f * r.F()) * (a.Mo ? 1 : 1.35f) * a.Kp.ReloadK; U.ShotT = M.ShotT[_g0] = t; g.Pitch = MathF.Atan2(v.Y, M0.Hyp(v.X, v.Z)); a.J = -1; a.Has = false; U.Out.Evs.Add(new Ev { T = EvT.Gun, P = p, V = v, A = U.Id, B = 0, C = w.Ammo.Id, F = w.Ammo.DRef, G = high ? tof : 0, Fac = U.Fac }); U.Out.Shots.Add(new Shot { P = p, V = v, Ammo = (short)w.Ammo.Id, Man = -1, Un = U.Id, Fac = U.Fac, Tgt = e?.Id ?? -1, Fuse = fuse });
     }
 
@@ -115,7 +123,18 @@ public sealed partial class SquadBrain
 // 炮的公共事务（串行）：发射导弹；炮弹直接砸在炮上把炮打坏
 public sealed class GunSys(Battle b) : ISystem
 {
-    readonly Battle B = b; public void Start() { } public void Think() { } public void Move() { foreach (var u in B.Units) if (u.State != UState.Wait && u.Brain is SquadBrain { Piece: { T: not null } a } q && a.Own == q) q.Teams(); }
+    readonly Battle B = b;
+    public void Start() => B.Phys.ShellBurst += Observe;
+    void Observe(int id, float fired, Vector3 p)
+    {
+        if ((uint)id >= B.Units.Count) return;
+        var u = B.Units[id];
+        if (u.Brain is not SquadBrain { Piece: { Broken: false } a } q || a.User != q ||
+            !a.P.Set || fired < a.Series || !u.Fights) return;
+        if (!B.Sight.SeesBurst(u.Fac, p)) return;
+        a.Adj = Math.Min(4, a.Adj + 1); a.Er *= .5f; a.El *= .5f;
+    }
+    public void Think() { } public void Move() { foreach (var u in B.Units) if (u.State != UState.Wait && u.Brain is SquadBrain { Piece: { T: not null } a } q && a.Own == q) q.Teams(); }
     public void Act()
     {
         foreach (var u in B.Units) if (u.Brain is SquadBrain { Ask: { } r } q)

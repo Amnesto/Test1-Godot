@@ -98,6 +98,34 @@ public sealed partial class Sight
     static float VehY(Unit u, float up) => u.Veh.Y + (u.Veh.Hh > .4f ? MathF.Max(1.2f, 2 * u.Veh.Hh - .4f) : 2) * up;
     float Gy(float x, float z) => B.L.Y(x, z);
 
+    // 爆点能否报给炮组。只在曲射弹实际炸开时查友军视线，不借此揭示附近的敌人。
+    internal bool SeesBurst(byte fac, Vector3 p)
+    {
+        var m = B.M;
+        foreach (var u in B.Units)
+        {
+            if (!u.Fights || B.Foe(fac, u.Fac) || u.RideIn >= 0) continue;
+            float range = B.Setup.Night ? MathF.Max(Flash, _r0 * Nv(u)) : _r0;
+            if (u.Air != null)
+            {
+                foreach (var v in u.Air.Planes)
+                    if (!v.Dead && !v.Gone && !(v.Gear && v.Y < Gy(v.X, v.Z) + 3)
+                        && M0.Hyp(v.X - p.X, v.Z - p.Z) <= range && B.L.LosY(v.X, v.Z, v.Y, p.X, p.Z, p.Y)) return true;
+                continue;
+            }
+            if (M0.Hyp(u.X - p.X, u.Z - p.Z) > range) continue;
+            if (u.Veh != null)
+            {
+                if (B.L.LosY(u.X, u.Z, VehY(u, 1), p.X, p.Z, p.Y)) return true;
+                continue;
+            }
+            for (int i = u.O; i < u.O + u.N0; i++)
+                if (m.Here(i) && Rooms.Looks(B.L, m, i, p.X, p.Z)
+                    && B.L.LosY(m.X[i], m.Z[i], Peek(i), p.X, p.Z, p.Y)) return true;
+        }
+        return false;
+    }
+
     // ---- 每支队伍看一遍所有敌人 ----
     void Look(int id)
     {

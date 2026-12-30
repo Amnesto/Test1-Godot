@@ -36,7 +36,7 @@ public sealed partial class Phys
     {
         ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; ref readonly var m = ref Round(f); var a = m.Ammo; var v = f.V; float sp = MathF.Max(.01f, v.Length()), sn = Math.Clamp(-Vector3.Dot(v, h.N) / sp, 0, 1), b = MathF.Asin(sn); var r = B.Rng(f.Id, Use.Hit, 1000 + x.Cnt++); if (water) Say(EvT.Splash, i, h.P, v, 2, m.Cal);
         if (m.Boom && m.Fuze is 1 or 4 && sp > 5) { Detonate(i, h.P + h.N * .05f, water ? (byte)3 : (byte)0, 0); return false; }
-        if (m.Boom && m.Fuze == 2 && sp > 60 && b > .3f) { float dep = water ? 1 : MathF.Min(3, Terminal.Depth(a.M, a.Dc, sp, Terminal.Earth.a, Terminal.Earth.b) * sn); Say(EvT.Impact, i, h.P, v, 1, 0); Queue(new Bx { P = h.P, V = v, Burst = a.Burst, Ammo = f.Ammo, Man = f.Man, Un = f.Un, Fac = f.Fac, In = -1, Mode = water ? (byte)3 : (byte)4, Depth = dep, Due = B.T + .1f }); f.Fuse = 0; Stop(i); return false; } // 延期引信：钻进土里才炸
+        if (m.Boom && m.Fuze == 2 && sp > 60 && b > .3f) { float dep = water ? 1 : MathF.Min(3, Terminal.Depth(a.M, a.Dc, sp, Terminal.Earth.a, Terminal.Earth.b) * sn); Say(EvT.Impact, i, h.P, v, 1, 0); Queue(new Bx { P = h.P, V = v, Burst = a.Burst, T0 = f.T0, Ammo = f.Ammo, Man = f.Man, Un = f.Un, Fac = f.Fac, In = -1, Mode = water ? (byte)3 : (byte)4, Depth = dep, Due = B.T + .1f }); f.Fuse = 0; Stop(i); return false; } // 延期引信：钻进土里才炸
         if (a.Sticks) { if (water) { Stop(i); return false; } if (b < .21f && r.P(.7f)) { float n = M0.Hyp(v.X, v.Z), q = r.R(1, 3); f.P = h.P + new Vector3(v.X / n * q, 0, v.Z / n * q); f.P.Y = B.L.Y(f.P.X, f.P.Z); } Say(EvT.Impact, i, f.P, v, 1, 0); f.State = 4; return false; }
         bool slow = sp < 35 && a.M > .15f, hot = f.Fuse > 0; float crit = RicAngle(h.P.X, h.P.Z, water), p = MathF.Min(1, 1.4f * (1 - b / crit)); var vn = h.N * -Vector3.Dot(v, h.N); var vt = v + vn;                              // vn 指向地面以上，大小是撞进去的速度
         if (water && (slow || !r.P(p))) { if (hot) { f.V = default; f.State = 4; } else f.State = 0; return false; }
@@ -94,7 +94,7 @@ public sealed partial class Phys
     {
         ref var f = ref Fl[i]; var a = Round(f).Ammo; f.State = 4; f.Fuse = 0; f.P = p; if (a.Burst < 0 || a.Burst >= Db.Bursts.Length) return; var b = Db.Bursts[a.Burst]; int room = mode == 2 ? HouseAt(p) : -1; if (mode == 2 && room < 0) mode = p.Y - B.L.Y(p.X, p.Z) > 1.5f ? (byte)1 : (byte)0;   // 连排房屋的盒子比房子大，盒子里不一定是屋里
         if (b.BallN > 0) Spray(new Shot { P = p, V = f.V, Ammo = f.Ammo, Man = f.Man, Un = f.Un, Tgt = f.Tgt, Fac = f.Fac, SkipVeh = -1, SkipBox = -1 }, a.Burst, false);
-        if (b.W > 0 || b.NFrag > 0) Queue(new Bx { P = p, V = f.V, Burst = a.Burst, Ammo = f.Ammo, Man = f.Man, Un = f.Un, Fac = f.Fac, In = room, Mode = mode, Due = delay > 0 ? B.T + delay : 0 });
+        if (b.W > 0 || b.NFrag > 0) Queue(new Bx { P = p, V = f.V, Burst = a.Burst, T0 = f.T0, Ammo = f.Ammo, Man = f.Man, Un = f.Un, Fac = f.Fac, In = room, Mode = mode, Due = delay > 0 ? B.T + delay : 0 });
     }
     // 霰弹出膛散开（正态，Cone 是每个方向的标准差）；榴霰弹在空中把子弹往前推出去（锥内均匀，Cone 是半角），比弹体再快 60 米每秒
     void Spray(in Shot s, short burst, bool muzzle)

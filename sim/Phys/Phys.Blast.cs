@@ -8,7 +8,9 @@ namespace Era.Sim;
 // 撒钢珠的（榴霰弹、定向雷）已经报过 Airburst，装药不到 0.3 千克就不再报 Boom，免得画两遍、响两声。Boom 事件：P 地点，A=弹种（−1 不是弹丸，比如殉爆、手榴弹）B=BurstDef 号 C=0 地面 1 空中 2 屋里 3 水里 4 埋在土里，F=当量千克，G=弹坑半径（0 没有坑）
 public sealed partial class Phys
 {
-    struct Bx { public Vector3 P, V; public short Burst, Ammo; public int Man, Un, In; public byte Fac, Mode; public float Due, Depth; }
+    struct Bx { public Vector3 P, V; public short Burst, Ammo; public int Man, Un, In; public byte Fac, Mode; public float Due, Depth, T0; }
+    // 按实际起爆顺序报告发射编队、出膛时刻和爆点。延期引信等到爆炸才报告。
+    internal event Action<int, float, Vector3> ShellBurst;
     readonly List<Bx> _bx = [], _timed = []; float[] _bd = new float[256], _ud = []; int[] _bi = new int[256]; readonly List<int> _ul = []; const int SEC = 72; readonly float[] _sec = new float[SEC];
     void InitBlast() { _ud = new float[B.Units.Count]; Array.Fill(_ud, 1e9f); _burnT = new float[B.M.N]; _burnU = new int[B.M.N]; _burnF = new byte[B.M.N]; }
 
@@ -19,6 +21,7 @@ public sealed partial class Phys
 
     void Burst(in Bx b)
     {
+        if (b.Ammo >= 0 && b.Man < 0) ShellBurst?.Invoke(b.Un, b.T0, b.P);
         var d = Db.Bursts[b.Burst]; var L = B.L; var M = B.M; var P = b.P; float gy = L.Y(P.X, P.Z), h = P.Y - gy, w = d.W, frag = d.NFrag * (d.FragEff > 0 ? d.FragEff : .3f); bool inside = b.In >= 0, air = !inside && h > 2;
         if (b.Mode == 4) { frag *= MathF.Exp(-b.Depth / .35f); w *= MathF.Exp(-b.Depth / 1.5f); } else if (b.Mode == 3) { frag *= .15f; w *= .6f; }        // 埋进土里、水里闷住了
         float cb = MathF.Cbrt(MathF.Max(1e-4f, w)), wg = !inside && h < .8f * cb + .3f ? w * 1.6f : w, R = 9.5f * cb, sup = MathF.Min(46, MathF.Min(18.9f * MathF.Pow(MathF.Max(1e-4f, w), .303f), 19 * MathF.Sqrt(w))); if (d.BallN > 60) { sup = 17; R = MathF.Max(R, 10); }    // R 和压制量照网页版折算成当量

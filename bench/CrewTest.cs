@@ -17,7 +17,7 @@ public static class CrewTest
     static readonly GameDb Db = GameDb.Get; static readonly PhysDb Ph = PhysDb.Get;
     public static int Run(string[] a)
     {
-        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); Tune(); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "mg" => MgT(), "zone" => Zone1(), "gun" => GunT(), "first" => FirstT(), "set" => SetT(), "tows" => Tows(), "tow" => TowT(), _ => 1 };
+        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); Tune(); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "mg" => MgT(), "zone" => Zone1(), "gun" => GunT(), "observe" => ObserveT(), "first" => FirstT(), "set" => SetT(), "tows" => Tows(), "tow" => TowT(), _ => 1 };
     }
 
     // 试校准系数：cal=迫击炮.SaK=1.5,xd_88.ReloadK=1.2（类名或者兵种号），临时乘在 phys/kinds.json 的结果上
@@ -61,6 +61,48 @@ public static class CrewTest
         string pose = G("pose", "stand"); int runs = Gi("runs", 6); Console.WriteLine($"对面的班{pose}着。每格：每分钟几发、每发打倒几个（网页版该是几个）、第 1、2、3、4 发以后的弹着平均离目标中心几米"); foreach (var k in Pickk("ww,w2,c6,c8").Where(k => !k.Mg && !k.Aag && k.Msl == null)) { var line = $"{k.Id,-7}{k.Label,-14}"; foreach (string ds in Gs("d", "150,300,600")) { float d = float.Parse(ds); if (d > k.Range || d < k.Near) continue; int sh = 0, hit = 0; double time = 0, web = 0; var off = new double[4]; var on = new int[4]; object l = new(); Parallel.For(0, runs, new ParallelOptions { MaxDegreeOfParallelism = Gi("n", 4) }, q => { var b = New(Two(k.Id, Foe0(k), d, (uint)(31 + q))); var U = b.Units; int n0 = U[1].N, s = 0, bo = 0; var r = new Rand(5, 0, q, Use.Setup); while (b.T < Gi("t", 90) && U[1].N > n0 / 2) { Meek(b, 1, pose); U[1].Sup = 0; b.Step(); foreach (var e in b.Events) { if (e.T is EvT.Gun or EvT.Launch && e.A == 0) { double v = 0; for (int m = 0; m < 40; m++) v += WebShell(k, b, U[1], d, Math.Min(4, s), ref r); s++; lock (l) web += v / 40; } if (e.T == EvT.Boom && e.F > .02f) { int c = Math.Min(3, bo++); lock (l) { on[c]++; off[c] += Math.Min(60, M0.Hyp(e.P.X - U[1].X, e.P.Z - U[1].Z)); } } } b.Events.Clear(); } lock (l) { sh += s; hit += n0 - U[1].N; time += b.T; } }); line += $" | {d,3} 米 {sh / time * 60,4:0.0} {(double)hit / Math.Max(1, sh):0.00}({web / Math.Max(1, sh):0.00}) {string.Join(" ", off.Select((v, i) => on[i] > 0 ? $"{v / on[i]:0}" : "—"))}"; } Console.WriteLine(line); }
         return 0;
     }
+    // 同一门炮连打两发，第二发出膛时首发仍在空中。只有能看见实际爆点的自己人才能报弹着。
+    static int ObserveT()
+    {
+        int bad = 0;
+        foreach (var mode in new[] { "炮组自观", "无人观察", "只有敌军", "盟军观察", "中途换点" })
+        {
+            bool ally = mode is "盟军观察" or "中途换点", change = mode == "中途换点";
+            var s = Many(Flat.id, 9, ("xu_81", 0, 450, 350, MathF.PI), ("xd_rif", 1, 450, -350, 0),
+                ("xu_rif", 2, 500, 0, -MathF.PI / 2));
+            s.Sight = mode == "炮组自观" ? 900 : 120;
+            if (mode == "无人观察" || mode == "炮组自观") s.Factions.RemoveAt(2);
+            else s.Factions[2].Team = ally ? 0 : 1;
+            var b = New(s); var u = b.Units[0]; var a = ((SquadBrain)u.Brain).Piece;
+            bool Aim(float z) => b.Cmd(u, new Order { T = Ord.Bomb, X = 450, Z = z, R = 2, House = -1, Target = -1 });
+            bool ok = Aim(0); int fired = 0, landed = 0, first = -1; float er = 0, el = 0;
+            while (b.T < 45 && landed < 2)
+            {
+                for (int i = 1; i < b.Units.Count; i++) Meek(b, i, "stand");
+                b.Step();
+                if (u.Out.Shots.Count > 0)
+                {
+                    fired++;
+                    if (fired == 1) { if (change) ok &= Aim(-45); a.P.Tm = 1; }
+                    else { ok &= landed == 0; a.P.Tm = 60; er = a.Er; el = a.El; }
+                }
+                foreach (var ev in b.Events) if (ev.T == EvT.Boom && ev.Fac == 0)
+                {
+                    landed++;
+                    if (landed == 1) first = a.Adj;
+                }
+                if (landed == 0) ok &= a.Adj == 0;
+                b.Events.Clear();
+            }
+            int want = mode switch { "无人观察" or "只有敌军" => 0, "中途换点" => 1, _ => 2 };
+            ok &= fired == 2 && landed == 2 && first == (want == 2 ? 1 : 0) && a.Adj == want
+                && (er != 0 || el != 0) && a.Er == er / (1 << want) && a.El == el / (1 << want);
+            if (!ok) bad++;
+            Console.WriteLine($"{(ok ? "  " : "! ")}{mode} 发射 {fired} 起爆 {landed} 首次起爆时校正 {first} 最终 {a.Adj}/{want}");
+        }
+        return bad == 0 ? 0 : 1;
+    }
+
     // 网页 sim.js 的 art 开局共用 4～12 秒。只数主武器，警戒兵可以先开枪。
     static int FirstT()
     {
