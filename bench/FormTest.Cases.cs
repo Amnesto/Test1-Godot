@@ -69,9 +69,37 @@ public static partial class FormTest
         foreach (var s in log.OrderBy(s => s).Take(14)) Console.WriteLine(s); Ok(arrive >= trips * .97f, $"{names.Length} 张图，{trips} 趟 800 米上下的行军，800 秒内到了 {arrive}"); Ok(lost < men * .01f, $"到了以后掉队 {lost}/{men} 人"); Ok(wet <= men * .02f, $"走进深水 {wet} 人次（每 2 秒数一次）"); Ok(bad == 0, $"坐标出错 {bad} 次，用时 {sw.Elapsed.TotalSeconds:0} 秒");
     }
 
+    // 两队中心连线没有被挡住，但大刀队五列中最左一列正好在枪手的瞄准线上。
+    static void FirePastFriends()
+    {
+        foreach (var (offset, z, blocked) in new[] { (1.56f, 0f, true), (2f, 0f, false), (1.56f, 50f, false) })
+        {
+            var b = VehTest.Mk("新奥尔良", 7,
+                new VehTest.Who("qg_inf", 0, -100, -40, 0, 1, Form.Line),
+                new VehTest.Who("qg_dao", 0, -100 + offset, z, 0, 20, Form.Line),
+                new VehTest.Who("jp_inf", 1, -100, 20, C.PI, 1, Form.Line));
+            var u = b.Units[0]; var f = b.Units[1]; var M = b.M; int m = u.O;
+            f.Will = b.Units[2].Will = u.Volley = false;
+            while (b.T < 5 && M.St[m] != Do.Aim) b.Step();
+            bool aimed = u.CanFire && u.Tgt == b.Units[2] && M.St[m] == Do.Aim;
+            float ammo = u.Ammo; M.Tm[m] = 0; u.Brain.Act();
+            if (!blocked)
+            {
+                Ok(aimed && u.Out.Shots.Count == 1, z > 20 ? "友军在目标后方，正常开火" : "射线从友军侧边经过，正常开火");
+                continue;
+            }
+            Ok(aimed && u.Out.Shots.Count == 0 && M.St[m] == Do.Aim && M.Tm[m] > 0 && M.Load[m] == 1 && u.Ammo == ammo,
+                "40 米外被友军侧翼挡住，保持瞄准，不消耗弹药");
+            for (int i = f.O; i < f.O + f.N0; i++) M.SetPose(i, Pose.Prone, b.T);
+            M.Tm[m] = 0; u.Brain.Act();
+            Ok(u.Out.Shots.Count == 1 && M.Load[m] == 0 && u.Ammo < ammo, "友军卧倒后能从头顶射过");
+        }
+    }
+
     // 射击：每发放倒几个和网页版公式比；一次齐射；身后的人不打自己人
     static void Fire()
     {
+        FirePastFriends();
         Shots("fr_line", ["ru_line"], [30, 60, 90, 120]); Shots("br_rifle", ["fr_line"], [60, 120, 170]); Shots("pe_arc", ["fr_line", "gk_hop", "ro_has"], [30, 60, 100]); Shots("en_long", ["fr_line", "gk_hop"], [40, 80, 130]); Shots("cr_xbow", ["ay_spear", "ay_bow"], [40, 80]); Shots("ro_vel", ["ay_bow", "ro_has"], [20, 35]);
         foreach (var (a, v) in new[] { ("fr_line", true), ("en_long", false), ("ro_vel", false), ("cr_turc", false) }) { var b = Two(a, "ay_bow", Math.Min(60, GameDb.Get.Kind[a].Range * .6f)); var U = b.Units; U[0].Volley = v; U[1].Will = false; int own = 0, foe = 0, sh = 0, vol = 0; float first = -1, last = -1; Run(b, 60, () => { U[1].Morale = 90; foreach (var e in b.Events) { if (e.T == EvT.Fall) { if (e.Fac == 0) own++; else foe++; } if (e.T == EvT.Volley) vol++; if (e.T is EvT.Shot or EvT.Arrow or EvT.Throw && e.A == 0) { sh++; if (first < 0) first = b.T; last = b.T; } } }); Ok(own == 0 && foe > 0, $"{U[0].K.Label}{(v ? " 齐射" : "")}：60 秒 {sh} 发{(v ? $"、{vol} 次齐射" : "")}，放倒对面 {foe}，误伤自己人 {own}"); }
         { var b = Two("fr_line", "ru_line", 60); var U = b.Units; U[0].Will = false; U[1].Will = false; int sh = 0; Run(b, 20, () => sh += b.Events.Count(e => e.T == EvT.Shot)); Ok(sh == 0, $"都下令不许开火：20 秒 {sh} 枪"); }

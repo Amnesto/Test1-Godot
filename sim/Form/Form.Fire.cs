@@ -73,14 +73,38 @@ public sealed partial class FormBrain
     {
         var M = B.M; var u = U; var e = u.Tgt; int j = e.Veh != null && e.N < 1 ? -1 : Aimed(m, e, u.Edge ? 14 : 4, .4f, u.Edge); if (j < 0) { M.Set(m, Do.Ready, B.T); return; } float da = M0.Wrap(MathF.Atan2(M.X[j] - M.X[m], M.Z[j] - M.Z[m]) - M.Dir[m]); if (!u.HorseArcher) M.Dir[m] = M0.Wrap(M.Dir[m] + Math.Clamp(da, -.09f, .09f));
         // 后几排的弓弩从前排头顶吊射；枪和前两排平着打，前头有自己人就等一等
-        int rank = F[i].S < SN ? S[F[i].S].R : 0; bool form = u.Form is Form.Line or Form.Column, high = Bow && form && rank >= 2; float d = M0.Hyp(M.X[j] - M.X[m], M.Z[j] - M.Z[m]); if (!high && !Jav && u.Form != Form.Garrison && M.In[m] < 0) { var a = new Vector3(M.X[m], M.Y[m] + W.MuzzleY, M.Z[m]); var b = new Vector3(M.X[j], M.Y[j] + 1.1f, M.Z[j]); if (!B.Phys.Clear(m, a, b)) { if (Bow) high = true; else { M.Tm[m] = .4f; return; } } }
+        int rank = F[i].S < SN ? S[F[i].S].R : 0; bool form = u.Form is Form.Line or Form.Column, high = Bow && form && rank >= 2; float d = M0.Hyp(M.X[j] - M.X[m], M.Z[j] - M.Z[m]);
+        if (!high && !Jav && u.Form != Form.Garrison && M.In[m] < 0)
+        {
+            var a = new Vector3(M.X[m], M.Y[m] + W.MuzzleY, M.Z[m]);
+            var b = new Vector3(M.X[j], M.Y[j] + 1.1f, M.Z[j]);
+            // 两队中心连线没挡住，个别枪手仍可能瞄着前队的侧翼。近处保留扇面检查，
+            // 远处只看实际枪口到瞄点的直线，和直射炮一样查到 100 米，散布后仍能误伤。
+            if (!B.Phys.Clear(m, a, b) || Gun && !B.Phys.Clear(m, Muzzle(m, W),
+                new(M.X[j], M.Y[j] + AimHeight(j), M.Z[j]), 0, 100))
+            {
+                if (Bow) high = true;
+                else { M.Tm[m] = .4f; return; }
+            }
+        }
         float k = u.HorseArcher && u.Speed > 1 ? MathF.Max(.5f, W.WalkF > 0 ? W.WalkF : .72f) : 1; if (u.Volley) k *= 1.06f; if (_gc is 3 or 5 or 13) k *= .82f; if (!Loose(m, W, j, e, high, k)) { M.Set(m, Do.Ready, B.T); return; } if (W.Key == "bola" && e.Horse && e.Big == BigK.No && B.Rng(m, Use.Fire, 7).P(.6f * MathF.Exp(-d / 52) * (e.Form == Form.Skirm ? .42f : 1))) { if (_bolaE != e) { _bolaE = e; _bola = 0; } _bola++; } // 石球缠马腿，物理里没有
         M.Set(m, Do.Fire, B.T); M.Tm[m] = .6f; M.Load[m] = 0; M.ShotT[m] = u.ShotT = B.T; if (Jav) { _darts--; M.Mag[m] = (short)Math.Max(0, M.Mag[m] - 1); } else u.Ammo -= 1f / u.N0;
     }
+    Vector3 Muzzle(int m, WeaponDef w)
+    {
+        var M = B.M; var (s, c) = MathF.SinCos(M.Dir[m]);
+        float y = M.Sta[m] switch { Pose.Crouch => w.MuzzleY * .7f, Pose.Prone => .35f, _ => w.MuzzleY };
+        return new(M.X[m] + s * w.MuzzleF, M.Y[m] + y, M.Z[m] + c * w.MuzzleF);
+    }
+    float AimHeight(int j) => B.M.Mnt[j] switch
+    {
+        Mount.Foot or Mount.Riding => B.M.Sta[j] switch { Pose.Prone => .2f, Pose.Crouch => .7f, _ => 1.1f },
+        Mount.Elephant => 2f, _ => 1.5f
+    };
     // 一发出手：按瞄准误差散开。k 是真正瞄准的机会要乘的数；wood 对面后排竖着长枪，三成标枪被枪杆拨落（物理里没有枪林）
     bool Loose(int m, WeaponDef w, int j, Unit e, bool high, float k, bool wood = false)
     {
-        var M = B.M; var u = U; var r = B.Rng(m, Use.Fire, 2); var (s, c) = MathF.SinCos(M.Dir[m]); bool crouch = M.Sta[m] == Pose.Crouch; var a = w.Ammo; var p = new Vector3(M.X[m] + s * w.MuzzleF, M.Y[m] + (crouch ? w.MuzzleY * .7f : M.Sta[m] == Pose.Prone ? .35f : w.MuzzleY), M.Z[m] + c * w.MuzzleF); float up = M.Mnt[j] switch { Mount.Foot or Mount.Riding => M.Sta[j] switch { Pose.Prone => .2f, Pose.Crouch => .7f, _ => 1.1f }, Mount.Elephant => 2f, _ => 1.5f }, dx = M.X[j] - p.X, dz = M.Z[j] - p.Z, er = 1 + w.Er * r.Gauss();
+        var M = B.M; var u = U; var r = B.Rng(m, Use.Fire, 2); var a = w.Ammo; var p = Muzzle(m, w); float up = AimHeight(j), dx = M.X[j] - p.X, dz = M.Z[j] - p.Z, er = 1 + w.Er * r.Gauss();
         if (dx * dx + dz * dz < .5f) return false; var q = new Vector3(p.X + dx * er, M.Y[j] + up, p.Z + dz * er); if (!B.Phys.Aim(a, p, q, new Vector3(M.Vx[j], 0, M.Vz[j]), high, out var v, out _)) { if (!high && Bow && B.Phys.Aim(a, p, q, default, true, out v, out _)) { } else return false; }
         float sup = M0.Clamp01(u.Sup / 100), pa = Math.Clamp(w.Pa * P.PaK * k * (Gun ? 1.1f : 1) * (1 - .75f * sup) * (1 - .35f * u.Fat) * (u.Morale < 40 ? .72f : 1), .02f, .97f), sa = w.Sa * P.SaK * (1 + .8f * sup) * (1 + .5f * u.Fat); bool ok = r.P(pa); float sg = ok ? sa : w.Su > 0 ? w.Su : .13f; sg = MathF.Sqrt(sg * sg + w.Sm * w.Sm); float L = v.Length(), h = MathF.Atan2(v.X, v.Z) + sg * r.Gauss(), el = MathF.Asin(Math.Clamp(v.Y / L, -1, 1)) + sg * r.Gauss() + (ok ? 0 : .05f); if (wood && r.P(.3f)) el -= .22f; el = Math.Clamp(el, -1.4f, 1.5f); var (se, ce) = MathF.SinCos(el); var (sh, ch) = MathF.SinCos(h); v = new Vector3(sh * ce, se, ch * ce) * L;
         u.Out.Shots.Add(new Shot { P = p, V = v, Ammo = (short)a.Id, Man = m, Un = u.Id, Tgt = e.Id, Fac = u.Fac, SkipVeh = -1, SkipBox = -1 }); u.Out.Evs.Add(new Ev { T = Gun && w == W ? EvT.Shot : w == Th || Jav ? EvT.Throw : EvT.Arrow, P = p, V = v, A = u.Id, B = m, C = a.Id, Fac = u.Fac }); return true;
