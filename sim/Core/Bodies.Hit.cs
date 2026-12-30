@@ -11,11 +11,11 @@ public sealed partial class Bodies
     public enum BigT : byte { Elephant, Chariot, Track, Wheel, Plane, Gun }
     public struct Big { public BigT T; public int Id, Man, Unit; public byte Team; public float X, Z, S, C, Hw, Hl, V, Mass, Pinc, Blade; public bool Mad; } // Man −1 不是士兵表里的；Pinc 躺在底下被碾过去一次伤亡的机会（大象：踩中 .75 × 落脚盖得住一半多点）；Blade 刀轮伸出多远
     public Big[] Bigs_ = new Big[64]; public int BigN => _bigN; int _bigN; bool[] _bigHit; readonly int[] _bigHead = new int[Grid.W * Grid.W]; int[] _bnBig = new int[256], _bnNext = new int[256], _bnCell = new int[256]; int _bn;
-    float[] _hitT, _dgT, _dgTry, _dgX, _dgZ, _refNext; int[] _hitS; short[] _refU; public float[] RefT;                          // RefT：这匹马到什么时候为止不肯往前
+    float[] _hitT, _dgT, _dgTry, _dgX, _dgZ, _refNext, _asT, _asS; int[] _hitS, _asB; short[] _refU; public float[] RefT;                          // RefT：这匹马到什么时候为止不肯往前
     bool[] _shy = []; public int Downs, Crushed, Refused, Went;                                                           // 统计：撞倒、踩死撞死、不肯冲的马、照样冲进去的马
     public bool Refusing(int i) => RefT[i] > B.T;
 
-    void InitHit() { int n = B.M.N; _bigHit = new bool[n]; _hitT = new float[n]; _hitS = new int[n]; _dgT = new float[n]; _dgTry = new float[n]; _dgX = new float[n]; _dgZ = new float[n]; _refNext = new float[n]; _refU = new short[n]; RefT = new float[n]; Array.Fill(_hitT, -9); Array.Fill(_dgT, -9); Array.Fill(_dgTry, -9); Array.Fill(_refNext, -9); Array.Fill(_refU, (short)-1); Array.Fill(RefT, -9); Array.Fill(_bigHead, -1); }
+    void InitHit() { int n = B.M.N; _bigHit = new bool[n]; _hitT = new float[n]; _hitS = new int[n]; _dgT = new float[n]; _dgTry = new float[n]; _dgX = new float[n]; _dgZ = new float[n]; _refNext = new float[n]; _refU = new short[n]; _asT = new float[n]; _asS = new float[n]; _asB = new int[n]; Array.Fill(_asT, -9); RefT = new float[n]; Array.Fill(_hitT, -9); Array.Fill(_dgT, -9); Array.Fill(_dgTry, -9); Array.Fill(_refNext, -9); Array.Fill(_refU, (short)-1); Array.Fill(RefT, -9); Array.Fill(_bigHead, -1); }
 
     // ---- 大家伙：先列出来，象和战车互相让开、挤出房屋，再登记到 4 米格子里 ----
     void Bigs()
@@ -64,9 +64,11 @@ public sealed partial class Bodies
             int bi = _bnBig[k]; ref var b = ref Bigs_[bi]; if (b.T == BigT.Gun && (b.Unit == _un[p] || down)) continue; bool horse = (_fl[p] & F_HORSE) != 0, foe = b.Team != _tm[p] || b.Mad; float dx = x - b.X, dz = z - b.Z, w = dx * b.S + dz * b.C, u = dx * b.C - dz * b.S, r = horse ? .60f : RF, hw = b.Hw + r, hl = b.Hl + r, V = MathF.Abs(b.V), wf = b.V < 0 ? -w : w, bl = V > 3 && foe ? b.Blade : 0, au = MathF.Abs(u), aw = MathF.Abs(w); if (au >= hw + bl || aw >= hl) continue;
             if (b.T is BigT.Track or BigT.Wheel && B.M.Deep[i] > 1.1f) continue;                                                                       // 蹲在深壕里，车从头上过去
             if (first && (down ? V > .8f && wf <= 0 && wf + V * C.DT > 0 && (foe || b.Man < 0) && Tread(b, au) : V > 2 && foe && wf > 0 && Fresh(i, b.Id))) { _imp[i] = -2 - bi; _impV[i] = V; } // wf：往车走的方向数
-            if (down || au >= hw) continue; _bigHit[i] = true; float du = hw - au, dw = hl - aw, su = u == 0 ? (i & 1) == 0 ? 1 : -1 : MathF.Sign(u); if (V > 1 && wf > 0 && du > .1f) { x += b.C * su * MathF.Min(du, .10f); z -= b.S * su * MathF.Min(du, .10f); if (dw < .8f) { float q = w < 0 ? -dw : dw; x += b.S * q; z += b.C * q; } } else if (du <= dw) { x += b.C * su * du; z -= b.S * su * du; } else { float sw = w >= 0 ? 1 : -1, sl = first ? .6f * M0.Hyp(_x0[p] - _px[p], _z0[p] - _pz[p]) : 0; x += b.S * sw * dw + b.C * su * sl; z += b.C * sw * dw - b.S * su * sl; }                   // 正面顶住的往近的一边滑过去
+            if (down || au >= hw) continue; _bigHit[i] = true; float du = hw - au, dw = hl - aw, su = u == 0 ? (i & 1) == 0 ? 1 : -1 : MathF.Sign(u); if (V > 1 && wf > 0 && du > .1f) { x += b.C * su * MathF.Min(du, .10f); z -= b.S * su * MathF.Min(du, .10f); if (dw < .8f) { float q = w < 0 ? -dw : dw; x += b.S * q; z += b.C * q; } } else if (du <= dw) { x += b.C * su * du; z -= b.S * su * du; } else { float sw = w >= 0 ? 1 : -1, sl = first ? Aside(i, b, su, _x0[p] - _px[p], _z0[p] - _pz[p]) : 0; x += b.S * sw * dw + b.C * sl; z += b.C * sw * dw - b.S * sl; }
         }
     }
+    // 正面顶住了，往一边绕：挑本来就在往那儿走的一边，没有偏向就挑近的；挑定了一直绕到过去为止，不然碰上斜停着的车会来回蹭、永远过不去。返回这一刻往旁边让多少米：横着至少走到步子的六成
+    float Aside(int i, in Big b, float su, float mx, float mz) { float t = B.T, l = M0.Hyp(mx, mz), q = mx * b.C - mz * b.S; if (_asT[i] < t - .5f || _asB[i] != b.Id) { _asB[i] = b.Id; _asS[i] = MathF.Abs(q) > .3f * l ? MathF.Sign(q) : su; } _asT[i] = t; float s = _asS[i]; return s * MathF.Max(0, .6f * l - q * s); }
     // 躺着的人（横竖不定，平均占半米到一米宽）会不会正在轮子、履带底下；大象的脚另按落脚的稀密折算
     static bool Tread(in Big b, float au) => b.T switch { BigT.Elephant => au < b.Hw, BigT.Chariot => au > .25f && au < b.Hw + .15f, BigT.Plane => true, _ => au > b.Hw - .95f };
     // 同一个撞人的，一秒之内对同一个站着的人只算一次；不同的至少隔 .25 秒
