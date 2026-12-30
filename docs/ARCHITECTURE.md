@@ -58,6 +58,72 @@
 - 全局着色器参数由 `SkyPart` 建和更新（`src/View/Globals.cs`）：`g_time g_wind g_sun g_suncol g_night g_wet g_snow g_noise g_soil g_dust`。
 - 画面目标：和网页版一样或者更好。2560×1440、RTX 5070 Ti、一万人的场面不低于 60 帧。
 
+### 开场以前发生的事
+
+画面可能比战斗晚打开（`t=` 预演、菜单背后的仗、换画质）。规矩：
+
+- `SimHost.Past` 是接手以前的事件。`Stage.Open` 照着更新 `Ground`，把留痕迹的挑进 `Stage.Past`（弹坑、焦痕、火、照明弹、插着的箭、血），把近 36 秒冒过烟的放进 `Stage.Fresh`。部件在 `Load` 里照着补，**不当新事件播**（没有声音、没有闪光）。
+- 换画质：`Stage.Old` 是被换下来的那一份，`Load` 期间还活着，可以拷它的贴图（草的磨损就是这么来的）。换之前等 `Host.Quiet`，换上去那一帧 `Follow(old)` 接过还没播的事件。
+- 部件之间只有这几处直接读：`HousePart.Smokes`（烟囱、营火，`On` 假就别冒）和 `HousePart.Puffs`（这一帧倒塌扬出的尘烟，`C` 是颜色）给 `FxPart`；`RigPart.Seats` 给 `TroopPart`（所以顺序是 House → Rig → Troop → Fx）；`SkyPart.Lamp` 是太阳那盏灯；`TroopPart.Muzzle(man)` 给特效和声音。
+- 坐在车里、飞机里、骑在拉炮马上的人由 `RigPart.Seats` 决定画在哪：脑子要把他们的 `M.St` 写成 `Do.Off`，否则会画两遍。
+
+几份画面可以同时活着（旧的没收完、新的已经在读），所以共用的东西要数着人头放：模型 `RigLib.Open/Close`，草木网格 `Trees.Open/Close`，兵种 `Assets.Hold/Release`；着色器一律用 `Assets.Gd("文件名")` 或 `Assets.Code(代码)` 拿，只建一次，谁也不许自己 `Dispose`。主线程等后台任务用 `Assets.Join`（边等边清渲染队列，直接 `Wait` 会互相等死）。
+
+### 事件表
+
+字段名见 `sim/Core/Events.cs`。`P` 地点（世界坐标，都要填，除非写着“不用”），`V` 速度或方向。A、B、C 没有就填 −1，**不要留 0**（0 是第 0 队、第 0 个人、第 0 种弹）。
+
+**已经有人发的**（物理、地形、规则）：
+
+| 事件 | 谁发 | 字段 | 画面 | 声音 |
+|---|---|---|---|---|
+| Impact | Phys.Settle | A 打中什么：1 地 2 水 3 墙 4 树干 5 石头 6 矮墙沙袋 8 车壳；B 弹丸号 C 弹种 V 速度 F 剩余能量 J；G 0 停住 1 穿过去 | Fx；插着的箭 | 有 |
+| Ricochet | Phys.Settle | A 1 地 2 水（或硬物）C F，V 弹开后的速度 | Fx | 有 |
+| Splash | Phys.Settle | C F，G 口径 | Fx、Water | 有 |
+| HitMan、HitShield | Phys.Settle、Phys.Melee | A 编队 B 人 C 弹种（−1 是白刃）V F，G 部位（HitShield：1 穿透） | Fx（血、插箭）、Troop | 有 |
+| Clash | Phys.Melee | A 编队 B 人（砍车时 −1） | Fx | 有 |
+| Fall | Battle.Hurt | A 编队 B 人 | Fx、Troop | 有 |
+| Neigh | Bodies.Hit | A 编队 B 人 | 无 | 有 |
+| Boom | Phys.Blast | A 弹种（−1 没有）B `Bursts` 号 C 0 地面 1 空中 2 屋里 3 水里 4 埋着；F 当量千克 G 坑半径 | Fx、草木、人躲 | 有 |
+| Airburst | Phys.Settle | A 编队 C 弹种 F 千克 G 弹子数 V | Fx、人躲 | 有 |
+| Fire | Phys.Blast（Heat） | A 编队 F 半径 G 烧几秒；V 长度大于 2 是喷火器的一道，落在 P+V | Fx、草木 | 有 |
+| FireOut、Ignite、WallHit、PanelFall、RoofFall、Raze、Core、Crater、WireCut、PillHit、FortWall、WallCut、TreeFall | LandState | 见 Events.cs，`LandState.Apply` 照做 | 地面、草木、房子、Fx | 有（Crater 没有，炸声已经响过） |
+| Flare | Sight.Look | A 编队 P 打开的地方（95 米高）V 飘的速度 F 亮几秒 | Fx | 有 |
+| Capture、Over、Msg | Rules | 见 Events.cs | 界面 | Capture、Over 有 |
+| Goal | Rules/Goals.cs | 见 Events.cs。界面画的圈直接读快照里的 `Goals`，不靠它 | 无 | 无 |
+
+**还没有人发的，写脑子的人要发**（画面、声音、界面都已经接好，字段照这里填）：
+
+| 事件 | 什么时候 | 字段 |
+|---|---|---|
+| Shot | 一个人放一枪、射一箭（在他自己的 `U.Out` 里）；车上机枪、飞机机炮每发也用它 | A 编队 B 人（车、飞机上的武器 −1）C 弹种 P 枪口 V 出口方向（长度不限）|
+| Gun | 一门炮、坦克主炮响一次 | A 编队 B 第几门 C 弹种 P 炮口 V 方向；霰弹 S="can" F=弹子数 |
+| Launch | 火箭筒、导弹、迫击炮、枪榴弹、机载火箭离架 | A 编队 B 人（没有人 −1）C 弹种 P V。发了它就不要再发 Shot |
+| Throw | 标枪、投石、手榴弹脱手 | A 编队 B 人 C 弹种 P V。喷火器喷一下：S="flame" F=射程米 V=方向，另外调 `Phys.Heat` |
+| Volley | 军官喊齐射，那一刻一次 | A 编队 P 队伍中心 |
+| Arrow | 弓队齐射的一声，不是每支箭（每支发 Shot） | A 编队 B 随便一个射手 C 弹种 P V |
+| HullHit | 打在车壳上没穿 | A 被打的编队 C 弹种 F 口径毫米 P 弹着点 V 来的速度 |
+| HullPen | 打穿 | 同 HullHit；弹孔另记进 `VehRec.Holes`（车身坐标），晚打开的画面靠它补 |
+| HullDead | 车不行了，一次 | A 编队 P |
+| Cookoff | 弹药殉爆，炮塔掀飞 | A 编队 P。另外调 `Phys.Explode` |
+| TrackOff | 履带、轮子断了 | A 编队 P V 朝外 |
+| Bail | 车组弃车 | A 编队 P 舱口。之后把活着的人放到车外 |
+| AirHit | 打中飞机 | A 编队 B 第几架 P V F 口径毫米 |
+| AirDead | 飞机打坏了，开始往下掉，每架一次 | A 编队 B 第几架 P V 当时的速度 |
+| Bomb | 炸弹脱钩 | A 编队 B 第几架 C 弹种 P V |
+| Eject | 跳伞、弹射 | A 编队 P |
+| Break、Rally | 士气垮了、又整好队 | A 编队 P 队伍中心（不填按编队位置算） |
+| General | 将军、连长倒下 | A 编队 P |
+| Charge | 开始冲锋的那一刻 | A 编队 P |
+| Horn | 吹号、敲鼓下令 | A 编队 |
+| Cheer | 打赢了欢呼 | A 编队 |
+| Scream | 受伤没死的人喊 | A 编队 B 人 P |
+| Trumpet | 大象受惊、冲锋时叫 | A 编队 B 象上随便一个人（−1 就是第一头）P |
+| Door | 门被撞开、炸开 | A 房屋 P 门口 V 朝里 |
+| Kick | 踹门一下（没开） | A 编队 B 人 P 门口 V 朝里 |
+| Chip | 命令执行不了，要告诉玩家为什么 | A 编队 C=(int)Why，或者 S=文字。不用 P |
+
+每一发弹丸都要有对应的 Shot、Gun、Launch 或 Throw，不然天上凭空飞出弹来；反过来，发了事件一定要真的 `Phys.Fire`。
 ## 6. 命令行
 
 ```

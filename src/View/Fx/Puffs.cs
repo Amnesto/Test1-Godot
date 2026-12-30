@@ -26,8 +26,8 @@ public sealed class Puffs
 
     public void Load3D(Rid scenario, FxEnv env)
     {
-        _dev = RenderingServer.GetRenderingDevice(); _sa = Assets.Tex("tex/smoke_a.webp"); _sb = Assets.Tex("tex/smoke_b.webp"); _sd = Assets.Tex("tex/smoke_d.webp"); _sh = GD.Load<Shader>("res://shaders/fx_puff.gdshader"); _mat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_mat, _sh.GetRid()); RenderingServer.MaterialSetRenderPriority(_mat, 20);
-        RenderingServer.MaterialSetParam(_mat, "sa", _sa.GetRid()); RenderingServer.MaterialSetParam(_mat, "sb", _sb.GetRid()); RenderingServer.MaterialSetParam(_mat, "sd", _sd.GetRid()); RenderingServer.MaterialSetParam(_mat, "dst", env.Dst); RenderingServer.MaterialSetParam(_mat, "soi", env.Soi); env.Use(_mat);
+        _dev = RenderingServer.GetRenderingDevice(); _sa = Assets.Tex("tex/smoke_a.webp"); _sb = Assets.Tex("tex/smoke_b.webp"); _sd = Assets.Tex("tex/smoke_d.webp"); _sh = Assets.Gd("fx_puff"); _mat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_mat, _sh.GetRid()); RenderingServer.MaterialSetRenderPriority(_mat, 20);
+        RenderingServer.MaterialSetParam(_mat, "sa", _sa.GetRid()); RenderingServer.MaterialSetParam(_mat, "sb", _sb.GetRid()); RenderingServer.MaterialSetParam(_mat, "sd", _sd.GetRid()); RenderingServer.MaterialSetParam(_mat, "dst", env.Dst); RenderingServer.MaterialSetParam(_mat, "soi", env.Soi);
         _mesh = FxMesh.Quad(1); _mm = RenderingServer.MultimeshCreate(); RenderingServer.MultimeshSetMesh(_mm, _mesh); RenderingServer.MultimeshAllocateData(_mm, _p.Length, RenderingServer.MultimeshTransformFormat.Transform3D, false, true); _rd = RenderingServer.MultimeshGetBufferRdRid(_mm);
         _ins = RenderingServer.InstanceCreate2(_mm, scenario); RenderingServer.InstanceGeometrySetMaterialOverride(_ins, _mat); RenderingServer.InstanceGeometrySetCastShadowsSetting(_ins, RenderingServer.ShadowCastingSetting.Off); RenderingServer.InstanceSetCustomAabb(_ins, new Aabb(-3000, -500, -3000, 6000, 3000, 6000)); RenderingServer.InstanceSetVisible(_ins, false);
     }

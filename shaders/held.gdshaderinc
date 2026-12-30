@@ -3,7 +3,8 @@
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D bn : filter_nearest, repeat_disable, hint_default_black; uniform float wet = 0.0; uniform float snow = 0.0;
-global uniform sampler2D g_noise : filter_linear_mipmap, repeat_enable; global uniform vec4 g_soil; global uniform vec4 g_dust;
+#include "res://shaders/shade.gdshaderinc"
+global uniform vec4 g_soil; global uniform vec4 g_dust;
 varying vec3 vl; varying vec3 vm; varying vec4 vc; varying flat float vs;
 
 void row(int r, float w, inout vec4 a, inout vec4 b, inout vec4 c) { a += texelFetch(bn, ivec2(BONE * 3, r), 0) * w; b += texelFetch(bn, ivec2(BONE * 3 + 1, r), 0) * w; c += texelFetch(bn, ivec2(BONE * 3 + 2, r), 0) * w; }
@@ -37,5 +38,5 @@ void fragment() {
 	if (k1 > 0.01 && h > 0.0) { N = normalize(mix(N, grain(N, P, h), k1 * 0.9)); }
 	ro = max(ro, mix(0.1, 0.45, smoothstep(8.0, 60.0, D))); if (wet > 0.0) { c *= 1.0 - 0.2 * wet * (1.0 - me); ro = mix(ro, ro * 0.6, wet * 0.7); }
 	if (snow > 0.0) { float q = smoothstep(0.55, 0.9, (INV_VIEW_MATRIX * vec4(G, 0.0)).y) * snow * 0.5; c = mix(c, vec3(0.70, 0.73, 0.78), q); me *= 1.0 - q; }
-	ALBEDO = clamp(c, 0.0, 1.0); METALLIC = me; ROUGHNESS = clamp(ro, 0.08, 1.0); SPECULAR = 0.45; NORMAL = N;
+	ALBEDO = clamp(c, 0.0, 1.0); METALLIC = me; ROUGHNESS = clamp(ro, 0.08, 1.0); SPECULAR = 0.45; NORMAL = N; SHADE
 }

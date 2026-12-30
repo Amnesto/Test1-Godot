@@ -43,16 +43,16 @@ public sealed partial class FxPart : IPart
     public void Prepare(Stage s) { _s = s; Smoke = new Puffs(s.Q.Smoke); Smoke.Prepare(s.Land); Chunks = new Chunks(s.Q.Debris); PrepProj(); }
     public void Load(Stage s)
     {
-        _s = s; Env.Open(s); Smoke.Load3D(s.Scenario, Env); Lamps.Load(s.Scenario, Env, Smoke.Mat, s.Q.Level); Chunks.Load(s.Scenario); LoadProj(s); LoadFires(s); LoadAmbient(s); _t = s.T; _open = true;
+        _s = s; Env.Open(s); Smoke.Load3D(s.Scenario, Env); Lamps.Load(s.Scenario, Env, Smoke.Mat, s.Q.Level); Chunks.Load(s.Scenario); LoadProj(s); LoadFires(s); LoadAmbient(s); _t = s.T; _open = _warm = true; Recall(s);
     }
 
     public void Frame(Stage s)
     {
         if (!_open) return; long c0 = System.Diagnostics.Stopwatch.GetTimestamp(); float t = s.T; if (t < _t - .5f || t > _t + 20) { Smoke.Clear(); Lamps.Clear(); _t = t; } _g = Math.Clamp(t - _t, 0, .15f); _t = t; _far = s.Q.Far * s.Fovk; Env.Frame(s, t); Lamps.Begin(Env, t); Shake *= MathF.Exp(-5 * _g); _bl *= MathF.Exp(-_g / 6);
-        foreach (var e in s.Events) On(e);
+        if (_warm) { _warm = false; Warm(s); } foreach (var e in s.Events) On(e); FromHouse(s);
         Fires(s); Tread(s); Fly(s); Ambient(s); Chunks.Frame(t, s); Smoke.Frame(s, Env, t); Lamps.End(s); Ms = (float)System.Diagnostics.Stopwatch.GetElapsedTime(c0).TotalMilliseconds;
     }
-    public void Unload(Stage s) { if (!_open) return; _open = false; FreeAmbient(); FreeProj(); Chunks.Free(); Lamps.Free(); Smoke.Free(); }
+    public void Unload(Stage s) { _hearth.Clear(); _src = null; if (!_open) return; _open = false; FreeAmbient(); FreeProj(); Chunks.Free(); Lamps.Free(); Smoke.Free(); }
 
     static float Dist(Vector3 a, Vector3 b) => a.DistanceTo(b);
     float Eye(Vector3 p) => Dist(p, _s.Eye) / _far;                              // 折算过的距离：画质低、视角宽时显得更远
@@ -78,7 +78,7 @@ public sealed partial class FxPart : IPart
             case EvT.Boom: { var a = Ammo(e.A); var b = a is { Burst: >= 0 } ? PhysDb.Get.Bursts[a.Burst] : null; b ??= (uint)e.B < PhysDb.Get.Bursts.Length ? PhysDb.Get.Bursts[e.B] : null; Blast(P, e.F > 0 ? e.F : b?.W ?? 1, d, b, e.C); break; }
             case EvT.Airburst: { var a = Ammo(e.C) ?? Ammo(e.A); var b = a is { Burst: >= 0 } ? PhysDb.Get.Bursts[a.Burst] : null; Airburst(P, V, e.F > 0 ? e.F : b?.W ?? .3f, b, a); break; }
             case EvT.Fire: GroundFire(P, e.F > 0 ? e.F : 1.5f, e.G > 0 ? e.G : 12, V); break;
-            case EvT.FireOut: OutFire(P, e.F > 0 ? e.F : 2); break;
+            case EvT.FireOut: if (e.A < 0) OutFire(P, e.F > 0 ? e.F : 2); break;
             case EvT.WallHit: WallHit(e, P, d, v); break;
             case EvT.PanelFall: PanelFall(e); break;
             case EvT.RoofFall: RoofFall(e.A); break;
@@ -97,7 +97,7 @@ public sealed partial class FxPart : IPart
             case EvT.Bomb: break;                                                // 落下的炸弹由 Fly 画
             case EvT.Flare: Flare(P, V, e.F); break;
             case EvT.Eject: for (int i = 0; i < 9; i++) Smoke.Add(P + Rv(.6f), new Vector3(C() * 3, 1 + R() * 3, C() * 3), 1.2f + R(), .25f, 1.2f, i % 3 == 0 ? Puffs.Flame : Puffs.White, .5f, _t); break;
-            case EvT.Chip: Chips(P, V, 6); break;
+            case EvT.Chip: break;                                                // 界面在编队头上冒的字，没有地点
             case EvT.Door: case EvT.Kick: if (Eye(P) < 200) { int n = e.T == EvT.Kick ? 2 : 9; for (int i = 0; i < n; i++) Smoke.Add(P + new Vector3(C() * .8f, .9f + C() * 1.4f, C() * .8f), new Vector3(C() * 1.6f, R() * .8f, C() * 1.6f), .7f + R() * .8f, .10f, n == 2 ? .35f : .8f, Puffs.Dust, .22f, _t); if (n > 2) Chips(P + new Vector3(0, 1, 0), V, 5); } break;
             case EvT.TreeFall: TreeFall(e, V); break;
             case EvT.Neigh: case EvT.Scream: break;                              // 只有声音

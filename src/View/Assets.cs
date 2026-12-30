@@ -44,13 +44,17 @@ public sealed class KindAsset
 
 public static class Assets
 {
-    public static readonly Dictionary<string, AnimSet> Anims = []; static readonly ConcurrentDictionary<string, Task<KindAsset>> _kinds = new(); static readonly Dictionary<string, Shader> _sh = []; static readonly object _lk = new(); static ImageTexture _noise; static int _fine;
+    public static readonly Dictionary<string, AnimSet> Anims = []; static readonly ConcurrentDictionary<string, Task<KindAsset>> _kinds = new(); static readonly Dictionary<string, Shader> _sh = []; static readonly object _lk = new(); static ImageTexture _noise; static int _fine; internal static ImageTexture Noise => _noise;
     static readonly Regex Bare = new("^(rw|eg|ht|my|el|az|zu|gk|mk|pe|ro|ca|se|ga|ri|de)_|_(maa|tlax|nnc)$"), Med = new("^(rw|eg|ht|my|yi|zw|nv|el|ji|cu|jn|bk_kab|gk|mk|pe|qn|zo|ro|ca|se|ga|ri|pa|de|ha|xn|mf|um|vk|ag|nm|tg|cr|ay|mo|sg|en|fq|ot|mg)_");
     static readonly Dictionary<string, float> Mus = new() { ["xb"] = .10f, ["xf"] = .22f, ["xd"] = .05f, ["xu"] = .03f, ["xi"] = .16f, ["xr"] = .14f, ["xj"] = .20f, ["xc"] = .05f, ["va"] = .04f, ["vb"] = .09f, ["vr"] = .05f, ["vc"] = .02f, ["vn"] = .02f, ["za"] = .05f, ["zb"] = .07f, ["zr"] = .08f, ["zc"] = .02f };
     static readonly string[] TierName = ["k1", "k0", "l0", "l1", "l2", "l3"];
 
+    // 着色器的公用段先在主线程读好、一直留着。后台线程编着色器时引擎会去读 #include；几个线程同时读同一个、主线程又正等着它们，就互相等死（人的着色器加上公用雾以后必现）
+    static readonly string[] Incs = ["globals", "tree_env", "sky", "shade", "soldier", "held", "rig", "house", "wire", "debris", "tree", "grass", "crop", "rock", "ground", "flag"]; static readonly List<ShaderInclude> _inc = [];
+
     public static void Init()
     {
+        foreach (var n in Incs) _inc.Add(ResourceLoader.Load<ShaderInclude>($"res://shaders/{n}.gdshaderinc") ?? throw new Exception("着色器读不出来 " + n));
         _noise = Tex("tex/noise.webp"); RenderingServer.GlobalShaderParameterAdd("g_noise", RenderingServer.GlobalShaderParameterType.Sampler2D, _noise);
         RenderingServer.GlobalShaderParameterAdd("g_soil", RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(.225f, .162f, .099f, 0));
         RenderingServer.GlobalShaderParameterAdd("g_dust", RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(.62f, .52f, .40f, 0));
@@ -80,10 +84,16 @@ public static class Assets
     // near 2 近 1 中 0 远；kind 0 人 1 马 2 炮
     static Shader Sh(int kind, int near) => Code($"soldier{kind},{near}", $"shader_type spatial;\n#define KIND {kind}\n#define NEAR {near}\n#include \"res://shaders/soldier.gdshaderinc\"\n");
     // 同一段着色器只编一次；退出时统一释放
+    internal static Shader Code(string code) => Code(code, code);
+    internal static Shader Gd(string n) { lock (_lk) { if (!_sh.TryGetValue("/" + n, out var s)) _sh["/" + n] = s = ResourceLoader.Load<Shader>($"res://shaders/{n}.gdshader") ?? throw new Exception("着色器读不出来 " + n); return s; } } // 着色器文件。几份画面共用一个，谁也不许自己释放
     internal static Shader Code(string key, string code) { lock (_lk) { if (!_sh.TryGetValue(key, out var s)) _sh[key] = s = new Shader { Code = code }; return s; } }
 
     // 兵种包的名字；“名字@动作组”是同一个人换一组动作（例如炮手骑在拉炮的马上：fr_art@drv）
     public static Task<KindAsset> Kind(string k) => _kinds.GetOrAdd(k, k => Task.Run(() => Load(k)));
+    // 有画面要用：读的时候就占着，免得上一仗收场时把刚读好的清掉。用完 Release
+    static readonly Dictionary<string, int> _hold = []; static readonly object _kl = new();
+    internal static Task<KindAsset> Hold(string k) { lock (_kl) { _hold[k] = _hold.GetValueOrDefault(k) + 1; return Kind(k); } }
+    internal static void Release(string k) { lock (_kl) if (_hold.TryGetValue(k, out int n)) { if (n > 1) _hold[k] = n - 1; else _hold.Remove(k); } }
     public static bool Has(string k) { int a = k.IndexOf('@'); return File.Exists(D($"units/{(a < 0 ? k : k[..a])}.u")); }
 
     static async Task<KindAsset> Load(string k)
@@ -168,11 +178,19 @@ public static class Assets
     // 把没人用的兵种从显存里清掉。Troops.Add 记一次使用，Troops.Free 减掉
     public static void Sweep(bool all = false)
     {
-        for (int pass = 0; pass < 2; pass++) foreach (var (k, t) in _kinds.ToArray()) { bool sub = k.Contains('@'); if (sub != (pass == 0)) continue; if (!t.IsCompleted) { if (!all) continue; try { t.Wait(); } catch (AggregateException) { } } if (!t.IsCompletedSuccessfully) { _kinds.TryRemove(k, out _); continue; } if (!all && t.Result.Refs > 0) continue; _kinds.TryRemove(k, out _); Drop(t.Result); }
+        lock (_kl) for (int pass = 0; pass < 2; pass++) foreach (var (k, t) in _kinds.ToArray())
+        {
+            bool sub = k.Contains('@'); if (sub != (pass == 0)) continue; if (!t.IsCompleted) { if (!all) continue; Join(t); } if (!t.IsCompletedSuccessfully) { _kinds.TryRemove(k, out _); continue; }
+            if (!all && (t.Result.Refs > 0 || _hold.ContainsKey(k) || !sub && _kinds.Any(q => !q.Value.IsCompleted && q.Key.StartsWith(k + "@")))) continue; _kinds.TryRemove(k, out _); Drop(t.Result);   // 变体还在读的时候，它借用的那一份也不能动
+        }
     }
+    // 主线程等一个后台任务。后台可能正等主线程去执行它排进渲染队列的命令，干等就互相等死，所以边等边清队列
+    public static bool Join(Task t) { while (!t.IsCompleted) { RenderingServer.ForceSync(); Task.WaitAny([t], 2); } return t.IsCompletedSuccessfully; }
+    // g_noise 不撤：引擎关门时自己会清（Main::cleanup 里的 global_shader_parameters_clear），先撤反而让还没放掉的材质报错。
+    // 最后收一次垃圾：没人要的贴图、着色器要是留给终结线程，会和引擎关门撞在一起
     static void Quit()
     {
-        Sweep(true); foreach (var a in Anims.Values) F(ref a.Tex); Anims.Clear(); lock (_lk) { foreach (var s in _sh.Values) s.Dispose(); _sh.Clear(); }
-        RenderingServer.GlobalShaderParameterRemove("g_noise"); _noise?.Dispose(); _noise = null;
+        Sweep(true); foreach (var a in Anims.Values) F(ref a.Tex); Anims.Clear(); lock (_lk) { foreach (var s in _sh.Values) s.Dispose(); _sh.Clear(); foreach (var s in _inc) s.Dispose(); _inc.Clear(); }
+        _noise?.Dispose(); _noise = null; GC.Collect(); GC.WaitForPendingFinalizers(); RenderingServer.ForceSync();
     }
 }

@@ -18,7 +18,7 @@ public sealed partial class FxPart
         if (kd == 2 && sky == Sky.Mist) am = .4f; if (sky is Sky.Rain or Sky.Snow && (s.Rain > 0 || s.Snow > 0)) kd = -1;   // 天空部件报了雨雪量就是它自己在画，这里不重复
         if (kd >= 0 && am > 0)
         {
-            int n = kd switch { 0 => Lv(1300, 3000, 5000, 7000), 1 => Lv(1800, 4500, 8000, 12000), _ => Lv(50, 110, 110, 160) }; _fSh = GD.Load<Shader>("res://shaders/fx_fall.gdshader"); _fMat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_fMat, _fSh.GetRid()); RenderingServer.MaterialSetRenderPriority(_fMat, 22); RenderingServer.MaterialSetParam(_fMat, "kd", kd); RenderingServer.MaterialSetParam(_fMat, "am", am); Env.Use(_fMat);
+            int n = kd switch { 0 => Lv(1300, 3000, 5000, 7000), 1 => Lv(1800, 4500, 8000, 12000), _ => Lv(50, 110, 110, 160) }; _fSh = Assets.Gd("fx_fall"); _fMat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_fMat, _fSh.GetRid()); RenderingServer.MaterialSetRenderPriority(_fMat, 22); RenderingServer.MaterialSetParam(_fMat, "kd", kd); RenderingServer.MaterialSetParam(_fMat, "am", am);
             _fMesh = FxMesh.Quad(1); _fall = new Row16<Row>(_fMesh, _fMat, s.Scenario, n, new Aabb(-9000, -9000, -9000, 18000, 18000, 18000)); for (int i = 0; i < n; i++) _fall.Add().A = new V4(R(), R(), R(), R()); _fall.Flush();
         }
         Birds(s, gp);
@@ -36,7 +36,7 @@ public sealed partial class FxPart
         if (s.Land.Sea != null || H("hol")) { At("gull", 16, 70, 30); At("gull", 10, 45, 22); } if (H("des,dry,mes,step,veld,mx,and,med,cri")) { At("kite", 5, 75, 85); At("kite", 3, 60, 70); } if (!H("des")) At(H("med,mes,mx,sch,jp") ? "dove" : "crow", H("snow,win") ? 34 : 22, 58, 34); if (H("eu,aut,win,snow,eng,hol,nch,loe,cri")) At("crow", 18, 80, 48); if (H("sch,jp,hol")) At("stork", 7, 95, 40);
         if (L.Count == 0) return; var P = new List<Vector3>(); var U = new List<Vector2>(); var N = new List<Vector3>(); var I = new List<int>(); void Q(params (float x, float y, float z, float w)[] v) { int o = P.Count; foreach (var a in v) { P.Add(new(a.x, a.y, a.z)); U.Add(new(a.w, 0)); N.Add(Vector3.Up); } for (int i = 2; i < v.Length; i++) I.AddRange([o, o + i - 1, o + i]); }
         Q((0, .01f, .27f, 0), (-.045f, 0, .10f, 0), (-.05f, 0, -.10f, 0), (0, .02f, -.12f, 0), (.05f, 0, -.10f, 0), (.045f, 0, .10f, 0)); Q((0, .01f, -.10f, 0), (-.085f, 0, -.33f, 0), (.085f, 0, -.33f, 0)); foreach (int g in (int[])[1, -1]) { Q((.035f * g, 0, .10f, 0), (.035f * g, 0, -.09f, 0), (.33f * g, 0, -.07f, .5f), (.33f * g, 0, .12f, .5f)); Q((.33f * g, 0, .12f, .5f), (.33f * g, 0, -.07f, .5f), (.68f * g, 0, -.10f, 1.1f), (.60f * g, 0, .03f, 1)); }
-        _bMesh = FxMesh.Make(P.ToArray(), I.ToArray(), U.ToArray(), N.ToArray()); _bSh = GD.Load<Shader>("res://shaders/fx_bird.gdshader"); _bMat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_bMat, _bSh.GetRid()); _birds = new Row16<Row>(_bMesh, _bMat, s.Scenario, L.Count); foreach (var r in L) _birds.Add() = r; _birds.Flush();
+        _bMesh = FxMesh.Make(P.ToArray(), I.ToArray(), U.ToArray(), N.ToArray()); _bSh = Assets.Gd("fx_bird"); _bMat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_bMat, _bSh.GetRid()); _birds = new Row16<Row>(_bMesh, _bMat, s.Scenario, L.Count); foreach (var r in L) _birds.Add() = r; _birds.Flush();
     }
 
     void Ambient(Stage s)

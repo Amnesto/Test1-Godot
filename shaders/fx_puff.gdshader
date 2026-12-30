@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, ambient_light_disabled, fog_disabled, skip_vertex_transform;
 // 烟、尘、土、水、火、火星。运动全在这里按时间算；每粒 16 个数：出生点+时刻，初速+寿命，起始大小+最终大小+转角+种类，浓度+随机数+被别的烟挡掉多少太阳+扬起高度
 // 种类：0 白烟 1 土块 2 湿土 3 尘 4 灰烟 5 黄绿烟 6 水 7 火苗 8 土柱 9 黑烟 10 血雾 11 火星 12 火球 13 飘着的余烬 14 碎屑
-#include "res://shaders/fx_env.gdshaderinc"
+#include "res://shaders/globals.gdshaderinc"
 uniform sampler2D sa : filter_linear_mipmap, repeat_disable;
 uniform sampler2D sb : filter_linear_mipmap, repeat_disable;
 uniform sampler2D sd : filter_linear_mipmap, repeat_disable;
@@ -26,7 +26,7 @@ vec3 albedo(int k, float seed) {
 
 void vertex() {
 	vec4 A = vec4(MODEL_MATRIX[0][0], MODEL_MATRIX[1][0], MODEL_MATRIX[2][0], MODEL_MATRIX[3][0]), B = vec4(MODEL_MATRIX[0][1], MODEL_MATRIX[1][1], MODEL_MATRIX[2][1], MODEL_MATRIX[3][1]), C = vec4(MODEL_MATRIX[0][2], MODEL_MATRIX[1][2], MODEL_MATRIX[2][2], MODEL_MATRIX[3][2]), D = INSTANCE_CUSTOM;
-	int kd = int(C.w + .5); float t = max(tm - A.w, 0.), k = t / B.w, seed = D.y; vec3 cam = CAMERA_POSITION_WORLD, p, vel = B.xyz;
+	int kd = int(C.w + .5); float t = max(g_time - A.w, 0.), k = t / B.w, seed = D.y; vec3 cam = CAMERA_POSITION_WORLD, p, vel = B.xyz;
 	bool sm = kd == 0 || kd == 3 || kd == 4 || kd == 5 || kd == 9;
 	if (kd == 8) p = A.xyz + B.xyz * (1. - exp(-t * .85)) / .85 + vec3(0., -3.9 * t * t, 0.) + wind * t * .35;
 	else if (kd == 1 || kd == 2 || kd == 10 || kd == 14) p = A.xyz + B.xyz * t + vec3(0., -4.9 * t * t, 0.);
@@ -51,11 +51,11 @@ void vertex() {
 	float a = D.x * smoothstep(0., kd == 2 ? .02 : .05, k + 1e-4) * pow(max(1. - k, 0.), kd == 8 ? .75 : kd == 12 ? .9 : 1.35); if (kd == 13) a = D.x * smoothstep(0., .1, k) * (1. - smoothstep(.6, 1., k)) * (.55 + .45 * sin(t * 17. + seed * 80.));
 	if (kd != 11 && kd != 13) a *= smoothstep(s * .35, s * 1.4 + 1.5, dist); // 贴着镜头的淡掉，免得糊满屏幕
 	vk = vec4(a, float(kd), k, seed); vs = s; float id = floor(seed * 15.99); vu = (vec2(mod(id, 4.), floor(id / 4.)) + vec2(VERTEX.x * .5 + .5, .5 - VERTEX.y * .5)) / 4.;
-	vec3 L = vec3(dot(sun, rt), dot(sun, up), dot(sun, V)); L.xy = mat2(vec2(c, sn), vec2(-sn, c)) * L.xy; vp = max(L, 0.); vq = max(-L, 0.); vp *= vp; vq *= vq;
-	vec3 alb = albedo(kd, seed); if (D.w > 0.) { vec3 q = floor(mod(vec3(D.w / 65536., D.w / 256., D.w), 256.)) / 255.; alb = q * q; } float sh = 1. - D.z, hg = pow(max(dot(-V, sun), 0.), 5.) * .5;
-	cs = alb * sunc * cloudsh(p.xz) * mix(.10, 1., sh) * (.42 + hg); vec3 am = mix(hor, zen, .30); ca = alb * mix(am, vec3(dot(am, vec3(.3, .5, .2))), .45) * mix(.62, 1., sh); // 多次散射以后蓝味淡了
+	vec3 L = vec3(dot(g_sun.xyz, rt), dot(g_sun.xyz, up), dot(g_sun.xyz, V)); L.xy = mat2(vec2(c, sn), vec2(-sn, c)) * L.xy; vp = max(L, 0.); vq = max(-L, 0.); vp *= vp; vq *= vq;
+	vec3 alb = albedo(kd, seed); if (D.w > 0.) { vec3 q = floor(mod(vec3(D.w / 65536., D.w / 256., D.w), 256.)) / 255.; alb = q * q; } float sh = 1. - D.z, hg = pow(max(dot(-V, g_sun.xyz), 0.), 5.) * .5;
+	cs = alb * g_suncol.rgb * g_cloud(p.xz) * mix(.10, 1., sh) * (.42 + hg); vec3 am = mix(g_hor.rgb, g_zen.rgb, .30); ca = alb * mix(am, vec3(dot(am, vec3(.3, .5, .2))), .45) * mix(.62, 1., sh); // 多次散射以后蓝味淡了
 	vec3 lm = vec3(0.); for (int i = 0; i < ln; i++) { vec3 e = lp[i].xyz - p; float d2 = dot(e, e), qq = d2 / (lp[i].w * lp[i].w); if (qq < 1.) lm += lc[i].rgb * (1. - qq) * (1. - qq) / (1. + 22. * qq); } ca += alb * lm * .8;
-	vec3 xc, xe; fogk(w, cam, xc, xe); fc = xc; fe = xe; if (k >= 1. || tm < A.w || a < .003) w = vec3(0., -1e6, 0.);
+	vec3 xc, xe; g_fog(w, cam, xc, xe); fc = xc; fe = xe; if (k >= 1. || g_time < A.w || a < .003) w = vec3(0., -1e6, 0.);
 	VERTEX = (VIEW_MATRIX * vec4(w, 1.)).xyz;
 }
 
@@ -65,7 +65,7 @@ void fragment() {
 		float r = kd == 11 ? (1. - abs(vl.x)) * (1. - vl.y * vl.y) : clamp(1. - dot(vl, vl), 0., 1.); a = r * vk.x; vec3 e = mix(vec3(9., 2.2, .35), vec3(14., 8., 3.), clamp(1.2 - k * 1.8, 0., 1.)); if (a < .01) discard; ALBEDO = e * a * (1. - .75 * k); ALPHA = 0.;
 	} else {
 		// 贴图只有 16 种云团，放大了是一个个圆疙瘩：用两层噪声扭一扭、再从边上啃，烟才有絮
-		bool hot = kd == 7 || kd == 12; vec2 q = hot ? vl * vec2(.23, .16) + vec2(vk.w * 7.3, tm * (kd == 7 ? .55 : .12) + vk.w * 3.1) : vl * .17 + vec2(vk.w * 7.3, vk.w * 3.1) + vec2(tm * .011, -tm * .017);
+		bool hot = kd == 7 || kd == 12; vec2 q = hot ? vl * vec2(.23, .16) + vec2(vk.w * 7.3, g_time * (kd == 7 ? .55 : .12) + vk.w * 3.1) : vl * .17 + vec2(vk.w * 7.3, vk.w * 3.1) + vec2(g_time * .011, -g_time * .017);
 		vec4 n1 = texture(g_noise, q); float n = n1.g; vec2 cell = floor(vu * 4.), wv = clamp(vu * 4. - cell + (n1.rg - .5) * (hot ? .10 : .26) * (1. - vl * vl), .01, .99), uv = (cell + wv) * .25; n = n * .62 + texture(g_noise, q * 3.7 + n1.gr * .15).r * .38; float raw = texture(sd, uv).r;
 		float lo = k * .25 + (n - .5) * (kd == 7 ? .62 : kd == 12 ? .55 : .85) * smoothstep(0., .15, k + .05); a = smoothstep(lo, 1., raw) * vk.x * (1. - smoothstep(.70, 1., length(vl)));
 		if (a < .004) discard;
@@ -79,7 +79,7 @@ void fragment() {
 			vec3 X = texture(sa, uv).rgb, Y = texture(sb, uv).rgb; float s = (dot(vp, X) + dot(vq, Y)) * (.72 + .56 * n); c = cs * s + ca * (.45 + .5 * mix(Y.y, X.y, .6));
 			if (kd == 12) { // 火球：先白热，边滚边冷成裹着红光的黑烟
 				float h = clamp((1.15 - k * 2.1) + (raw - .6) * .8 + (n - .5) * 1.1, 0., 1.); vec3 f = mix(mix(vec3(.45, .05, .01), vec3(1., .24, .03), smoothstep(.12, .55, h)), vec3(1., .68, .26), smoothstep(.55, 1., h)); c = c * (1. - h) + f * h * (.5 + 5.2 * h);
-			} else if (kd == 6) c += sunc * .10;
+			} else if (kd == 6) c += g_suncol.rgb * .10;
 			c = c * fe + fc; ALBEDO = c * a; ALPHA = a;
 		}
 	}

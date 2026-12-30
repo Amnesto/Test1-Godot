@@ -24,8 +24,9 @@ public partial class Shell : CanvasLayer
         _fps = new Label { Position = new Vector2(12, 5), MouseFilter = Control.MouseFilterEnum.Ignore, ZIndex = 100 }; _fps.AddThemeFontSizeOverride("font_size", 14); _fps.AddThemeFontOverride("font", Look.Bold); _fps.AddThemeColorOverride("font_shadow_color", new Color(0, 0, 0, .85f)); _fps.AddThemeConstantOverride("shadow_offset_x", 1); _fps.AddThemeConstantOverride("shadow_offset_y", 1); _fps.AddThemeConstantOverride("shadow_outline_size", 3); Root.AddChild(_fps);
         _say = Look.Text("", 15); _say.ZIndex = 90; _say.HorizontalAlignment = HorizontalAlignment.Center; _say.AddThemeStyleboxOverride("normal", Look.Box(new Color("2a2822") with { A = .96f }, 18, 9, 18, 10)); _say.SetAnchorsPreset(Control.LayoutPreset.CenterBottom, true); _say.GrowHorizontal = Control.GrowDirection.Both; _say.GrowVertical = Control.GrowDirection.Begin; _say.OffsetBottom = -96; _say.Visible = false; Root.AddChild(_say); _size = GetWindow().Size; Menu();
     }
-    public override void _ExitTree() { Play?.Close(); Play = null; foreach (var l in _drop.Append(Load).Append(Back)) if (l != null) { while (!l.Drop()) System.Threading.Thread.Sleep(5); } _drop.Clear(); Load = Back = null; if (M != null) M.Stage = null; }
+    public override void _ExitTree() { Play?.Close(); Play = null; foreach (var l in _drop.Append(Load).Append(Back)) l?.Kill(); _drop.Clear(); Load = Back = null; if (M != null) M.Stage = null; }
 
+    public bool Dropping => _drop.Count > 0;
     // ---- 换画面 ----
     void Swap(Control c, St s) { foreach (var p in _pops) p.c.QueueFree(); _pops.Clear(); Screen?.QueueFree(); State = s; Screen = c; c.Theme = Look.Theme; Root.AddChild(c.Full()); Root.MoveChild(c, 2); }
     public void Rebuild() { Rig.Size = GetViewport().GetVisibleRect().Size; _say.Visible = false; switch (State) { case St.Menu: Menu(); break; case St.Skirmish: Skirm(); break; case St.Brawl: Brawl(); break; case St.Loading: LoadingScreen(); break; case St.Result: Play.Rebuild(); Result(_rep); break; case St.Battle: Play.Rebuild(); break; } }

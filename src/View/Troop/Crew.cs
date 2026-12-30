@@ -11,12 +11,12 @@ public sealed partial class TroopPart
     static readonly (float x, float z, float d)[] PBack = [(1.75f, -2.5f, -.1f), (1.45f, -.75f, -.25f)], PRest = [(-1.2f, 1.3f, 0), (1.2f, 1.3f, 0), (-.72f, -1.35f, 0), (.92f, -1.55f, -.2f), (-1.25f, -3.1f, .1f), (1.9f, -3.5f, -.1f)], PHeave = [(-.92f, -1.2f, 0), (.92f, -1.2f, 0)];
     static readonly (float x, float z, float d) PBrk = (-.44f, -.95f, .75f), PFeed = (.40f, -1.45f, -.12f), PRam = (-.55f, 2.30f, MathF.PI / 2), PStand = (-.95f, 2.15f, MathF.PI / 2.4f), PLoad = (.52f, 1.93f, -MathF.PI / 2), PVent = (-.42f, -.81f, .9f), PTouch = (.74f, -1.25f, -.75f), PAim = (.02f, -3.25f, 0), PDuck = (-1.5f, -3.3f, 0);
 
-    // 装填还剩多久不在快照里：每秒问模拟几次，中间自己往下数
-    struct GunT { public float Tm, At; public int Burst; } GunT[] _gt = [], _gtB = []; bool _asking; double _askT; Func<Battle, float> _ask; Action<float> _got;
+    // 装填还剩多久不在快照里：每秒问模拟几次，中间自己往下数。_snap：画面刚打开（还没问到进度的头几帧），炮手直接站到位，不从队列里走过来
+    struct GunT { public float Tm, At; public int Burst; } GunT[] _gt = [], _gtB = []; bool _snap, _asked; int _fr0; bool _asking; double _askT; Func<Battle, float> _ask; Action<float> _got;
     void GunInit()
     {
-        int n = _B.Guns.Count; _gt = new GunT[n]; _gtB = new GunT[n]; _asking = false; _askT = 0; if (n == 0) return;
-        _ask = b => { int k = 0; foreach (var u in b.Units) if (u.Guns != null) foreach (var g in u.Guns) { if (k >= _gtB.Length) break; _gtB[k++] = new GunT { Tm = g.Tm, At = b.T, Burst = g.Burst }; } return b.T; }; _got = _ => { (_gt, _gtB) = (_gtB, _gt); _asking = false; };
+        int n = _B.Guns.Count; _gt = new GunT[n]; _gtB = new GunT[n]; _asking = false; _askT = -9; _asked = n == 0; _fr0 = 0; if (n == 0) return;
+        _ask = b => { int k = 0; foreach (var u in b.Units) if (u.Guns != null) foreach (var g in u.Guns) { if (k >= _gtB.Length) break; _gtB[k++] = new GunT { Tm = g.Tm, At = b.T, Burst = g.Burst }; } return b.T; }; _got = _ => { (_gt, _gtB) = (_gtB, _gt); _asking = false; _asked = true; };
     }
     void AskGuns() { if (_gt.Length == 0 || _asking || _s.Real - _askT < .22) return; _askT = _s.Real; _asking = true; _s.Host.Ask(_ask, _got); }
 
@@ -54,6 +54,20 @@ public sealed partial class TroopPart
         else if (k.Mo) { if (r == 0) { P = (-.50f, .47f, MathF.PI / 2); n = Q.moL; p.T = t is >= 0 and < 1.5f ? .80f + t : rem is > 0 and < .8f && b.CanFire ? .8f - rem : 0; } else { P = (.72f, -.18f, -1); n = Q.moI; } }
         else { if (r == 0) { P = (.45f, -.78f, 0); n = Q.gsit; } else if (r == 1) { P = (-.52f, -.98f, MathF.PI / 2); n = Q.gbr; p.T = Cl(t - .55f, 0, 2.2f); } else if (r == 2) { P = (.10f, -1.72f, 0); n = t is >= 0 and < .5f ? Q.gidle : Q.gsh; p.T = Cl(t - 1.5f, 0, 2); } else { P = (.95f, -2.5f, -.6f); n = Q.moI; } }
         Stand(ref p, gx, gz, d, P.x, P.z, P.a); p.N = n; return true;
+    }
+
+    // 机器部件算好的座位：乘员、驾驶员、赶车的、挽马，和 Extras 走同一条路。动作组和那个兵种包自己的不同时，用“名字@动作组”那一份
+    void Riders()
+    {
+        if (_s.Part<RigPart>() is not { } r) return; foreach (ref readonly var q in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(r.Seats))
+        {
+            if (q.Kind == null) continue; ref readonly var m = ref q.M; Extras.Add(new Extra(new Transform3D(new Basis(new Vector3(m.Xx, m.Xy, m.Xz), new Vector3(m.Yx, m.Yy, m.Yz), new Vector3(m.Zx, m.Zy, m.Zz)), m.O), KindIn(q.Kind, q.Set), q.Clip, q.T) { Look = q.Look, Scale = q.Scale, Secs = true, Cut = q.Cut, Dead = q.Dead, Un = q.Un });
+        }
+    }
+    readonly System.Collections.Generic.Dictionary<(string, string), string> _in = [];
+    string KindIn(string kind, string set)
+    {
+        if (set == null || kind.Contains('@')) return kind; if (_in.TryGetValue((kind, set), out var o)) return o; if (!_t.K.TryGetValue(kind, out var v)) return kind; return _in[(kind, set)] = v.A.Anim.Name == set || !Assets.Anims.ContainsKey(set) ? kind : kind + "@" + set; // 包还没读进来就先按原名要，读好了再看
     }
 
     // ---- 别的部件交来的人和牲口：车长、飞行员、挽马 ----

@@ -37,9 +37,9 @@ public sealed partial class Play
     // ---- 每帧：先输入和镜头，画面走完再动旗标和面板 ----
     public void Frame(double dt)
     {
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Now += dt; float d = MathF.Min((float)dt, .1f); if (_re != null) { _re.Step(20); if (_re.Err != null) { Sh.Say("画质没换成：" + _re.Err.Message, 6); _re = null; Hud.Busy(null); } else if (_re.Ready) Swap(); else Hud.Busy("正在重新布置画面　" + (int)(_re.P * 100) + "%"); }
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Now += dt; if (S.Host.Fault is { } bad) { S.Host.Fault = null; Paused = true; Sh.Say("这一仗算不下去了，已经停住：" + bad.Message, 10); } float d = MathF.Min((float)dt, .1f); if (_want && S.Host.Quiet) { _want = false; _re = new Loader(Sh.M, Q, S); } if (_re != null) { _re.Step(20); if (_re.Err != null) { Sh.Say("画质没换成：" + _re.Err.Message, 6); _re.Kill(); _re = null; _again = false; Hud.Busy(null); } else if (_re.Ready) Swap(); else Hud.Busy("正在重新布置画面　" + (int)(_re.P * 100) + "%"); }
         if (_start is { IsCompleted: true }) { var t = _start; _start = null; Hud.Busy(null); if (t.IsFaulted) { GD.PushError(t.Exception!.ToString()); Sh.Say("开战时出错：" + t.Exception.GetBaseException().Message, 8); Deploy = true; Hud.Rebuild(); } else { var h = new SimHost(t.Result) { Speed = Speed }; S.Host = h; S.A = h.A; S.B = h.B; S.Units = t.Result.Units.ToArray(); Fire_(); } }
-        Keys(d); FollowStep(); Rig.Step(d); Hover(); PeelStep(); S.Host.Paused = Deploy || Paused || _re != null; S.Host.Speed = Speed; Probe(d); if (!Ended && S.Setup.TimeLimit > 0) Watch(d); var vp = Sh.GetViewport().GetViewportRid(); if (!Sh.Test && _re == null && !Sh.HasPop) _pace.Step(dt, RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp), Sh.GetViewport(), S.Q); InMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        Keys(d); FollowStep(); Rig.Step(d); Hover(); PeelStep(); S.Host.Paused = Deploy || Paused || Rebuilding; S.Host.Speed = Speed; Probe(d); if (!Ended && S.Setup.TimeLimit > 0) Watch(d); var vp = Sh.GetViewport().GetViewportRid(); if (!Sh.Test && !Rebuilding && !Sh.HasPop) _pace.Step(dt, RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp), Sh.GetViewport(), S.Q); InMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
     }
     readonly Pace _pace = new(); public void PaceReset() => _pace.Reset(); public double LastMs, InMs;
     public void After(double dt)
@@ -66,7 +66,7 @@ public sealed partial class Play
     // 挪了地方就按新位置重建一次战斗：视野、掩体、车辆这些都是开战时按位置算的
     public void Start()
     {
-        if (!Deploy || _start != null || _re != null) return; if (_moved) { var set = S.Setup; Hud.Busy("各就各位"); _start = Task.Run(() => { var b = new Battle(set); Q.Tune(b); return b; }); } else Fire_();
+        if (!Deploy || _start != null || Rebuilding) return; if (_moved) { var set = S.Setup; Hud.Busy("各就各位"); _start = Task.Run(() => { var b = new Battle(set); Q.Tune(b); return b; }); } else Fire_();
     }
     void Fire_() { Deploy = false; Paused = false; foreach (var f in _keep.Values) S.Host.Post(f); _keep.Clear(); Hud.Rebuild(); if (Prefs.Quality >= 0) Did("start"); }
     static void Settle(Battle b, Unit u) { var M = b.M; for (int i = u.O; i < u.O + u.N0; i++) { if (M.In[i] < 0) M.Y[i] = b.L.Y(M.X[i], M.Z[i]) + M.Fl[i]; M.Px[i] = M.X[i]; M.Py[i] = M.Y[i]; M.Pz[i] = M.Z[i]; M.Pdir[i] = M.Dir[i]; } u.Px = u.X; u.Pz = u.Z; }
@@ -101,14 +101,15 @@ public sealed partial class Play
         }
         Retake(); if (why != null) Once("zone", 4, why, ' ');
     }
-    public void Retake() { S.Host.A.Take(S.Host.Battle); S.Host.B.Take(S.Host.Battle); S.Host.A.Events.Clear(); foreach (var e in S.Host.B.Events) S.Ground.Apply(e); S.Host.B.Events.Clear(); }
+    public void Retake() { var h = S.Host; h.A.Take(h.Battle); foreach (var e in h.A.Events) S.Ground.Apply(e); h.A.Events.Clear(); h.B.Take(h.Battle); }
     public void Restore() { if (!Deploy) return; var L = new List<Goal>(); foreach (var u in U) if (Mine(u.Id)) { var h = _home0[u.Id]; L.Add(new Goal { U = u.Id, X = h.x, Z = h.z, Dir = h.dir, HasDir = true, Form = h.f, Exact = true, House = h.house, Fort = h.fort }); } Put(L); Msg("恢复成原来的布阵", ' '); }
 
     // ---- 画质换档：重建画面，仗接着打 ----
-    public void Requality() { if (_re != null || _start != null) return; S.Host.Paused = true; _re = new Loader(Sh.M, Q, S); }
-    void Swap() { var old = S; var n = _re.Stage; _re = null; Sh.M.Stage = null; if (Mark != null) Mark.Paint = null; old.Close(); S = n; Sh.M.Stage = n; Mark = S.Part<MarkPart>(); if (Mark != null) Mark.Paint = Paint; Rig.Ground = S.Ground; Prefs.ApplyView(Sh.GetViewport(), S.Q); PaceReset(); Hud.Busy(null); }
+    public Loader Re => _re; public bool Rebuilding => _re != null || _want;
+    public void Requality() { if (_start != null) return; S.Host.Paused = true; if (_re == null) _want = true; else _again = true; } bool _want, _again; // 等模拟停稳了才开始读：读的时候两份快照不能换
+    void Swap() { var old = S; var n = _re.Stage; _re = null; Sh.M.Stage = null; if (Mark != null) Mark.Paint = null; n.Follow(old); old.Close(); S = n; Sh.M.Stage = n; Mark = S.Part<MarkPart>(); if (Mark != null) Mark.Paint = Paint; Rig.Ground = S.Ground; Prefs.ApplyView(Sh.GetViewport(), S.Q); PaceReset(); Hud.Busy(null); if (_again) { _again = false; Requality(); } }
     public void Rebuild() { var old = Hud; Hud = new Hud(this); Sh.Screen = Hud; Sh.Root.AddChild(Hud.Full()); Sh.Root.MoveChild(Hud, old.GetIndex()); old.QueueFree(); Hud.Theme = Look.Theme; Hud.Rebuild(); if (CoachAt >= 0) Hud.Teach(CoachAt); }
-    public void Close() { if (Mark != null) Mark.Paint = null; if (_re != null) { while (!_re.Drop()) System.Threading.Thread.Sleep(3); _re = null; } if (_start != null) { try { _start.Wait(); } catch (AggregateException e) { GD.PushError(e.ToString()); } _start = null; } if (Sh.M.Stage == S) Sh.M.Stage = null; S.Host.Paused = true; S.Close(); Hud?.QueueFree(); Hud = null; }
+    public void Close() { Rig.Cut = null; Rig.Ground = null; Rig.Unfollow(); if (Mark != null) Mark.Paint = null; _re?.Kill(); _re = null; if (_start != null) { try { _start.Wait(); } catch (AggregateException e) { GD.PushError(e.ToString()); } _start = null; } if (Sh.M.Stage == S) Sh.M.Stage = null; S.Host.Paused = true; S.Close(); Hud?.QueueFree(); Hud = null; }
 
     // ---- 消息 ---- k：b 坏 g 好 ' ' 平常；big 粗体；u 点一下镜头过去看哪支部队
     readonly Dictionary<string, double> _once = []; public void Msg(string t, char k, int u = -1, bool big = false) => Hud.Log(t, k, u, big);

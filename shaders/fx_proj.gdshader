@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode skip_vertex_transform, cull_disabled;
 // 箭、弩箭、标枪、石弹、炮弹、火箭、导弹、炸弹。A 位置+缩放；B 朝向+滚转；C 颜色乘数+至少占几个像素那么粗；D 只画哪几段（0 全部）、发光、金属感、随机数
 // 顶点色存的是开方值；a 是金属感
+#include "res://shaders/shade.gdshaderinc"
 varying flat vec4 vk; varying vec3 vc; varying float vm;
 void vertex() {
 	vec4 A = vec4(MODEL_MATRIX[0][0], MODEL_MATRIX[1][0], MODEL_MATRIX[2][0], MODEL_MATRIX[3][0]), B = vec4(MODEL_MATRIX[0][1], MODEL_MATRIX[1][1], MODEL_MATRIX[2][1], MODEL_MATRIX[3][1]), C = vec4(MODEL_MATRIX[0][2], MODEL_MATRIX[1][2], MODEL_MATRIX[2][2], MODEL_MATRIX[3][2]);
@@ -11,5 +12,5 @@ void vertex() {
 	vc = COLOR.rgb * COLOR.rgb * C.rgb; vm = COLOR.a; vk = INSTANCE_CUSTOM;
 }
 void fragment() {
-	vec3 n = normalize(NORMAL); NORMAL = dot(n, VIEW) < 0. ? -n : n; ALBEDO = vc; METALLIC = vm * .75; ROUGHNESS = mix(.82, .42, vm); SPECULAR = .4; EMISSION = vc * vk.y;
+	vec3 n = normalize(NORMAL); NORMAL = dot(n, VIEW) < 0. ? -n : n; ALBEDO = vc; METALLIC = vm * .75; ROUGHNESS = mix(.82, .42, vm); SPECULAR = .4; EMISSION = vc * vk.y; SHADE
 }

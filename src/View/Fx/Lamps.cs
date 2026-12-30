@@ -18,7 +18,7 @@ public sealed class Lamps
 
     public void Load(Rid scenario, FxEnv env, Rid puff, int level)
     {
-        _puff = puff; _sh = GD.Load<Shader>("res://shaders/fx_glow.gdshader"); _mat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_mat, _sh.GetRid()); RenderingServer.MaterialSetRenderPriority(_mat, 21); env.Use(_mat); _mesh = FxMesh.Quad(1); _row = new Row16<Row>(_mesh, _mat, scenario, 1024); int n = level switch { 0 => 4, 1 => 10, 2 => 16, _ => 24 }; _li = new Rid[n]; _in = new Rid[n]; _on = new bool[n];
+        _puff = puff; _sh = Assets.Gd("fx_glow"); _mat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_mat, _sh.GetRid()); RenderingServer.MaterialSetRenderPriority(_mat, 21); _mesh = FxMesh.Quad(1); _row = new Row16<Row>(_mesh, _mat, scenario, 1024); int n = level switch { 0 => 4, 1 => 10, 2 => 16, _ => 24 }; _li = new Rid[n]; _in = new Rid[n]; _on = new bool[n];
         for (int i = 0; i < n; i++) { _li[i] = RenderingServer.OmniLightCreate(); RenderingServer.LightSetParam(_li[i], RenderingServer.LightParam.Attenuation, 1.3f); RenderingServer.LightSetParam(_li[i], RenderingServer.LightParam.Specular, .3f); RenderingServer.LightSetShadow(_li[i], false); _in[i] = RenderingServer.InstanceCreate2(_li[i], scenario); RenderingServer.InstanceSetVisible(_in[i], false); }
         for (int i = 0; i < _f.Length; i++) _f[i].T0 = -99;
     }

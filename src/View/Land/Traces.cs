@@ -31,14 +31,27 @@ public sealed partial class TerrainPart
         if (_nst == 0) return; var D = Rd.D; D.BufferUpdate(_stBuf, 0, (uint)_nst * 32, Rd.B<float>(_st.AsSpan(0, _nst * 8))); ReadOnlySpan<float> q = [1 / 700f, 0, 0, 0]; long l = D.DrawListBegin(_stFb, RenderingDevice.DrawFlags.DefaultAll, ReadOnlySpan<Color>.Empty, 1f, 0u, (Rect2?)null, 0u); D.DrawListBindRenderPipeline(l, _stPipe); D.DrawListBindUniformSet(l, _stSet, 0); D.DrawListSetPushConstant(l, Rd.B(q), 16); D.DrawListDraw(l, false, (uint)_nst, 4); D.DrawListEnd(); _nst = 0;
     }
 
+    // 一件事在地上留下什么
+    void Leave(in Ev e)
+    {
+        var p = Stage.G(e.P); switch (e.T)
+        {
+            case EvT.Crater: Stain(p, e.F * 1.9f, Mark.Churn, .8f); Stain(p, e.F * 1.1f, Mark.Scorch, .42f); break;
+            case EvT.Boom: if (e.C != 1 && e.C != 3) Stain(p, .7f + 1.5f * MathF.Cbrt(MathF.Max(e.F, 0)), Mark.Scorch, .40f); break; // 空炸、水里炸的不熏地
+            case EvT.Fire: { var v = Stage.G(e.V); if (v.LengthSquared() > 4) p += v; Stain(p, MathF.Max(.7f, e.F * 1.1f), Mark.Scorch, .35f); break; } // 喷出去的火落在 P+V
+            case EvT.HitMan: Stain(p, .28f, Mark.Blood, .30f); break;
+        }
+    }
+    // 画面打开以前留下的：换画质整张拷旧的；预演过的、接着看的照旧事件补一遍（只差脚印）
+    void Recall(Stage s)
+    {
+        if (s.Old?.Part<TerrainPart>() is { } o && o._tr.IsValid && o._ws == _ws) { o.Flush(); Rd.D.TextureCopy(o._tr, _tr, Vector3.Zero, Vector3.Zero, new Vector3(_ws, _ws, 1), 0, 0, 0, 0); _mTr.Run(); _gone = (byte[])o._gone?.Clone(); return; }
+        foreach (var e in s.Past) Leave(e); var b = s.B; int n = b.X?.Length ?? 0; _gone = new byte[n]; for (int i = 0; i < n; i++) if (b.Alive[i] == 0 && b.In[i] < 0 && s.T - b.DeadT[i] > .6f) { _gone[i] = 1; Bleed(s, i); }
+    }
+
     void Trace(Stage s)
     {
-        foreach (var e in s.Events) switch (e.T)
-            {
-                case EvT.Crater: { var p = Stage.G(e.P); Refresh(s, p.X, p.Z, e.F * 2.3f + 1); Stain(p, e.F * 1.9f, Mark.Churn, .8f); Stain(p, e.F * 1.1f, Mark.Scorch, .42f); break; }
-                case EvT.Boom: Stain(Stage.G(e.P), .7f + 1.5f * MathF.Cbrt(MathF.Max(e.F, 0)), Mark.Scorch, .40f); break;
-                case EvT.HitMan: Stain(Stage.G(e.P), .28f, Mark.Blood, .30f); break;
-            }
+        foreach (var e in s.Events) { if (e.T == EvT.Crater) Refresh(s, e.P.X, e.P.Z, e.F * 2.3f + 1); Leave(e); }
         var b = s.B; int n = b.X?.Length ?? 0; if (n == 0) { Late(); return; } if (_gone == null || _gone.Length < n) { var g = new byte[n]; _gone?.CopyTo(g, 0); _gone = g; }
         const int Every = 48; for (int i = _tick % Every; i < n; i += Every) // 每个人大约每秒留一次脚印
         {

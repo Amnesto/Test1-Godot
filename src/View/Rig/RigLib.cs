@@ -15,8 +15,8 @@ namespace Era.View;
 // 模型库：钥匙是 v/车型/国别、g/炮、a/飞机、x/打断的飞机、s/弹、h/舱门机枪、o/旧炮和前车（兵种包）、p/小零件/国别。可以多线程要
 public static class RigLib
 {
-    static readonly ConcurrentDictionary<string, Lazy<RigModel>> _m = new(); static readonly ConcurrentDictionary<string, Lazy<Pak>> _pk = new(); static JsonElement _tb; static readonly object _lk = new(); static readonly Dictionary<string, Shader> _sh = [];
-    static readonly List<Rid> _mats = []; static Rid _bones; static ImageTexture _noise;
+    static readonly ConcurrentDictionary<string, Lazy<RigModel>> _m = new(); static readonly ConcurrentDictionary<string, Lazy<Pak>> _pk = new(); static JsonElement _tb; static readonly object _lk = new();
+    static readonly List<Rid> _mats = []; static Rid _bones;
     public static JsonElement Tables { get { lock (_lk) { if (_tb.ValueKind == JsonValueKind.Undefined) _tb = JsonDocument.Parse(File.ReadAllBytes(Assets.D("proc/tables.json"))).RootElement; return _tb; } } }
     public static bool Has(string file) => File.Exists(Assets.D($"proc/{file}.prc"));
     static Pak Pk(string file) => _pk.GetOrAdd(file, f => new Lazy<Pak>(() => Pak.Read(File.ReadAllBytes(Assets.D($"proc/{f}.prc"))))).Value;
@@ -30,7 +30,10 @@ public static class RigLib
         })).Value;
     }
     public static bool Ready(string key) => _m.TryGetValue(key, out var l) && l.IsValueCreated;
-    public static void Free() { foreach (var l in _m.Values) if (l.IsValueCreated) l.Value.Free(); _m.Clear(); _pk.Clear(); lock (_lk) { _mats.Clear(); _bones = default; } }
+    // 两份画面会同时在（换画质、菜单背后那一仗还没卸完新的已经在读）：数着几家在用，最后一家走了才放
+    static int _use; static readonly object _uk = new();
+    public static void Open() { lock (_uk) _use++; }
+    public static void Close() { lock (_uk) { _use = Math.Max(0, _use - 1); if (_use > 0) return; foreach (var l in _m.Values) if (l.IsValueCreated) l.Value.Free(); _m.Clear(); _pk.Clear(); lock (_lk) { _mats.Clear(); _bones = default; } } }
 
     // ---------- 每件的五档网格 ----------
     sealed class Parts(Pak pk, float k, bool air = false)
@@ -169,13 +172,14 @@ public static class RigLib
         for (int l = 0; l < RigModel.NL; l++) { (m.Mesh[l], m.Blend[l], m.Tris[l]) = RigMesh.Upload(m.Cpu[l], l >= 3); m.Cpu[l] = null; }
         m.MatNear = Material(m, "near"); m.MatFar = Material(m, "far"); m.MatBlend = Material(m, "blend");
     }
-    static Shader Sh(string kind) { lock (_lk) { if (!_sh.TryGetValue(kind, out var s)) _sh[kind] = s = new Shader { Code = $"shader_type spatial;\n#define {kind.ToUpperInvariant()}\n#include \"res://shaders/rig.gdshaderinc\"\n" }; return s; } }
+    static Shader Sh(string kind) => Assets.Code($"shader_type spatial;\n#define {kind.ToUpperInvariant()}\n#include \"res://shaders/rig.gdshaderinc\"\n");
     static Rid Material(RigModel m, string kind)
     {
         if (kind == "near" && m.Cloth) kind = "near_air"; var o = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(o, Sh(kind).GetRid()); void P(string n, Variant v) => RenderingServer.MaterialSetParam(o, n, v);
-        lock (_lk) { _noise ??= Assets.Tex("tex/noise.webp"); P("nz", _noise.GetRid()); if (_bones.IsValid) P("bones", _bones); _mats.Add(o); }
+        lock (_lk) { P("nz", Assets.Noise.GetRid()); if (_bones.IsValid) P("bones", _bones); _mats.Add(o); }
         if (m.Camo.ValueKind == JsonValueKind.Object && m.Camo.TryGetProperty("k", out var k)) { float F(string n, float z) => m.Camo.TryGetProperty(n, out var e) && e.ValueKind == JsonValueKind.Number ? e.GetSingle() : z; foreach (var n in new[] { "a", "b", "c" }) if (m.Camo.TryGetProperty(n, out var c) && c.ValueKind == JsonValueKind.String) { var q = Hex(c.GetString()); P("c" + n, new Vector3(q.R, q.G, q.B)); } P("cm", new Vector4(k.GetSingle(), F("s", .23f), F("e", 0), F("o", 0))); }
         return o;
     }
-    public static void SetBones(Rid tex) { lock (_lk) { _bones = tex; foreach (var m in _mats) RenderingServer.MaterialSetParam(m, "bones", tex); } }
+    public static void DropBones(Rid tex) { lock (_lk) if (_bones != tex) return; SetBones(default); } // 别人已经换上自己的了就不动
+    public static void SetBones(Rid tex) { lock (_lk) { if (_bones == tex) return; _bones = tex; foreach (var m in _mats) RenderingServer.MaterialSetParam(m, "bones", tex); } }
 }

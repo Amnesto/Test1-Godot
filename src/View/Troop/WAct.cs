@@ -19,9 +19,9 @@ public sealed partial class TroopPart
             if (u.Guns && b.GunN > 0 && b.State == UState.Ok && WCrew(u, i, ref m, ref p)) own = 1;
             if (own == 1 || m.Ox != 0 || m.Oz != 0) // 炮手的站位跟模拟里的位子不完全一样：走过去，不瞬移
             {
-                float wx = own == 1 ? p.Gx - x : 0, wz = own == 1 ? p.Gz - z : 0, ex = wx - m.Ox, ez = wz - m.Oz, q = Hyp(ex, ez), go = MathF.Min(q, _g * (own == 1 ? 1.4f : 2.4f)); if (q > .004f) { m.Ox += ex / q * go; m.Oz += ez / q * go; if (own == 1 && q > .35f) { p.N = Q.gwalk; ref readonly var K = ref u.An.By[p.N]; m.Ph = Fr(m.Ph + go / MathF.Max(.1f, K.V * K.T)); p.F = m.Ph; p.Gd = MathF.Atan2(ex, ez); } } else if (own == 0) m.Ox = m.Oz = 0;
+                float wx = own == 1 ? p.Gx - x : 0, wz = own == 1 ? p.Gz - z : 0, ex = wx - m.Ox, ez = wz - m.Oz, q = Hyp(ex, ez), go = _snap || !m.On ? q : MathF.Min(q, _g * (own == 1 ? 1.4f : 2.4f)); if (q > .004f) { m.Ox += ex / q * go; m.Oz += ez / q * go; if (own == 1 && q > .35f) { p.N = Q.gwalk; ref readonly var K = ref u.An.By[p.N]; m.Ph = Fr(m.Ph + go / MathF.Max(.1f, K.V * K.T)); p.F = m.Ph; p.Gd = MathF.Atan2(ex, ez); } } else if (own == 0) m.Ox = m.Oz = 0;
             }
-            if (own == 1) m.Od += Cl(Wrap(Wrap(p.Gd - d) - m.Od), -_g * 5, _g * 5); else if (m.Od != 0) { m.Od *= MathF.Exp(-_g * 5); if (MathF.Abs(m.Od) < .01f) m.Od = 0; } d += m.Od; x += m.Ox; z += m.Oz; if (p.N < 0) ManWw(u, i, ref m, ref p, a);
+            if (own == 1) { float tw = Wrap(Wrap(p.Gd - d) - m.Od); m.Od += _snap || !m.On ? tw : Cl(tw, -_g * 5, _g * 5); } else if (m.Od != 0) { m.Od *= MathF.Exp(-_g * 5); if (MathF.Abs(m.Od) < .01f) m.Od = 0; } d += m.Od; x += m.Ox; z += m.Oz; if (p.N < 0) ManWw(u, i, ref m, ref p, a);
             if (prone && m.Sp > .15f && m.Mud < 7 && Fr(_now * 3.1f + m.Rnd) < _g * .3f) m.Mud++; // 爬得越久身上越脏
         }
         Play(u.An, i, ref m, ref p); Turn(i, ref m, a, d, dead);

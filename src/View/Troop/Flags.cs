@@ -29,7 +29,7 @@ public sealed partial class TroopPart
     void FlagInit()
     {
         _stakeN = 0; foreach (var u in _u) if (u.Flag != null && !_fk.Contains(u.Flag)) _fk.Add(u.Flag);
-        for (int i = 0; i < 3; i++) { _fs[i] = GD.Load<Shader>("res://shaders/" + new[] { "flag", "flag_pole", "flag_stake" }[i] + ".gdshader"); _fm[i] = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_fm[i], _fs[i].GetRid()); }
+        for (int i = 0; i < 3; i++) { _fs[i] = Assets.Gd(new[] { "flag", "flag_pole", "flag_stake" }[i]); _fm[i] = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_fm[i], _fs[i].GetRid()); }
         if (_fk.Count > 0)
         {
             var im = new Godot.Collections.Array<Image>(); foreach (var k in _fk) im.Add(FlagLib.Img(k)); _ftex = new Texture2DArray(); _ftex.CreateFromImages(im); foreach (var i in im) i.Dispose(); RenderingServer.MaterialSetParam(_fm[0], "tex", _ftex.GetRid()); var z = new Vector2[24]; for (int i = 0; i < _fk.Count && i < 24; i++) z[i] = FlagLib.Zib(_fk[i]); RenderingServer.MaterialSetParam(_fm[0], "zib", z);
@@ -67,5 +67,5 @@ public sealed partial class TroopPart
             }
         return true;
     }
-    void FlagFree() { _cloth?.Free(); _pole?.Free(); _stake?.Free(); _cloth = _pole = _stake = null; foreach (ref var r in _fm.AsSpan()) { if (r.IsValid) RenderingServer.FreeRid(r); r = default; } foreach (ref var r in new[] { _clothMesh, _poleMesh, _stakeMesh }.AsSpan()) if (r.IsValid) RenderingServer.FreeRid(r); _clothMesh = _poleMesh = _stakeMesh = default; _ftex?.Dispose(); _ftex = null; for (int i = 0; i < 3; i++) { _fs[i]?.Dispose(); _fs[i] = null; } _fk.Clear(); }
+    void FlagFree() { _cloth?.Free(); _pole?.Free(); _stake?.Free(); _cloth = _pole = _stake = null; foreach (ref var r in _fm.AsSpan()) { if (r.IsValid) RenderingServer.FreeRid(r); r = default; } foreach (ref var r in new[] { _clothMesh, _poleMesh, _stakeMesh }.AsSpan()) if (r.IsValid) RenderingServer.FreeRid(r); _clothMesh = _poleMesh = _stakeMesh = default; _ftex?.Dispose(); _ftex = null; _fk.Clear(); }
 }

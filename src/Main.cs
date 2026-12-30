@@ -29,13 +29,18 @@ public partial class Main : Node3D
         foreach (var s in OS.GetCmdlineUserArgs()) { int i = s.IndexOf('='); if (i > 0) Args[s[..i]] = s[(i + 1)..]; else Args[s] = "1"; }
         DisplayServer.WindowSetVsyncMode(Args.ContainsKey("shot") || Args.ContainsKey("bench") || Args.ContainsKey("tour") ? DisplayServer.VSyncMode.Disabled : DisplayServer.VSyncMode.Enabled); Engine.MaxFps = 0; GetViewport().Msaa3D = Viewport.Msaa.Msaa4X; GetViewport().ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Smaa;
         Cam = new Camera3D { Fov = 40, Far = 14000, Near = .1f }; AddChild(Cam); if (Args.TryGetValue("cam", out var c)) Cam.LookAtFromPosition(Vec(c), Vec(Arg("look", "0,1,0"))); Cam.MakeCurrent(); RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true); Assets.Init();
+        try { Open(); } catch (Exception e) when (Args.ContainsKey("dev") || Args.ContainsKey("map")) { GD.PushError("开场失败：" + e); _dead = true; GetTree().Quit(1); } // 命令行模式打不开就退出，不留一个空窗口
+    }
+    bool _dead;
+    void Open()
+    {
         if (Args.TryGetValue("dev", out var d)) { var t = Type.GetType("Era.Dev." + d) ?? throw new Exception("没有这个开发场景 " + d); _dev = (IDev)Activator.CreateInstance(t); if (_dev is Node q) AddChild(q); _dev.Start(this); }
         else if (Args.ContainsKey("map")) Begin(FromArgs());
         else { _shell = new Ui.Shell(); AddChild(_shell); _shell.Start(this); }
     }
 
     // side=国家:年代[:资金],… 第 0 个是玩家
-    Skirmish.Options FromArgs()
+    public Skirmish.Options FromArgs()
     {
         var o = new Skirmish.Options { Map = Skirmish.Map(Arg("map", "m000")), Seed = (uint)Num("seed", 1), Minutes = Num("min", 20), Hour = Num("hour", 12), Sky = Enum.Parse<Sim.Sky>(Arg("sky", "Clear"), true) };
         foreach (var s in Arg("side", "fr:nap,gb:nap").Split(',')) { var p = s.Split(':'); o.Sides.Add(new Skirmish.Side { Nation = p[0], Era = p[1], Funds = p.Length > 2 ? int.Parse(p[2]) : 10000, Human = false }); } return o;
@@ -44,14 +49,15 @@ public partial class Main : Node3D
     // 开一仗。参数模式同步加载；界面模式由 Shell 自己分步调用 Stage
     public void Begin(Skirmish.Options o)
     {
-        var sw = System.Diagnostics.Stopwatch.StartNew(); var set = Skirmish.Build(o); var b = new Battle(set); long t1 = sw.ElapsedMilliseconds; float warm = Num("t", 0); while (b.T < warm && !b.Over) { b.Step(); } var past = b.Events.ToArray(); var h = new SimHost(b); long t2 = sw.ElapsedMilliseconds; Stage = MakeStage(); Stage.Shot = Args.ContainsKey("shot") || Args.ContainsKey("tour"); Stage.SeeAll = !Args.ContainsKey("fog"); Stage.Q.Level = (int)Num("q", 2); h.Paused = Args.ContainsKey("pause"); h.Speed = Num("speed", 1);
-        Stage.Open(h); foreach (var e in past) Stage.Ground.Apply(e); Stage.Prepare(); long t3 = sw.ElapsedMilliseconds; Stage.LoadAll(); GD.Print($"战斗 {b.M.N} 人 {b.Units.Count} 队；建立 {t1} ms，预演 {t2 - t1} ms，读取 {t3 - t2} ms，上传 {sw.ElapsedMilliseconds - t3} ms");
+        var sw = System.Diagnostics.Stopwatch.StartNew(); var set = Skirmish.Build(o); var b = new Battle(set); long t1 = sw.ElapsedMilliseconds; float warm = Num("t", 0); while (b.T < warm && !b.Over) b.Step(); var h = new SimHost(b); long t2 = sw.ElapsedMilliseconds; Stage = MakeStage(); Stage.Shot = Args.ContainsKey("shot") || Args.ContainsKey("tour"); Stage.SeeAll = !Args.ContainsKey("fog"); Stage.Q.Level = (int)Num("q", 2); h.Paused = Args.ContainsKey("pause"); h.Speed = Num("speed", 1);
+        Stage.Open(h); Stage.Prepare(); long t3 = sw.ElapsedMilliseconds; Stage.LoadAll(); GD.Print($"战斗 {b.M.N} 人 {b.Units.Count} 队；建立 {t1} ms，预演 {t2 - t1} ms，读取 {t3 - t2} ms，上传 {sw.ElapsedMilliseconds - t3} ms");
     }
     // parts=Sky,Terrain 只要这几个部件
     public Stage MakeStage() { var s = new Stage { Root = this, Scenario = GetWorld3D().Scenario, Cam = Cam }; var only = Args.TryGetValue("parts", out var p) ? p.Split(',') : null; foreach (var q in PartList.All()) if (only == null || only.Contains(q.GetType().Name.Replace("Part", ""))) s.Add(q); return s; }
 
     public override void _Process(double dt)
     {
+        if (_dead) return; if (Args.TryGetValue("quit", out var qs) && Time.GetTicksMsec() > double.Parse(qs, CultureInfo.InvariantCulture) * 1000) { Args.Remove("quit"); GD.Print($"退出 {DateTime.Now:HH:mm:ss.fff}"); GetTree().Quit(); } // quit=秒：开机后过这么久退出，反复开关检查用
         _n++; ulong c0 = Time.GetTicksUsec(); _dev?.Frame(dt); if (Stage != null) Stage.Frame(dt); double mine = (Time.GetTicksUsec() - c0) / 1000.0; int first = (int)Num("wait", 45); var vp = GetViewport().GetViewportRid();
         if (_n == first) { _t0 = Time.GetTicksUsec(); _worst = 0; } if (_n > first) { _tm[0] += mine; _tm[1] += RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp); _tm[2] += RenderingServer.ViewportGetMeasuredRenderTimeCpu(vp); _worst = Math.Max(_worst, dt * 1000); }
         if (!_busy && _n >= first && Args.TryGetValue("shot", out var s)) { _busy = true; GetViewport().GetTexture().GetImage().SavePng(s); if (!Args.ContainsKey("bench")) GetTree().Quit(); }

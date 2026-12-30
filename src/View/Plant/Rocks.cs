@@ -39,7 +39,7 @@ sealed class Rocks
     }
     public void Load(Stage s)
     {
-        if (_k.Length == 0) return; _mat = new ShaderMaterial { Shader = new Shader { Code = "shader_type spatial;\n" + Species.Env + "#include \"res://shaders/rock.gdshaderinc\"\n" } }; _mat.SetShaderParameter("tc", _tc); _mat.SetShaderParameter("tn", _tn); _mat.SetShaderParameter("mean", new Vector3(.2362f, .1462f, .0818f)); _mat.SetShaderParameter("stone", _stone); _mat.SetShaderParameter("snow", _snow); _v = new PBatch[_m.Length]; _sd = new PBatch[V];
+        if (_k.Length == 0) return; _mat = new ShaderMaterial { Shader = Assets.Code("shader_type spatial;\n" + Species.Env + "#include \"res://shaders/rock.gdshaderinc\"\n") }; _mat.SetShaderParameter("tc", _tc); _mat.SetShaderParameter("tn", _tn); _mat.SetShaderParameter("mean", new Vector3(.2362f, .1462f, .0818f)); _mat.SetShaderParameter("stone", _stone); _mat.SetShaderParameter("snow", _snow); _v = new PBatch[_m.Length]; _sd = new PBatch[V];
         for (int i = 0; i < _m.Length; i++) { var (p, n, c, x) = _g[i]; var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = p; a[(int)Mesh.ArrayType.Normal] = n; a[(int)Mesh.ArrayType.Color] = c; a[(int)Mesh.ArrayType.Index] = x; _m[i] = RenderingServer.MeshCreate(); RenderingServer.MeshAddSurfaceFromArrays(_m[i], RenderingServer.PrimitiveType.Triangles, a); _v[i] = new PBatch(_m[i], s.Scenario, false, 6, _mat.GetRid()); _g[i] = default; }
         for (int i = 0; i < V; i++) _sd[i] = new PBatch(_m[i * Lods + 1], s.Scenario, true, 6, _mat.GetRid());
     }
@@ -54,5 +54,5 @@ sealed class Rocks
         foreach (var b in _v) b.Flush(); foreach (var b in _sd) b.Flush();
     }
     public string Stat() => _v == null ? "" : $"石 {string.Join('/', Enumerable.Range(0, Lods).Select(l => Enumerable.Range(0, V).Sum(v => _v[v * Lods + l].N)))}";
-    public void Free() { if (_v != null) foreach (var b in _v.Concat(_sd)) b.Free(); foreach (var m in _m) if (m.IsValid) RenderingServer.FreeRid(m); _v = _sd = null; _mat = null; _tc = _tn = null; }
+    public void Free() { if (_v != null) foreach (var b in _v.Concat(_sd)) b.Free(); foreach (var m in _m) if (m.IsValid) RenderingServer.FreeRid(m); _v = _sd = null; _mat?.Dispose(); _mat = null; _tc?.Dispose(); _tn?.Dispose(); _tc = _tn = null; }
 }

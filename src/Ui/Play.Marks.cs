@@ -14,6 +14,8 @@ public sealed partial class Play
     {
         if (Look_ || Sh.State == Shell.St.Result && !Look_) return; float D = Rig.D, t = Math.Clamp(.0035f * D, .13f, 1.2f); if (Deploy) for (int i = 0; i < Zones.Length; i++) { var z = Zones[i]; if (z == null) continue; bool own = !Obs && i == Me; var c = own ? new Color(1, .97f, .86f) : Col(i).SrgbToLinear(); m.Zone(z.P, z.C.X, z.C.Y, c, own ? .85f : .5f, t * (own ? 1.4f : 1), own ? 26 : 14); }
         Point(m, t);
+        // 桥、渡口、村子、院子：淡淡一圈，颜色是谁占着；正在占的，里面一圈占到几成就多大
+        if (!Deploy) foreach (var g in S.B.Goals) { if (g.K == GoalK.Point) continue; var c = g.Owner >= 0 ? Col(g.Owner).SrgbToLinear().Lerp(Colors.White, .15f) : MarkPart.Cream; m.Ring(g.X, g.Z, g.R, c, g.Contested ? .4f + .25f * MathF.Sin((float)Now * 5) : g.Owner >= 0 ? .42f : .22f, t, .35f); if (g.Taker >= 0 && g.Cap > .02f) m.Ring(g.X, g.Z, g.R * g.Cap, Col(g.Taker).SrgbToLinear(), .55f, t, .35f); }
         foreach (var i in Sel) if (Live(i)) Selected(m, i, D, t); if (Hov >= 0 && !Sel.Contains(Hov) && Live(Hov) && S.Shown(Hov) && !Obs || Obs && Hov >= 0 && Live(Hov)) Body(m, Hov, Enemy(Hov) ? MarkPart.Red : MarkPart.Cream, .55f, t * .8f, D);
         if (Sel.Count > 0 && Sel.Count <= 3) foreach (var f in FanL) if (f.U >= 0) DrawFan(m, f, t); if (Sel.Count > 0) { int n = 0; foreach (var i in Sel) { if (!Mine(i) || !Live(i) || ++n > 6) continue; int g = S.B.U[i].Tgt; if (g >= 0 && g < U.Length && Enemy(g)) Body(m, g, MarkPart.Aim, .7f, t, D); } }
         for (int i = 0; i < U.Length && !Obs; i++) { ref var l = ref _lost[i]; if (!l.On) continue; float a = .55f * (1 - (S.T - l.T) / 60); float hw = MathF.Max(3, l.Hw), hd = MathF.Max(2.5f, l.Hd); m.Box(l.X, l.Z, l.Dir, hw, hd, Ghost, a, t, false); }
