@@ -41,9 +41,14 @@ public sealed partial class FormBrain
         var u = U; if (u.State == UState.Gone) return; float dt = C.DT, t = B.T;
         if (B.Tick % 20 == u.Id % 20) { u.MoraleTrend = u.MoraleTrend * .6f + (u.Morale - (float.IsNaN(_mp) ? u.Morale : _mp)) * .4f; _mp = u.Morale; for (int k = 0; k < u.Ledger.Length; k++) u.Ledger[k] *= .93f; bool g = false; foreach (var f in B.Units) if (f.Cls == Cls.Gen && f.State == UState.Ok && !f.GenDead && !B.Foe(u, f) && M0.Hyp(f.X - u.X, f.Z - u.Z) < 115) { g = true; break; } u.GenNear = g; }
         float cap = u.MoraleMax * (1 - .55f * u.Loss); if (u.Morale < cap) u.Morale = MathF.Min(cap, u.Morale + dt * ((t - u.LastHit > 7 ? .55f : .05f) + (u.GenNear ? .45f : 0))); if (Scare > 0) { Scare -= dt; if (u.Cls == Cls.Inf && !u.Pike && !Firm) u.Dm(Why.Cav, 2.2f * dt); }
-        if (u.State != UState.Ok) return; bool tank = false; if (u.Engaged > 0) { float f = 0, g = u.N * Weight(u); foreach (var c in u.Near) if (c.D < 60 && c.E.Here && c.E.Engaged > 0) f += c.E.N * Weight(c.E); if (f > g * 1.4f) u.Dm(Why.Out, dt * 1.3f * MathF.Min(2.5f, f / g - 1)); }
+        if (u.State != UState.Ok) return; if (u.Horse && !Q.Ele[u.Fac] && B.Tick % 20 == u.Id * 3 % 20) Smell(); bool tank = false; if (u.Engaged > 0) { float f = 0, g = u.N * Weight(u); foreach (var c in u.Near) if (c.D < 60 && c.E.Here && c.E.Engaged > 0) f += c.E.N * Weight(c.E); if (f > g * 1.4f) u.Dm(Why.Out, dt * 1.3f * MathF.Min(2.5f, f / g - 1)); }
         foreach (var c in u.Near) { if (c.D > 55) break; if (c.E.Veh != null && !c.E.Veh.Dead && c.L) tank = true; } if (tank) u.Dm(Why.Tank, (u.Horse ? 1.6f : 1.1f) * dt);                                             // 铁家伙开到跟前，手里什么也奈何不了它
         if (u.Morale < (Garr || House >= 0 ? 5 : 14)) Break();
+    }
+    // 马闻见大象就惊。正冲着象群去的，离得近了就拨转马头
+    void Smell()
+    {
+        var u = U; foreach (var c in u.Near) { var e = c.E; if (c.D > 80) break; if (e.Big != BigK.Elephant || e.N < 2 || !e.Here || !B.Foe(u, e)) continue; float g = c.D - MathF.Min(u.Hw, 20) - .6f * MathF.Min(e.Hw, 14); if (g > 26) continue; u.Dm(Why.Ele, g < 8 ? 2.4f : 1.2f); if (g < 14 && u.State == UState.Ok && u.Charge && u.Order.T == Ord.Attack && u.Order.Target == e.Id) { u.Dm(Why.Ele, 5); Recoil(e, 110); Msg($"{u.Name} 的战马被大象吓惊了"); } }
     }
     static float Weight(Unit u) => u.Big != BigK.No ? 12 : u.Cls is Cls.Inf or Cls.Gen ? 1 : u.Cls == Cls.Veh ? 8 : 2.6f;
 

@@ -50,8 +50,13 @@ public sealed partial class FormBrain
     internal static bool Staked(Unit u) => u.K.Stake && u.Form == Form.Line && u.Still > 16 && u.State == UState.Ok;
     void Bounce(Unit e, ref float gx, ref float gz, ref float gd)
     {
-        U.Dm(Why.Square, 9); _shocked = -1; float a = MathF.Atan2(U.X - e.X, U.Z - e.Z) + (B.Rng(U.Id, Use.Think, 4).F() - .5f) * .9f; var o = Order.Of(Ord.Move); o.X = Math.Clamp(U.X + MathF.Sin(a) * 130, -590, 590); o.Z = Math.Clamp(U.Z + MathF.Cos(a) * 130, -600, 600); o.Dir = M0.Wrap(a + C.PI); o.HasDir = o.Run = true; U.Order = o; U.Charge = false; U.Run = true; Plan(); gx = o.X; gz = o.Z; gd = a;
+        U.Dm(Why.Square, 9); float a = Recoil(e, 130); gx = U.Order.X; gz = U.Order.Z; gd = a;
         Msg($"{U.Name} 冲不动{(e.Form == Form.Square ? "方阵" : e.Pike ? "枪阵" : e.Spear ? "盾墙" : "木桩")}，被迫折返");
+    }
+    // 掉头跑开一段。返回跑的方向
+    float Recoil(Unit e, float far)
+    {
+        _shocked = -1; float a = MathF.Atan2(U.X - e.X, U.Z - e.Z) + (B.Rng(U.Id, Use.Think, 4).F() - .5f) * .9f; var o = Order.Of(Ord.Move); o.X = Math.Clamp(U.X + MathF.Sin(a) * far, -590, 590); o.Z = Math.Clamp(U.Z + MathF.Cos(a) * far, -600, 600); o.Dir = M0.Wrap(a + C.PI); o.HasDir = o.Run = true; U.Order = o; U.Charge = false; U.Run = true; Plan(); return a;
     }
     void Msg(string s, bool all = false) => B.Say(new Ev { T = EvT.Msg, P = new(U.X, B.L.Y(U.X, U.Z), U.Z), A = U.Id, S = s, Fac = all ? (byte)255 : U.Fac });
 
@@ -80,7 +85,8 @@ public sealed partial class FormBrain
         if (ChT > 0) at *= cav ? K.Lance ? 1.5f : 1.3f : K.Fury ? 1.55f : 1.35f; if (e.K.Sar && !cav && firm && side < .9f) at *= MathF.Min(1, .80f + .012f * (f?.Mt ?? 0)); else if (e.Pike && !e.Horse && !u.Pike && (K.Shd || K.Steel)) at *= K.Steel ? 1.3f : .8f; // 萨里沙方阵正面五排枪尖；打久了阵里会出缺口
         if (cav && e.Cls == Cls.Inf) { if (e.Form == Form.Square && firm) at *= .13f; else if (e.Form == Form.Garrison) at *= .05f; else if (e.Pike && firm && side < 1.05f) at *= .3f; else if ((e.Spear || Staked(e)) && firm && e.Still > 2 && side < 1) at *= .5f; else if (!e.K.Acav) at *= 1.35f; }
         if (!cav && e.Horse) at *= u.Form == Form.Square ? 1.7f : u.Pike && MathF.Abs(M0.Wrap(B.M.Dir[m] - u.Dir)) < 1.05f ? 1.9f : K.Acav ? 1.55f : u.Spear ? 1.1f : .62f;
-        if (e.Big == BigK.Elephant) at *= cav ? .4f : u.Pike ? .85f : K.Jn > 0 || K.Pil > 0 ? 1.25f : 1; else if (e.Big == BigK.Chariot) at *= B.M.V[j] > 2.2f ? K.Acav || u.Pike ? .9f : .5f : 1.7f; if (SWall(e) && side < 1.1f) df *= 1.1f; if (e.Form == Form.Garrison) df *= 1.7f; if (K.Sar && dist > 2.1f) at *= 1.06f; return at / df * Ground(m, j);
+        if (e.Big == BigK.Elephant) at *= cav ? .4f : u.Pike ? .85f : K.Jn > 0 || K.Pil > 0 ? 1.25f : 1; else if (e.Big == BigK.Chariot) at *= B.M.V[j] > 2.2f ? K.Acav || u.Pike ? .9f : .5f : 1.7f; if (SWall(e) && side < 1.1f) df *= 1.1f; if (f != null && f.PinT > B.T && e.K.Shd) df *= .88f;                       // 盾上挂着标枪，举不利索
+         if (e.Form == Form.Garrison) df *= 1.7f; if (K.Sar && dist > 2.1f) at *= 1.06f; return at / df * Ground(m, j);
     }
     void Strike(int i, int m, ref Fm f)
     {
@@ -106,6 +112,6 @@ public sealed partial class FormBrain
             if (e.Horse && e.Big == BigK.No && !(e.Charge && e.Order.Target == u.Id) && u.Order.Target != e.Id || b != null && b.PinT > B.T + 43.4f && b.PinN > 1 && b.PinU != u.Id) continue; f = e;                                                // 骑兵来绕圈挑逗不上当；一个目标同时最多两支来掷
         }
         if (f == null) return; _pila--; var g = Of(f); if (g != null) { g.PinN = g.PinT > B.T + 43.4f ? g.PinN + 1 : 1; g.PinU = u.Id; g.PinT = B.T + 45; } ThE = f; ThT = 1.9f; _thN = B.T + 2.3f; int n = 0;
-        for (int i = 0; i < u.N0; i++) { int m = u.O + i; if (M.Alive[m] != 1 || M.St[m] == Do.Melee || M.Stunned(m, B.T) || F[i].S >= SN || S[F[i].S].R > 3) continue; M.Set(m, Do.Throw, B.T); M.T0[m] = B.T + .35f * M.Rnd[m]; M.Tm[m] = .73f + .35f * M.Rnd[m]; n++; } if (n > 0) B.Say(new Ev { T = EvT.Volley, P = new(u.X, B.L.Y(u.X, u.Z), u.Z), A = u.Id, C = Th.Ammo.Id, Fac = u.Fac });
+        for (int i = 0; i < u.N0; i++) { int m = u.O + i; if (M.Alive[m] != 1 || M.St[m] == Do.Melee || M.Stunned(m, B.T) || F[i].S >= SN || S[F[i].S].R > 3) continue; M.Set(m, Do.Throw, B.T); M.T0[m] = B.T + .35f * M.Rnd[m]; M.Tm[m] = .73f + .35f * M.Rnd[m]; n++; } f.Recent += .1f * n; if (g != null && f.Charge && !f.Horse && n > 20) { g.ChT = 0; f.Dm(Why.Cas, .07f * n); } if (n > 0) B.Say(new Ev { T = EvT.Volley, P = new(u.X, B.L.Y(u.X, u.Z), u.Z), A = u.Id, C = Th.Ammo.Id, Fac = u.Fac });
     }
 }

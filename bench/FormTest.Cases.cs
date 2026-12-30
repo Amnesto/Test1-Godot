@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using Era.Sim;
 
@@ -13,6 +14,22 @@ public static partial class FormTest
     static void Run(Battle b, float sec, Action each = null) { float t = b.T + sec; while (b.T < t) { b.Step(); each?.Invoke(); b.Events.Clear(); } }
     static float Near(Battle b, Unit u) { float s = 0; int n = 0; for (int i = u.O; i < u.O + u.N0; i++) { if (b.M.Alive[i] != 1) continue; float d = 99; for (int j = u.O; j < u.O + u.N0; j++) if (j != i && b.M.Alive[j] == 1) d = MathF.Min(d, M0.Hyp(b.M.X[i] - b.M.X[j], b.M.Z[i] - b.M.Z[j])); s += d; n++; } return s / Math.Max(1, n); }
 
+    // 从上往下看：formtest pic 甲 乙 方式 距离 秒,秒,… [甲队形 乙队形]，每个时刻一格，写到 data/local/form/pic.png。线头是朝向，亮的是刚出过手的，灰的是倒下的
+    static int Pic(string[] a)
+    {
+        var ts = a[5].Split((char)44).Select(N).ToArray(); var b = Two(a[1], a[2], N(a[4]), fa: a.Length > 6 ? Enum.Parse<Form>(a[6]) : Form.Line, fb: a.Length > 7 ? Enum.Parse<Form>(a[7]) : Form.Line); var U = b.Units; var go = Order.Attack(1, a[3] == "rush", a[3] == "rush"); if (a[3] != "hold") b.Cmd(U[0], go); int w = 560, h = 640, cols = Math.Min(3, ts.Length), rows = (ts.Length + cols - 1) / cols; var px = new byte[w * cols * h * rows * 3]; Array.Fill(px, (byte)26); const float S = 7;
+        for (int k = 0; k < ts.Length; k++)
+        {
+            Run(b, ts[k] - b.T, () => { if (a[3] != "hold" && b.Tick % 20 == 0 && U[0].State == UState.Ok && U[0].Order.T == Ord.Hold && U[1].Fights) b.Cmd(U[0], go); }); float cx = (U[0].X + U[1].X) / 2, cz = (U[0].Z + U[1].Z) / 2; int ox = k % cols * w, oy = k / cols * h; void Dot(float x, float z, int r, byte R, byte G, byte B) { int X = (int)(w / 2 + (x - cx) * S), Y = (int)(h / 2 - (z - cz) * S); for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) if (X + i >= 0 && X + i < w - 2 && Y + j >= 0 && Y + j < h - 2) { int q = ((oy + Y + j) * w * cols + ox + X + i) * 3; px[q] = R; px[q + 1] = G; px[q + 2] = B; } }
+            for (int m = 0; m < b.M.N; m++) { var u = U[b.M.Un[m]]; if (b.M.St[m] == Do.Off) continue; if (b.M.Alive[m] != 1) { Dot(b.M.X[m], b.M.Z[m], 1, 95, 85, 85); continue; } bool hot = b.T - b.M.HitT[m] < .8f || b.T - b.M.ShotT[m] < .8f; var (s, c) = MathF.SinCos(b.M.Dir[m]); int r = u.Horse ? 3 : 2; byte R = (byte)(u.Fac == 0 ? 80 : 235), G = (byte)(hot ? 230 : 110), B = (byte)(u.Fac == 0 ? 245 : 70); for (float q = 0; q < (u.Horse ? 1.4f : .8f); q += .12f) Dot(b.M.X[m] + s * q, b.M.Z[m] + c * q, 0, 230, 230, 230); if (u.Horse) Dot(b.M.X[m] - s * .6f, b.M.Z[m] - c * .6f, 2, R, G, B); Dot(b.M.X[m], b.M.Z[m], r - 1, R, G, B); }
+        }
+        Directory.CreateDirectory(Path.Combine(Paths.Data, "local", "form")); string f = Path.Combine(Paths.Data, "local", "form", "pic.png"); Png(f, px, w * cols, h * rows); Console.WriteLine(f); return 0;
+    }
+    static void Png(string file, byte[] rgb, int w, int h)
+    {
+        var raw = new byte[(w * 3 + 1) * h]; for (int y = 0; y < h; y++) Array.Copy(rgb, y * w * 3, raw, y * (w * 3 + 1) + 1, w * 3); using var z = new MemoryStream(); using (var d = new System.IO.Compression.ZLibStream(z, System.IO.Compression.CompressionLevel.Fastest, true)) d.Write(raw); using var o = File.Create(file); o.Write([137, 80, 78, 71, 13, 10, 26, 10]);
+        void C(string t, byte[] v) { var q = new byte[v.Length + 4]; System.Text.Encoding.ASCII.GetBytes(t, 0, 4, q, 0); v.CopyTo(q, 4); uint c = 0xffffffff; foreach (byte x in q) { c ^= x; for (int i = 0; i < 8; i++) c = (c & 1) != 0 ? c >> 1 ^ 0xedb88320 : c >> 1; } c ^= 0xffffffff; o.Write(I(v.Length)); o.Write(q); o.Write(I((int)c)); } static byte[] I(int v) => [(byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v]; C("IHDR", [.. I(w), .. I(h), 8, 2, 0, 0, 0]); C("IDAT", z.ToArray()); C("IEND", []);
+    }
     // formtest slots 兵种 队形 秒数：谁没站到位
     static int Slots(string[] a) { var b = Two(a[1], "fr_line", 900, z: 0); var u = b.Units[0]; Run(b, 3); b.Cmd(u, Turn(Enum.Parse<Form>(a[2]))); float t = b.T; foreach (float s in new[] { 5f, 15, 30, 45, 60 }) { Run(b, s - (b.T - t)); var br = (FormBrain)u.Brain; var e = br.SlotErr(); Console.WriteLine($"{s} 秒：{N(e.mean)}/{N(e.max)}"); foreach (var q in Enumerable.Range(0, u.N0).Select(br.Peek).Where(q => q.Contains("差")).OrderByDescending(q => { var p = q.Split("差右")[1].Split(" 动")[0].Split(" 前"); return MathF.Abs(N(p[0])) + MathF.Abs(N(p[1])); }).Take(8)) Console.WriteLine("   " + q); } return 0; }
     static Order Turn(Form f, float dir = float.NaN) { var o = Order.Of(Ord.Form); o.Form = f; if (!float.IsNaN(dir)) { o.Dir = dir; o.HasDir = true; } return o; }
