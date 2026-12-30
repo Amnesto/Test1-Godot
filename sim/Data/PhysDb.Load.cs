@@ -38,7 +38,7 @@ public sealed partial class PhysDb
         foreach (var p in Each(J.E(bu, "rows"))) { var r = new Row(p.Value); Add(new BurstDef { Key = p.Name, W = r.F("w"), NFrag = r.F("n"), FragEff = r.F("eff", .3f), Set = (byte)r.F("set"), BallN = r.F("balls"), BallM = r.F("ballKg"), Cone = r.F("cone"), Fire = r.F("fire") }); }
         foreach (var p in Each(J.E(am, "rows"))) Add(Round(p.Name, J.S(p.Value, "n") ?? p.Name, Tpl(p.Value, J.S(p.Value, "t"))));
         foreach (var p in Each(J.E(am, "bombs"))) { var v = J.Fs(p.Value); if (v is not { Length: 3 }) { Bad($"炸弹 {p.Name} 要写 [弹径, 当量, 破片数]"); continue; } string k = "bomb_" + p.Name; Add(new BurstDef { Key = k, W = v[1], NFrag = v[2], FragEff = .2f }); var a = Round(k, p.Name + " 公斤炸弹", new Row(default, J.E(_tpl, "bomb")), v[0], 0, float.Parse(p.Name), k); Add(a); }
-        LoadArmour(ar); LoadMelee(me); LoadGuns(); LoadMissiles(); LoadHand(); LoadArms(); LoadThrown(); LoadArt(); LoadVehicles(); LoadAir(); LoadFit(); LoadKinds(ki);
+        LoadArmour(ar); LoadMelee(me); LoadGuns(); LoadMissiles(); LoadHand(); LoadArms(); LoadThrown(); LoadArt(); LoadVehicles(); LoadAir(); LoadFit(); LoadFind(); LoadKinds(ki);
         Ammo = [.. _la]; Bursts = [.. _lb]; Weapons = [.. _lw];
         if (_bad.Count > 0) throw new InvalidDataException($"data/phys 有 {_bad.Count} 处对不上：\n  " + string.Join("\n  ", _bad.Take(200)));
     }
@@ -141,25 +141,27 @@ public sealed partial class PhysDb
     {
         var df = J.E(_wep, "throwDef"); void Table(string raw, string mine, string pre, string sub)
         {
+            // 枪榴弹：网页版落点横竖都偏 .408(2.2 + s·d) 米。高抛时仰角误差让远近偏 1.5 倍，所以除以 √1.5，散开的面积才一样。反坦克手榴弹表里射程超过 40 米的其实是枪榴弹（M9），平着打
             var t = J.E(_gun, mine); foreach (var p in Each(J.E(_db.Raw, raw)))
             {
                 var e = sub == null ? p.Value : J.E(p.Value, sub); if (!Real(e)) continue; if (!t.TryGetProperty(p.Name, out var ak)) { Bad($"game.json {raw} 的 {p.Name} 在 guns.json 的 {mine} 里没有"); continue; } var w = Wp($"{pre}_{p.Name}", J.S(e, "n"), Am(ak.GetString(), $"{raw} {p.Name}"), new Row(J.E(df, pre))); var r = J.Fs(e, "r"); w.Range = r[^1]; w.Reload = J.F(e, "c", 2.5f); w.MagN = 1; w.Sound = J.S(e, "s") is { } sn ? sn : "throw";
-                float sd = J.F(e, pre == "rg" ? "s" : "sd"); if (sd > 0) { w.Sa = .408f * sd; w.Er = .53f * sd; w.Sm = 0; } if (Add(w) != null && r.Length > 1) _minR[w] = r[0];
+                float sd = J.F(e, "sd"); bool far = pre == "vt" && w.Range > 40; if (far) { w.High = false; w.MuzzleY = 1.4f; w.Clip = "rifle"; } if (sd > 0) { w.Sa = .408f * sd; w.Er = .53f * sd; w.Sm = 0; } if (pre == "rg") { w.Sa = .333f * (J.F(e, "s", .028f) + 4.4f / w.Range); w.Er = w.Sm = 0; } if (Add(w) != null && r.Length > 1) _minR[w] = r[0];
             }
             foreach (var p in Each(t)) if (!Real(J.E(J.E(_db.Raw, raw), p.Name))) Bad($"guns.json {mine} 的 {p.Name} 在 game.json 里没有");
         }
         Table("HG", "hg", "hg", null); Table("HG", "vt", "vt", "vt"); Table("RG", "rg", "rg", null); Table("FST", "fst", "fst", null);
-        var pz = Wp("pzf", "“铁拳”", Am(J.S(_gun, "pzf"), "铁拳"), new Row(J.E(df, "fst"))); pz.Range = 60; pz.Reload = 6; pz.Sa = .408f * .03f; pz.Er = .53f * .03f; pz.Sm = 0; pz.Sound = "baz"; Add(pz);
+        var pz = Wp("pzf", "“铁拳”", Am(J.S(_gun, "pzf"), "铁拳"), new Row(J.E(df, "fst"))); pz.Range = 60; pz.Reload = 6; pz.Sa = .408f * .028f; pz.Er = .53f * .028f; pz.Sm = 0; pz.Sound = "baz"; Add(pz);
     }
 
-    // 一件架设武器加上它各弹种的分身
+    // 一件架设武器加上它各弹种的分身。he：榴弹、爆炸弹另给的瞄准误差。引擎里误差也加在仰角上，平射时落点会沿着地面散得很远，网页版只按比例散，所以要小得多，炸到的人数才一样。火箭弹没法减装药，高抛就打不了近处，一律平着打
     Fit Carry(string key, string name, GunKit g, Row def, float range, float reload, float y, Rd[] first, Action<WeaponDef> set = null)
     {
-        var f = new Fit { Gun = g }; int main = -1; foreach (var r in first) if (main < 0 && g[r] != null) main = (int)r; for (int i = 0; i < 7; i++) if (g.R[i] is { } a) { var w = Wp(i == main ? key : key + "_" + ((Rd)i).ToString().ToLowerInvariant(), name, a, def); w.Range = range; w.Reload = reload; w.Sm = g.Sm; w.High = g.Lob; if (y > 0) w.MuzzleY = y; w.Sound = "gun"; set?.Invoke(w); f.By[i] = Add(w); if (i == main) f.Main = w; } if (main < 0) Bad($"{key} 的炮 {g.Key} 没有合用的弹"); return f;
+        var f = new Fit { Gun = g }; int main = -1; foreach (var r in first) if (main < 0 && g[r] != null) main = (int)r; for (int i = 0; i < 7; i++) if (g.R[i] is { } a) { var w = Wp(i == main ? key : key + "_" + ((Rd)i).ToString().ToLowerInvariant(), name, a, def); w.Range = range; w.Reload = reload; w.Sm = g.Sm; w.High = g.Lob && a.BurnT <= 0; if (y > 0) w.MuzzleY = y; if ((Rd)i is Rd.He or Rd.Shell && def.F("he") is > 0 and var s) w.Sa = s * .001f; w.Sound = "gun"; set?.Invoke(w); f.By[i] = Add(w); if (i == main) f.Main = w; } if (main < 0) Bad($"{key} 的炮 {g.Key} 没有合用的弹"); return f;
     }
 
     void LoadArt()
     {
+        // 1914 年以前的机枪，网页版每打 1.85 秒就停 k.Reload 秒；我们按真的弹匣、弹带停，所以每次点射要折算，长时间平均才一样
         var map = J.E(_gun, "art"); var mg = J.E(_wep, "mgs"); var gd = J.E(_wep, "gunDef"); var used = new HashSet<string>();
         foreach (var k in _db.Kinds)
         {
@@ -167,22 +169,23 @@ public sealed partial class PhysDb
             if (k.Msl != null) { if (!_msl.TryGetValue(k.Msl, out var am)) { Bad($"兵种 {k.Id} 的导弹 {k.Msl} 没有"); continue; } var m = _db.Msl[k.Msl]; var w = Wp(key, k.Label, am, new Row(J.E(gd, "msl"))); w.Range = m.R1; w.Reload = k.Reload; w.Sound = "msl"; Add(w); _minR[w] = m.R0; var f = _art[k.Id] = new Fit { Main = w, Msl = m }; f.By[(int)Rd.Ht] = w; continue; }
             if (gk != null && gk.StartsWith("mg:"))
             {
-                var e = J.E(mg, gk[3..]); if (!Real(e)) { Bad($"兵种 {k.Id} 的机枪 {gk} 在 weapons.json 的 mgs 里没有"); continue; } var r = new Row(e, J.E(_wep, "mgDef")); string web = r.S("web"); var w = Wp("mg_" + k.Id, k.Label, Am(r.S("a"), $"机枪 {gk}"), r); w.Range = k.Range; w.Auto = true; if (web != "mg_old") { w.Cycle = MathF.Max(.5f, k.Reload); w.Per = Salvo(k.Snd, 5); w.Sound = k.Snd ?? "hmg"; } else w.Cycle = 1.85f; if (Add(w) == null) continue; var f = _art[k.Id] = new Fit { Main = w, Mg = true };
-                if (web == "ags") { w.Sa = .005f; w.Clip = "mg"; } else if (web is "mg" or "mg_old") Jobs.Add(new(w.Key, w, web, null, web == "mg" ? Math.Max(1, k.Nb) : r.F("roll"), 0)); bool he = w.Ammo.Key.EndsWith("_he"); f.By[(int)(he || web == "ags" ? Rd.He : Rd.Ap)] = w; if (he && AmmoBy.TryGetValue(w.Ammo.Key[..^3] + "_ap", out var ap)) f.By[(int)Rd.Ap] = Add(Twin(w, w.Key + "_ap", ap)); continue;
+                var e = J.E(mg, gk[3..]); if (!Real(e)) { Bad($"兵种 {k.Id} 的机枪 {gk} 在 weapons.json 的 mgs 里没有"); continue; } var r = new Row(e, J.E(_wep, "mgDef")); string web = r.S("web"); var w = Wp("mg_" + k.Id, k.Label, Am(r.S("a"), $"机枪 {gk}"), r); w.Range = k.Range; w.Auto = true; if (web != "mg_old") { w.Cycle = MathF.Max(.5f, k.Reload); w.Per = Salvo(k.Snd, 5); w.Sound = k.Snd ?? "hmg"; } else w.Cycle = 1.85f; if (web == "ags") w.Per = Math.Max(1, k.Nb); if (Add(w) == null) continue; var f = _art[k.Id] = new Fit { Main = w, Mg = true };
+                if (web == "ags") { w.Sa = .003f; w.Clip = "mg"; } else if (web is "mg" or "mg_old") Jobs.Add(new(w.Key, w, web, null, web == "mg" ? Math.Max(1, k.Nb) : r.F("roll") * (1.85f + w.Reload / w.MagN) / (1.85f + k.Reload), 0)); bool he = w.Ammo.Key.EndsWith("_he"); f.By[(int)(he || web == "ags" ? Rd.He : Rd.Ap)] = w; if (he && AmmoBy.TryGetValue(w.Ammo.Key[..^3] + "_ap", out var ap)) f.By[(int)Rd.Ap] = Add(Twin(w, w.Key + "_ap", ap)); continue;
             }
             gk ??= k.Q; if (gk == null || !GunBy.TryGetValue(gk, out var g)) { Bad($"炮兵 {k.Id} 用的炮 {gk ?? "（空）"} 不在 guns.json 里"); continue; }
-            string d = k.Modern ? g.Mortar ? "mor" : g.Lob ? "lob" : k.Rl ? "rl" : k.At ? "at" : k.Gen == Gen.Ww1 ? "ww1" : "field" : g.Lob ? "oldLob" : "old"; _art[k.Id] = Carry(key, k.Label, g, new Row(J.E(gd, d)), k.Range, k.Reload, 0, k.At ? [Rd.Ap, Rd.Ht, Rd.He] : [Rd.Ball, Rd.He, Rd.Shell, Rd.Shr, Rd.Ht], w => { if (g.Lob && g.Key == "rk107") w.Er = .03f; }); _art[k.Id].CanR = k.Can;
+            string d = k.Modern ? k.Rk > 0 ? "rk" : g.Mortar ? "mor" : g.Lob ? "lob" : k.Rl ? "rl" : k.At ? "at" : k.Gen == Gen.Ww1 ? "ww1" : "field" : g.Lob ? "oldLob" : "old"; _art[k.Id] = Carry(key, k.Label, g, new Row(J.E(gd, d)), k.Range, k.Reload, 0, k.At ? [Rd.Ap, Rd.Ht, Rd.He] : [Rd.Ball, Rd.He, Rd.Shell, Rd.Shr, Rd.Ht], w => { if (k.Rk > 0) { w.MagN = k.Rk; w.Cycle = .48f; w.Reload = 34; } }); _art[k.Id].CanR = k.Can;
         }
-        foreach (var p in Each(map)) if (!used.Contains(p.Name)) Bad($"guns.json 的 art 里 {p.Name} 不是炮兵"); foreach (var k in _db.Kinds) if (J.E(k.Raw, "fa") is { ValueKind: JsonValueKind.Object } fa && _art.TryGetValue(k.Id, out var f) && f.Mg) _aa[k.Id] = AaGun("aa_" + k.Id, fa, f[Rd.Ap]?.Ammo, f[Rd.He]?.Ammo);
+        foreach (var p in Each(map)) if (!used.Contains(p.Name)) Bad($"guns.json 的 art 里 {p.Name} 不是炮兵"); foreach (var k in _db.Kinds) if (J.E(k.Raw, "fa") is { ValueKind: JsonValueKind.Object } fa && _art.TryGetValue(k.Id, out var f) && f.Mg) _aa[k.Id] = AaGun("aa_" + k.Id, fa, f[Rd.Ap]?.Ammo, f[Rd.He]?.Ammo, 12, 3.2f);
     }
     static WeaponDef Twin(WeaponDef w, string key, AmmoDef a) => new() { Key = key, Name = w.Name, Ammo = a, Range = w.Range, Cycle = w.Cycle, Reload = w.Reload, MagN = w.MagN, Per = w.Per, Sm = w.Sm, Sa = w.Sa, Su = w.Su, Er = w.Er, WalkF = w.WalkF, Noise = w.Noise, MuzzleY = w.MuzzleY, MuzzleF = w.MuzzleF, High = w.High, Auto = w.Auto, Clip = w.Clip, Sound = w.Sound, Pa = w.Pa };
-    // 高射：每次点射 n 发（网页版 AA 表），真机关炮。瞄准误差由防空模块按目标速度算，这里只给枪自己的散布
-    Fit AaGun(string key, JsonElement aa, AmmoDef ap, AmmoDef he)
+    // 高射：每次点射 n 发（网页版 AA 表），真机关炮。瞄准误差由防空模块按目标速度算，这里只给枪自己的散布。打 mag 次停 pause 秒换弹
+    Fit AaGun(string key, JsonElement aa, AmmoDef ap, AmmoDef he, int mag, float pause)
     {
-        var f = new Fit { Mg = true }; var r = new Row(J.E(_wep, "vehAc")); WeaponDef One(string k, AmmoDef a) { if (a == null) return null; var w = Wp(k, J.S(aa, "g") ?? k, a, r); w.Range = J.F(aa, "r"); w.Cycle = J.F(aa, "c", .5f); w.Per = Math.Max(1, J.I(aa, "n", 4)); w.Sa = .006f; w.MuzzleY = 1.8f; w.Auto = true; w.Sound = "aa"; return Add(w); }
+        var f = new Fit { Mg = true }; var r = new Row(J.E(_wep, "vehAc")); WeaponDef One(string k, AmmoDef a) { if (a == null) return null; var w = Wp(k, J.S(aa, "g") ?? k, a, r); w.Range = J.F(aa, "r"); w.Cycle = J.F(aa, "c", .5f); w.Per = Math.Max(1, J.I(aa, "n", 4)); w.MagN = mag; w.Reload = pause; w.Sa = .006f; w.MuzzleY = 1.8f; w.Auto = true; w.Sound = "aa"; return Add(w); }
         f.By[(int)Rd.He] = One(he != null ? key : null, he); f.By[(int)Rd.Ap] = One(he != null ? key + "_ap" : key, ap); f.Main = f[Rd.He] ?? f[Rd.Ap]; return f;
     }
 
+    // 车上的机枪、机关炮打 14 次点射停一下（网页版：大战间和二战以后 3.6 秒，一战 5 秒）；导弹 MagN 是一共带几枚，打完就没有了
     void LoadVehicles()
     {
         var t = J.E(_gun, "veh"); var gd = J.E(_wep, "gunDef"); var seen = new Dictionary<string, FitJob>();
@@ -193,11 +196,11 @@ public sealed partial class PhysDb
             {
                 var g = v.W[i]; string key = $"veh_{v.Key}_{i}", nm = v.Name ?? v.Key; void Fill(WeaponDef w) { w.Range = g.R; w.Cycle = g.C; w.MuzzleY = g.Y; }
                 if (g.K == 'g') { string gk = g.G ?? "gp" + (int)g.Cal; if (!GunBy.TryGetValue(gk, out var kit)) { Bad($"车辆 {v.Key} 的炮 {gk} 没有"); o[i] = new Fit(); continue; } o[i] = Carry(key, $"{nm} {kit.Name}", kit, new Row(J.E(gd, g.G == null ? "veh1" : "veh")), g.R, g.C, g.Y, [Rd.Ap, Rd.Ht, Rd.He]); if (kit.Lob) foreach (var w in o[i].By) if (w != null) w.High = false; continue; }
-                if (g.K == 'r') { if (g.M == null || !_msl.TryGetValue(g.M, out var am)) { Bad($"车辆 {v.Key} 的导弹 {g.M} 没有"); o[i] = new Fit(); continue; } var w = Wp(key, $"{nm} {am.Name}", am, new Row(J.E(gd, "msl"))); Fill(w); w.Range = MathF.Min(g.R, _db.Msl[g.M].R1); w.Reload = g.C; w.Cycle = 1; w.MagN = Math.Max(1, g.N); w.Sound = "msl"; Add(w); _minR[w] = _db.Msl[g.M].R0; o[i] = new Fit { Main = w, Msl = _db.Msl[g.M] }; o[i].By[(int)Rd.Ht] = w; continue; }
-                var f = o[i] = new Fit { Mg = true }; if (g.Cn >= 20) { var (ap, he) = Ac(); if (he == null || ap == null) continue; var w = Wp(key, $"{nm} 机关炮", he, new Row(J.E(_wep, "vehAc"))); Fill(w); w.Per = g.Nb; w.Pa = .6f; w.Sa = .004f; w.Er = .008f; w.Auto = true; w.Sound = "ac"; w.MagN = 10; w.Reload = 4; f.Main = f.By[(int)Rd.He] = Add(w); f.By[(int)Rd.Ap] = Add(Twin(w, key + "_ap", ap)); continue; }       // 机关炮的瞄准是估计
-                if (g.R <= 0) continue; var m = Wp(key, $"{nm} 机枪", Mg(g.Ap >= 19 ? "hmg" : "mg"), new Row(J.E(_wep, "vehMg"))); Fill(m); m.Per = g.Iv > 0 ? g.Nb : Salvo(g.Sd ?? "hmg", 5); m.Auto = true; m.Sound = g.Sd ?? "hmg"; m.MagN = 20; m.Reload = 5; if (Add(m) == null) continue; f.Main = f.By[(int)Rd.Ap] = m; string jk = $"v:{m.Ammo.Key}:{g.Nb}:{m.Per}:{g.Q:0.##}"; Jobs.Add(new(jk, m, "vmg", null, g.Nb, g.Q));
+                if (g.K == 'r') { if (g.M == null || !_msl.TryGetValue(g.M, out var am)) { Bad($"车辆 {v.Key} 的导弹 {g.M} 没有"); o[i] = new Fit(); continue; } var w = Wp(key, $"{nm} {am.Name}", am, new Row(J.E(gd, "msl"))); Fill(w); w.Range = MathF.Min(g.R, _db.Msl[g.M].R1); w.Reload = g.C; w.MagN = Math.Max(1, g.N); w.Sound = "msl"; Add(w); _minR[w] = _db.Msl[g.M].R0; o[i] = new Fit { Main = w, Msl = _db.Msl[g.M] }; o[i].By[(int)Rd.Ht] = w; continue; }
+                var f = o[i] = new Fit { Mg = true }; if (g.Cn >= 20) { var (ap, he) = Ac(); if (he == null || ap == null) continue; var w = Wp(key, $"{nm} 机关炮", he, new Row(J.E(_wep, "vehAc"))); Fill(w); w.Per = g.Nb; w.Auto = true; w.Sound = "ac"; w.MagN = 14; w.Reload = v.W2 ? 3.6f : 5; if (Add(w) == null) continue; f.Main = f.By[(int)Rd.He] = w; f.By[(int)Rd.Ap] = Add(Twin(w, key + "_ap", ap)); Jobs.Add(new($"v:{he.Key}:{g.Nb}:{w.Per}:{g.Q:0.##}", w, "vmg", null, g.Nb, g.Q)); continue; }
+                if (g.R <= 0) continue; var m = Wp(key, $"{nm} 机枪", Mg(g.Ap >= 19 ? "hmg" : "mg"), new Row(J.E(_wep, "vehMg"))); Fill(m); m.Per = g.Iv > 0 ? g.Nb : Salvo(g.Sd ?? "hmg", 5); m.Auto = true; m.Sound = g.Sd ?? "hmg"; m.MagN = 14; m.Reload = v.W2 ? 3.6f : 5; if (Add(m) == null) continue; f.Main = f.By[(int)Rd.Ap] = m; string jk = $"v:{m.Ammo.Key}:{g.Nb}:{m.Per}:{g.Q:0.##}"; Jobs.Add(new(jk, m, "vmg", null, g.Nb, g.Q));
             }
-            if (Real(v.Aa)) { if (J.S(v.Aa, "msl") is { } mk) { if (!_msl.TryGetValue(mk, out var am)) { Bad($"车辆 {v.Key} 的防空导弹 {mk} 没有"); continue; } var w = Wp("vaa_" + v.Key, am.Name, am, new Row(J.E(gd, "msl"))); w.Range = _db.Msl[mk].R1; w.Cycle = J.F(v.Aa, "c", 1); w.Reload = J.F(v.Aa, "c", 8); w.MagN = Math.Max(1, J.I(v.Aa, "m", 1)); w.MuzzleY = 2; w.Sound = "msl"; Add(w); _minR[w] = _db.Msl[mk].R0; _vaa[v.Key] = new Fit { Main = w, Msl = _db.Msl[mk] }; } else { var (ap, he) = J.Ss(e, "ac").Length == 2 ? Ac() : (Mg(J.S(e, "hmg") != null ? "hmg" : "mg"), null); _vaa[v.Key] = AaGun("vaa_" + v.Key, v.Aa, ap, he); } }
+            if (Real(v.Aa)) { if (J.S(v.Aa, "msl") is { } mk) { if (!_msl.TryGetValue(mk, out var am)) { Bad($"车辆 {v.Key} 的防空导弹 {mk} 没有"); continue; } var w = Wp("vaa_" + v.Key, am.Name, am, new Row(J.E(gd, "msl"))); w.Range = _db.Msl[mk].R1; w.Cycle = J.F(v.Aa, "c", 1); w.Reload = 45; w.MagN = Math.Max(1, J.I(v.Aa, "m", 1)); w.MuzzleY = 2; w.Sound = "msl"; Add(w); _minR[w] = _db.Msl[mk].R0; _vaa[v.Key] = new Fit { Main = w, Msl = _db.Msl[mk] }; } else { var (ap, he) = J.Ss(e, "ac").Length == 2 ? Ac() : (Mg(J.S(e, "hmg") != null ? "hmg" : "mg"), null); _vaa[v.Key] = AaGun("vaa_" + v.Key, v.Aa, ap, he, 11, 1.7f); } }
         }
         foreach (var p in Each(t)) if (!_db.Veh.ContainsKey(p.Name)) Bad($"guns.json 的车辆 {p.Name} 在 game.json 里没有");
     }

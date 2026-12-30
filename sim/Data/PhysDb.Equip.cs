@@ -13,7 +13,7 @@ public sealed partial class PhysDb
         for (int j = 0; j < u.N0; j++)
         {
             int i = u.O + j; short w = each ? p.Squad[j % p.Squad.Length] : one; M.Body[i] = p.Body; M.Mnt[i] = body.Mount; M.Shield[i] = sh; M.ShAt[i] = ShieldAt.Front; M.Hp[i] = 1; M.Mel[i] = p.Melee; M.Arm[i] = w; M.Load[i] = 1;
-            M.Mag[i] = w < 0 ? (short)0 : (short)(!k.Modern && k.Pil > 0 ? k.Pil : Weapons[w].MagN);                                                                                 // 重标枪扔完就没有了，数目按兵种算
+            M.Mag[i] = w < 0 ? (short)0 : (short)(k.Modern ? Weapons[w].MagN : k.Pil > 0 ? k.Pil : k.Jn > 0 ? k.Jn : Weapons[w].MagN);                      // 标枪扔完就没有了（Pil、Jn 是一人带几枝），不会再装填
         }
     }
 }

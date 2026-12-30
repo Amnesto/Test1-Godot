@@ -79,7 +79,8 @@ public static class Est
     // 近战挨了一下（已经打实）倒下的平均机会。foot 是对手步战时占的比重，其余是对手骑马。返回值对大象、战车是扣掉的血（满血 1）
     public static float Struck(BodyDef b, MeleeDef m, float foot = .6f)
     {
-        var t = Blow(m); if (b.Mount is Mount.Elephant or Mount.Chariot) { bool el = b.Mount == Mount.Elephant; float s = Scale(el ? 4000 : 500, el), body = Mean(t, b.Beast, Trunk, false, s, el ? 1 : 1.8f), leg = Mean(t, b.Beast, Leg, false, s, el ? 1 : 1.8f), crew = Shielded(b, t, OnFoot), top = m.Reach > 3 ? .25f : .08f; return el ? top * crew * .12f + (1 - top) * (.3f * leg * .6f + .7f * body) : .45f * crew * .4f + .55f * body * .5f; }
+        // 大象身上十下有七下只扎进厚肉（引擎 Phys.Muscle：3.3 倍难倒下）
+        var t = Blow(m); if (b.Mount is Mount.Elephant or Mount.Chariot) { bool el = b.Mount == Mount.Elephant; float s = Scale(el ? 4000 : 500, el), body = Mean(t, b.Beast, Trunk, false, s, el ? 1 : 1.8f); if (el) body = .3f * body + .7f * Mean(t, b.Beast, Trunk, false, 3.3f * s); float leg = Mean(t, b.Beast, Leg, false, s, el ? 1 : 1.8f), crew = Shielded(b, t, OnFoot), top = m.Reach > 3 ? .25f : .08f; return el ? top * crew * .12f + (1 - top) * (.3f * leg * .6f + .7f * body) : .45f * crew * .4f + .55f * body * .5f; }
         if (b.Mount != Mount.Horse) return Shielded(b, t, OnFoot) * foot + Shielded(b, t, FromHorse) * (1 - foot); float horse = Mean(t, b.Beast, Trunk, false, Scale(500, false), 1.8f); return .85f * (foot * (.3f * horse + .7f * Shielded(b, t, VsRider)) + (1 - foot) * (.15f * horse + .85f * Shielded(b, t, OnFoot)));
     }
     static float Shielded(BodyDef b, in Threat t, float[] share)
@@ -91,7 +92,7 @@ public static class Est
     static readonly (float y0, float y1, float x0, float x1)[] Zb = [(1.50f, 1.74f, 0, .10f), (1.42f, 1.50f, 0, .07f), (1.12f, 1.42f, 0, .17f), (.82f, 1.12f, 0, .17f), (.85f, 1.42f, .17f, .24f), (0, .82f, 0, .16f)];
     public static float Shot(BodyDef b, in Threat t, float slope = .15f)
     {
-        float up = b.Mount == Mount.Foot ? 0 : 1.05f, man = 0; for (int z = 0; z < 6; z++) man += Front[z] * Cover(b, t, z, slope); if (b.Mount != Mount.Horse) return man;
+        float man = 0; for (int z = 0; z < 6; z++) man += Front[z] * Cover(b, t, z, slope); if (b.Mount != Mount.Horse) return man;
         float horse = Mean(t, b.Beast, [.05f, .1f, .55f, .1f, 0, .2f], false, Scale(500, false), 1.8f); return .85f * (.45f * man + .55f * horse);
     }
     static float Cover(BodyDef b, in Threat t, int z, float slope)
