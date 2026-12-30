@@ -1,6 +1,6 @@
 // 人、马、炮共用。骨骼动画在显卡上算：动作烘在一张半精度贴图里，一行是一帧，三个像素是一根骨头
 //   KIND 0 人 1 马（含骑手） 2 炮、前车      NEAR 2 近（有零件信息） 1 中 0 远（只有顶点色）
-// 每个实例：MODEL_MATRIX 位置朝向；INSTANCE_CUSTOM = 帧a（小数：上身转多少）、帧b、混合、染色号+随机数；COLOR = 上一动作的帧（小数：后坐）、权重、截断方式、备用
+// 每个实例：MODEL_MATRIX 位置朝向；INSTANCE_CUSTOM = 帧a（小数：上身转多少）、帧b、混合、染色号+随机数；COLOR = 上一动作的帧（小数：后坐）、权重、截断方式、个人记号（血、泥、倒下、臂章，见 Inst.Mark）
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D bn : filter_nearest, repeat_disable, hint_default_black;
@@ -9,11 +9,12 @@ uniform sampler2D tb : filter_linear_mipmap_anisotropic, repeat_disable, hint_de
 uniform vec3 skin = vec3(0.0);
 uniform vec4 plate = vec4(0.0);
 uniform vec3 dc[7]; uniform vec3 dt[7]; uniform vec4 db = vec4(0.0);
-uniform float moust = 0.0; uniform float iron = 0.0; uniform float strap = 0.0;
+uniform float moust = 0.0; uniform float iron = 0.0; uniform float strap = 0.0; uniform float trou = 0.45; uniform float bones = 99.0; // trou 白裤子按人变旧变色的程度；bones 动作里有几根骨头，多出来的（通条）归到武器那根
+uniform float wet = 0.0; uniform float snow = 0.0; uniform vec3 fac[8];
 global uniform sampler2D g_noise : filter_linear_mipmap, repeat_enable;
 global uniform vec4 g_soil; global uniform vec4 g_dust; // w：身上的土、衣服旧的程度
 
-varying vec3 vb; varying vec3 vnb; varying vec4 vc; varying vec4 vm; varying flat vec2 vi;
+varying vec3 vb; varying vec3 vnb; varying vec4 vc; varying vec4 vm; varying flat vec2 vi; varying flat vec4 vk; // vk：血、泥 0..1，倒下，臂章号
 
 void pose(int r, ivec4 j, vec4 w, inout vec4 a, inout vec4 b, inout vec4 c) {
 	for (int i = 0; i < 4; i++) {
@@ -27,7 +28,11 @@ float torso(float j) { return j == 1.0 ? 0.42 : ((j > 1.5 && j < 12.5) || (j > 1
 #endif
 
 void vertex() {
-	vec4 jf = floor(CUSTOM0 * 255.0 + 0.5); ivec4 j = ivec4(jf); vec4 w = CUSTOM1; w /= (w.x + w.y + w.z + w.w);
+	vec4 jf = floor(CUSTOM0 * 255.0 + 0.5);
+	#if KIND == 0
+	jf = mix(jf, vec4(19.0), step(vec4(bones), jf));
+	#endif
+	ivec4 j = ivec4(jf); vec4 w = CUSTOM1; w /= (w.x + w.y + w.z + w.w);
 	vec4 A = vec4(0.0), B = vec4(0.0), C = vec4(0.0); float mx = INSTANCE_CUSTOM.z, pw = COLOR.y;
 	pose(int(INSTANCE_CUSTOM.x), j, w * (1.0 - mx) * (1.0 - pw), A, B, C);
 	#if NEAR > 0
@@ -50,7 +55,7 @@ void vertex() {
 		if (p.y < h) { p.y = h; p.xz = clamp(p.xz, vec2(-0.17, -0.16), vec2(0.17, 0.14)); }
 	}
 	#endif
-	VERTEX = p; NORMAL = normalize(n); vc = CUSTOM2; vm = CUSTOM3; vi = vec2(floor(INSTANCE_CUSTOM.w), fract(INSTANCE_CUSTOM.w));
+	VERTEX = p; NORMAL = normalize(n); vc = CUSTOM2; vm = CUSTOM3; vi = vec2(mod(floor(INSTANCE_CUSTOM.w), 4.0), fract(INSTANCE_CUSTOM.w)); { int k = int(COLOR.w + 0.5); vk = vec4(float(k & 7) / 7.0, float(k >> 3 & 7) / 7.0, float(k >> 6 & 1) + (INSTANCE_CUSTOM.w >= 4.0 ? 1.0 : 0.0), float(k >> 7)); }
 }
 
 vec3 grain(vec3 N, vec3 p, float h) { vec3 a = dFdx(p), b = dFdy(p), r = cross(b, N), q = cross(N, a); float d = dot(a, r); vec3 g = sign(d) * (dFdx(h) * r + dFdy(h) * q); return normalize(abs(d) * N - g); }
@@ -70,10 +75,35 @@ vec3 dye(vec4 q, vec2 I) {
 }
 vec3 lin(vec3 c) { return pow(clamp(c, 0.0, 1.0), vec3(2.2)); }
 
+#if KIND == 1 && NEAR > 0
+// 灰马：贴图上的斑是硬边的大块，像迷彩。先抹匀，再画成菊花青：深色的网里一个个浅色小圆斑，肩、肚子、臀上多，头和腿上没有
+vec3 dapple(vec3 c, vec2 uv, vec3 b, float r, float D) {
+	vec3 t0 = texture(ta, uv).rgb; float mx = max(t0.r, max(t0.g, t0.b)), gy = smoothstep(0.20, 0.08, (mx - min(t0.r, min(t0.g, t0.b))) / max(mx, 0.001)) * smoothstep(0.02, 0.05, mx); if (gy < 0.01) { return c; }
+	vec2 o = vec2(18.0 / 2048.0, 18.0 / 1024.0); float L5 = dot(textureLod(ta, uv + o, 5.0).rgb + textureLod(ta, uv - o, 5.0).rgb + textureLod(ta, uv + vec2(o.x, -o.y), 5.0).rgb + textureLod(ta, uv + vec2(-o.x, o.y), 5.0).rgb, vec3(0.0833)); c *= mix(1.0, clamp(L5 * 1.08 / max(dot(t0, vec3(0.3333)), 0.01), 0.6, 2.0), gy);
+	#if NEAR > 1
+	float am = gy * (0.35 + 0.65 * fract(r * 7.77)) * smoothstep(0.85, 1.05, b.y) * (1.0 - smoothstep(1.45, 1.75, b.y)) * (1.0 - smoothstep(12.0, 45.0, D));
+	if (am > 0.01) { vec3 p = b * 17.0 + (texture(g_noise, b.zy * 1.7).rgb - 0.5) * 1.2, ip = floor(p - 0.5); float f1 = 9.0; for (int e = 0; e < 8; e++) { vec3 g = ip + vec3(float(e & 1), float(e >> 1 & 1), float(e >> 2)), h = fract(sin(vec3(dot(g, vec3(127.1, 311.7, 74.7)), dot(g, vec3(269.5, 183.3, 246.1)), dot(g, vec3(113.5, 271.9, 124.6)))) * 43758.5453); f1 = min(f1, length(g + 0.5 + (h - 0.5) * 0.7 - p)); } c *= mix(1.0, 0.74 + 0.42 * smoothstep(0.62, 0.22, f1), am); }
+	#endif
+	return c;
+}
+#endif
+
+#if KIND == 0 && NEAR > 0
+// 熊皮帽正面的铜牌：冲压出来的鹰，四周一道凸边。返回 高度、凸起、底色
+vec3 eagle(vec2 p) {
+	float ax = abs(p.x); vec2 q = vec2(ax, p.y); float w = max(max(dot(q - vec2(0.10, -0.10), vec2(-0.417, -0.909)), dot(q - vec2(0.58, -0.32), vec2(0.995, -0.10))), max(dot(q - vec2(0.64, 0.28), vec2(0.49, 0.872)), max(dot(q - vec2(0.32, 0.46), vec2(-0.763, 0.646)), -q.x + 0.08))), f = 0.5 + 0.5 * sin((q.x * 0.95 - q.y * 0.35) * 46.0);
+	float b = length((p - vec2(0.0, -0.04)) / vec2(0.17, 0.36)) * 0.2 - 0.2, hd = length((p - vec2(0.05, 0.44)) * vec2(1.0, 0.9)) - 0.105, bk = max(abs(p.y - 0.44) - 0.045 + 0.35 * (p.x - 0.13), max(0.10 - p.x, p.x - 0.25)), tl = max(max(ax - 0.05 - (-0.30 - p.y) * 0.45, p.y + 0.25), -0.72 - p.y), cr = max(abs(p.y - 0.74) - 0.09, ax - 0.15 - 0.25 * (p.y - 0.74));
+	float e = min(min(min(b, hd), min(bk, tl)), min(w, cr)), em = smoothstep(0.035, -0.05, e), l = length(p * vec2(1.0, 0.94)), rm = smoothstep(0.80, 0.88, l) * smoothstep(1.02, 0.95, l); return vec3(em * 0.0028 + rm * 0.0022 + (w < 0.0 && b > 0.0 ? f * 0.0009 : 0.0), em, em * 0.8 + rm * 0.6);
+}
+#endif
+
 void fragment() {
 	vec3 N0 = normalize(NORMAL), N = N0, P = VERTEX, c; float D = length(P), od = 1.0, mk = 1.0, hr = 0.0, ro = 0.8, me = 0.0, ao = 1.0, sk = 0.0; vec3 nb = abs(normalize(vnb));
 	#if NEAR > 0 && KIND < 2
 	c = dye(texture(ta, UV), vi); vec4 b = texture(tb, UV);
+	#if KIND == 1
+	if (UV.x > 0.5 && UV.y < 0.62) { c = dapple(c, UV, vb, vi.y, D); }
+	#endif
 	me = smoothstep(0.49, 0.53, b.z); ro = me > 0.5 ? (b.z - 0.52) / 0.48 : b.z / 0.48; ro = clamp(ro, 0.12, 1.0); ro = max(ro, mix(0.12, 0.5, smoothstep(8.0, 40.0, D)));
 	if (iron > 0.5 && me > 0.5) { ro = clamp(ro + 0.17, 0.40, 0.8); c *= 0.86; }
 	#if NEAR > 1
@@ -126,16 +156,16 @@ void fragment() {
 	}
 	#if KIND == 0
 	#if NEAR > 0
-	if (plate.z > 0.0 && od > 0.5 && vc.a > 0.95 && vb.z > 0.02 && vb.y > plate.y - plate.w * 1.25 && vb.y < plate.y + plate.w * 1.25 && abs(vb.x - plate.x) < plate.z * 1.2 && c.r > c.b * 6.0 && c.g > c.r * 0.28 && c.r > 0.05) { me = 0.92; ro = 0.30; c = vec3(0.74, 0.47, 0.16); }
+	if (plate.z > 0.0 && od > 0.5 && vc.a > 0.95 && vb.z > 0.02 && vb.y > plate.y - plate.w * 1.25 && vb.y < plate.y + plate.w * 1.25 && abs(vb.x - plate.x) < plate.z * 1.2 && c.r > c.b * 6.0 && c.g > c.r * 0.28 && c.r > 0.05) { vec3 e = eagle((vb.xy - plate.xy) / plate.zw); N = normalize(mix(N, grain(N0, P, e.x), 1.0 - smoothstep(6.0, 22.0, D))); c = mix(vec3(0.62, 0.36, 0.10), vec3(0.86, 0.58, 0.22), e.z) * (0.86 + 0.28 * texture(g_noise, vb.xy * 9.0).g); me = 0.92; ro = mix(0.34, 0.24, e.y); }
 	if (strap > 0.5 && vc.a > 0.795 && vc.a < 0.815 && vb.y > 1.40 && vb.y < 1.475) { vec3 s0 = skin.r > 0.0 ? skin : vec3(0.599, 0.354, 0.239); float l = lum(c), jw = smoothstep(-0.003, 0.003, vb.y - 1.465 + 0.33 * max(vb.z, 0.0)), lw = smoothstep(1.474, 1.468, vb.y); c = mix(c, s0 * mix(0.80, 0.96, smoothstep(1.43, 1.465, vb.y)), max(smoothstep(0.15, 0.06, l), lw) * jw); N = normalize(mix(N, N0, lw * jw)); me *= 1.0 - lw * jw; ro = mix(ro, 0.55, lw * jw); }
 	#endif
 	if (skin.r > 0.0) { float L = max(lum(c), 0.001), Ls = lum(skin), q = L / Ls; sk = smoothstep(0.34, 0.16, length(c / L - skin / Ls)) * smoothstep(0.40, 0.60, q) * smoothstep(2.1, 1.7, q) * (1.0 - me); float nf = sk * (1.0 - smoothstep(1.41, 1.44, vb.y) * smoothstep(0.0, 0.03, vb.z)); c = mix(c, skin * q, 0.45 * nf) * mix(1.0, pow(max(q, 1.0), -0.75), nf); }
 	{
 		float h1 = fract(vi.y * 17.31), h2 = fract(vi.y * 41.7), h3 = fract(vi.y * 71.9), mxc = max(c.r, max(c.g, c.b)), mnc = min(c.r, min(c.g, c.b));
 		float wh = (1.0 - smoothstep(0.22, 0.42, (mxc - mnc) / max(mxc, 0.001))) * smoothstep(0.05, 0.12, mxc) * smoothstep(0.02, 0.10, vb.y) * smoothstep(1.02, 0.92, vb.y) * od;
-		vec3 tr = h1 < 0.46 ? vec3(1.0, 0.97, 0.90) : h1 < 0.70 ? vec3(0.66, 0.61, 0.52) : h1 < 0.86 ? vec3(0.46, 0.38, 0.29) : vec3(0.52, 0.56, 0.64); tr = mix(vec3(1.0), tr, 0.45);
+		vec3 tr = h1 < 0.46 ? vec3(1.0, 0.97, 0.90) : h1 < 0.70 ? vec3(0.66, 0.61, 0.52) : h1 < 0.86 ? vec3(0.46, 0.38, 0.29) : vec3(0.52, 0.56, 0.64); tr = mix(vec3(1.0), tr, trou);
 		c = mix(c, c * tr, wh); float lu = lum(c); c = mix(c, vec3(lu) * vec3(1.05, 1.0, 0.95), 0.05 + 0.16 * h2);
-		float md = smoothstep(0.34 + 0.36 * h3 + 0.25 * max(g_soil.w, 0.0), 0.03, vb.y) * max(0.0, 0.35 + 0.6 * h2 + 0.25 * g_soil.w) * mk; c = mix(c, mix(g_soil.rgb * 0.36, g_dust.rgb * 0.42, 0.35) * (0.8 + 0.5 * h1), min(md * 0.8, 0.9));
+		float md = smoothstep(0.34 + 0.36 * h3 + 0.25 * max(g_soil.w, 0.0) + 1.1 * vk.y, 0.03, vb.y) * max(0.0, 0.35 + 0.6 * h2 + 0.25 * g_soil.w + 0.6 * vk.y) * mk; c = mix(c, mix(g_soil.rgb * 0.36, g_dust.rgb * 0.42, 0.35) * (0.8 + 0.5 * h1), min(md * 0.8, 0.9));
 		c = mix(c, g_dust.rgb * 0.40, max(g_soil.w, 0.0) * (0.06 + 0.16 * h1) * smoothstep(1.35, 0.3, vb.y));
 		float fc = smoothstep(1.40, 1.43, vb.y) * smoothstep(0.10, 0.08, abs(vb.x)) * smoothstep(0.02, 0.05, vb.z);
 		if (h2 < moust) { float ax = abs(vb.x), t = ax / mix(0.026, 0.033, h3), yc = 1.4967 - 0.08 * ax - (h1 < 0.35 ? -2.2 : 3.4) * ax * ax, hw = mix(0.0042, 0.0008, t * t) * (0.72 + 0.28 * smoothstep(0.0, 0.004, ax)) * mix(0.8, 1.2, h1), mo = smoothstep(hw + 0.0011, hw - 0.0011, abs(vb.y - yc)) * smoothstep(1.03, 0.90, t) * step(0.09, vb.z) * (0.86 + 0.14 * sin(vb.x * 5200.0 + vb.y * 1900.0)); c = mix(c, mix(vec3(0.030, 0.018, 0.011), vec3(0.13, 0.075, 0.035), h3 * h3), mo * 0.86); }
@@ -145,6 +175,27 @@ void fragment() {
 		#endif
 	}
 	#endif
-	c = mix(vec3(lum(c)), c, 0.92);
+	#if NEAR > 0 && KIND < 2
+	if (vk.x > 0.0 && D < 90.0) { // 伤口渗出来的血：一两处，颜色发暗，还没干的地方反光
+		#if KIND == 0
+		vec3 w1 = vec3(fract(vi.y * 91.3) - 0.5, 0, fract(vi.y * 37.7) < 0.62 ? 0.11 : -0.12) * vec3(0.30, 0, 1) + vec3(0, 0.86 + 0.58 * fract(vi.y * 23.9), 0), w2 = vec3((fract(vi.y * 61.1) - 0.5) * 0.34, 0.45 + 0.75 * fract(vi.y * 83.1), 0.08);
+		float r1 = 0.035 + 0.125 * vk.x, r2 = 0.10 * max(vk.x - 0.4, 0.0);
+		#else
+		vec3 w1 = vec3(0.24 * sign(fract(vi.y * 37.7) - 0.5), 1.0 + 0.5 * fract(vi.y * 23.9), 1.0 * (fract(vi.y * 91.3) - 0.4)), w2 = vec3(0.0, 1.95, 0.12); float r1 = 0.05 + 0.22 * vk.x, r2 = 0.14 * vk.x;
+		#endif
+		vec3 q = vb * vec3(1.0, 0.72, 1.0); float n = tri(vb * 7.1 + vi.y * 9.0, nb), n2 = tri(vb * 23.0 + vi.y, nb), d = min(length(q - w1 * vec3(1.0, 0.72, 1.0)) - r1, length(q - w2 * vec3(1.0, 0.72, 1.0)) - r2), bl = smoothstep(0.012, -0.012, d + (n - 0.5) * 0.16 + (n2 - 0.5) * 0.07) * (1.0 - 0.5 * me);
+		c = mix(c, vec3(0.085, 0.0065, 0.0045) * (0.65 + 0.8 * n2), bl * 0.90); ro = mix(ro, 0.34 + 0.35 * n, bl * 0.8); me *= 1.0 - bl;
+	}
+	#endif
+	#if KIND == 0
+	if (vk.w > 0.5 && od > 0.5 && UV.x > 0.5 && UV.x < 0.75 && UV.y > 0.075 && UV.y < 0.125) { c = fac[int(vk.w) - 1] * (0.72 + 0.2 * fract(vi.y * 7.3)); me = 0.0; ro = 0.85; } // 两边穿一样的军服：左右上臂各绑一道阵营颜色的布
+	#endif
+	if (vk.z > 0.5) { // 倒下的人：脸上没了血色，衣服沾上土；着过火的一身焦黑
+		c = mix(c, vec3(lum(c)) * vec3(0.98, 1.0, 0.97), max(sk, 0.18) * 0.55); c = mix(c, mix(g_soil.rgb * 0.36, g_dust.rgb * 0.42, 0.35), 0.16 * (1.0 - me)); if (vk.z > 1.5) { c = vec3(0.014, 0.012, 0.010) + c * 0.09; ro = 0.95; me *= 0.3; }
+	}
+	c = mix(vec3(lum(c)), c, 0.88) * mix(0.70, 1.0, me);
+	if (wet > 0.0) { float k = wet * (1.0 - me); c *= 1.0 - 0.32 * k * (1.0 - sk); ro = mix(ro, max(ro * 0.52, 0.16), k * 0.75); }
+	if (snow > 0.0) { float up = (INV_VIEW_MATRIX * vec4(N0, 0.0)).y, q = smoothstep(0.42, 0.80, up + (texture(g_noise, vb.xz * 5.0 + vi.y).g - 0.5) * 0.5) * snow * (vk.z > 0.5 ? 0.95 : 0.62) * (1.0 - sk); c = mix(c, vec3(0.70, 0.73, 0.78), q); ro = mix(ro, 0.9, q); me *= 1.0 - q; }
+	c *= 1.0 + 0.55 * pow(1.0 - clamp(dot(N, VIEW), 0.0, 1.0), 3.5) * (1.0 - me); // 毛呢和皮毛边缘的一圈柔光
 	ALBEDO = clamp(c, 0.0, 1.0); METALLIC = me; ROUGHNESS = clamp(ro, 0.08, 1.0); SPECULAR = 0.45; AO = ao; AO_LIGHT_AFFECT = 0.35; NORMAL = N;
 }
