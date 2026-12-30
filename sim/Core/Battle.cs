@@ -41,7 +41,10 @@ public sealed partial class Battle
         Nav = new Nav(L); Cover = new Cover(L); L.Nav = Nav; L.Cover = Cover; Phys = new Phys(this); Bodies = new Bodies(this); Sight = new Sight(this); foreach (var m in Mods) Systems.Add(m(this));
         foreach (var u in Units) { foreach (var f in Brains) if ((u.Brain = f(this, u)) != null) break; u.Brain ??= new IdleBrain(this, u); }
         foreach (var u in Units) { Ph.Equip(this, u); u.Brain.Deploy(); } foreach (var s2 in Systems) s2.Start(); for (int i = 0; i < n; i++) { M.Y[i] = L.Y(M.X[i], M.Z[i]) + M.Fl[i]; M.Px[i] = M.X[i]; M.Py[i] = M.Y[i]; M.Pz[i] = M.Z[i]; M.Pdir[i] = M.Dir[i]; }
-        foreach (var f in Fac) if (Commanders != null) f.Cmd = Commanders(this, f); Grid.Build(M); Sight.Step(); foreach (var f in Fac) f.Str0 = Strength(f);
+        foreach (var f in Fac) if (Commanders != null) f.Cmd = Commanders(this, f);
+        // 先让电脑完成部署，双方第一次计算视野时就使用最终位置。
+        foreach (var f in Fac) f.Cmd?.Deploy();
+        Grid.Build(M); Sight.Step(); foreach (var f in Fac) f.Str0 = Strength(f);
     }
 
     public bool Foe(byte a, byte b) => a != b && Fac[a].Team != Fac[b].Team;

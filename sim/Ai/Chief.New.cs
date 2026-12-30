@@ -12,11 +12,52 @@ public sealed partial class Chief
     static bool Mg(Unit u) => u.K.Mg; static bool Crew(Unit u) => u.Cls == Cls.Art; static float Wt(Unit u) => u.K.Modern ? u.N * MathF.Max(.3f, u.K.Atk) * (u.K.Mg ? 1.6f : 1) * (1 - .007f * MathF.Min(100, u.Sup)) : Lore.Might(u);
     VehDef Vd(Unit u) => u.K.Vh != null && B.Db.Veh.TryGetValue(u.K.Vh, out var v) ? v : null; AirDef Ad(Unit u) => u.K.Ac != null && B.Db.Air.TryGetValue(u.K.Ac, out var a) ? a : null; int Seats(Unit u) => u.Cls == Cls.Veh ? Vd(u)?.Cap ?? 0 : u.Cls == Cls.Air ? Ad(u)?.Cap ?? 0 : 0; static bool Full(Unit u) => u.Riders is { Count: > 0 };
 
+    void Houses()
+    {
+        _dorm.Clear();
+        for (int h = 0; h < L.D.Houses.Length; h++) if (Rooms.Livable(L, h)) _dorm.Add(h);
+    }
+    int Waves(List<Unit> infantry)
+    {
+        _tmp.Clear(); _tmp.AddRange(infantry);
+        _tmp.Sort((p, q) => Al(p) != Al(q) ? Al(q).CompareTo(Al(p)) : p.Id - q.Id);
+        return (int)MathF.Ceiling(_tmp.Count * .6f);
+    }
+
+    // 网页版 WGen.dig。只在第一次看见敌人之前布置电脑部队，玩家中途打开代管也不重新摆兵。
+    public override void Deploy()
+    {
+        var spec = B.Setup.Factions[F.I];
+        if (!Auto || _old || spec.Zone is not { Length: >= 3 } zone) return;
+        Houses();
+        if (_dorm.Count == 0) return;
+        bool defend = B.Defends(F);
+        foreach (var u in F.Units) if (u.Fights && Foot(u)) I.Add(u);
+        int front = Waves(I);
+        I.Clear();
+        for (int i = 0; i < F.Units.Count; i++)
+        {
+            var u = F.Units[i];
+            if (u.Brain is not SquadBrain squad || !u.Fights || u.RideIn >= 0 || !(Foot(u) || u.K.Mg) ||
+                spec.Units[i].Fort >= 0 || spec.Units[i].House >= 0) continue;
+            bool rear = _tmp.IndexOf(u) >= front;
+            if (!defend && !rear && !u.K.Mg && !u.K.Snp) continue;
+            int h = Den(u, defend ? 70 : 34, u.X, u.Z, zone);
+            if (h < 0 && defend && (rear || u.K.Mg) && B.Setup.Point is { } p)
+                h = Den(u, p.r + 45, p.x + Cl(u.X - p.x, -.7f * p.r, .7f * p.r), p.z, zone);
+            if (h < 0) continue;
+            var house = L.D.Houses[h];
+            squad.Put(house.X, house.Z, F.HomeDir);
+            u.Px = u.X; u.Pz = u.Z;
+        }
+        _tmp.Clear();
+    }
+
     void BeginNew()
     {
-        _tmp.Clear(); _tmp.AddRange(I); _tmp.Sort((p, q) => Al(p) != Al(q) ? Al(q).CompareTo(Al(p)) : p.Id - q.Id); int n1 = (int)MathF.Ceiling(_tmp.Count * .6f); _hx = 0; foreach (var u in M) { var a = _a[u.Id]; a.Lane = La(u); a.Hx = u.X; a.Hz = u.Z; a.Cd = (int)(R01() * 5); a.Wave = 0; _hx += a.Lane / Math.Max(1, M.Count); } for (int i = n1; i < _tmp.Count; i++) _a[_tmp[i].Id].Wave = 1; _cx = _hx;
+        int n1 = Waves(I); _hx = 0; foreach (var u in M) { var a = _a[u.Id]; a.Lane = La(u); a.Hx = u.X; a.Hz = u.Z; a.Cd = (int)(R01() * 5); a.Wave = 0; _hx += a.Lane / Math.Max(1, M.Count); } for (int i = n1; i < _tmp.Count; i++) _a[_tmp[i].Id].Wave = 1; _cx = _hx;
         _prep = _role == Role.Att ? 14 : _role == Role.Meet ? 20 + R01() * 15 : 0; if (_pt != null && _role != Role.Meet) { _gx = _pt.X; _gz = _pt.Z; } else { Camp(_foe, out _gx, out _gz); if (B.Teams == 2) { float l = La(_gx, _gz) * .4f, a = Al(_gx, _gz); _gx = Px(a, l); _gz = Pz(a, l); } }
-        _dorm.Clear(); for (int h = 0; h < L.D.Houses.Length; h++) if (Rooms.Livable(L, h)) _dorm.Add(h); _cw = false; foreach (var u in F.Units) if (u.Here && Seats(u) > 0) _cw = true; if (_cw) Embark(); Weigh();
+        Houses(); _cw = false; foreach (var u in F.Units) if (u.Here && Seats(u) > 0) _cw = true; if (_cw) Embark(); Weigh();
     }
 
     void New()
@@ -56,9 +97,23 @@ public sealed partial class Chief
         if (n < Math.Min(u.N, 4)) return -1; var H = L.D.Houses[h]; float w = MathF.Min(1, (float)n / u.N), q = MathF.Min(1, f / MathF.Max(2, MathF.Min(5, u.N * .45f))); return w * (.45f + .5f * q) + (u.K.Snp || u.K.Mg ? H.Rooms.Fl.Length > 1 ? .22f : .05f : 0) - (H.K is "barn" or "hall" ? .12f : 0);
     }
     // 就近找一栋能守的：守着的时候用。lim：不能比这更靠前
-    int Den(Unit u, float R, float lim = 1e9f)
+    int Den(Unit u, float R, float lim = 1e9f) => Den(u, R, u.X, u.Z, null, lim);
+    int Den(Unit u, float R, float x, float z, System.Numerics.Vector2[] zone, float lim = 1e9f)
     {
-        if (_dorm.Count == 0) return -1; Facing(u.X, u.Z, out float tx, out float tz); int b = -1; float bs = .42f; foreach (int h in _dorm) { var H = L.D.Houses[h]; float d = D(u, H.X, H.Z); if (d > R + H.R || Al(H.X, H.Z) > lim) continue; bool dup = false; foreach (var m in M) if (m != u && _a[m.Id].House == h && m.Order.T == Ord.Move) dup = true; float w = Dwell(u, h, tx, tz); if (w < 0) continue; float s = w - d / R * .45f - (dup ? .25f : 0); if (s > bs) { bs = s; b = h; } }
+        if (_dorm.Count == 0) return -1;
+        Facing(x, z, out float tx, out float tz);
+        int b = -1; float bs = .42f;
+        foreach (int h in _dorm)
+        {
+            var H = L.D.Houses[h]; float d = M0.Hyp(x - H.X, z - H.Z);
+            if (d > R + H.R || Al(H.X, H.Z) > lim || zone != null && !Skirmish.Inside(zone, H.X, H.Z)) continue;
+            bool dup = false;
+            foreach (var m in M) if (m != u && _a[m.Id].House == h && m.Order.T == Ord.Move) dup = true;
+            float w = Dwell(u, h, tx, tz);
+            if (w < 0) continue;
+            float s = w - d / R * .45f - (dup ? .25f : 0);
+            if (s > bs) { bs = s; b = h; }
+        }
         return b;
     }
     // 附近能上的下一处掩体：朝目标左右几个方向各看两处，掩体好、离得近、不挤的最好；顺路的房子也算

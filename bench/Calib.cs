@@ -12,21 +12,23 @@ using Era.Sim;
 namespace Era.Bench;
 
 // 和网页版对照：用同样的开局跑新的模拟，比伤亡、时间、胜负。只量，不改任何数值
-//   calib battle [era=nap,syw] [seed=1] [n=8] [max=20]     整场会战
+//   calib battle [era=nap,syw] [seed=1] [n=8] [max=20] [out=目录]     整场会战
 //   calib base                                            把网页版的结果整理成 docs/spec/baseline.md
 //   calib duel   [era=…] [mode=rush,fire,att] [n=8] [step=5]  两个编队单挑，step 是每几场取一场
 // 数据来自 data/local/stat（网页版批量跑出来的），结果写到 data/local/calib
 public static class Calib
 {
-    static string Stat => Path.Combine(Paths.Data, "local", "stat"); static string OutDir => Path.Combine(Paths.Data, "local", "calib");
+    static string Stat => Path.Combine(Paths.Data, "local", "stat");
+    static string OutDir;
 
     public static int Run(string[] a)
     {
-        var o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); string G(string k, string d) => o.GetValueOrDefault(k, d); Directory.CreateDirectory(OutDir);
+        var o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); string G(string k, string d) => o.GetValueOrDefault(k, d);
+        OutDir = G("out", Path.Combine(Paths.Data, "local", "calib")); Directory.CreateDirectory(OutDir);
         var eras = G("era", "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(); int n = int.Parse(G("n", "8"));
         return (a.Length > 0 ? a[0] : "") switch { "battle" => Battles(eras, G("seed", "1").Split(',').Select(int.Parse).ToHashSet(), n, int.Parse(G("max", "999"))), "duel" => Duels(eras, G("mode", "rush,fire,att").Split(',').ToHashSet(), n, int.Parse(G("step", "1"))), "base" => Base(), _ => Usage() };
     }
-    static int Usage() { Console.WriteLine("calib battle|duel|base [era=] [seed=] [mode=] [n=] [step=] [max=]"); return 1; }
+    static int Usage() { Console.WriteLine("calib battle|duel|base [era=] [seed=] [mode=] [n=] [step=] [max=] [out=]"); return 1; }
 
     static IEnumerable<JsonElement> Rows(string pattern) { foreach (var f in Directory.GetFiles(Stat, pattern).OrderBy(f => f)) foreach (var e in JsonDocument.Parse(File.ReadAllBytes(f)).RootElement.EnumerateArray()) yield return e; }
     static float[] Nums(JsonElement e, string k) => e.GetProperty(k).EnumerateArray().Select(v => v.GetSingle()).ToArray();
@@ -45,6 +47,15 @@ public static class Calib
         for (int i = 0; i < 2; i++) r.Loss[i] = 1 - n[i] / MathF.Max(1, n0[i]); r.Men = (int)(n0[0] + n0[1]); float all = 0; foreach (var c in e.GetProperty("cause").EnumerateObject()) { float v = c.Value.GetSingle(); all += v; r.Cause[c.Name switch { "m" or "a" => 0, "c" => 1, "x" => 2, "t" => 3, _ => 4 }] += v; }
         if (all > 0) for (int i = 0; i < 5; i++) r.Cause[i] /= all; return r;
     }
+    // 录下来的 pos 是电脑挑选驻守房屋之前的队形。按原地图和攻守方恢复各自的部署区。
+    static void DeploymentZones(BattleSetup b, string id)
+    {
+        var o = new Skirmish.Options { Map = Skirmish.Map(id), Rule = b.Rule };
+        foreach (var f in b.Factions) o.Sides.Add(new Skirmish.Side { Nation = f.Nation, Era = f.Era, Attacker = f.Attacker });
+        var zones = Skirmish.Zones(o);
+        for (int i = 0; i < zones.Length; i++) b.Factions[i].Zone = zones[i].P;
+    }
+
     public static BattleSetup SetupOf(JsonElement e, uint seed)
     {
         var db = GameDb.Get; string era = J.S(e, "era"); int def = J.I(e, "def", -1); var nat = J.Ss(e, "nat"); var b = new BattleSetup { MapFile = Skirmish.Map(J.S(e, "id")).Path, Title = J.S(e, "map"), Seed = seed, Rule = def >= 0 ? Rule.Hold : Rule.Meet, TimeLimit = J.F(e, "time", 1200), Sight = J.F(e, "sight", 900) };
@@ -54,6 +65,7 @@ public static class Calib
             float hz = side == 0 ? 680 : -680; var c = Skirmish.Palette[side]; var f = new FactionSetup { Nation = nat[side], Era = era, HomeZ = hz, HomeDir = side == 0 ? MathF.PI : 0, Attacker = def >= 0 && def != side, R = c.r, G = c.g, B = c.b }; b.Factions.Add(f);
             foreach (var u in s.EnumerateArray()) { var k = db.Kind[u[0].GetString()]; int fort = u[6].GetInt32(); f.Units.Add(new UnitSetup { Kind = k.Id, Men = u[1].GetInt32(), X = u[2].GetSingle(), Z = u[3].GetSingle(), Dir = u[4].GetSingle(), Form = FormOf(u[5].GetString(), k), Fort = fort - 1, Name = u.GetArrayLength() > 7 ? u[7].GetString() : null }); } side++;
         }
+        if (db.Era[era].Modern) DeploymentZones(b, J.S(e, "id"));
         return b;
     }
     static int CauseI(Cause c) => c switch { Cause.Bullet or Cause.Arrow => 0, Cause.Ball or Cause.Blast or Cause.Frag => 1, Cause.Melee => 2, Cause.Trample => 3, _ => 4 };

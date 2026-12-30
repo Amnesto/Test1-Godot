@@ -83,7 +83,7 @@ public sealed class Faction
 }
 
 // 电脑指挥官
-public abstract class Commander { public readonly Battle B; public readonly Faction F; public float Skill = 1; protected Commander(Battle b, Faction f) { B = b; F = f; } public abstract void Step(); } // 每秒一次
+public abstract class Commander { public readonly Battle B; public readonly Faction F; public float Skill = 1; protected Commander(Battle b, Faction f) { B = b; F = f; } public virtual void Deploy() { } public abstract void Step(); } // 每秒一次
 
 // 载具和飞机：公共部分是画面和别的模块要用的；内部状态由各自模块用 partial 补充
 public sealed partial class VehRec

@@ -42,6 +42,23 @@ public static class BattleTrace
 
     static void RunOne(Battle b, int every, int limit, bool events)
     {
+        bool firstLoss = true;
+        if (events)
+            foreach (var f in b.Fac)
+            {
+                int inside = 0, spotted = 0;
+                foreach (var u in f.Units)
+                {
+                    if (!u.Fights) continue;
+                    if (b.Fac.Any(g => g.Team != f.Team && b.Sight.Known(g.I, u) <= 0)) spotted++;
+                    int count = 0;
+                    for (int i = u.O; i < u.O + u.N0; i++) if (b.M.In[i] >= 0) count++;
+                    if (count == 0) continue;
+                    inside += count;
+                    Console.WriteLine($"0.0 驻屋 {u.Id} {u.Kind} 位置 {u.X:0},{u.Z:0} 进屋 {count}/{u.N}");
+                }
+                Console.WriteLine($"0.0 {f.Name} 进屋 {inside} 人，敌方开局发现 {spotted} 支");
+            }
         var row = b.Units.Select(u => new Detail()).ToArray();
         var mood = new string[b.Fac.Count];
         var orders = b.Units.Select(u => u.Order).ToArray();
@@ -51,6 +68,11 @@ public static class BattleTrace
             b.Step();
             if (events)
             {
+                if (firstLoss && b.Fac.Any(f => f.Lost > 0))
+                {
+                    Console.WriteLine($"{b.T:0.0} 首次伤亡");
+                    firstLoss = false;
+                }
                 foreach (var f in b.Fac)
                 {
                     if (f.Cmd is not Chief c || b.Tick % C.HZ != 0 || mood[f.I] == c.Mood) continue;

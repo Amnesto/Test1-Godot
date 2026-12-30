@@ -79,8 +79,36 @@ public static partial class AiTest
         }
     }
 
+    // 巴斯托涅南侧有一栋能驻守的房屋。只改控制方、布阵区或攻守关系，比较第零刻位置。
+    static void OpeningCover()
+    {
+        Battle Make(bool human = false, bool narrow = false, bool meet = false, bool mg = false)
+        {
+            var s = new BattleSetup { MapFile = Skirmish.Map("巴斯托涅").Path, Rule = meet ? Rule.Meet : Rule.Hold };
+            if (!meet) s.Point = (10, 215, 95, "外围");
+            var zone = new Skirmish.Area(-300, narrow ? -136 : 300, 100, 350, true);
+            var f = new FactionSetup { Nation = "xu", Era = "w2", Human = human, HomeZ = 680, HomeDir = C.PI, Zone = zone.P };
+            f.Units.Add(new UnitSetup { Kind = mg ? "xu_mg" : "xu_rif", X = -150, Z = 172, Dir = C.PI });
+            var enemy = new FactionSetup { Nation = "xd", Era = "w2", Attacker = !meet, HomeZ = -680, Human = true };
+            enemy.Units.Add(new UnitSetup { Kind = "xd_rif", Z = -300 });
+            s.Factions.AddRange([f, enemy]);
+            return new Battle(s) { Serial = true };
+        }
+        int Inside(Battle b) => Enumerable.Range(0, b.Units[0].N0).Count(i => b.M.In[i] >= 0);
+        var guard = Make();
+        var u = guard.Units[0];
+        Ok(Inside(guard) >= 4 && guard.Tick == 0 && u.Order.T == Ord.Hold && u.X == u.Px && u.Z == u.Pz &&
+            Enumerable.Range(0, u.N0).All(i => guard.M.X[i] == guard.M.Px[i] && guard.M.Z[i] == guard.M.Pz[i]),
+            $"开局守军驻屋 {Inside(guard)}/{u.N0}，上刻与当前坐标一致");
+        var player = Make(human: true);
+        ((Chief)player.Fac[0].Cmd).Take(true);
+        Ok(Inside(player) == 0 && Inside(Make(narrow: true)) == 0, "不替玩家改部署，不进布阵区外的房屋");
+        Ok(Inside(Make(meet: true)) == 0 && Inside(Make(meet: true, mg: true)) > 0, "遭遇战前排步兵保持部署，机枪可提前进屋");
+    }
+
     static void Tactics()
     {
+        OpeningCover();
         Reinforce();
         Contest();
         foreach (bool ancient in new[] { false, true })
