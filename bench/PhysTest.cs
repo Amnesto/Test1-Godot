@@ -387,7 +387,7 @@ public static class PhysTest
     static void LowT()
     {
         var f = Flat("m010", 160, 44); var D = LandData.Load(Skirmish.Map("m010").Path); var old = D.Low; Line Ln(string k, float fwd) { var a = At(f, fwd, -20, 0, new LandState(D)); var c = At(f, fwd, 20, 0, new LandState(D)); return new Line { K = k, L = new Polyline([a.X, (a.X + c.X) / 2, c.X], [a.Z, (a.Z + c.Z) / 2, c.Z]) }; }
-        int[] lost = new int[4]; try
+        var bags = D.Bags; int[] lost = new int[4]; try
         {
             for (int v = 0; v < 4; v++)
             {
@@ -397,8 +397,11 @@ public static class PhysTest
             {
                 D.Low = [Ln("w", 58)]; var b = Make("m010", true, new Plan { X = -650, Z = -650 }); b.Step(); int[] stop = new int[2]; for (int v = 0; v < 2; v++) { if (v == 1) { var g = At(f, 58, 0, 0, b.L); b.L.Gaps.Add((g.X, g.Z, 3)); } for (int k = 0; k < 40; k++) { b.Phys.Fire(new Shot { P = At(f, 40, (k - 20) * .05f, .7f, b.L), V = Vector3.Normalize(At(f, 60, (k - 20) * .05f, .7f, b.L) - At(f, 40, (k - 20) * .05f, .7f, b.L)) * 400, Ammo = (short)A["mus18"].Id, Man = -1, Tgt = -1 }); Drain(b, 40, e => { if (e.T == EvT.Impact && e.A == 6 && e.G == 0) stop[v]++; }); } } Say($"    矮墙挡住 {stop[0]}/40，炸开口子以后 {stop[1]}/40"); Is(stop[0] == 40 && stop[1] == 0, "口子和房屋模块同步");
             }
+            {
+                D.Low = []; var g = At(f, 58, 0, 0, new LandState(D)); D.Bags = [new Bag { X = g.X, Z = g.Z, A = f.dir, L = 4, K = "bag" }]; var b = Make("m010", true, new Plan { X = -650, Z = -650 }); b.Step(); int[] stop = new int[2]; for (int v = 0; v < 2; v++) { if (v == 1) { b.Phys.Explode(new Boom { P = At(f, 58, 0, .1f, b.L), Burst = Bu["he155"], Man = -1, Un = -1, Fac = 255, In = -1 }); b.Step(); } for (int k = 0; k < 40; k++) { b.Phys.Fire(new Shot { P = g + (At(f, 40, (k - 20) * .05f, 0, b.L) - g) with { Y = .7f }, V = new Vector3(MathF.Sin(f.dir), 0, MathF.Cos(f.dir)) * 400, Ammo = (short)A["mus18"].Id, Man = -1, Tgt = -1 }); Drain(b, 40, e => { if (e.T == EvT.Impact && e.A == 6 && e.G == 0) stop[v]++; }); } } Say($"    沙袋挡住 {stop[0]}/40，155 直接炸过以后 {stop[1]}/40"); Is(stop[0] == 40 && stop[1] == 0 && b.L.BagGone[0], "沙袋炸没炸掉和房屋模块是同一份账");
+            }
         }
-        finally { D.Low = old; }
+        finally { D.Low = old; D.Bags = bags; }
     }
     // 各种地图上乱打一气：不许出错、不许有飞不完的
     static void MapsT()

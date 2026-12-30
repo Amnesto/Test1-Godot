@@ -1,20 +1,21 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Numerics;
 
 namespace Era.Sim;
 
 // ======== 替身，合并时整个文件删掉 ========
 // 房屋破坏由 LandState.Ruin.cs 实现，约定和它一样：N 朝外；停下来返回 true，p 是停在（炸在）哪儿，inside 是不是在屋里；穿过去返回 false。
-// 这里只让弹道模块自己能跑、能测：墙的侵彻、门窗放行是真算的，但墙不会坏，树不会倒，不出弹坑，不着火，矮墙只照当量开个口子
+// 这里只让弹道模块自己能跑、能测：墙的侵彻、门窗放行是真算的，但墙不会坏，树不会倒，不出弹坑，不着火，矮墙照当量开个口子，沙袋照坑的大小掀掉
 public sealed partial class LandState
 {
-    public int ByMan = -1, ByUnit = -1; public byte ByFac = 255; public readonly List<(float x, float z, float r)> Gaps = [];
+    public int ByMan = -1, ByUnit = -1; public byte ByFac = 255; public readonly List<(float x, float z, float r)> Gaps = []; bool[] _bg; public bool[] BagGone => _bg ??= new bool[D.Bags.Length]; WallMat[] _fw;
     public bool Smack(Battle b, in LandHit h, ref Vector3 p, ref Vector3 v, float mass, float cal, float filler, bool elongated, out bool inside)
     {
         inside = false; p = h.P; float sp = v.Length(); if (sp < 1 || h.What is not (HitWhat.Box or HitWhat.Trunk)) return true; var d = v / sp; bool he = filler > 0, outw = Vector3.Dot(d, h.N) > 0; (float a, float bb, float t) m = (Terminal.Stone.a, Terminal.Stone.b, .5f); float f;
         if (h.What == HitWhat.Trunk) { f = Terminal.Pass(mass, cal, sp, Terminal.Wood.a, Terminal.Wood.b, h.Depth); if (he && cal >= .03f || f * sp < 20) return true; v *= f; p += d * h.Depth; return false; }
-        if (h.Id < 0) return true; var q = Boxes[h.Id];
+        if (h.Id < 0) { int k = -1 - h.Id; var w = (_fw ??= new WallMat[D.Forts.Length])[k] ??= LandData.MatOf(LandData.Common(Path.Combine(Paths.Data, "land")), D.Forts[k].Mat); float T = D.Forts[k].T / MathF.Max(.35f, MathF.Abs(Vector3.Dot(d, h.N))); f = he && T > 4 * cal ? 0 : Terminal.Pass(mass, cal, sp, w.A, w.B, T); if (f <= 0) return true; v *= f; p += d * T; if (!he) return v.Length() < 20; p += d * (1.2f + 1.6f * b.Rng(k, Use.Ruin).F()); return true; } var q = Boxes[h.Id];
         if (q.Pill >= 0) m = (Terminal.Concrete.a, Terminal.Concrete.b, 1.2f); else if (q.Thin) m = (Terminal.Wood.a, Terminal.Wood.b, .2f);
         else if (q.Hs.Length > 0)
         {
@@ -37,6 +38,6 @@ public sealed partial class LandState
         return best <= 1;
     }
     public void Blast(Battle b, Vector3 p, float w, bool inside, int house) { if (w > .4f && p.Y - D.Bare(p.X, p.Z) < 3) Gaps.Add((p.X, p.Z, .8f * MathF.Cbrt(w))); }
-    public void Dig(Battle b, float x, float z, float r, float d) { }
+    public void Dig(Battle b, float x, float z, float r, float d) { if (r > .87f) for (int i = 0; i < BagGone.Length; i++) { var g = D.Bags[i]; if (!BagGone[i] && M0.Hyp(g.X - x, g.Z - z) < r + .35f * g.L && b.Rng(i, Use.Ruin, 77).P(MathF.Pow(r / .6f, 1 / .34f) / 14)) BagGone[i] = true; } }
     public void Ignite(Battle b, Vector3 p, float strength) { }
 }

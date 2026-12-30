@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Numerics;
 
 namespace Era.Sim;
@@ -16,11 +15,11 @@ public sealed partial class Phys
     void Ignite(Vector3 p, float strength) => B.L.Ignite(B, p, strength);
 
     // ---- 矮墙、栅栏、沙袋、大石头。尺寸照网页版 house.js 的 line()、w1_field.js 量的；Box.Id 借来放种类 ----
-    const int WallK = 0, FenceK = 1, BagK = 2, RockK = 3; readonly List<Box> _obs = []; readonly List<int> _obRef = []; bool[] _obGone; int[] _os, _oi; WallMat[] _yard = [];  const int ON = 176; const float OO = -704; // 8 米一格
+    const int WallK = 0, FenceK = 1, BagK = 2, RockK = 3; readonly List<Box> _obs = []; readonly List<int> _obRef = []; bool[] _obGone; int[] _os, _oi; bool[] _bag; const int ON = 176; const float OO = -704; // 8 米一格
     static readonly (float a, float b, float t)[] ObMat = [(4.4e7f, 1.5e-5f, .60f), (1.15e7f, 2e-5f, .05f), (3e6f, 1.2e-4f, .55f), (5.4e7f, 1.5e-5f, 1.2f)];
     void InitObs()
     {
-        var L = B.L; var D = L.D; if (D.Forts.Length > 0) { var cm = LandData.Common(Path.Combine(Paths.Data, "land")); _yard = Array.ConvertAll(D.Forts, f => LandData.MatOf(cm, f.Mat)); } bool Open(float x, float z) { foreach (var r in D.Roads) if (r.L.At(x, z).D < r.W + .6f) return true; foreach (var b in D.Bridges) if (M0.Hyp(b.X - x, b.Z - z) < b.L) return true; int c = L.At(x, z); return c is 3 or 4; }
+        var L = B.L; var D = L.D; _bag = L.BagGone; bool Open(float x, float z) { foreach (var r in D.Roads) if (r.L.At(x, z).D < r.W + .6f) return true; foreach (var b in D.Bridges) if (M0.Hyp(b.X - x, b.Z - z) < b.L) return true; int c = L.At(x, z); return c is 3 or 4; }
         void Add(float x, float z, float ux, float uz, float half, float thick, float h, int k, int rf) { float y = D.Bare(x, z); _obs.Add(new Box { X = x, Z = z, C = ux, S = -uz, W = half, D = thick, H = h, R = M0.Hyp(half, thick), Y = y, Id = k }); _obRef.Add(rf); }
         foreach (var l in D.Low)                                                                       // 过路、过水的地方留口子
         {
@@ -38,7 +37,7 @@ public sealed partial class Phys
         n = default; int hit = -1; if (_obs.Count == 0) return -1; int x0 = Oc(MathF.Min(a.X, a.X + v.X)), x1 = Oc(MathF.Max(a.X, a.X + v.X)), z0 = Oc(MathF.Min(a.Z, a.Z + v.Z)), z1 = Oc(MathF.Max(a.Z, a.Z + v.Z));
         for (int z = Math.Max(0, z0); z <= Math.Min(ON - 1, z1); z++) for (int x = Math.Max(0, x0); x <= Math.Min(ON - 1, x1); x++) for (int k = _os[z * ON + x]; k < _os[z * ON + x + 1]; k++)
         {
-            int i = _oi[k]; if (_obGone[i]) continue; var b = _obs[i]; if (!LandState.RayBox(b, a, v, out float t0, out _, out var m) || t0 >= best) continue; var p = a + v * t0; if ((p.X - muzzle.X) * (p.X - muzzle.X) + (p.Z - muzzle.Z) * (p.Z - muzzle.Z) < 2.6f) continue;
+            int i = _oi[k]; if (_obGone[i] || _obRef[i] >= 0 && _bag[_obRef[i]]) continue; var b = _obs[i]; if (!LandState.RayBox(b, a, v, out float t0, out _, out var m) || t0 >= best) continue; var p = a + v * t0; if ((p.X - muzzle.X) * (p.X - muzzle.X) + (p.Z - muzzle.Z) * (p.Z - muzzle.Z) < 2.6f) continue;
             if (b.Id == FenceK && (seed == 0 || (Mix32(seed ^ (uint)i * 2654435761u) & 255) > 85)) continue;                 // 栅栏只有三成是木头
             best = t0; hit = i; n = m;
         }
@@ -47,10 +46,8 @@ public sealed partial class Phys
     static uint Mix32(uint x) { x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; x *= 0x846ca68b; return x ^ x >> 16; }
     // 院子的围墙（2.2 米高）：守的人贴着墙从枪眼、墙头往外打，不挡自己；外头打来的枪弹、箭有 5 % 从枪眼、墙头钻进去（网页版 sim.js 里守院子的人挨打的比例），炮弹钻不过去
     static bool Loop(in LandHit h, Vector3 muzzle, uint id, float cal) { float x = h.P.X - muzzle.X, z = h.P.Z - muzzle.Z; return x * x + z * z < 2.6f || cal < .03f && (Mix32(id ^ (uint)h.Id * 40503u) & 255) < 13; }
-    // 房屋模块在矮墙、篱笆上开的口子（炸的、车轧的），这里的几段跟着去掉
+    // 房屋模块在矮墙、篱笆上开的口子（炸的、车轧的），这里的几段跟着去掉；沙袋炸没炸掉直接看它的 BagGone，画面看的也是那一份
     int _gapN; void SyncGaps() { var G = B.L.Gaps; for (; _gapN < G.Count; _gapN++) { var g = G[_gapN]; for (int i = 0; i < _obs.Count; i++) { var b = _obs[i]; if (b.Id <= FenceK && M0.Hyp(b.X - g.x, b.Z - g.z) < g.r + b.W * .5f) _obGone[i] = true; } } }
-    // 沙袋没有别的模块管，按网页版 w1_sim.js 的 boom 自己算
-    void ObBlast(Vector3 p, float w) { if (w < .3f) return; float kg = w * 7, R = 1.35f * MathF.Pow(w, .25f); for (int i = 0; i < _obs.Count; i++) { var b = _obs[i]; if (_obGone[i] || b.Id != BagK || MathF.Abs(b.X - p.X) > 12 || MathF.Abs(b.Z - p.Z) > 12) continue; if (M0.Hyp(b.X - p.X, b.Z - p.Z) < R * 1.4f + b.R * .5f && B.Rng(i, Use.Ruin, 77).P(MathF.Min(1, kg / 14))) _obGone[i] = true; } }
 
     // ---- 每 16 米一格：地面、房顶、树、人和牲口最高到哪。弹丸在这之上就什么都不用查 ----
     float[] _ceil; const int CN = 88;

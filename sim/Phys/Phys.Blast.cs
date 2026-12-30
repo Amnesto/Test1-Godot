@@ -52,7 +52,7 @@ public sealed partial class Phys
         }
         foreach (int u in _ul) { float q = _ud[u]; _ud[u] = 1e9f; float v = sup * (1 - q / (1.9f * R)); if (v > .2f) B.Units[u].Brain.OnPress(v, w > .02f || d.BallN > 60, P.X, P.Z, b.Un); }
         if (w > 0) foreach (var k in B.Hulls) k.Blast(P, w, d.NFrag, b.Un, b.Fac, ref r); float crater = 0;
-        By(b.Man, b.Un, b.Fac); if (w > .02f) Wreck(P, w, inside, b.In); if (w > .3f) ObBlast(P, w); if (d.BallN > 0 && b.Ammo < 0) Spray(new Shot { P = P, V = b.V, Ammo = -1, Man = b.Man, Un = b.Un, Fac = b.Fac, SkipVeh = -1, SkipBox = -1 }, b.Burst, false);  // 不是弹丸带来的（地雷）也要把钢珠撒出去
+        By(b.Man, b.Un, b.Fac); if (w > .02f) Wreck(P, w, inside, b.In); if (d.BallN > 0 && b.Ammo < 0) Spray(new Shot { P = P, V = b.V, Ammo = -1, Man = b.Man, Un = b.Un, Fac = b.Fac, SkipVeh = -1, SkipBox = -1 }, b.Burst, false);  // 不是弹丸带来的（地雷）也要把钢珠撒出去
         if (!inside && w >= .3f && b.Mode != 3 && h < 1.2f * cb) { int c = L.At(P.X, P.Z); if (c is not (3 or 4 or 7)) { crater = 1.35f * MathF.Pow(w, .25f) * (b.Mode == 4 ? 1.2f : 1) * (1 - .5f * M0.Clamp01(h / (1.2f * cb))); Dig(P.X, P.Z, crater, .36f * crater + .12f); } }
         if (d.Fire > 0) { Ignite(P, MathF.Min(1, d.Fire)); if (d.Fire > 1) AddHeat(new HeatSrc { P = P, R = MathF.Sqrt(d.Fire), Kw = 60, Dur = 10, Un = b.Un, Fac = b.Fac }); }        // Fire：0..1 是点着房子的本事；大于 1 表示带油，地上烧 10 秒，半径是它的平方根
         if (d.BallN <= 0 || d.W >= .3f) B.Say(new Ev { T = EvT.Boom, P = P, V = b.V, A = b.Ammo, B = b.Burst, C = b.Mode, F = d.W, G = crater, Fac = b.Fac });
