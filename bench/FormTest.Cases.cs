@@ -123,6 +123,12 @@ public static partial class FormTest
             if (u.State == UState.Ok && u.N > 0) { e.Morale = 0; b.Cmd(u, Order.Move(h.X, h.Z - 90, false)); Run(b, 90); Ok(In() == 0, $"撤出来：屋里还剩 {In()} 人，{u.Form}"); }
         }
     }
+    // 碰上别的年代的东西：近代步兵、机枪、坦克、大炮、大象、战车、飞机。这里它们不还手，只看我方找不找得着、打不打得动、会不会出错
+    static void Mix()
+    {
+        var db = GameDb.Get; Kind F(Func<Kind, bool> f) => db.Kind.Values.OrderBy(k => k.Id, StringComparer.Ordinal).First(f); var tg = new[] { F(k => k.Modern && k.Cls == Cls.Inf && k.Men > 6), F(k => k.Modern && k.Cls == Cls.Art), F(k => k.Cls == Cls.Veh), F(k => !k.Modern && k.Cls == Cls.Art), F(k => k.Big == BigK.Elephant), F(k => k.Big == BigK.Chariot), F(k => k.Cls == Cls.Air) };
+        foreach (var me in new[] { "fr_line", "fr_cuir", "mk_pha", "ri_mar", "en_long", "cr_turc" }) { var s = ""; int bad = 0; foreach (var e in tg) foreach (bool ch in new[] { true, false }) { var b = Two(me, e.Id, 100); var U = b.Units; int bl = 0; if (e.Cls == Cls.Veh) { var v = U[1]; v.Veh = new VehRec { Key = e.Id, X = v.X, Z = v.Z, Px = v.X, Pz = v.Z, Dir = v.Dir, Pdir = v.Dir, Hw = 1.4f, Hl = 2.6f, Hh = 2.2f }; } bool ok = b.Cmd(U[0], Order.Attack(1, ch, ch)); float near = 999, m0 = U[0].Morale; int sh = 0; Run(b, 60, () => { near = MathF.Min(near, M0.Hyp(U[0].X - U[1].X, U[0].Z - U[1].Z)); foreach (var q in U[0].Out.Blows) if (q.FoeUnit == 1) bl++; foreach (var v in b.Events) if (v.A == 0 && v.T is EvT.Shot or EvT.Arrow or EvT.Throw) sh++; if (ok && b.Tick % 20 == 0 && U[0].Order.T == Ord.Hold) b.Cmd(U[0], Order.Attack(1, ch, ch)); }); bad += b.Bodies.Bad; if (ch) s += $"\n     {e.Label}({e.Cls}{(e.Big != BigK.No ? " " + e.Big : "")})："; s += $" {(ok ? ch ? "冲" : "打" : "不接")} 近到 {near:0} 米 {sh} 发 损失 {P(U[1].Loss)}%{(U[1].Veh != null ? $" 砍车 {bl} 下，士气 {m0:0}→{U[0].Morale:0} {U[0].State}" : "")}"; } Ok(bad == 0, $"{db.Kind[me].Label}{s}"); }
+    }
     static Battle Field(MapInfo map, params (string k, int n, float x, float z, float dir)[] us) { var s = new BattleSetup { MapFile = map.Path, Seed = 5, TimeLimit = 3600 }; for (int i = 0; i < us.Length; i++) { var F = new FactionSetup { Nation = "fr", Era = "nap", HomeZ = i == 0 ? -680 : 680, HomeDir = i == 0 ? 0 : C.PI }; F.Units.Add(new UnitSetup { Kind = us[i].k, Men = us[i].n, X = us[i].x, Z = us[i].z, Dir = us[i].dir }); s.Factions.Add(F); } var b = new Battle(s) { Serial = true }; foreach (var q in b.Fac) q.Cmd = null; return b; }
 
     // ---------- 大场面：一致、速度 ----------
