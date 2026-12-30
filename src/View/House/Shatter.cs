@@ -41,7 +41,7 @@ public sealed partial class HousePart
     sealed class Shards
     {
         public readonly List<Piece> P = [null]; public readonly List<Vtx> V = []; public readonly List<int> I = []; public float S; readonly Job _o; readonly Skin _sk; const int MX = 40;
-        public Shards(List<Poly> G, Job o, Skin sk) { _o = o; _sk = sk; Cut(G); Graph(); }
+        public Shards(List<Poly> G, Job o, Skin sk) { _o = o; _sk = sk; Cut(G); Graph(); Mesh = Geo.Mesh(V, I, out Box); V.Clear(); I.Clear(); } public Rid Mesh; public Aabb Box; // 网格也在后台压好，几十万个顶点放主线程会卡一下
 
         Piece New(Stuff m, Vector3 a, Vector3 b, Vector3 c) { var p = new Piece { Id = P.Count, M = m, F0 = a, F1 = b, F2 = c }; P.Add(p); return p; }
         byte Lay(int k, bool snow = false) => (byte)((k < 0 ? Skin.None : _sk.Layer[k]) | (snow ? 32 : 0));

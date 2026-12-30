@@ -17,7 +17,7 @@ public sealed partial class HousePart
     sealed class Wreck
     {
         public House H; public Fort F; public Town.Rec[] Recs; public Job J; public Shards S; public List<Piece> P; public Vector3 C; public float R, By; public readonly HousePart Hp; readonly Wrecks _m;
-        Rid _mesh, _in, _tx, _txr, _mat, _liner, _lin, _mound, _min, _core, _cin; float[] _d; int _rows; public bool Up, Dirty; float _dt, _mt; bool _md, _lined; Aabb _box; float[] _dist = []; static readonly Holder _hold = new();
+        Rid _mesh, _in, _tx, _txr, _mat, _liner, _lin, _mound, _min, _core, _cin; float[] _d; int _rows; public bool Up, Dirty; float _dt, _mt; bool _md, _lined; public Vector3 Push; public bool Late; Aabb _box; float[] _dist = []; static readonly Holder _hold = new();
         readonly float[][] _k = new float[4][]; float _roof = 1, _burnT; public bool Down, Bare; public float Fire, Core = 1; float[] _a, _b; public int Fly;  // 画面已经演到哪一步，和 Ground 里的比
         float[] _hp; int _hr, _hn; const float HC = .6f; Vector3 _mc; float _mv = 1e-6f, _soot; readonly List<(Vector3 c, Vector3 n, float r, float t, float ph)> _holes = []; readonly Vector4[] _hu = new Vector4[MaxHole], _hv = new Vector4[MaxHole]; const int MaxHole = 24;
         struct Deck { public float Y; public int X0, Z0, Nx, Nz; public int[] Id; public float[] Load; } Deck[] _deck = [];
@@ -31,7 +31,7 @@ public sealed partial class HousePart
         {
             P = S.P; C = V3(J.X, J.Y, J.Z); int n = P.Count; _rows = (n + 63) / 64; _d = new float[_rows * 64 * 3 * 4]; for (int i = 1; i < n; i++) { var p = P[i]; int k = At(i); _d[k] = _d[k + 4] = p.C.X; _d[k + 1] = _d[k + 5] = p.C.Y; _d[k + 2] = _d[k + 6] = p.C.Z; _d[k + 7] = p.St == 3 ? 0 : 1; _d[k + 11] = 1; if (p.St < 3) R = MathF.Max(R, MathF.Max(MathF.Abs(p.C.X - J.X), MathF.Abs(p.C.Z - J.Z))); }
             _tx = RenderingServer.Texture2DCreate(Image.CreateFromData(192, _rows, false, Image.Format.Rgbaf, MemoryMarshal.AsBytes(_d.AsSpan()).ToArray())); _txr = RenderingServer.TextureGetRdTexture(_tx); _mat = Hp._skin.Mat("PIECE"); RenderingServer.MaterialSetParam(_mat, "pt", _tx); RenderingServer.MaterialSetParam(_mat, "litw", 0f);
-            var g = new Geo(Hp._skin); g.V.AddRange(S.V); g.I.AddRange(S.I); _mesh = g.Mesh(out _box); _in = Put(_mesh, _mat, sc, _box.Grow(9)); S.V.Clear(); S.I.Clear(); foreach (var r in Recs) Hp._town.Set(r, true, 0, false);
+            _mesh = S.Mesh; _box = S.Box; _in = Put(_mesh, _mat, sc, _box.Grow(9)); foreach (var r in Recs) Hp._town.Set(r, true, 0, false);
             _hr = (int)MathF.Ceiling((R + 6) / HC); _hn = _hr * 2 + 1; _hp = new float[_hn * _hn]; Panels(); if (H?.Cored == true) { _a = new float[Ground.A.Length]; _b = new float[_a.Length]; Array.Fill(_a, 1); Array.Fill(_b, 1); _bk = Blocks(H); Lean(); _dist = Need(); _hold.Run(P, _dist); for (int i = 1; i < n; i++) P[i].C0 = MathF.Min(_dist[i], 1e6f); Fill(); }
             Decks();
         }
@@ -146,7 +146,8 @@ public sealed partial class HousePart
             }
             Swap(ref _liner, ref _lin, g);
         }
-        void Swap(ref Rid mesh, ref Rid ins, Geo g) { if (ins.IsValid) RenderingServer.FreeRid(ins); if (mesh.IsValid) RenderingServer.FreeRid(mesh); mesh = ins = default; if (g.Empty) return; mesh = g.Mesh(out var box); ins = Put(mesh, Hp._wrecks.Plain, Hp._s.Scenario, box); }
+        void Swap(ref Rid mesh, ref Rid ins, Geo g) { var m = g.Mesh(out var box); Swap(ref mesh, ref ins, m, box); }
+        void Swap(ref Rid mesh, ref Rid ins, Rid m, Aabb box) { if (ins.IsValid) RenderingServer.FreeRid(ins); if (mesh.IsValid) RenderingServer.FreeRid(mesh); mesh = m; ins = m.IsValid ? Put(m, Hp._wrecks.Plain, Hp._s.Scenario, box) : default; }
 
         // 炸药在旁边炸：近的推出去，稍远的震松、熏黑
         public void Blast(Vector3 e, float kg)
@@ -180,15 +181,18 @@ public sealed partial class HousePart
         }
         // 碎料堆高：半米多一格记高度，越高越往四周摊
         void Pile(Vector3 x, float v, Vector3 col, float w) { int i = (int)MathF.Floor((x.X - J.X) / HC + .5f) + _hr, j = (int)MathF.Floor((x.Z - J.Z) / HC + .5f) + _hr; float mx = MathF.Min(2.1f, .5f + R * .16f), h = v / (HC * HC); for (int q = 0; q < 5; q++) { int a = i + (q == 1 ? 1 : q == 2 ? -1 : 0), b = j + (q == 3 ? 1 : q == 4 ? -1 : 0); if (a < 0 || b < 0 || a >= _hn || b >= _hn) continue; ref float k = ref _hp[b * _hn + a]; k = MathF.Min(mx, k + h * (q == 0 ? .36f : .16f) * (1 - k / mx * .7f)); } _mc += col * w; _mv += w; _md = true; } bool _wood;
-        void Mound()
+        // 大楼的碎料堆要算二十几毫秒，放后台；高度抄一份给它，主线程接着往上堆
+        Task<(Rid m, Aabb b)> _mj; void Heave() { var h = (float[])_hp.Clone(); var c = _mc / _mv; float so = _soot; bool wd = _wood; _mj = Task.Run(() => { var g = Mound(h, c, so, wd); var m = g.Mesh(out var b); return (m, b); }); }
+        void Heaved() { var t = _mj; _mj = null; if (t.Exception != null) { GD.PrintErr("碎料堆：" + t.Exception.InnerException); return; } Swap(ref _mound, ref _min, t.Result.m, t.Result.b); }
+        Geo Mound(float[] hp, Vector3 c, float soot, bool wood)
         {
-            int n = _hn; var g = new Geo(Hp._skin) { Snow = 32 }; var s = Hp._s.Ground; var c = _mc / _mv; var H_ = new float[n * n]; byte ly = g.Lay("stony"); for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { float v = 0, w = 0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { int a = i + x, b = j + y; if (a < 0 || b < 0 || a >= n || b >= n) continue; float q = (x != 0 ? 1 : 2) * (y != 0 ? 1 : 2); v += _hp[b * n + a] * q; w += q; } H_[j * n + i] = v / w; }
-            var id = new int[n * n]; Array.Fill(id, -1); int Vt(int i, int j) { int k = j * n + i; if (id[k] >= 0) return id[k]; float x = J.X + (i - _hr + (H2(i, j, 1) - .5f) * .6f) * HC, z = J.Z + (j - _hr + (H2(i, j, 2) - .5f) * .6f) * HC, h = H_[k] * (.72f + .42f * H2(i, j, 3)); float q = (.44f + .36f * H2(i, j, 4)) * (1 - .6f * MathF.Min(1, _soot)); return id[k] = g.Add(V3(x, s.Y(x, z) + (h > .05f ? h * .95f - .03f : -.22f), z), Vector3.Zero, new Vector2(x / 1.7f, z / 1.7f), Pk(c * q, .9f), ly, 240); }
+            int n = _hn; var g = new Geo(Hp._skin) { Snow = 32 }; var s = Hp._s.Ground; var H_ = new float[n * n]; byte ly = g.Lay("stony"); for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { float v = 0, w = 0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { int a = i + x, b = j + y; if (a < 0 || b < 0 || a >= n || b >= n) continue; float q = (x != 0 ? 1 : 2) * (y != 0 ? 1 : 2); v += hp[b * n + a] * q; w += q; } H_[j * n + i] = v / w; }
+            var id = new int[n * n]; Array.Fill(id, -1); int Vt(int i, int j) { int k = j * n + i; if (id[k] >= 0) return id[k]; float x = J.X + (i - _hr + (H2(i, j, 1) - .5f) * .6f) * HC, z = J.Z + (j - _hr + (H2(i, j, 2) - .5f) * .6f) * HC, h = H_[k] * (.72f + .42f * H2(i, j, 3)); float q = (.44f + .36f * H2(i, j, 4)) * (1 - .6f * MathF.Min(1, soot)); return id[k] = g.Add(V3(x, s.Y(x, z) + (h > .05f ? h * .95f - .03f : -.22f), z), Vector3.Zero, new Vector2(x / 1.7f, z / 1.7f), Pk(c * q, .9f), ly, 240); }
             for (int j = 0; j + 1 < n; j++) for (int i = 0; i + 1 < n; i++) { int k = j * n + i; if (H_[k] < .03f && H_[k + 1] < .03f && H_[k + n] < .03f && H_[k + n + 1] < .03f) continue; int a = Vt(i, j), b = Vt(i + 1, j), d = Vt(i, j + 1), e = Vt(i + 1, j + 1); if (((i + j) & 1) != 0) { g.Tri(a, d, b); g.Tri(b, d, e); } else { g.Tri(a, d, e); g.Tri(a, e, b); } }
             var vs = CollectionsMarshal.AsSpan(g.V); for (int i = 0; i < g.I.Count; i += 3) { ref var a = ref vs[g.I[i]]; ref var b = ref vs[g.I[i + 1]]; ref var d = ref vs[g.I[i + 2]]; var q = (b.P - a.P).Cross(d.P - a.P); a.N += q; b.N += q; d.N += q; } foreach (ref var v in vs) v.N = v.N.Normalized();
             // 堆上半埋着的碎块和木条：位置只看格子号，堆长高它们跟着升
-            float so = 1 - .7f * MathF.Min(1, _soot); Span<Vector3> q8 = stackalloc Vector3[8]; for (int j = 1; j + 1 < n; j++) for (int i = 1; i + 1 < n; i++) { float h = H_[j * n + i]; if (h < .05f) continue; int m = h > .35f ? 3 : 2; for (int k = 0; k < m; k++) { float a = H2(i, j, 20 + k), b = H2(j, i, 30 + k), e = H2(i + k * 7, j, 40); if (e > .82f) continue; float x = J.X + (i - _hr + a - .5f) * HC, z = J.Z + (j - _hr + b - .5f) * HC, y = s.Y(x, z) + h * .9f; bool pal = H == null && F == null, wd = _wood && e < (pal ? .30f : .10f); if (pal && !wd) continue; float sz = wd ? .35f + .5f * a : .05f + .20f * e * e + .05f * b, yw = b * 6.28f; if (wd) { var d = V3(MathF.Cos(yw), .25f * (a - .3f), MathF.Sin(yw)) * sz; g.Beam("plank", V3(x, y + .04f, z) - d, V3(x, y + .04f, z) + d, .07f + .05f * b, .05f + .05f * a, V3(.20f, .145f, .09f) * so, .85f); continue; } Lumpy(g, V3(x, y, z), sz, yw, (a - .5f) * 1.1f, H2(i, j, 50 + k) < .3f ? c * (.9f * so) : c * ((.55f + .9f * b) * so), ly, i * 31 + j * 17 + k, q8); } }
-            Swap(ref _mound, ref _min, g);
+            float so = 1 - .7f * MathF.Min(1, soot); Span<Vector3> q8 = stackalloc Vector3[8]; for (int j = 1; j + 1 < n; j++) for (int i = 1; i + 1 < n; i++) { float h = H_[j * n + i]; if (h < .05f) continue; int m = h > .35f ? 3 : 2; for (int k = 0; k < m; k++) { float a = H2(i, j, 20 + k), b = H2(j, i, 30 + k), e = H2(i + k * 7, j, 40); if (e > .82f) continue; float x = J.X + (i - _hr + a - .5f) * HC, z = J.Z + (j - _hr + b - .5f) * HC, y = s.Y(x, z) + h * .9f; bool pal = H == null && F == null, wd = wood && e < (pal ? .30f : .10f); if (pal && !wd) continue; float sz = wd ? .35f + .5f * a : .05f + .20f * e * e + .05f * b, yw = b * 6.28f; if (wd) { var d = V3(MathF.Cos(yw), .25f * (a - .3f), MathF.Sin(yw)) * sz; g.Beam("plank", V3(x, y + .04f, z) - d, V3(x, y + .04f, z) + d, .07f + .05f * b, .05f + .05f * a, V3(.20f, .145f, .09f) * so, .85f); continue; } Lumpy(g, V3(x, y, z), sz, yw, (a - .5f) * 1.1f, H2(i, j, 50 + k) < .3f ? c * (.9f * so) : c * ((.55f + .9f * b) * so), ly, i * 31 + j * 17 + k, q8); } }
+            return g;
         }
 
         // 断了支撑的往下掉
@@ -251,11 +255,12 @@ public sealed partial class HousePart
 
         public void Frame(float dt)
         {
-            if (dt > 0) { if (Dirty && (_dt -= dt) <= 0) { _dt = .12f; Prop(false); } else if (!Dirty && !_lined && _holes.Count > 0) Line(); if (Fire is > 0 and < 1.9f && !Down) Burn(dt, false); if (_md && (_mt -= dt) <= 0 && _m.Mounds-- > 0) { _md = false; _mt = .22f; Mound(); } }
+            if (_mj is { IsCompleted: true }) Heaved(); if (dt > 0) { if (Dirty && (_dt -= dt) <= 0) { _dt = .12f; Prop(false); } else if (!Dirty && !_lined && _holes.Count > 0) Line(); if (Fire is > 0 and < 1.9f && !Down) Burn(dt, false); if (_md && (_mt -= dt) <= 0 && _mj == null && _m.Mounds-- > 0) { _md = false; _mt = .22f; Heave(); } }
         }
         public void Flush(RenderingDevice dev) { if (!Up) return; Up = false; dev.TextureUpdate(_txr, 0, MemoryMarshal.AsBytes(_d.AsSpan())); }
-        public void Settle() { if (_md) { _md = false; Mound(); } if (!_lined && _holes.Count > 0) Line(); }
-        public void Free() { foreach (var r in new[] { _in, _lin, _min, _cin, _mesh, _liner, _mound, _core, _tx }) if (r.IsValid) RenderingServer.FreeRid(r); if (_mat.IsValid) Hp._skin.Drop(_mat); }
+        public void Settle() { if (_md && _mj == null) { _md = false; Heave(); } if (!_lined && _holes.Count > 0) Line(); }
+        public bool Busy => _mj != null;
+        public void Free() { if (_mj is { } t) { try { t.Wait(); if (t.Result.m.IsValid) RenderingServer.FreeRid(t.Result.m); } catch (AggregateException e) { GD.PrintErr(e.InnerException); } _mj = null; } foreach (var r in new[] { _in, _lin, _min, _cin, _mesh, _liner, _mound, _core, _tx }) if (r.IsValid) RenderingServer.FreeRid(r); if (_mat.IsValid) Hp._skin.Drop(_mat); }
     }
 
     void Dust(Vector3 p, float s, int n, float a = 1) { for (int i = 0; i < n && Puffs.Count < 600; i++) Puffs.Add(new Puff { P = p + V3(_rnd.S() * s * .8f, _rnd.S() * s * .6f, _rnd.S() * s * .8f), V = V3(_rnd.S() * 2.2f * s, .25f + _rnd.F(), _rnd.S() * 2.2f * s), Life = 3.5f + _rnd.F() * 4.5f, S0 = .28f * s, S1 = 1.7f * s, K = _rnd.F() < .7f ? (byte)3 : (byte)0, A = (.18f + .14f * _rnd.F()) * a }); }

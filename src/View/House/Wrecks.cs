@@ -15,7 +15,7 @@ public sealed partial class HousePart
     {
         readonly HousePart _h; Wreck[] _ho, _fo; readonly List<Wreck> _all = []; readonly List<(Wreck w, Task<Shards> t, bool fresh, Vector3 push)> _jobs = []; readonly HashSet<int> _req = [], _reqF = []; public Rand Rnd = new(4321); public Rid Plain; public int Mounds; int _cap, _max; float _dn; readonly List<Body> _act = []; Stage _s; float _scan; double _ms;
         public Wrecks(HousePart h) { _h = h; }
-        public bool Idle => _jobs.Count == 0 && _req.Count == 0 && _reqF.Count == 0;
+        public bool Idle => _jobs.Count == 0 && _req.Count == 0 && _reqF.Count == 0 && !_all.Exists(w => w.Busy);
         public string Info => $"碎房 {_all.Count} 座 {_all.Sum(w => w.P?.Count ?? 0)} 块 正在飞 {_act.Count}+{_soft.Count} 碎渣 {_cn} 每帧 {_ms:F2} ms";
         public Wreck Of(int house) => house >= 0 && house < _ho.Length ? _ho[house] : null;
 
@@ -73,11 +73,11 @@ public sealed partial class HousePart
             }
             for (int i = _jobs.Count - 1; i >= 0; i--)
             {
-                var (w, t, fresh, push) = _jobs[i]; if (!t.IsCompleted) continue; _jobs.RemoveAt(i); if (t.Exception != null) { GD.PrintErr("切房子：" + t.Exception.InnerException); continue; } w.S = t.Result; w.Show(s.Scenario); _all.Add(w); if (w.H == null && w.F == null) { w.Raze(false, push); continue; } if (w.H != null) _ho[w.H.I] = w; else _fo[w.F.I] = w;
-                if (w.H != null) { var L = s.Ground.Houses[w.H.I].Holes; for (int k = 0; k < L.Count; k++) { w.H.World(L[k].X, L[k].Z, out float x, out float z); w.Hole(V3(x, w.H.By + L[k].Y, z), L[k].W, push, !fresh || k < L.Count - 1); } } w.Sync(!fresh, push); if (!fresh) w.Settle(); if (_h._rooms != null && w.H != null) _h._rooms.Close(w.H.I);
+                var (w, t, fresh, push) = _jobs[i]; if (!t.IsCompleted) continue; _jobs.RemoveAt(i); if (t.Exception != null) { GD.PrintErr("切房子：" + t.Exception.InnerException); continue; } w.S = t.Result; w.Show(s.Scenario); _all.Add(w); w.Push = push; w.Late = fresh; if (w.H == null && w.F == null) { w.Raze(false, push); continue; } if (w.H != null) _ho[w.H.I] = w; else _fo[w.F.I] = w;
+                if (w.H != null) { var L = s.Ground.Houses[w.H.I].Holes; for (int k = 0; k < L.Count; k++) { w.H.World(L[k].X, L[k].Z, out float x, out float z); w.Hole(V3(x, w.H.By + L[k].Y, z), L[k].W, push, !fresh || k < L.Count - 1); } } if (!fresh) { w.Sync(true, push); w.Settle(); } if (_h._rooms != null && w.H != null) _h._rooms.Close(w.H.I);
             }
             foreach (var e in s.Events) if (e.T == EvT.WallHit && Of(e.A) is { } w && e.F > 0) w.Hole(Stage.G(e.P), e.F, Stage.G(e.V), false); else if (e.T == EvT.Boom && e.F > .02f) foreach (var q in _all) q.Blast(Stage.G(e.P), e.F);
-            foreach (var w in _all) { if (w.H != null || w.F != null) w.Sync(false, _push.GetValueOrDefault(w.H != null ? w.H.I : -1 - w.F.I)); w.Frame(dt); }
+            foreach (var w in _all) { if (w.Late) { w.Late = false; continue; } /* 刚换上屏的下一帧再开始垮，两件重活错开 */ if (w.H != null || w.F != null) { if (_push.TryGetValue(w.H != null ? w.H.I : -1 - w.F.I, out var v)) w.Push = v; w.Sync(false, w.Push); w.Push = default; } w.Frame(dt); }
             if (dt > 0) { int n = Math.Clamp((int)MathF.Ceiling(dt / .024f), 1, 5); for (int i = 0; i < n && _act.Count > 0; i++) Phys(dt / n); if (_soft.Count > 0) Glide(dt); if (_ca > 0) Fall(dt); } var dev = RenderingServer.GetRenderingDevice(); foreach (var w in _all) w.Flush(dev); if (_cup) Send(dev); _ms += ((System.Diagnostics.Stopwatch.GetTimestamp() - sw) * 1000.0 / System.Diagnostics.Stopwatch.Frequency - _ms) * .05;
         }
         // 名额满了：把最远的一座（比新来的还远）换回大网格上熏黑的样子
@@ -168,6 +168,6 @@ public sealed partial class HousePart
         }
         void Send(RenderingDevice dev) { _cup = _ca > 0; RenderingServer.InstanceSetVisible(_cin, _cn > 0); RenderingServer.MultimeshSetVisibleInstances(_cmm, _cn); dev.BufferUpdate(_crd, 0, (uint)(_cn * 80), MemoryMarshal.AsBytes(_cb.AsSpan(0, _cn))); }
 
-        public void Free() { foreach (var q in _jobs) try { q.t.Wait(); } catch (AggregateException e) { GD.PrintErr(e.InnerException); } _jobs.Clear(); foreach (var w in _all) w.Free(); _all.Clear(); foreach (var r in new[] { _cin, _cmm, _cme, _cmt }) if (r.IsValid) RenderingServer.FreeRid(r); }
+        public void Free() { foreach (var q in _jobs) try { q.t.Wait(); if (q.t.Result.Mesh.IsValid) RenderingServer.FreeRid(q.t.Result.Mesh); } catch (AggregateException e) { GD.PrintErr(e.InnerException); } _jobs.Clear(); foreach (var w in _all) w.Free(); _all.Clear(); foreach (var r in new[] { _cin, _cmm, _cme, _cmt }) if (r.IsValid) RenderingServer.FreeRid(r); }
     }
 }

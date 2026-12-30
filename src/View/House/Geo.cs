@@ -59,7 +59,8 @@ public sealed partial class HousePart
         }
 
         // 压成显卡格式。返回网格；空的返回默认值
-        public Rid Mesh(out Aabb box)
+        public Rid Mesh(out Aabb box) => Mesh(V, I, out box);
+        public static Rid Mesh(List<Vtx> V, List<int> I, out Aabb box)
         {
             box = default; if (I.Count == 0) return default; int nv = V.Count, ni = I.Count; var vs = CollectionsMarshal.AsSpan(V); Vector3 lo = vs[0].P, hi = lo; foreach (ref var v in vs) { lo = lo.Min(v.P); hi = hi.Max(v.P); }
             var e = (hi - lo).Max(V3(.01f, .01f, .01f)); box = new Aabb(lo, e); var vb = new byte[nv * 8]; var ab = new byte[nv * AttSize]; var P = MemoryMarshal.Cast<byte, ushort>(vb.AsSpan()); var A = MemoryMarshal.Cast<byte, Att>(ab.AsSpan()); var k = V3(65535 / e.X, 65535 / e.Y, 65535 / e.Z);
