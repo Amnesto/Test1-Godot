@@ -8,31 +8,48 @@ using Era.Sim;
 namespace Era.Bench;
 
 // 用校准程序的开局追踪每一队的命令和火力。不写校准表。
-// battletrace 廊坊 1 [采样间隔秒] [最多秒数] [events]。间隔为 0 时不打印逐队快照。
+// battletrace 廊坊 1 [采样间隔秒] [最多秒数] [events] [compare]。间隔为 0 时不打印逐队快照。
 public static class BattleTrace
 {
     sealed class Detail
     {
         public int Shots, Aimed, Ready, Moving, Guns, Can, Duds, Air, Skipped;
+        public bool Spent;
         public float First = -1, Break = -1, Distance;
         public readonly Dictionary<int,int> Ammo = [];
     }
 
     public static int Run(string[] a)
     {
-        bool events = a.Length > 0 && a[^1] == "events";
-        if (events) a = a[..^1];
+        bool events = false, compare = false;
+        while (a.Length > 1 && a[^1] is "events" or "compare")
+        {
+            if (a[^1] == "events") events = true; else compare = true;
+            a = a[..^1];
+        }
         int Arg(int i, int d) => a.Length <= i ? d : int.TryParse(a[i], out int v) ? v : -1;
         int seed = Arg(1, 1), every = Arg(2, 0), limit = Arg(3, 1205);
         if (a.Length is < 1 or > 4 || seed < 0 || every < 0 || limit < 1 || limit > int.MaxValue / C.HZ || every > int.MaxValue / C.HZ)
-        { Console.WriteLine("battletrace 地图编号 [种子] [采样间隔秒] [最多秒数] [events]"); return 1; }
+        { Console.WriteLine("battletrace 地图编号 [种子] [采样间隔秒] [最多秒数] [events] [compare]"); return 1; }
         foreach (var file in Directory.GetFiles(Path.Combine(Paths.Data, "local", "stat"), "setup_*.json"))
         {
             using var doc = JsonDocument.Parse(File.ReadAllBytes(file));
             foreach (var e in doc.RootElement.EnumerateArray())
                 if (J.S(e, "id") == a[0] && J.I(e, "seed") == seed)
                 {
-                    RunOne(new Battle(Calib.SetupOf(e, (uint)seed * 1013 + 7)) { Serial = true }, every, limit, events);
+                    var b = new Battle(Calib.SetupOf(e, (uint)seed * 1013 + 7)) { Serial = true };
+                    JsonElement web = default;
+                    if (compare)
+                    {
+                        web = Baseline(e);
+                        if (web.ValueKind == JsonValueKind.Undefined)
+                        { Console.WriteLine($"没有对应的网页记录 {a[0]} {seed}"); return 1; }
+                        var units = web.GetProperty("units");
+                        if (units.GetArrayLength() != b.Units.Count ||
+                            b.Units.Any(u => units[u.Id][0].GetInt32() != u.Fac || units[u.Id][1].GetString() != u.Kind || units[u.Id][2].GetInt32() != u.N0))
+                        { Console.WriteLine($"网页和本地编队不符 {a[0]} {seed}"); return 1; }
+                    }
+                    RunOne(b, every, limit, events, web);
                     return 0;
                 }
         }
@@ -40,8 +57,53 @@ public static class BattleTrace
         return 1;
     }
 
-    static void RunOne(Battle b, int every, int limit, bool events)
+    static JsonElement Baseline(JsonElement setup)
     {
+        foreach (var file in Directory.GetFiles(Path.Combine(Paths.Data, "local", "stat"), "bat*.json"))
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(file));
+            foreach (var w in doc.RootElement.EnumerateArray())
+                if (J.S(w, "era") == J.S(setup, "era") && J.S(w, "id") == J.S(setup, "id") && J.I(w, "seed") == J.I(setup, "seed"))
+                    return w.Clone();
+        }
+        return default;
+    }
+
+    // 只在网页确有记录的时刻对照。各编队击倒数按编制归类，包含该队的所有武器。
+    static void Compare(Battle b, JsonElement line)
+    {
+        foreach (var f in b.Fac)
+        {
+            int Count(Cls c) => f.Units.Where(u => u.Cls == c).Sum(u => u.Kills);
+            int mortar = f.Units.Where(u => u.Cls == Cls.Art && u.K.Mo).Sum(u => u.Kills);
+            Console.WriteLine($"对照 {line[0]}秒 方{f.I} 战力 {line[1 + f.I].GetSingle():0.00}/{f.Str:0.00} " +
+                $"在队 {line[3 + f.I]}/{f.Units.Sum(u => u.N)} 本地累计击倒 车{Count(Cls.Veh)} 空{Count(Cls.Air)} " +
+                $"炮组{Count(Cls.Art)}（含迫击炮组{mortar}） 步{Count(Cls.Inf)} 骑{Count(Cls.Cav)}");
+        }
+    }
+
+    static void FinalKills(Battle b, JsonElement web)
+    {
+        var units = web.GetProperty("units");
+        static string Group(Unit u) => u.Cls switch
+        {
+            Cls.Veh => "车辆", Cls.Inf => "步兵", Cls.Cav => "骑兵", Cls.Air => "航空",
+            Cls.Art when u.K.Mo => "迫击炮组", Cls.Art when u.K.Mg => "机枪组",
+            Cls.Art => "其他炮组", _ => "指挥部"
+        };
+        foreach (var f in b.Fac)
+        {
+            var kills = f.Units.GroupBy(Group).Select(g => $"{g.Key} {g.Sum(u => units[u.Id][5].GetInt32())}/{g.Sum(u => u.Kills)}");
+            Console.WriteLine($"各自终局击倒 方{f.I} {string.Join("  ", kills)}");
+        }
+    }
+
+    static void RunOne(Battle b, int every, int limit, bool events, JsonElement web)
+    {
+        bool compare = web.ValueKind != JsonValueKind.Undefined;
+        var lines = compare ? web.GetProperty("line").EnumerateArray().ToArray() : [];
+        int next = 0;
+        if (compare) Console.WriteLine($"对照按网页/本地显示。网页终局 {J.F(web, "t"):0.0}秒 胜方 {J.I(web, "win", -1)}（2 表示双方都垮）");
         bool firstLoss = true;
         if (events)
             foreach (var f in b.Fac)
@@ -66,6 +128,7 @@ public static class BattleTrace
         while (!b.Over && b.Tick < limit * C.HZ)
         {
             b.Step();
+            if (next < lines.Length && b.Tick == lines[next][0].GetInt32() * C.HZ) Compare(b, lines[next++]);
             if (events)
             {
                 if (firstLoss && b.Fac.Any(f => f.Lost > 0))
@@ -113,11 +176,16 @@ public static class BattleTrace
                 {
                     if (u.Speed > .15f) r.Moving++;
                     if (u.Tgt != null) r.Aimed++;
-                    if (u.CanFire) r.Ready++;
+                    // 弹尽的炮组仍能跟踪目标，不能把等待补给的时间算作有弹未射。
+                    bool spent = u.Brain is SquadBrain { Piece: { } a } ? a.Rounds <= 0 : u.Spent;
+                    if (events && spent && !r.Spent && u.Cls == Cls.Art)
+                        Console.WriteLine($"{b.T:0.0} 弹尽 {u.Id} {u.Kind}");
+                    r.Spent = spent;
+                    if (u.CanFire && !spent) r.Ready++;
                     if (u.Guns != null) foreach (var g in u.Guns)
                     {
                         if (g.Set && !g.Moving && !g.Dead && g.Crew > 0) r.Guns++;
-                        if (u.CanFire && g.Set && g.Tm <= 0 && g.Crew > 0 && !g.Dead && !g.Moving) r.Skipped++;
+                        if (u.CanFire && !spent && g.Set && g.Tm <= 0 && g.Crew > 0 && !g.Dead && !g.Moving) r.Skipped++;
                     }
                 }
                 foreach (var s in u.Out.Shots)
@@ -133,6 +201,7 @@ public static class BattleTrace
             }
         }
         Console.WriteLine($"{b.Setup.Title} {b.Seed} {b.T:0.0}秒 胜方 {b.Winner} {b.Why}");
+        if (compare && b.Over) FinalKills(b, web);
         foreach (var f in b.Report().Sides)
             Console.WriteLine($"{f.Nation} 倒下{f.Lost}/{f.Men} 伤因 {string.Join('/', f.Causes)} 误伤友方{f.Own}");
         Console.WriteLine("队 兵种 余人 击倒 误伤 初射秒 溃退秒 移动秒 有目标秒 可射秒 放列门秒 待发门秒 发射 均距 霰弹 哑弹 空炸 弹种");
