@@ -131,7 +131,7 @@
 "hr_cuir":"arm=tq17", "ec_lobs":"arm=tq17", "nd_cui":"arm=tq17", "fb_gend":"arm=demi", "hr_arqb":"arm=arqC", "nd_arq":"arm=arqC", "sw_hakk":"arm=buffL", "sw_drag":"arm=buffL", "hr_croa":"arm=felt",
 
 "px_cuir":"arm=cuirF", "au_cuir":"arm=cuirF", "ao_cuir":"arm=cuirF", "fr_cuir":"arm=cuir", "ru_cuir":"arm=cuir", "br_grey":"arm=cavc", "br_roy":"arm=cavh", "br_lg":"arm=cavh", "fr_drag":"arm=cavh", "ru_drag":"arm=cavh", "fl_lanc":"arm=cavh", "ge_ldr":"arm=cavh", "br_ldr":"arm=cavc", "pr_drag":"arm=cavc",
-"br_rifle":"w=bakr", "pr_jag":"w=jagr", "px_jag":"w=jagr mel=butt", "ao_jag":"w=jagr", "am_rifle":"w=harp mel=butt mel2=-", "am_mil":"arm=cloth w=longr mel=butt mel2=-", "am_ken":"arm=cloth w=rfl_ken mel=ax1", "ep_guer":"arm=cloth", "ru_opol":"arm=coat w=- mel=pikeS mel2=-",
+"br_rifle":"w=bakr", "pr_jag":"w=jagr", "px_jag":"w=jagr mel=butt", "ao_jag":"w=jagr", "am_rifle":"w=harp mel=butt mel2=-", "am_mil":"arm=cloth w=longr mel=butt mel2=-", "am_ken":"arm=cloth w=rfl_ken mel=ax1", "ep_guer":"arm=cloth", "fr_yg":"arm=coat", "ru_opol":"arm=coat w=- mel=pikeS mel2=-",
 
 "us_shar":"w=shps", "cs_shar":"w=whit", "rs_sht":"w=minie", "rs_jag":"w=mus18", "fi_cuir":"arm=cuir", "pk_cui":"arm=cuir", "ah_cui":"arm=cavh", "bc_hvy":"arm=cavh",
 "qb_niao":"arm=cloth w=arq_c mel=sw1", "qb_mao":"arm=mingR mel=pikeS", "qb_teng":"arm=rattH sh=rattan mel=sw1", "qb_gong":"arm=cloth w=bow_qing mel=sw1", "qb_ha":"arm=bann w=bow_hq", "qb_mon":"arm=felt mel=lanceL mel2=lanceLC", "qb_gen":"arm=bann",
