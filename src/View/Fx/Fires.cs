@@ -24,8 +24,8 @@ public sealed partial class FxPart
     void FireAt(int key, Vector3 p, float r, float k, Vector3 box, int house = -1)
     {
         if (_g <= 0 || k <= 0) return; float D = Eye(p); if (D > 2200) return; float lod = D > 900 ? .35f : D > 450 ? .6f : 1, S = Math.Clamp(r / 4.2f, .45f, 2.6f), big = lod < 1 ? 1.35f : 1; bool see = _s.Sees(p, r + 12);
-        float nf = _g * k * (12 + r * 5.5f) * lod * (see ? 1 : .15f); for (; nf > R(); nf--) { var c = Pick(p, r, box, house, k, out var o); float s = (.55f + R() * .85f) * (.65f + .5f * k) * big * MathF.Max(.8f, MathF.Sqrt(S)); Smoke.Add(c + Rv(.4f), o * (.4f + R()) + new Vector3(C() * .4f, (1.5f + R() * 1.8f) * MathF.Sqrt(S), C() * .4f), .5f + R() * .55f, .45f * s, 1.35f * s, Puffs.Flame, .88f, _t); }
-        float ns = _g * (1.3f + 2.8f * k) * S * lod; for (; ns > R(); ns--) { var c = Pick(p, r, box, house, k, out _); float q = Thin(); if (q > 0) Smoke.Add(c + new Vector3(0, .9f, 0), new Vector3(C() * .7f, 2.4f + R() * 2.2f + k, C() * .7f), 9 + R() * 9, .7f * S * big, (3.4f + R() * 1.4f) * S * big * q, R() < .35f + .4f * k ? Puffs.Black : Puffs.Grey, .30f + .20f * k, _t); }
+        float nf = _g * k * (12 + r * 5.5f) * (house >= 0 && k > .6f ? 1.7f : 1) * lod * (see ? 1 : .15f); for (; nf > R(); nf--) { var c = Pick(p, r, box, house, k, out var o); float s = (.55f + R() * .85f) * (.65f + .5f * k) * big * MathF.Max(.8f, MathF.Sqrt(S)); Smoke.Add(c + Rv(.4f), o * (.4f + R()) + new Vector3(C() * .4f, (1.5f + R() * 1.8f) * MathF.Sqrt(S), C() * .4f), .5f + R() * .55f, .45f * s, 1.35f * s, Puffs.Flame, .88f, _t); }
+        float ns = _g * (1.3f + 3.4f * k) * S * lod; for (; ns > R(); ns--) { var c = Pick(p, r, box, house, k, out _); float q = Thin(); if (q > 0) Smoke.Add(c + new Vector3(0, .9f, 0), new Vector3(C() * .7f, 2.4f + R() * 2.2f + k, C() * .7f), 12 + R() * 12, .8f * S * big, (3.6f + R() * 1.8f) * S * big * q, R() < .35f + .45f * k ? Puffs.Black : Puffs.Grey, .34f + .26f * k, _t); }
         if (D < 420) { float ne = _g * k * (3 + r) * 1.1f; for (; ne > R(); ne--) { var c = Pick(p, r, box, house, k, out _); Smoke.Add(c, new Vector3(C() * 2, 2.2f + R() * 3.4f, C() * 2), 2 + R() * 3.4f, .018f, .016f, Puffs.Ember, .9f, _t); } }
         Lamps.Hold(key, p + new Vector3(0, r * .45f + 1.2f, 0), (1.3f + 2.6f * k) * MathF.Sqrt(S), 11 + r * 5.5f, new Vector3(1, .47f, .16f), _t);
     }
@@ -55,7 +55,7 @@ public sealed partial class FxPart
     }
     void GroundFire(Vector3 p, float r, float dur, Vector3 V)
     {
-        if (V.LengthSquared() > 4) Jet(p, V.Normalized(), V.Length() > 8 ? MathF.Min(V.Length(), 60) : r); for (int i = 0; i < _ng; i++) { ref var g = ref _gf[i]; if (g.P.DistanceTo(p) < MathF.Max(1, (g.R + r) * .55f)) { g.End = MathF.Max(g.End, _t + dur); g.R = MathF.Max(g.R, r); return; } }
+        if (V.LengthSquared() > 4) { Jet(p, V.Normalized(), V.Length() > 8 ? MathF.Min(V.Length(), 60) : r); p += V; p.Y = _s.Ground.Y(p.X, p.Z); dur = MathF.Max(dur, 1.5f); } for (int i = 0; i < _ng; i++) { ref var g = ref _gf[i]; if (g.P.DistanceTo(p) < MathF.Max(1, (g.R + r) * .55f)) { g.End = MathF.Max(g.End, _t + dur); g.R = MathF.Max(g.R, r); return; } }
         if (_ng == _gf.Length) _gf[0] = _gf[--_ng]; _gf[_ng++] = new Gf { P = p, R = Math.Clamp(r, .3f, 14), T0 = _t, End = _t + dur };
     }
     void OutFire(Vector3 p, float r) { for (int i = 0; i < _ng; i++) if (_gf[i].P.DistanceTo(p) < r + _gf[i].R) _gf[i].End = MathF.Min(_gf[i].End, _t + .6f); }

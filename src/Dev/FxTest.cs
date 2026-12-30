@@ -18,19 +18,21 @@ public sealed class FxTest : IDev
 
     public void Start(Main m)
     {
-        _m = m; Script.Fake(); var scene = m.Arg("scene", "muskets"); var set = new BattleSetup { MapFile = Skirmish.Map(m.Arg("map", scene switch { "mg" or "barrage" or "tanks" or "air" => "m095", _ => "m000" })).Path, Sky = Enum.Parse<Era.Sim.Sky>(m.Arg("sky", "Clear"), true), Hour = m.Num("hour", 12), Seed = 5 }; set.Night = set.Hour < 5.5f || set.Hour > 19.5f;
+        _m = m; Script.Fake(); var scene = m.Arg("scene", "muskets"); var set = new BattleSetup { MapFile = Skirmish.Map(m.Arg("map", scene switch { "one" or "mg" or "barrage" or "tanks" or "air" => "m095", _ => "m000" })).Path, Sky = Enum.Parse<Era.Sim.Sky>(m.Arg("sky", "Clear"), true), Hour = m.Num("hour", 12), Seed = 5 }; set.Night = set.Hour < 5.5f || set.Hour > 19.5f;
         bool old = scene is "muskets" or "battery" or "village" or "all" or "arrows"; string e0 = scene == "arrows" ? "ro" : old ? "fr" : "wb", e1 = scene == "arrows" ? "ro" : old ? "gb" : "wd"; for (int f = 0; f < 2; f++) { var q = new FactionSetup { Nation = f == 0 ? e0 : e1, Era = GameDb.Get.Nat[f == 0 ? e0 : e1].Eras[0], Name = "", HomeZ = f == 0 ? 600 : -600, R = f == 0 ? .2f : .9f, G = .3f, B = f == 0 ? .9f : .2f }; set.Factions.Add(q); }
-        Script.Cast(scene, set, m); Battle.Mods.Add(b => _sc = new Script(b, scene, m)); var bt = new Battle(set); Battle.Mods.RemoveAt(Battle.Mods.Count - 1); float warm = m.Num("t0", 20); var pre = new List<Ev>(); while (bt.T < warm - 12) { bt.Step(); pre.AddRange(bt.Events); bt.Events.Clear(); }
-        var h = new SimHost(bt); m.Stage = _s = m.MakeStage(); _s.Shot = m.Args.ContainsKey("shot"); _s.SeeAll = !m.Args.ContainsKey("fog"); _s.Q.Level = (int)m.Num("q", 2); _s.Open(h); foreach (var e in pre) _s.Ground.Apply(e); _s.Prepare(); _s.LoadAll(); _until = warm; if (!m.Args.ContainsKey("noland")) Land(set);
+        Script.Cast(scene, set, m); Battle.Mods.Add(b => _sc = new Script(b, scene, m)); var bt = new Battle(set); Battle.Mods.RemoveAt(Battle.Mods.Count - 1); if (m.Args.ContainsKey("where")) foreach (var o in bt.L.D.Houses.OrderBy(q => M0.Hyp(q.X, q.Z)).Take(12)) GD.Print($"房 {o.X:0},{o.Z:0} 地面 {o.By:0.0} {o.W:0.0}x{o.D:0.0}x{o.H:0.0} {o.K} {o.St} {o.Mat?.K}"); float warm = m.Num("t0", 20); var pre = new List<Ev>(); while (bt.T < warm - 12) { bt.Step(); pre.AddRange(bt.Events); bt.Events.Clear(); }
+        var h = new SimHost(bt); m.Stage = _s = m.MakeStage(); _s.Shot = m.Args.ContainsKey("shot"); _s.SeeAll = !m.Args.ContainsKey("fog"); _s.Q.Level = (int)m.Num("q", 2); _s.Open(h); foreach (var e in pre) _s.Ground.Apply(e); Mirror(pre); _s.Prepare(); _s.LoadAll(); _until = warm; if (!m.Args.ContainsKey("noland")) Land(set);
         foreach (var u in bt.Units) if (u.Kind != null && u.N > 0 && u.Veh == null && u.Air == null) { _t ??= new Troops(m.GetWorld3D().Scenario); try { var a = Assets.Kind(u.K.Model ?? u.Kind).GetAwaiter().GetResult(); var v = _t.Add(a); foreach (var b in v.View.Concat(v.Shade)) b?.Reserve(bt.M.N + 1); _k.Add((v, u)); } catch (Exception ex) { GD.Print("没有模型 " + u.Kind + " " + ex.Message); } }
     }
     float _until; bool _ff;
+    // 房屋火势、塌顶照事件抄到画面那一份地形状态上（LandState.Apply 做过了就是再抄一遍同样的数）
+    void Mirror(List<Ev> E) { foreach (var e in E) if (e.A >= 0) { if (e.T == EvT.Ignite) _s.Ground.Hurt(e.A).Fire = e.F; else if (e.T == EvT.RoofFall) _s.Ground.Hurt(e.A).RoofGone = true; } }
 
     // 预热：开场先按大步子把特效推过去，这样截图时烟已经攒起来了
     public void Frame(double dt)
     {
-        if (!_ff) { _ff = true; while (_s.T < _until) { if (_s.Host.B.T < _until + .2f) _s.Frame(.05); else break; System.Threading.Thread.Sleep(0); } }
-        if (_t == null) return; _t.Begin(); var cp = _m.Cam.Position; var M = _s.B; foreach (var (v, u) in _k)
+        if (!_ff) { _ff = true; while (_s.T < _until) { if (_s.Host.B.T < _until + .2f) { _s.Frame(.05); Mirror(_s.Events); } else break; System.Threading.Thread.Sleep(0); } }
+        Mirror(_s.Events); if (_t == null) return; _t.Begin(); var cp = _m.Cam.Position; var M = _s.B; foreach (var (v, u) in _k)
         {
             var C = v.A.Anim.Clips; for (int i = u.O; i < u.O + u.N0; i++)
             {
@@ -56,9 +58,9 @@ public sealed class FxTest : IDev
 // 剧本本身
 public sealed class Script : ISystem
 {
-    readonly Battle B; readonly string _sc; readonly Random _r = new(11); readonly List<Flying> _f = []; int _id = 1; float _cx, _cz; readonly PhysDb P = PhysDb.Get; readonly List<(float t, Action a)> _late = []; readonly float[] _next; int _fire = -1;
+    readonly Battle B; readonly string _sc; readonly Random _r = new(11); readonly List<Flying> _f = []; int _id = 1; float _cx, _cz; readonly string _k1; readonly PhysDb P = PhysDb.Get; readonly List<(float t, Action a)> _late = []; readonly float[] _next; int _fire = -1;
     static float Fl(Random r) => r.NextSingle(); float C() => _r.NextSingle() - .5f;
-    public Script(Battle b, string scene, Main m) { B = b; _sc = scene; _next = new float[b.Units.Count]; var o = m.Arg("at", "0,0").Split(','); _cx = float.Parse(o[0]); _cz = float.Parse(o[1]); }
+    public Script(Battle b, string scene, Main m) { B = b; _sc = scene; _next = new float[b.Units.Count]; var o = m.Arg("at", "0,0").Split(','); _cx = float.Parse(o[0]); _cz = float.Parse(o[1]); _k1 = m.Arg("k", "h155"); }
 
     // 物理数据还没有的时候，用查得到的真实数值顶上，只为看画面
     public static void Fake()
@@ -66,7 +68,7 @@ public sealed class Script : ISystem
         var d = PhysDb.Get; if (d.Ammo.Length > 0) return; var bs = new List<BurstDef>(); var am = new List<AmmoDef>(); short Bu(string k, float w, float balls = 0, float cone = 0, float fire = 0) { bs.Add(new BurstDef { Key = k, Id = bs.Count, W = w, BallN = balls, Cone = cone, Fire = fire }); return (short)(bs.Count - 1); }
         void A(string k, float m, float dref, float v, DragShape s, short b = -1, bool sticks = false, bool smoke = false, bool tracer = false, float thrust = 0, float burn = 0, Guide g = Guide.None) { var q = new AmmoDef { Key = k, Name = k, Id = am.Count, M = m, DRef = dref, V0 = v, Shape = s, Burst = b, Sticks = sticks, Smoke = smoke, Tracer = tracer, Thrust = thrust, BurnT = burn, Guide = g, Look = "" }; am.Add(q); d.AmmoBy[k] = q; }
         var S = DragShape.Sphere; var G = DragShape.G7; A("mus18", .0319f, .0175f, 460, S, smoke: true); A("g6", 2.72f, .093f, 440, S, smoke: true); A("g12", 5.44f, .118f, 440, S, smoke: true); A("r98", .0128f, .0082f, 755, G); A("hmg", .0128f, .0082f, 755, G, tracer: true); A("hm127", .046f, .013f, 880, G, tracer: true); A("ap88", 10.2f, .088f, 800, G, tracer: true); A("g75", 6.2f, .075f, 500, G, Bu("he75", .78f)); A("mor81", 3.3f, .081f, 200, G, Bu("he81", .55f)); A("h155", 43, .155f, 560, G, Bu("he155", 6.9f)); A("shr75", 7.2f, .075f, 530, G, Bu("shr75", .1f, 290, .16f)); A("flak", 9.2f, .088f, 820, G, Bu("flak", 1.0f));
-        A("arrow", .055f, .009f, 55, G, sticks: true); A("xbow_h", .07f, .011f, 70, G, sticks: true); A("jav", .6f, .02f, 21, G, sticks: true); A("pil", 1.3f, .02f, 19, G, sticks: true); A("sling_st", .06f, .036f, 38, S); A("rpg7", 2.25f, .085f, 115, G, Bu("heat85", .7f), thrust: 1800, burn: .55f); A("tow", 18.9f, .15f, 200, G, Bu("heat150", 3.6f), thrust: 600, burn: 9, g: Guide.Saclos); A("bomb250", 113, .27f, 0, G, Bu("b250", 60)); A("nap", 120, .4f, 0, G, Bu("nap", 9, fire: 1)); A("gren", .6f, .06f, 17, S, Bu("gren", .1f)); d.Ammo = am.ToArray(); d.Bursts = bs.ToArray();
+        A("arrow", .055f, .009f, 55, G, sticks: true); A("xbow_h", .07f, .011f, 70, G, sticks: true); A("jav", .6f, .02f, 21, G, sticks: true); A("pil", 1.3f, .02f, 19, G, sticks: true); A("sling_st", .06f, .036f, 38, S); A("rpg7", 2.25f, .085f, 115, G, Bu("heat85", .7f), thrust: 1800, burn: .55f); A("tow", 18.9f, .15f, 200, G, Bu("heat150", 3.6f), thrust: 600, burn: 9, g: Guide.Saclos); A("bomb250", 113, .27f, 0, G, Bu("b250", 60)); A("nap", 120, .4f, 0, G, Bu("nap", .6f, fire: 150)); A("gren", .6f, .06f, 17, S, Bu("gren", .1f)); d.Ammo = am.ToArray(); d.Bursts = bs.ToArray();
     }
     // 上场的队伍
     public static void Cast(string sc, BattleSetup b, Main m)
@@ -93,7 +95,7 @@ public sealed class Script : ISystem
     public void Act()
     {
         for (int i = 0; i < _late.Count; i++) if (_late[i].t <= B.T) { var a = _late[i].a; _late.RemoveAt(i--); a(); }
-        switch (_sc) { case "muskets": Muskets(); break; case "battery": Battery(); break; case "mg": Mg(); break; case "barrage": Barrage(); break; case "tanks": Tanks(); break; case "village": Village(); break; case "arrows": Arrows(); break; case "air": Mg(); AirFx(); break; case "all": Muskets(); Battery(); if (B.Tick % 40 == 0) Shell(155); Village(); break; }
+        switch (_sc) { case "muskets": Muskets(); break; case "battery": Battery(); break; case "mg": Mg(); break; case "barrage": Barrage(); break; case "tanks": Tanks(); break; case "village": Village(); break; case "arrows": Arrows(); break; case "air": Mg(); AirFx(); break; case "one": if (B.Tick == 20) One(_k1); break; case "all": Muskets(); Battery(); if (B.Tick % 40 == 0) Shell(155); Village(); break; }
         Fly();
     }
     void Muskets()
@@ -117,7 +119,7 @@ public sealed class Script : ISystem
     }
     void Village()
     {
-        var H = B.L.D.Houses; if (H.Length == 0) return; if (_fire < 0) { float best = 1e9f; for (int i = 0; i < H.Length; i++) { float q = MathF.Abs(H[i].X - _cx) + MathF.Abs(H[i].Z - _cz); if (q < best && !H[i].Cored) { best = q; _fire = i; } } var o = H[_fire]; int n = 0; for (int i = 0; i < H.Length && n < 4; i++) if (M0.Hyp(H[i].X - o.X, H[i].Z - o.Z) < 60 && !H[i].Cored) { n++; int k = i; After(1 + n * 2.5f, () => { B.L.Hurt(k).Fire = .02f; Say(EvT.Ignite, new(H[k].X, H[k].By + 2, H[k].Z), default, k, -1, -1, .3f); }); } }
+        var H = B.L.D.Houses; if (H.Length == 0) return; if (_fire < 0) { float best = 1e9f; for (int i = 0; i < H.Length; i++) { float q = MathF.Abs(H[i].X - _cx) + MathF.Abs(H[i].Z - _cz); if (q < best && !H[i].Cored) { best = q; _fire = i; } } var o = H[_fire]; int n = 0; for (int i = 0; i < H.Length && n < 4; i++) if (M0.Hyp(H[i].X - o.X, H[i].Z - o.Z) < 60 && !H[i].Cored) { n++; int k = i; After(1 + n * 2.5f, () => { B.L.Hurt(k).Fire = .02f; Say(EvT.Ignite, new(H[k].X, H[k].By + 2, H[k].Z), default, k, -1, -1, .02f); }); } }
         for (int i = 0; i < H.Length; i++) if (B.L.Houses[i] is { Fire: > 0 and < 1.85f } b) { float f0 = b.Fire; b.Fire += .0011f; if (B.Tick % 20 == 0) Say(EvT.Ignite, new(H[i].X, H[i].By + 2, H[i].Z), default, i, -1, -1, b.Fire); if (f0 < 1 && b.Fire >= 1) { b.RoofGone = true; Say(EvT.RoofFall, new(H[i].X, H[i].By + 3, H[i].Z), default, i); } }
     }
     void Arrows()
@@ -126,14 +128,26 @@ public sealed class Script : ISystem
     }
     void AirFx() { if (B.Tick % 30 == 0) { float x = _cx + C() * 160, z = _cz + C() * 100, y = Y(x, z) + 90 + _r.NextSingle() * 60; Say(EvT.Airburst, new(x, y, z), new NV(0, 30, 0), -1, -1, A("flak").Id, 1); } if (B.Tick % 240 == 60) for (int i = 0; i < 4; i++) { int k = i; After(i * .18f, () => Launch(new NV(_cx - 40 + k * 14, Y(_cx, _cz) + 50, _cz - 60 + C() * 10), new NV(70, -6, 0), "nap")); } if (B.Tick % 240 == 170) for (int i = 0; i < 3; i++) { int k = i; After(i * .2f, () => Launch(new NV(_cx - 90 + k * 24, Y(_cx, _cz) + 160, _cz - 20), new NV(80, -10, 0), "bomb250")); } }
 
+    // 单独看一样东西：第 1 秒在 at 处发生一次
+    void One(string k)
+    {
+        var g = new NV(_cx, Y(_cx, _cz), _cz); var D = new NV(0, 0, -1); switch (k)
+        {
+            case "cookoff": Say(EvT.HullDead, g); After(1, () => Say(EvT.Cookoff, g)); break; case "gun": Say(EvT.Gun, g + new NV(0, 1.3f, 0), D, 0, 0, A("g6").Id); break; case "fgun": Say(EvT.Gun, g + new NV(0, 1.3f, 0), D, 0, 0, A("g75").Id); break; case "launch": Say(EvT.Launch, g + new NV(0, 1.5f, 0), D, 0, 0, A("rpg7").Id); Launch(g + new NV(0, 1.5f, 0), D * 115 + new NV(0, 3, 0), "rpg7"); break;
+            case "fire": Say(EvT.Fire, g, default, -1, -1, -1, 2.4f, 60); break; case "jet": for (int i = 0; i < 20; i++) After(i * .1f, () => Say(EvT.Fire, g + new NV(0, 1.4f, 0), D * 30, 0, -1, -1, 1.5f, .1f)); break; case "airdead": Say(EvT.AirDead, g + new NV(0, 40, 0), new NV(60, -5, 0)); break; case "flak": case "shr75": Say(EvT.Airburst, g + new NV(0, 22, 0), new NV(0, -90, -330), -1, -1, A(k).Id, P.Bursts[A(k).Burst].W); break; case "splash": Say(EvT.Splash, g, new NV(0, -50, -300), 2, -1, A("g6").Id, 90000); break; case "hull": Say(EvT.HullHit, g + new NV(0, 1.6f, 0), D * 700, 0, -1, -1, 88); break; case "raze": Say(EvT.Raze, new(B.L.D.Houses[_near].X, B.L.D.Houses[_near].By, B.L.D.Houses[_near].Z), default, _near); break;
+            default: { var a = A(k); Say(EvT.Boom, g, new NV(60, -20, 0), a.Id, a.Burst, 0, P.Bursts[a.Burst].W); if (P.Bursts[a.Burst].Fire > 1) Say(EvT.Fire, g, default, -1, -1, -1, MathF.Sqrt(P.Bursts[a.Burst].Fire), 10); break; }
+        }
+    }
+    int _near => Near(_cx, _cz); int Near(float x, float z) { int n = 0; float b = 1e9f; for (int i = 0; i < B.L.D.Houses.Length; i++) { float q = M0.Hyp(B.L.D.Houses[i].X - x, B.L.D.Houses[i].Z - z); if (q < b) { b = q; n = i; } } return n; }
+
     // 简单弹道：重力、一点阻力、撞地
     void Fly()
     {
         var L = B.Phys.Live; for (int i = 0; i < _f.Count; i++)
         {
             var f = _f[i]; var a = P.Ammo[f.Ammo]; if (f.State == 4) { _f.RemoveAt(i--); continue; } f.Pp = f.P; if (a.Guide == Guide.None) f.V.Y -= 9.8f * Era.Sim.C.DT; if (a.Thrust > 0 && B.T - f.T0 < a.BurnT) f.V += NV.Normalize(f.V) * MathF.Min(a.Thrust / a.M, 330) * Era.Sim.C.DT; f.V *= a.Shape == DragShape.Sphere && a.DRef < .03f ? .985f : .998f; var p = f.P + f.V * Era.Sim.C.DT; bool end = B.T - f.T0 > 30 || MathF.Abs(p.X) > 640 || MathF.Abs(p.Z) > 640;
-            if (f.Fuse > 0 && B.T >= f.Fuse) { if (P.Bursts[a.Burst].BallN > 0) Say(EvT.Airburst, p, f.V, -1, -1, f.Ammo, P.Bursts[a.Burst].W); else Say(EvT.Boom, p, f.V, f.Ammo, -1, -1, P.Bursts[a.Burst].W); _f.RemoveAt(i--); continue; }
-            if (!end && B.L.Ray(f.P, p, out var h)) { if (a.Burst >= 0 && f.Fuse == 0) { var b = P.Bursts[a.Burst]; Say(EvT.Boom, h.P, f.V, f.Ammo, -1, -1, b.W); if (b.Fire > 0) for (int q = 0; q < 6; q++) Say(EvT.Fire, h.P + new NV(q * 5 + C() * 5, 0, C() * 9), default, -1, -1, -1, 2.6f, 22); end = true; if (h.What == HitWhat.Ground && b.W > .3f) Say(EvT.Crater, h.P, default, -1, -1, -1, 1.1f * MathF.Pow(b.W, .33f), .5f); } else if (a.DRef > .05f && !a.Sticks && f.State < 3 && f.V.Length() > 60 && h.What == HitWhat.Ground) { Say(EvT.Ricochet, h.P, f.V, -1, -1, f.Ammo); f.P = h.P + new NV(0, .1f, 0); f.V = new NV(f.V.X * .6f, MathF.Abs(f.V.Y) * .4f + f.V.Length() * .02f, f.V.Z * .6f); f.State = 2; _f[i] = f; continue; } else if (f.Fuse > 0) { f.P = h.P + new NV(0, .06f, 0); f.V = new NV(f.V.X * .3f, MathF.Abs(f.V.Y) * .25f, f.V.Z * .3f); _f[i] = f; continue; } else { Say(EvT.Impact, h.P, f.V, f.Un, f.Man, f.Ammo); end = true; } }
+            if (f.Fuse > 0 && B.T >= f.Fuse) { if (P.Bursts[a.Burst].BallN > 0) Say(EvT.Airburst, p, f.V, -1, -1, f.Ammo, P.Bursts[a.Burst].W); else Say(EvT.Boom, p, f.V, f.Ammo, a.Burst, 0, P.Bursts[a.Burst].W); _f.RemoveAt(i--); continue; }
+            if (!end && B.L.Ray(f.P, p, out var h)) { if (a.Burst >= 0 && f.Fuse == 0) { var b = P.Bursts[a.Burst]; Say(EvT.Boom, h.P, f.V, f.Ammo, a.Burst, 0, b.W); if (b.Fire > 1) Say(EvT.Fire, h.P, default, -1, -1, -1, MathF.Sqrt(b.Fire), 10); end = true; if (h.What == HitWhat.Ground && b.W > .3f) Say(EvT.Crater, h.P, default, -1, -1, -1, 1.1f * MathF.Pow(b.W, .33f), .5f); } else if (a.DRef > .05f && !a.Sticks && f.State < 3 && f.V.Length() > 60 && h.What == HitWhat.Ground) { Say(EvT.Ricochet, h.P, f.V, -1, -1, f.Ammo); f.P = h.P + new NV(0, .1f, 0); f.V = new NV(f.V.X * .6f, MathF.Abs(f.V.Y) * .4f + f.V.Length() * .02f, f.V.Z * .6f); f.State = 2; _f[i] = f; continue; } else if (f.Fuse > 0) { f.P = h.P + new NV(0, .06f, 0); f.V = new NV(f.V.X * .3f, MathF.Abs(f.V.Y) * .25f, f.V.Z * .3f); _f[i] = f; continue; } else { Say(EvT.Impact, h.P, f.V, h.What == HitWhat.Box ? 3 : h.What == HitWhat.Trunk ? 4 : 1, f.Id, f.Ammo); end = true; } }
             else if (!end && f.State == 1 && f.Man >= 0) { foreach (int m in B.Grid.Around(p.X, p.Z, 1)) { if (B.M.Alive[m] != 1 || B.M.Un[m] == f.Un) continue; float t = f.V.Z == 0 ? 0 : Math.Clamp((B.M.Z[m] - f.P.Z) / (p.Z - f.P.Z), 0, 1); var q = f.P + (p - f.P) * t; if (M0.Hyp(q.X - B.M.X[m], q.Z - B.M.Z[m]) < .35f && q.Y > B.M.Y[m] + .1f && q.Y < B.M.Y[m] + 1.8f && _r.Next(3) == 0) { Say(a.Sticks && _r.Next(3) > 0 ? EvT.HitShield : EvT.HitMan, q, f.V, B.M.Un[m], m, f.Ammo); if (!a.Sticks || _r.Next(4) == 0) B.Hurt(m, Outcome.Dead, Cause.Bullet, f.Man, f.Un, f.Fac, f.P.X, f.P.Z, Zone.Thorax, 1); end = true; break; } } }
             if (end) { _f.RemoveAt(i--); continue; } f.P = p; _f[i] = f;
         }

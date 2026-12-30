@@ -67,14 +67,14 @@ public sealed partial class FxPart : IPart
             case EvT.Gun: GunFx(e, P, d, unit); break;
             case EvT.Launch: Launch(P, d, Ammo(e.C)); break;
             case EvT.Throw: if (e.S == "flame" || v > 4 && e.F > 5) Jet(P, d, e.F); break;
-            case EvT.Impact: Impact(P, V, Ammo(e.C)); break;
+            case EvT.Impact: Impact(P, V, Ammo(e.C), e.A, e.G > 0); break;
             case EvT.Ricochet: if (Ammo(e.C) is { DRef: > .04f } big) { Dirt(P, 1.2f); Trail(P, big); } else { Sparks(P, d, 4, .8f); Smoke.Add(P, new Vector3(C(), .8f, C()), 1.2f, .08f, .4f, Puffs.Dust, .25f, _t); } break;
             case EvT.Splash: Splash(P, Ammo(e.C), e.F); break;
             case EvT.HitMan: HitMan(e, P, V); break;
             case EvT.HitShield: HitShield(e, P, V); break;
             case EvT.Clash: if (Eye(P) < 90 && R() < .35f) Sparks(P, new Vector3(C(), .6f, C()).Normalized(), 3, .45f); break;
             case EvT.Fall: if (Eye(P) < 260) { bool cav = unit && _s.Units[e.A].Cls == Cls.Cav; for (int i = 0; i < (cav ? 4 : 2); i++) Dust(P + new Vector3(C(), 0, C()), cav ? 1.8f : 1, .30f); } break;
-            case EvT.Boom: { var a = Ammo(e.A); var b = a is { Burst: >= 0 } ? PhysDb.Get.Bursts[a.Burst] : null; Blast(P, e.F > 0 ? e.F : b?.W ?? 1, d, b); break; }
+            case EvT.Boom: { var a = Ammo(e.A); var b = a is { Burst: >= 0 } ? PhysDb.Get.Bursts[a.Burst] : null; b ??= (uint)e.B < PhysDb.Get.Bursts.Length ? PhysDb.Get.Bursts[e.B] : null; Blast(P, e.F > 0 ? e.F : b?.W ?? 1, d, b, e.C); break; }
             case EvT.Airburst: { var a = Ammo(e.C) ?? Ammo(e.A); var b = a is { Burst: >= 0 } ? PhysDb.Get.Bursts[a.Burst] : null; Airburst(P, V, e.F > 0 ? e.F : b?.W ?? .3f, b, a); break; }
             case EvT.Fire: GroundFire(P, e.F > 0 ? e.F : 1.5f, e.G > 0 ? e.G : 12, V); break;
             case EvT.FireOut: OutFire(P, e.F > 0 ? e.F : 2); break;

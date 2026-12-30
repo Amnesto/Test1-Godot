@@ -89,8 +89,8 @@ public sealed partial class FxPart
     void Motor(Stage s, in Flying f, Vector3 p, Vector3 d, float age, AmmoDef a)
     {
         bool burn = a.Thrust <= 0 ? age < 12 : age < MathF.Max(a.BurnT, .1f); if (!burn) return; float q = Math.Clamp(a.DRef / .07f, .6f, 2); int e = -1, free = -1; for (int i = 0; i < _trk.Length; i++) { if (_trk[i].Id == f.Id) { e = i; break; } if (free < 0 && (_trk[i].Id < 0 || _t - _trk[i].T > 1)) free = i; }
-        if (e < 0) { if (free < 0) return; e = free; _trk[e] = new Trk { Id = f.Id, P = p }; } ref var k = ref _trk[e]; k.T = _t; var o = p - k.P; float L = o.Length(), st = 1.5f * q; if (L > 120) { k.P = p; return; }
-        if (L > st) { int n = Math.Min(24, (int)(L / st)); for (int i = 0; i < n; i++) { var x = k.P + o * ((i + R()) / n) - d * .6f; Smoke.Add(x, -d * (2 + 3 * R()) + Rv(.8f), 1.6f + R() * 2.2f * q, .10f * q, (.55f + .5f * R()) * q, Puffs.White, .30f, _t); } k.P = p; }
+        if (e < 0) { if (free < 0) return; e = free; _trk[e] = new Trk { Id = f.Id, P = p }; } ref var k = ref _trk[e]; k.T = _t; var o = p - k.P; float L = o.Length(), st = .75f * q * (Eye(p) > 250 ? 2 : 1); if (L > 120) { k.P = p; return; }
+        if (L > st) { int n = Math.Min(40, (int)(L / st)); for (int i = 0; i < n; i++) { var x = k.P + o * ((i + R()) / n) - d * .6f; Smoke.Add(x, -d * (2 + 3 * R()) + Rv(.8f), 1.8f + R() * 2.8f * q, .16f * q, (.62f + .6f * R()) * q * (st > 1.2f * q ? 1.4f : 1), Puffs.White, .34f, _t); } k.P = p; }
         if (!s.Sees(p, 3)) return; Lamps.Dot(p - d * .5f * q, .45f * q, 9, new Vector3(1, .72f, .38f)); Lamps.Streak(p - d * .4f * q, -d * (1.2f + R()) * q, .07f * q, 1.6f, new Vector3(5, 2.6f, .9f)); Lamps.Hold(800000 + (f.Id & 0xffff), p, 2.2f, 26, new Vector3(1, .7f, .4f), _t);
     }
 

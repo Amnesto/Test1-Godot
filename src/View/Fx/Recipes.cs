@@ -40,14 +40,14 @@ public sealed partial class FxPart
         if (a is { Thrust: > 0 }) { Launch(P, d, a); return; } bool mortar = !black && d.Y > .70f;
         if (mortar) { float q = Math.Clamp(cal / .081f, .7f, 2.2f); Lamps.Flash(P, d, 1.2f * q, 16, _t); for (int i = 0; i < 7; i++) Smoke.Add(P, d * (3 + R() * 4) + new Vector3(C() * 2, 0, C() * 2), 1.6f + R() * 1.6f, .18f, 1.0f * q, Puffs.White, .26f, _t); Skirt(P, d, 4, .6f * q); Quake(P, .04f * q, 25); return; }
         if (cal < .026f && !black) { Mg(P, d, 0, 1.6f, Eye(P) > 220); return; }
-        if (veh || air) { bool big = cal > .05f; Lamps.Flash(P, d, big ? 2.6f : 1.5f, 24, _t); int n = big ? 11 : 5; for (int i = 0; i < n; i++) Smoke.Add(P + d * (.3f + i * .1f), d * (3 + R() * 8) + new Vector3(C() * 1.4f, .4f + R(), C() * 1.4f), 2 + R() * 2, .25f, 1.3f + R() * .8f, Puffs.White, .26f, _t); if (big && !air) Skirt(P, d, 14, 1.2f); Quake(P, big ? .12f : .05f, 45); return; }
-        if (!black) { float q = Math.Clamp(MathF.Sqrt(cal / .08f), .7f, 1.7f); Lamps.Flash(P, d, 3.1f * q, 24, _t); Lamps.Flash(P + d * .8f * q, d, 2.2f * q, 18, _t + .02f); for (int i = 0; i < 6; i++) Smoke.Add(P + d * (.5f + i * .2f), d * (5 + R() * 9) + new Vector3(C() * 2, .6f + R(), C() * 2), 2.2f + R() * 2.2f, .35f, (1.6f + R() * 1.1f) * q, Puffs.White, .18f, _t); Skirt(P, d, 12, q); Quake(P, .13f * MathF.Pow(m / 7, .3f), 60); return; }
+        if (veh || air) { bool big = cal > .05f; Lamps.Flash(P, d, big ? 2.3f : 1.4f, 15, _t); int n = big ? 11 : 5; for (int i = 0; i < n; i++) Smoke.Add(P + d * (.3f + i * .1f), d * (3 + R() * 8) + new Vector3(C() * 1.4f, .4f + R(), C() * 1.4f), 2 + R() * 2, .25f, 1.3f + R() * .8f, Puffs.White, .26f, _t); if (big && !air) Skirt(P, d, 14, 1.2f); Quake(P, big ? .12f : .05f, 45); return; }
+        if (!black) { float q = Math.Clamp(MathF.Sqrt(cal / .08f), .7f, 1.7f); Lamps.Flash(P, d, 2.5f * q, 15, _t); Lamps.Flash(P + d * .6f * q, d, 1.8f * q, 12, _t + .02f); for (int i = 0; i < 6; i++) Smoke.Add(P + d * (.5f + i * .2f), d * (5 + R() * 9) + new Vector3(C() * 2, .6f + R(), C() * 2), 2.2f + R() * 2.2f, .35f, (1.6f + R() * 1.1f) * q, Puffs.White, .18f, _t); Skirt(P, d, 12, q); Quake(P, .13f * MathF.Pow(m / 7, .3f), 60); return; }
         Cannon(P, d, Math.Clamp(MathF.Pow(m / 5.4f, .22f), .6f, 1.7f), e.F > 0 && e.S == "can");
     }
     // 黑火药炮：长火舌，十几团急喷出去的浓烟，轮子底下震起的土
     void Cannon(Vector3 p, Vector3 d, float q, bool can)
     {
-        Lamps.Flash(p, d, 3.6f * q, 26, _t); Lamps.Flash(p + d * 1.1f * q, d, 2.4f * q, 20, _t + .03f); var s = new Vector3(d.Z, 0, -d.X); for (int i = 0; i < 3; i++) Smoke.Add(p + d * (.4f + i * .5f), d * (9 + R() * 8), .28f + R() * .14f, .3f * q, .9f * q, Puffs.Ball, .8f, _t);
+        Lamps.Flash(p, d, 2.7f * q, 15, _t); Lamps.Flash(p + d * .8f * q, d, 1.9f * q, 12, _t + .03f); var s = new Vector3(d.Z, 0, -d.X); for (int i = 0; i < 3; i++) Smoke.Add(p + d * (.4f + i * .5f), d * (9 + R() * 8), .28f + R() * .14f, .3f * q, .9f * q, Puffs.Ball, .8f, _t);
         for (int i = 0; i < 17; i++) { float k = Thin(); if (k == 0) continue; float v = 3 + R() * 15 * (i / 17f + .25f), a = C() * (can ? 7 : 4.2f); Smoke.Add(p + d * (.4f + i * .1f) + new Vector3(0, (R() - .4f) * .4f, 0), d * v + s * a * .5f + new Vector3(0, .5f + R() * 1.5f, 0), 15 + R() * 15, .45f * q, (2.5f + R() * 2.3f) * q * k, Puffs.White, .42f + R() * .18f, _t); }
         for (int i = 0; i < 4; i++) Smoke.Add(p - d * (1.6f + R() * .6f) + new Vector3(0, .1f, 0), new Vector3(C() * .8f, 1.6f + R() * 1.4f, C() * .8f), 4 + R() * 3, .10f, .8f, Puffs.White, .30f, _t);   // 火门往上窜的一股
         for (int i = 0; i < 5; i++) Smoke.Add(p - d * 1.5f + new Vector3(C() * 3, -.8f, C() * 3), new Vector3(C() * 2.5f, .3f, C() * 2.5f), 4 + R() * 3, .4f, 1.6f, Puffs.Dust, .22f, _t); Quake(p, .10f * q, 50);
@@ -87,13 +87,23 @@ public sealed partial class FxPart
     void Sparks(Vector3 p, Vector3 d, int n, float k) { if (Eye(p) > 700) return; for (int i = 0; i < n; i++) Smoke.Add(p, (d * .7f + new Vector3(C(), C() + .25f, C()) * 1.6f) * (3 + R() * 9) * k, .18f + R() * .5f * k, .018f * MathF.Sqrt(k) + .008f, .01f, Puffs.Spark, 1, _t); }
     void Chips(Vector3 p, Vector3 v, int n) { if (Eye(p) > 160) return; for (int i = 0; i < n; i++) Smoke.Add(p, new Vector3(C() * 3, .5f + R() * 2.5f, C() * 3) + v * .01f, .5f + R() * .5f, .02f, .035f, Puffs.Chip, 1, _t); }
 
-    // 打到地上、树上、石头上的弹丸
-    void Impact(Vector3 p, Vector3 V, AmmoDef a)
+    // 弹丸碰到了什么：on 1 地 2 水 3 墙 4 树干 5 石头 6 矮墙沙袋 8 车壳；through 穿过去了
+    void Impact(Vector3 p, Vector3 V, AmmoDef a, int on, bool through)
     {
+        if (V.LengthSquared() < 1 && a is not { Sticks: true }) return;                      // 滚着停下来的
+        if (on >= 3)
+        {
+            var d = V.LengthSquared() > .01f ? V.Normalized() : Vector3.Down; if (a is { Sticks: true }) { if (!through) Stick(p, V, a, -1); Chips(p, V, 3); return; } float E0 = a == null ? 2000 : .5f * a.M * V.LengthSquared(), k = Math.Clamp(MathF.Pow(E0 / 3000, .3f), .5f, 3), D = Eye(p); if (D > 700) return;
+            if (on == 8) { Sparks(p, -d, E0 > 40000 ? 16 : E0 > 9000 ? 7 : 3, .6f + .3f * k); return; }
+            int c = on switch { 4 => 0x8a7458, 5 => 0xa8a59c, 6 => 0x9c8a6a, _ => MatOf(HouseNear(p)).c }; for (int i = 0; i < (D < 200 ? 1 + k * 1.5f : 1); i++) Smoke.Add(p - d * .1f, -d * (1 + R() * 2 * k) + Rv(1.2f) + new Vector3(0, .3f, 0), 1 + R() * .9f * k, .06f * k, (.32f + .2f * R()) * k, Puffs.Dust, .5f, _t, c);
+            if (on == 4 || c == 0x9a805f) Chips(p, -d * 50, (int)(3 * k)); else if (on == 5 || c == 0xb0aca2 && R() < .3f) Sparks(p, -d, 2, .6f); return;
+        }
+        if (on == 2) return;                                                                  // 水花由 Splash 画
         if (a == null) { Spit(p, 1); return; }
         if (a.Sticks) { Stick(p, V, a, -1); if (Eye(p) < 70) Smoke.Add(p.X, p.Y + .05f, p.Z, C() * .4f, .5f, C() * .4f, .8f, .04f, .22f, Puffs.Dust, .22f, _t); return; }
-        float v = V.Length(); if (v < 1) v = a.V0 * .5f; float E = .5f * a.M * v * v; if (a.Burst >= 0 && a.DRef > .03f) { Dirt(p, .8f); return; } if (E < 12000) Spit(p, E < 900 ? .6f : 1); else if (E < 45000) Spit(p, 1.7f); else Dirt(p, Math.Clamp(MathF.Pow(E / 110000, .33f), .8f, 2.6f));
+        float v = V.Length(), E = .5f * a.M * v * v; if (a.Burst >= 0 && a.DRef > .03f) { Dirt(p, .8f); return; } if (E < 12000) Spit(p, E < 900 ? .6f : 1); else if (E < 45000) Spit(p, 1.7f); else Dirt(p, Math.Clamp(MathF.Pow(E / 110000, .33f), .8f, 2.6f));
     }
+    string HouseNear(Vector3 p) { var H = _s.Land.Houses; for (int i = 0; i < H.Length; i++) { float dx = H[i].X - p.X, dz = H[i].Z - p.Z; if (dx * dx + dz * dz > 900) continue; H[i].Local(p.X, p.Z, out float x, out float z); if (MathF.Abs(x) < H[i].W / 2 + .5f && MathF.Abs(z) < H[i].D / 2 + .5f) return H[i].Mat?.K; } return "stone"; }
     // 实心弹弹起、滚动时拖着的土
     void Trail(Vector3 p, AmmoDef a) { if (Eye(p) < 500) for (int i = 0; i < 3; i++) Dust(p, 1.4f, .5f); }
 
@@ -106,10 +116,10 @@ public sealed partial class FxPart
     void HitShield(in Ev e, Vector3 P, Vector3 V) { var a = Ammo(e.C); if (a is { Sticks: true }) Stick(P, V, a, e.B); Chips(P, V, 4); if (a is { Sticks: false } && Eye(P) < 120) Smoke.Add(P, new Vector3(C(), .4f, C()), .8f, .05f, .4f, Puffs.Dust, .2f, _t, 0x9a7a55); }
 
     // 爆炸。kg TNT 当量；半米以下按手榴弹
-    void Blast(Vector3 p, float kg, Vector3 dir, BurstDef b)
+    void Blast(Vector3 p, float kg, Vector3 dir, BurstDef b, int mode)
     {
-        float D = Eye(p); if (D > 5000) return; float gy = _s.Ground.Y(p.X, p.Z), h = p.Y - gy, q = MathF.Pow(MathF.Max(kg, .02f) / 6.5f, 1 / 3f), Q = MathF.Sqrt(q), t = _t; byte at = _s.Ground.At(p.X, p.Z); bool wet = at is 3 or 4, air = h > 2.5f + 3 * q; Quake(p, .24f * q, 46 * q);
-        float cut = D > 900 ? .45f : D > 450 ? .7f : 1; if (wet && !air) { WaterBlast(p, gy, q); return; }
+        float D = Eye(p); if (D > 5000) return; float gy = _s.Ground.Y(p.X, p.Z), h = p.Y - gy, q = MathF.Pow(MathF.Max(kg, .02f) / 6.5f, 1 / 3f), Q = MathF.Sqrt(q), t = _t; byte at = _s.Ground.At(p.X, p.Z); bool wet = at is 3 or 4, room = mode == 2, deep = mode == 4, air = !room && !deep && (mode == 1 || h > 2.5f + 3 * q); wet |= mode == 3; Quake(p, .24f * q, 46 * q);
+        float cut = D > 900 ? .45f : D > 450 ? .7f : 1; if (wet && !air) { WaterBlast(p, gy, q); return; } if (room) { RoomBlast(p, q, cut); return; }
         if (kg < .45f)
         {
             for (int i = 0; i < 3; i++) Lamps.Flash(p + new Vector3(0, .25f, 0), new Vector3(C(), .5f + R(), C()), 1.5f, 20, t); if (air) { for (int i = 0; i < 7; i++) Smoke.Add(p, Rv(5), 2.4f + R() * 2, .25f, 1.2f, Puffs.Grey, .42f, t); return; }
@@ -118,17 +128,33 @@ public sealed partial class FxPart
             for (int i = 0; i < 5; i++) { float a = R() * 6.28f; Smoke.Add(p.X, gy + .2f, p.Z, MathF.Cos(a) * 3, .7f, MathF.Sin(a) * 3, 1.8f + R(), .25f, 1, Puffs.Dust, .32f, t); } if (D < 90) for (int i = 0; i < 8; i++) Chunk(new Vector3(p.X, gy + .1f, p.Z), new Vector3(C() * 9, 3 + R() * 6, C() * 9), .04f + R() * .06f, 0); return;
         }
         for (int i = 0, m = air ? 5 : 7; i < m; i++) Lamps.Flash(p + new Vector3(0, .4f * q, 0), new Vector3(C() * 2, .15f + R() * 2, C() * 2).Normalized(), (1.9f + R()) * q, 24, t); Lamps.Spot(p + new Vector3(0, .5f * q, 0), 4.5f * q, 9, new Vector3(1, .62f, .30f), t, .09f);
-        bool fire = b is { Fire: > 0 }; int fb = fire ? 26 : (int)(7 * cut); float fk = fire ? 1.7f : 1;                                                  // 火球：高爆弹只有几分之一秒，凝固汽油、油箱烧得久
-        for (int i = 0; i < fb; i++) { float a = R() * 6.28f, v = R() * 4.5f * Q * fk; Smoke.Add(p.X + MathF.Cos(a) * .4f * q, MathF.Max(p.Y, gy) + (.5f + R() * .8f) * q, p.Z + MathF.Sin(a) * .4f * q, MathF.Cos(a) * v + (fire ? dir.X * 14 * R() : 0), (2 + R() * 6) * Q, MathF.Sin(a) * v + (fire ? dir.Z * 14 * R() : 0), (.32f + R() * .3f) * Q * (fire ? 3.4f : 1), .7f * q, (1.6f + R() * 1.1f) * q * fk, Puffs.Ball, .95f, t + R() * .04f); }
-        _bl += q; float cq = q * (_bl > 12 ? MathF.Max(.34f, 12 / _bl) : 1) * cut, ar = air ? .15f : 1; if (fire) Lamps.Hold(700000 + (int)(p.X * 7 + p.Z), p + new Vector3(0, 3, 0), 9, 90, new Vector3(1, .5f, .18f), t + 1.2f);
+        if (b is { Fire: > 1 }) { FireBlast(p, gy, MathF.Sqrt(b.Fire), dir, cut); if (kg < 1.5f) return; } int fb = (int)((deep ? 2 : 7) * cut);                                                 // 火球：高爆弹只有几分之一秒
+        for (int i = 0; i < fb; i++) { float a = R() * 6.28f, v = R() * 4.5f * Q; Smoke.Add(p.X + MathF.Cos(a) * .4f * q, MathF.Max(p.Y, gy) + (.5f + R() * .8f) * q, p.Z + MathF.Sin(a) * .4f * q, MathF.Cos(a) * v, (2 + R() * 6) * Q, MathF.Sin(a) * v, (.32f + R() * .3f) * Q, .7f * q, (1.6f + R() * 1.1f) * q, Puffs.Ball, .95f, t + R() * .04f); }
+        _bl += q; float cq = q * (_bl > 12 ? MathF.Max(.34f, 12 / _bl) : 1) * cut, ar = air ? .15f : 1;
         for (int i = 0; i < 38 * cq * ar; i++) { float a = R() * 6.28f, v = (1 + R() * 6.5f) * Q, r = R(); Smoke.Add(p.X + MathF.Cos(a) * .3f * q, gy + .2f, p.Z + MathF.Sin(a) * .3f * q, MathF.Cos(a) * v, (6 + R() * 13) * Q, MathF.Sin(a) * v, 1.5f + R() * 1.6f, .05f + r * r * .09f, .11f + r * r * .28f * q, Puffs.Clod, .95f, t); }
         // 土柱：一束束黑褐色的土往上喷，到顶再塌下来
-        int J = 6 + _r.I(4); Span<Vector3> H = stackalloc Vector3[10]; for (int i = 0; i < J; i++) { float w = R(); H[i] = new Vector3(R() * 6.28f, (1 + w * 8) * Q, (29 - w * 15 + R() * 4) * Q); }
-        if (!air) for (int i = 0; i < 34 * cq; i++) { var o = H[i % J]; float k = .25f + .75f * R(), r = R(), cx = MathF.Cos(o.X), sz = MathF.Sin(o.X); Smoke.Add(p.X + cx * .35f * q * r, gy + .2f, p.Z + sz * .35f * q * r, cx * o.Y * k + C() * 1.1f, o.Z * k, sz * o.Y * k + C() * 1.1f, 1.7f + R() * 1.2f, .42f * q, (1.35f + R() * 1.3f) * q * (1.2f - .4f * k), Puffs.Earth, .95f, t + R() * .05f); }
-        for (int i = 0; i < 9 * cq; i++) { float a = R() * 6.28f, v = (.6f + R() * 5) * Q; Smoke.Add(p.X + MathF.Cos(a) * .5f * q, p.Y + .5f + R() * q, p.Z + MathF.Sin(a) * .5f * q, MathF.Cos(a) * v, (3 + R() * 11) * Q * (air ? .4f : 1), MathF.Sin(a) * v, 3.4f + R() * 3, .7f * q, (2.5f + R() * 1.6f) * q, Puffs.Black, .66f, t + R() * .06f); }
-        for (int i = 0; i < 10 * cq; i++) { float a = R() * 6.28f, v = (1.5f + R() * 6) * Q, k = Thin(); if (k > 0) Smoke.Add(p.X + MathF.Cos(a) * .6f, p.Y + .4f + R() * q * 1.5f, p.Z + MathF.Sin(a) * .6f, MathF.Cos(a) * v, (2 + R() * 6 * Q) * (air ? .4f : 1), MathF.Sin(a) * v, 7 + R() * 7, .6f * q, (2.5f + R() * 1.7f) * q * k, i % 2 != 0 ? Puffs.Grey : Puffs.Dust, .40f, t + .08f + R() * .1f); }
-        if (!air) for (int i = 0; i < 13 * q * cut; i++) { float a = R() * 6.28f, v = 3 + R() * 9 * q; Smoke.Add(p.X + MathF.Cos(a), gy + .2f + R() * .3f, p.Z + MathF.Sin(a), MathF.Cos(a) * v, .3f + R() * 1.1f, MathF.Sin(a) * v, 2 + R() * 2.4f, .3f * q, (.9f + R()) * q, Puffs.Dust, .24f, t); }
+        int J = 7 + _r.I(5); Span<Vector3> H = stackalloc Vector3[12]; for (int i = 0; i < J; i++) { float w = R(); H[i] = new Vector3(R() * 6.28f, (1.5f + w * 10) * Q, (27 - w * 16 + R() * 4) * Q); }
+        if (!air) for (int i = 0; i < 64 * cq; i++) { var o = H[i % J]; float k = .15f + .85f * MathF.Pow(R(), 1.35f), r = R(), cx = MathF.Cos(o.X), sz = MathF.Sin(o.X); Smoke.Add(p.X + cx * .35f * q * r, gy + .2f, p.Z + sz * .35f * q * r, cx * o.Y * k + C() * 1.1f, o.Z * k, sz * o.Y * k + C() * 1.1f, 1.9f + R() * 1.4f, .5f * q, (1.9f + R() * 1.7f) * q * (1.4f - .75f * k), Puffs.Earth, .95f, t + R() * .05f); }
+        for (int i = 0; i < 22 * cq; i++) { float a = R() * 6.28f, v = (.8f + R() * 6) * Q; Smoke.Add(p.X + MathF.Cos(a) * .5f * q, p.Y + .5f + R() * q, p.Z + MathF.Sin(a) * .5f * q, MathF.Cos(a) * v, (3 + R() * 11) * Q * (air ? .4f : 1), MathF.Sin(a) * v, 5 + R() * 6, .8f * q, (2.7f + R() * 2.2f) * q, Puffs.Black, .62f, t + R() * .06f); }
+        for (int i = 0; i < 18 * cq; i++) { float a = R() * 6.28f, v = (1.5f + R() * 6) * Q, k = Thin(); if (k > 0) Smoke.Add(p.X + MathF.Cos(a) * .6f, p.Y + .4f + R() * q * 1.5f, p.Z + MathF.Sin(a) * .6f, MathF.Cos(a) * v, (2 + R() * 6 * Q) * (air ? .4f : 1), MathF.Sin(a) * v, 9 + R() * 12, .7f * q, (2.9f + R() * 2.4f) * q * k, i % 2 != 0 ? Puffs.Grey : Puffs.Dust, .40f, t + .08f + R() * .1f); }
+        if (!air) for (int i = 0; i < 22 * q * cut; i++) { float a = R() * 6.28f, v = 3 + R() * 10 * q; Smoke.Add(p.X + MathF.Cos(a), gy + .2f + R() * .3f, p.Z + MathF.Sin(a), MathF.Cos(a) * v, .3f + R() * 1.1f, MathF.Sin(a) * v, 3 + R() * 3.4f, .4f * q, (1.3f + R() * 1.2f) * q, Puffs.Dust, .16f + .2f * Env.Dry, t); }
         if (D < 260 && !air) { int n = (int)(16 * MathF.Min(q, 2) * (cq / q)); for (int i = 0; i < n; i++) { float a = R() * 6.28f, v = (2 + R() * 9) * Q; Chunk(new Vector3(p.X, gy + .2f, p.Z), new Vector3(MathF.Cos(a) * v, (5 + R() * 13) * Q, MathF.Sin(a) * v), (.05f + R() * R() * .22f) * Q, at == 10 ? 2 : 0); } Sparks(p, Vector3.Up, 10, 2 * Q); }
+    }
+    // 凝固汽油、燃烧瓶、油箱：一片翻滚的火顺着飞来的方向泼出去，烧成滚滚黑烟。r 泼开的半径（米）
+    void FireBlast(Vector3 p, float gy, float r, Vector3 dir, float cut)
+    {
+        float t = _t, u = Math.Clamp(r / 9, .15f, 2.2f), Q = MathF.Sqrt(u); var f = new Vector3(dir.X, 0, dir.Z); f = f.LengthSquared() > .01f ? f.Normalized() : new Vector3(0, 0, 1); var s = new Vector3(f.Z, 0, -f.X); int n = (int)((10 + 46 * u) * cut); p.Y = MathF.Max(p.Y, gy);
+        for (int i = 0; i < 4; i++) Lamps.Flash(p + new Vector3(0, u, 0), (f + Rv(1.4f)).Normalized(), 4 * u, 18, t); Lamps.Spot(p + new Vector3(0, 2 * u, 0), 10 * u, 7, new Vector3(1, .55f, .22f), t, .5f); Lamps.Hold(700000 + (int)(p.X * 7 + p.Z), p + f * r * .6f + new Vector3(0, 3, 0), 8 * u, 40 + 5 * r, new Vector3(1, .5f, .18f), t + 1.6f);
+        for (int i = 0; i < n; i++) { float a = R(), w = C() * (1.2f - .5f * a) * r * 1.3f, e = t + a * .35f * Q; var o = p + f * (a * a * 2.6f - .3f) * r + s * w; o.Y = _s.Ground.Y(o.X, o.Z) + .4f * u; Smoke.Add(o, f * (6 + 9 * R()) * Q * (1 - a * .5f) + new Vector3(C() * 3, (2.5f + R() * 6.5f) * Q, C() * 3), (1.1f + R() * 1.5f) * Q, .9f * u, (2.6f + R() * 2.4f) * u, Puffs.Ball, .95f, e); }
+        for (int i = 0; i < n / 2; i++) { float a = R(), k = Thin(); if (k == 0) continue; var o = p + f * (a * 2.4f - .3f) * r + s * C() * r; o.Y = _s.Ground.Y(o.X, o.Z) + (1.5f + 2 * R()) * u; Smoke.Add(o, f * 4 * Q + new Vector3(C() * 3, (4 + R() * 7) * Q, C() * 3), 9 + R() * 10, 1.4f * u, (4.2f + R() * 3) * u * k, Puffs.Black, .62f, t + .5f + a * .5f + R() * .9f); }
+        Quake(p, .08f * u, 50);
+    }
+    // 在屋里炸：看得见的是从门窗、屋顶缝里挤出来的火光、灰和烟
+    void RoomBlast(Vector3 p, float q, float cut)
+    {
+        var (c, m) = MatOf(HouseNear(p)); for (int i = 0; i < 3; i++) Lamps.Flash(p, Rv(2).Normalized(), 1.8f * q, 20, _t); Lamps.Spot(p, 4 * q, 8, new Vector3(1, .62f, .3f), _t, .09f);
+        for (int i = 0; i < 22 * cut; i++) { float a = R() * 6.28f, v = 3 + R() * 7; Smoke.Add(p.X + MathF.Cos(a) * q, p.Y + C() * 1.2f, p.Z + MathF.Sin(a) * q, MathF.Cos(a) * v, .8f + R() * 2.5f, MathF.Sin(a) * v, 3.5f + R() * 4, .5f * q, (1.6f + R() * 1.3f) * q, i % 4 == 0 ? Puffs.Grey : Puffs.Dust, .5f, _t + R() * .06f, i % 4 == 0 ? 0 : c); }
+        for (int i = 0; i < 4 * cut; i++) Smoke.Add(p + Rv(q), new Vector3(C() * 4, 3 + R() * 3, C() * 4), .3f + R() * .25f, .5f * q, 1.6f * q, Puffs.Ball, .9f, _t); if (Eye(p) < 300) for (int i = 0; i < 14; i++) Chunk(p + Rv(q), new Vector3(C() * 14, 2 + R() * 6, C() * 14), .06f + .14f * R(), m);
     }
     void WaterBlast(Vector3 p, float gy, float q)
     {

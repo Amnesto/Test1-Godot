@@ -19,7 +19,8 @@ public sealed class Puffs
     // 太阳方向上的遮挡：4 米格子、3.5 米一层，记每格的光学厚度
     const int GW = 330, GL = 9; const float GO = -660, GS = 4, GH = 3.5f; readonly float[] _den = new float[GW * GW * GL]; readonly int[] _use = new int[24000]; int _nu; readonly float[] _gy = new float[GW * GW];
 
-    public Puffs(int smoke) { NL = Math.Max(4000, smoke * 3 / 2); NS = Math.Max(3000, smoke * 3 / 4); _p = new Puff[NL + NS]; _out = new Puff[NL + NS]; _key = new ushort[NL + NS]; _idx = new int[NL + NS]; for (int i = 0; i < _p.Length; i++) _p[i].T0 = -1e6f; for (int i = 0; i < 2048; i++) { float a = i / 32f; _drag[i] = (1 - MathF.Exp(-a * 1.6f)) / 1.6f; _drift[i] = a - (1 - MathF.Exp(-a * .8f)) / .8f; } }
+    public Puffs(int smoke) { NL = Math.Max(4000, smoke * 3 / 2); NS = Math.Max(3000, smoke * 3 / 4); _p = new Puff[NL + NS]; _out = new Puff[NL + NS]; _key = new ushort[NL + NS]; _idx = new int[NL + NS]; for (int i = 0; i < _p.Length; i++) _p[i].T0 = -1e6f; for (int i = 0; i < 2048; i++) { float a = i / 32f; _drag[i] = (1 - MathF.Exp(-a * 1.6f)) / 1.6f; _drift[i] = a - (1 - MathF.Exp(-a * .8f)) / .8f; _rise[i] = 6 * (1 - MathF.Exp(-a / 12)); } }
+    readonly float[] _rise = new float[2048]; static float Up(float vy) => Math.Clamp(vy - 1, 0, 3.5f);      // 灰烟黑烟是热的，出来以后还一直往上走（着色器里同一个式子）
 
     public void Prepare(LandData L) { for (int j = 0; j < GW; j++) for (int i = 0; i < GW; i++) _gy[j * GW + i] = L.Bare(GO + (i + .5f) * GS, GO + (j + .5f) * GS); }
 
@@ -51,7 +52,7 @@ public sealed class Puffs
             for (int i = o; i < o + m; i++)
             {
                 ref var p = ref _p[i]; float a = t - p.T0; if (a < 0 || a >= p.Life) continue; alive++; if (pass == 0) al++; int q = Math.Min(2047, (int)(a * 32)); float e = _drag[q], x, y, z, k = a / p.Life; int kd = (int)p.Kind; bool sm = kd is 0 or 3 or 4 or 5 or 9;
-                if (sm) { float w = _drift[q] * (.75f + .5f * p.Seed); x = p.X + p.Vx * e + wx * w; y = p.Y + p.Vy * e + wy * w; z = p.Z + p.Vz * e + wz * w; } else if (kd is Clod or Water or Blood or Chip or Wet) { x = p.X + p.Vx * a; y = p.Y + p.Vy * a - 4.9f * a * a; z = p.Z + p.Vz * a; } else { x = p.X + p.Vx * e + wx * a * .4f; y = p.Y + p.Vy * e; z = p.Z + p.Vz * e + wz * a * .4f; }
+                if (sm) { float w = _drift[q] * (.75f + .5f * p.Seed); x = p.X + p.Vx * e + wx * w; y = p.Y + p.Vy * e + wy * w; z = p.Z + p.Vz * e + wz * w; if (kd is 4 or 9) y += Up(p.Vy) * _rise[q]; } else if (kd is Clod or Water or Blood or Chip or Wet) { x = p.X + p.Vx * a; y = p.Y + p.Vy * a - 4.9f * a * a; z = p.Z + p.Vz * a; } else { x = p.X + p.Vx * e + wx * a * .4f; y = p.Y + p.Vy * e; z = p.Z + p.Vz * e + wz * a * .4f; }
                 if (shade && sm && k > .02f) { float sz = p.S1 * (1 + k * .55f), d = p.A * (1 - k) * sz * sz * .16f; int c = Cell(x, y, z); if (c >= 0) { if (_den[c] == 0 && _nu < _use.Length) _use[_nu++] = c; _den[c] += d; } }
                 float r = MathF.Max(p.S0, p.S1) * 1.6f + 2; if (!s.Sees(new Vector3(x, y, z), r)) continue;
                 float dx = x - cam.X, dy = y - cam.Y, dz = z - cam.Z; int b = NB - 1 - Math.Min(NB - 1, (int)(MathF.Sqrt(MathF.Sqrt(dx * dx + dy * dy + dz * dz)) * 100)); _key[n] = (ushort)b; _idx[n++] = i; _cnt[b + 1]++;
@@ -69,7 +70,7 @@ public sealed class Puffs
         var s = env.Sun; float hx = s.X * GS, hy = s.Y * GS, hz = s.Z * GS;
         for (int i = 0; i < _nl; i++)
         {
-            ref var p = ref _p[i]; float a = t - p.T0; if (a < 0 || a >= p.Life) continue; int q = Math.Min(2047, (int)(a * 32)); float e = _drag[q], w = _drift[q] * (.75f + .5f * p.Seed), x = p.X + p.Vx * e + env.Wind.X * w, y = p.Y + p.Vy * e + env.Wind.Y * w, z = p.Z + p.Vz * e + env.Wind.Z * w, tau = 0;
+            ref var p = ref _p[i]; float a = t - p.T0; if (a < 0 || a >= p.Life) continue; int q = Math.Min(2047, (int)(a * 32)); float e = _drag[q], w = _drift[q] * (.75f + .5f * p.Seed), x = p.X + p.Vx * e + env.Wind.X * w, y = p.Y + p.Vy * e + env.Wind.Y * w + ((int)p.Kind is 4 or 9 ? Up(p.Vy) * _rise[q] : 0), z = p.Z + p.Vz * e + env.Wind.Z * w, tau = 0;
             for (int k = 1; k <= 6; k++) { int c = Cell(x + hx * k, y + hy * k, z + hz * k); if (c < 0) { if (y + hy * k > _gy[0] + 400) break; continue; } tau += _den[c]; }
             float v = 1 - MathF.Exp(-tau * .55f); p.Shade += (v * .92f - p.Shade) * (a < .3f ? 1 : .35f);
         }
