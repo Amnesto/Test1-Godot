@@ -16,7 +16,7 @@ public sealed partial class HousePart : IPart
     // ---- 给特效、声音部件用的 ----
     public struct Smoke { public Vector3 P; public float Q; public bool Camp, On; }                      // 烟囱口（Camp 假）和营火（Camp 真）。Q 烟的浓淡 0.7–1.3；On 假就别冒了
     public Smoke[] Smokes = [];
-    public struct Puff { public Vector3 P, V; public float Life, S0, S1, A; public byte K; }              // 一团：出生位置、速度、活几秒、大小从 S0 长到 S1（米）、不透明度。K 0 灰白烟 3 尘土 4 黑烟 7 火苗
+    public struct Puff { public Vector3 P, V; public float Life, S0, S1, A; public byte K; public int C; }              // 一团：出生位置、速度、活几秒、大小从 S0 长到 S1（米）、不透明度。K 0 灰白烟 3 尘土 4 黑烟 7 火苗；C 颜色 0xRRGGBB（开方存），0 用种类自己的
     public readonly List<Puff> Puffs = [];                                                               // 每帧开头清空，本帧新出的放进来；特效部件排在后面，当帧取走
 
     readonly Skin _skin = new(); readonly Town _town = new(); Wrecks _wrecks; Field _field; Mills _mills; Rooms _rooms; Stage _s; Rand _rnd = new(77);

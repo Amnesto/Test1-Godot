@@ -56,6 +56,20 @@ public sealed partial class TroopPart
         Stand(ref p, gx, gz, d, P.x, P.z, P.a); p.N = n; return true;
     }
 
+    // 机器部件算好的座位：乘员、驾驶员、赶车的、挽马，和 Extras 走同一条路。动作组和那个兵种包自己的不同时，用“名字@动作组”那一份
+    void Riders()
+    {
+        if (_s.Part<RigPart>() is not { } r) return; foreach (ref readonly var q in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(r.Seats))
+        {
+            if (q.Kind == null) continue; ref readonly var m = ref q.M; Extras.Add(new Extra(new Transform3D(new Basis(new Vector3(m.Xx, m.Xy, m.Xz), new Vector3(m.Yx, m.Yy, m.Yz), new Vector3(m.Zx, m.Zy, m.Zz)), m.O), KindIn(q.Kind, q.Set), q.Clip, q.T) { Look = q.Look, Scale = q.Scale, Secs = true, Cut = q.Cut, Dead = q.Dead, Un = q.Un });
+        }
+    }
+    readonly System.Collections.Generic.Dictionary<(string, string), string> _in = [];
+    string KindIn(string kind, string set)
+    {
+        if (set == null || kind.Contains('@')) return kind; if (_in.TryGetValue((kind, set), out var o)) return o; if (!_t.K.TryGetValue(kind, out var v)) return kind; return _in[(kind, set)] = v.A.Anim.Name == set || !Assets.Anims.ContainsKey(set) ? kind : kind + "@" + set; // 包还没读进来就先按原名要，读好了再看
+    }
+
     // ---- 别的部件交来的人和牲口：车长、飞行员、挽马 ----
     void DrawExtras()
     {

@@ -23,11 +23,13 @@ sealed class Wear
     {
         var D = Gpu.D; Buf = D.StorageBufferCreate(DN * DN * 4, _init); _init = null; _q = D.StorageBufferCreate(Max * 32); _sh = Gpu.Compute("grass_sow.gdshaderinc", "#define STAMP\n"); _pp = D.ComputePipelineCreate(_sh); _set = D.UniformSetCreate([Gpu.U(0, RenderingDevice.UniformType.StorageBuffer, Buf), Gpu.U(1, RenderingDevice.UniformType.StorageBuffer, _q)], _sh, 0);
     }
+    // 换画质：把旧的那张图拷过来
+    public bool From(Wear o) { if (!o.Buf.IsValid) return false; Gpu.D.BufferCopy(o.Buf, Buf, 0, 0, DN * DN * 4); _fire.AddRange(o._fire); return true; }
     float Rnd() { _rnd ^= _rnd << 13; _rnd ^= _rnd >> 17; _rnd ^= _rnd << 5; return (_rnd & 0xffff) / 65536f; }
     public void Add(float x0, float z0, float x1, float z1, float r, float tread, float gone = 0, float burn = 0) { var q = new St { X0 = x0, Z0 = z0, X1 = x1, Z1 = z1, R = r, Tread = tread, Gone = gone, Burn = burn }; if (_n < Max) _st[_n++] = q; else if (_more.Count < 20000) _more.Enqueue(q); }
     public void Crater(float x, float z, float r) { Add(x, z, x, z, r * 1.12f, 0, 1); Add(x, z, x, z, r * 1.75f, .75f, .3f); }
     public void Boom(float x, float z, float kg) { float r = MathF.Min(14, 1.6f * MathF.Cbrt(MathF.Max(kg, .05f))); Add(x, z, x, z, r, .8f, 0, .25f); }
-    public void Ignite(float x, float z, float r, float t) { if (_fire.Count < 256) _fire.Add(new Blaze { X = x, Z = z, R = r, T0 = t, Last = -9 }); }
+    public void Ignite(float x, float z, float r, float t) { for (int i = _fire.Count - 1, n = 0; i >= 0 && n < 24; i--, n++) { var f = _fire[i]; if ((f.X - x) * (f.X - x) + (f.Z - z) * (f.Z - z) < r * r * .25f && f.R >= r * .8f) return; } /* 喷火器一秒好几下，烧在一处的不重复记 */ if (_fire.Count < 256) _fire.Add(new Blaze { X = x, Z = z, R = r, T0 = t, Last = -9 }); }
 
     public void Frame(Stage s)
     {

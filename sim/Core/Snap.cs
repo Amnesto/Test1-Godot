@@ -42,7 +42,11 @@ public sealed class SimHost
 {
     public readonly Battle Battle; public Snap A = new(), B = new(); Snap _back = new(); Task _job; float _acc; int _batch = 1; public float Speed = 1, Alpha, StepMs; public bool Paused; readonly ConcurrentQueue<Action<Battle>> _q = new(); readonly ConcurrentQueue<Action> _done = new();
     public readonly List<Ev> NewEvents = [];                                    // 这一帧新到的事件；画面、声音、界面读完由下一次 Frame 清掉
-    public SimHost(Battle b) { Battle = b; A.Take(b); B.Take(b); A.Events.Clear(); NewEvents.AddRange(B.Events); B.Events.Clear(); }
+    public readonly List<Ev> Past = [];                                         // 接手以前就发生了的事（建战场、预演）。Stage.Open 照着补上地形状态和痕迹，不再当新事件播一遍
+    public SimHost(Battle b) { Battle = b; A.Take(b); Past.AddRange(A.Events); A.Events.Clear(); B.Take(b); }
+    public bool Quiet => Paused && (_job == null || _job.IsCompleted) && _acc < _batch * C.DT; // 停稳了：在下一次取消暂停以前 A、B 两份快照不会再换
+    // 收场：等正在算的那一刻算完，不留线程在后面跑
+    public void Stop() { Paused = true; if (_job is { IsCompleted: false } j) try { j.Wait(); } catch (AggregateException e) { Console.Error.WriteLine("模拟线程：" + e.GetBaseException()); } }
     public void Post(Action<Battle> f) => _q.Enqueue(f);                         // 下命令：在下一刻开始之前执行
     public void Ask<T>(Func<Battle, T> f, Action<T> then) => _q.Enqueue(b => { var r = f(b); _done.Enqueue(() => then(r)); }); // 查询：结果在之后某一帧回到主线程
     void Drain() { while (_q.TryDequeue(out var f)) try { f(Battle); } catch (Exception e) { Console.Error.WriteLine(e); } }

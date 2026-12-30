@@ -156,7 +156,7 @@ public sealed partial class HousePart
             foreach (var p in P) { if (p == null || p.St is 1 or 3) continue; var v = p.C - e; float D = v.Length(); if (D > r * 1.6f) continue; p.Char = MathF.Max(p.Char, .6f * Math.Clamp(1.3f - D / (r * 1.3f), 0, 1)); if (p.St != 0) { _d[At(p.Id) + 3] = p.Char; Up = true; continue; } if (p.M.Gl) { Off(p, v / (D + .1f) * 3, 0, null, false); continue; } if (p.In && D < r * .6f || p.Beam && D < r * .5f) { Off(p, v / (D + .1f) * MathF.Min(9, 5 * r / (D + .5f)) + V3(0, 1.5f, 0), 0, null, false); n++; m = p.M; } else Shake(p, v / (D + .1f), 1 - D / r / 1.6f); }
             if (n > 0) for (int i = 0; i < MathF.Min(22, 6 + r * 5); i++) { float a = _m.Rnd.F() * MathF.Tau, k = 3 + _m.Rnd.F() * 8; _m.Crumb(e + V3(Rn() * r * .5f, _m.Rnd.F() * .6f, Rn() * r * .5f), V3(MathF.Cos(a) * k, 1 + _m.Rnd.F() * 6, MathF.Sin(a) * k), .05f + _m.Rnd.F() * .10f, m.Own ? V3(.3f, .24f, .15f) : m.Cc, m.Fl ? 4.5f : 1); }
         }
-        void Puff(Vector3 p, float s, int n, float a = 1) => Hp.Dust(p, s, n, a);
+        void Puff(Vector3 p, float s, int n, float a = 1) => Hp.Dust(p, s, n, a, FxPart.MatOf(H?.Mat.K ?? F?.Mat).c);
 
         // ---- 断开、落定 ----
         public Body Off(Piece p, Vector3 v, float dl, Gang g, bool inst)
@@ -263,5 +263,5 @@ public sealed partial class HousePart
         public void Free() { if (_mj is { } t) { try { t.Wait(); if (t.Result.m.IsValid) RenderingServer.FreeRid(t.Result.m); } catch (AggregateException e) { GD.PrintErr(e.InnerException); } _mj = null; } foreach (var r in new[] { _in, _lin, _min, _cin, _mesh, _liner, _mound, _core, _tx }) if (r.IsValid) RenderingServer.FreeRid(r); if (_mat.IsValid) Hp._skin.Drop(_mat); }
     }
 
-    void Dust(Vector3 p, float s, int n, float a = 1) { for (int i = 0; i < n && Puffs.Count < 600; i++) Puffs.Add(new Puff { P = p + V3(_rnd.S() * s * .8f, _rnd.S() * s * .6f, _rnd.S() * s * .8f), V = V3(_rnd.S() * 2.2f * s, .25f + _rnd.F(), _rnd.S() * 2.2f * s), Life = 3.5f + _rnd.F() * 4.5f, S0 = .28f * s, S1 = 1.7f * s, K = _rnd.F() < .7f ? (byte)3 : (byte)0, A = (.18f + .14f * _rnd.F()) * a }); }
+    void Dust(Vector3 p, float s, int n, float a = 1, int c = 0) { for (int i = 0; i < n && Puffs.Count < 600; i++) Puffs.Add(new Puff { P = p + V3(_rnd.S() * s * .8f, _rnd.S() * s * .6f, _rnd.S() * s * .8f), V = V3(_rnd.S() * 2.2f * s, .25f + _rnd.F(), _rnd.S() * 2.2f * s), Life = 3.5f + _rnd.F() * 4.5f, S0 = .28f * s, S1 = 1.7f * s, K = _rnd.F() < .7f ? (byte)3 : (byte)0, A = (.18f + .14f * _rnd.F()) * a, C = c }); }
 }

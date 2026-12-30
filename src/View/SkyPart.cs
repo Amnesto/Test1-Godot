@@ -10,7 +10,7 @@ namespace Era.View;
 // 天空、太阳、雾、昼夜、天气、后期、自动画质。整场仗的天气和时刻不变，所以大部分参数只在开场填一次
 public sealed partial class SkyPart : IPart
 {
-    public Mood Mood; public JsonElement Pal; // 现在的天光；这张地图的配色
+    public Mood Mood; public JsonElement Pal; public DirectionalLight3D Lamp => _sun; // 现在的天光；这张地图的配色；太阳那盏灯（影子分段从它身上读，别按节点名去找：两份画面并存时引擎会改名）
     Image _photo; byte[] _small; int _sw, _sh; Vector3 _soil, _dust; DirectionalLight3D _sun; WorldEnvironment _we; Env _env; Godot.Sky _sky; ShaderMaterial _mat; ImageTexture _pano; SkyPost _ao, _grade; Rid _fall, _fallI, _fallM; Shader _fallS; int _split = int.MinValue; float _worn = -1, _fogk; bool _auto;
     static readonly string[] Names = ["c0", "cx", "cy", "cz", "c2"];
 

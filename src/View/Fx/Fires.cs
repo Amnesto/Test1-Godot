@@ -8,16 +8,16 @@ namespace Era.View;
 // 持续的东西：着火的房屋、车、飞机、地面，照明弹，炊烟营火，行军、马蹄、车辆、旋翼扬起的尘
 public sealed partial class FxPart
 {
-    struct Hot { public Vector3 P; public bool Fire; public int House; public float Next, Q; }
+    struct Hot { public Vector3 P; public bool Fire; public int House, Src; public float Next, Q; }
     struct Gf { public Vector3 P; public float R, End, T0; }                       // 地上的火
     struct Fla { public Vector3 P, V; public float T0, Life; public int Id; }      // 照明弹
     Gf[] _gf = new Gf[160]; int _ng; readonly Fla[] _fla = new Fla[16]; int _nf, _fid; readonly int[] _near = new int[40]; int _nn; float _hearT; float[] _pt = []; Vector3[] _pp = []; float _budget;
 
     void LoadFires(Stage s)
     {
-        // 房屋部件没给烟囱：欧洲式房子六成有烟囱，其他三分之一从屋脊冒炊烟
-        bool given = _hearth.Count > 0; if (!given) for (int i = 0; i < s.Land.Houses.Length; i++) { var h = s.Land.Houses[i]; if (h.Ruined || h.Hard || h.Cored || h.K is not null and not ("h" or "house" or "farm") || h.W * h.D > 260) continue; bool eu = h.St is "eur" or "eng" or "ger" or "slav" or "usa" or "med" or "gre" or "falk"; if (eu ? (i * 37 % 100) > 55 : (i * 53 % 100) > 33) continue; float rh = h.D * .5f * h.Pr; h.World(eu ? h.W * (i % 2 == 0 ? .22f : -.22f) : 0, 0, out float x, out float z); _hearth.Add(new Hot { P = new Vector3(x, h.By + h.H + rh + (eu ? 1.1f : .1f), z), House = i }); }
-        for (int i = 0; i < _hearth.Count; i++) { var q = _hearth[i]; q.Q = .7f + R() * .6f; q.Next = R() * 2; _hearth[i] = q; } _hearT = 0; _nn = 0; _ng = 0; _nf = 0; _ext.Clear();
+        // 烟囱口、营火的准确位置由房屋部件给。没有房屋部件时估计：欧洲式房子六成有烟囱，其他三分之一从屋脊冒炊烟
+        _src = s.Part<HousePart>()?.Smokes; if (_src != null) for (int i = 0; i < _src.Length; i++) _hearth.Add(new Hot { P = _src[i].P, Fire = _src[i].Camp, House = -1, Src = i + 1 }); else if (_hearth.Count == 0) for (int i = 0; i < s.Land.Houses.Length; i++) { var h = s.Land.Houses[i]; if (h.Ruined || h.Hard || h.Cored || h.K is not null and not ("h" or "house" or "farm") || h.W * h.D > 260) continue; bool eu = h.St is "eur" or "eng" or "ger" or "slav" or "usa" or "med" or "gre" or "falk"; if (eu ? (i * 37 % 100) > 55 : (i * 53 % 100) > 33) continue; float rh = h.D * .5f * h.Pr; h.World(eu ? h.W * (i % 2 == 0 ? .22f : -.22f) : 0, 0, out float x, out float z); _hearth.Add(new Hot { P = new Vector3(x, h.By + h.H + rh + (eu ? 1.1f : .1f), z), House = i }); }
+        for (int i = 0; i < _hearth.Count; i++) { var q = _hearth[i]; q.Q = q.Src > 0 ? _src[q.Src - 1].Q : .7f + R() * .6f; q.Next = R() * 2; _hearth[i] = q; } _hearT = 0; _nn = 0; _ng = 0; _nf = 0; _ext.Clear();
     }
 
     // 一处火：flame 每秒几朵、烟、火星、光。box 非零时在这个范围里取点
@@ -46,16 +46,44 @@ public sealed partial class FxPart
         for (int i = 0; i < s.Ground.Forts.Length; i++) { var f = s.Ground.Forts[i]; if (f is { Fire: > 0 and < 1.9f } && Mine(290000 + i)) FireAt(290000 + i, new Vector3(f.F.X, f.F.Y + .5f, f.F.Z), 4, MathF.Min(1, f.Fire), default); }
         var V = s.B.Vehs; for (int i = 0; i < V.Count; i++)
         {
-            var v = V[i]; if (!v.Burning && !(v.Dead && t - v.DeadT < 90) || !s.Shown(v.Un) && !v.Dead) continue; int key = 100000 + v.Un; if (!Mine(key)) continue; float hg = s.Db.Veh.TryGetValue(v.Key ?? "", out var d) ? d.Hgt : 2.3f, L = d?.Len ?? 6; var p = new Vector3(v.X, v.Y + hg * .72f, v.Z); float age = v.Dead ? t - v.DeadT : t - v.FireT;
+            var v = V[i]; if (!v.Burning && !(v.Dead && t - v.DeadT < 90) || !s.Shown(v.Un) && !v.Dead) continue; int key = 100000 + v.Un; if (!Mine(key)) continue; float hg = s.Db.Veh.TryGetValue(v.Key ?? "", out var d) ? d.Hgt : 2.3f, L = d?.Len ?? 6; var p = new Vector3(v.X, v.Y + hg * .72f, v.Z); float age = v.Dead ? t - v.DeadT : t - v.FireT; if (age < 0) continue;
             if (v.Burning) FireAt(key, p, MathF.Min(2.6f, L * .33f), Math.Clamp(age / 2.2f + .2f, 0, 1) * (v.Dead ? Math.Clamp(1.4f - age / 90, .25f, 1) : .8f), new Vector3(1.6f, .5f, L * .5f)); else if (R() < _g * 2.2f * (1 - age / 90)) Smoke.Add(p + Rv(.8f), new Vector3(C() * .6f, 1.6f + R(), C() * .6f), 6 + R() * 5, .4f, 2.4f, Puffs.Grey, .34f, t);
         }
         for (int i = 0; i < _ng; i++) { ref var g = ref _gf[i]; if (t > g.End) { _gf[i--] = _gf[--_ng]; continue; } FireAt(310000 + i, g.P, g.R, Math.Clamp((g.End - t) / 2, 0, 1) * Math.Clamp((t - g.T0) * 2 + .3f, 0, 1), default); }
-        for (int i = 0; i < _nf; i++) { ref var f = ref _fla[i]; float a = t - f.T0; if (a > f.Life) { _fla[i--] = _fla[--_nf]; continue; } FlareStep(ref f, a); }
+        for (int i = 0; i < _nf; i++) { ref var f = ref _fla[i]; float a = t - f.T0; if (a < 0) continue; if (a > f.Life) { _fla[i--] = _fla[--_nf]; continue; } FlareStep(ref f, a); }
         Hearths(s);
+    }
+    HousePart.Smoke[] _src; bool _warm;
+    // 房屋部件这一帧扬起来的灰、烟
+    void FromHouse(Stage s) { if (s.Part<HousePart>() is not { } h) return; foreach (ref readonly var q in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(h.Puffs)) if (Eye(q.P) < 1600) Smoke.Add(q.P, q.V, q.Life, q.S0, q.S1, q.K switch { 3 => Puffs.Dust, 4 => Puffs.Black, 7 => Puffs.Flame, _ => Puffs.White }, q.A, _t, q.C); }
+    // 画面打开以前的事里还没完的：地上的火、照明弹、插着的箭
+    void Recall(Stage s)
+    {
+        float T = _t; foreach (var e in s.Past)
+        {
+            float a = T - e.Time; if (a > 180) continue; var P = Stage.G(e.P); var V = Stage.G(e.V); _t = e.Time; switch (e.T)
+            {
+                case EvT.Fire: { float dur = e.G > 0 ? e.G : 12; if (V.LengthSquared() > 4) { P += V; P.Y = s.Ground.Y(P.X, P.Z); dur = MathF.Max(dur, 1.5f); } if (a < dur) Alight(P, e.F > 0 ? e.F : 1.5f, dur); break; }
+                case EvT.Flare: Flare(P, V, e.F); break;
+                case EvT.Impact: Stick(P, V, Ammo(e.C), -1); break;
+                case EvT.HitMan: if (a < 120 && Ammo(e.C) is { Sticks: true } am && (uint)e.B < (uint)s.B.X.Length) Stick(s.Man(e.B) + new Vector3(C() * .3f, .7f + .7f * R(), C() * .3f), V, am, e.B); break;
+            }
+        }
+        _t = T;
+    }
+    // 头一帧：把前半分钟该冒的烟、扬的尘补出来，硝烟、烟柱、炊烟一打开就在天上。粒子的位置只由出生时间算，所以按当时的时间放进去就行
+    void Warm(Stage s)
+    {
+        float T = _t, last = T - 40; foreach (var e in s.Fresh) { _t = e.Time; _bl *= MathF.Exp(-(_t - last) / 6); last = _t; On(e); }
+        const float st = .2f; for (float t = T - 22; t < T - st; t += st) { _t = t; _g = st; Fires(s); } _t = T; _g = Shake = 0;
     }
     void GroundFire(Vector3 p, float r, float dur, Vector3 V)
     {
-        if (V.LengthSquared() > 4) { Jet(p, V.Normalized(), V.Length() > 8 ? MathF.Min(V.Length(), 60) : r); p += V; p.Y = _s.Ground.Y(p.X, p.Z); dur = MathF.Max(dur, 1.5f); } for (int i = 0; i < _ng; i++) { ref var g = ref _gf[i]; if (g.P.DistanceTo(p) < MathF.Max(1, (g.R + r) * .55f)) { g.End = MathF.Max(g.End, _t + dur); g.R = MathF.Max(g.R, r); return; } }
+        if (V.LengthSquared() > 4) { Jet(p, V.Normalized(), V.Length() > 8 ? MathF.Min(V.Length(), 60) : r); p += V; p.Y = _s.Ground.Y(p.X, p.Z); dur = MathF.Max(dur, 1.5f); } Alight(p, r, dur);
+    }
+    void Alight(Vector3 p, float r, float dur)
+    {
+        for (int i = 0; i < _ng; i++) { ref var g = ref _gf[i]; if (g.P.DistanceTo(p) < MathF.Max(1, (g.R + r) * .55f)) { g.End = MathF.Max(g.End, _t + dur); g.R = MathF.Max(g.R, r); return; } }
         if (_ng == _gf.Length) _gf[0] = _gf[--_ng]; _gf[_ng++] = new Gf { P = p, R = Math.Clamp(r, .3f, 14), T0 = _t, End = _t + dur };
     }
     void OutFire(Vector3 p, float r) { for (int i = 0; i < _ng; i++) if (_gf[i].P.DistanceTo(p) < r + _gf[i].R) _gf[i].End = MathF.Min(_gf[i].End, _t + .6f); }
@@ -72,7 +100,7 @@ public sealed partial class FxPart
     void Hearths(Stage s)
     {
         if (_g <= 0 || _hearth.Count == 0) return; _hearT -= _g; int cap = Lv(8, 16, 26, 36);
-        if (_hearT < 0) { _hearT = 1; _nn = 0; Span<float> D = stackalloc float[40]; for (int i = 0; i < _hearth.Count; i++) { var h = _hearth[i]; if (h.House >= 0 && s.Ground.Houses[h.House] is { } b && (b.Fire > 0 || b.RoofGone || b.Razed || b.Roof < .5f)) continue; float d = Eye(h.P); if (d > 1500) continue; int j = _nn; while (j > 0 && D[j - 1] > d) j--; if (j >= cap) continue; for (int k = Math.Min(_nn, cap - 1); k > j; k--) { D[k] = D[k - 1]; _near[k] = _near[k - 1]; } D[j] = d; _near[j] = i; if (_nn < cap) _nn++; } }
+        if (_hearT < 0) { _hearT = 1; _nn = 0; Span<float> D = stackalloc float[40]; for (int i = 0; i < _hearth.Count; i++) { var h = _hearth[i]; if (h.Src > 0 && !_src[h.Src - 1].On || h.House >= 0 && s.Ground.Houses[h.House] is { } b && (b.Fire > 0 || b.RoofGone || b.Razed || b.Roof < .5f)) continue; float d = Eye(h.P); if (d > 1500) continue; int j = _nn; while (j > 0 && D[j - 1] > d) j--; if (j >= cap) continue; for (int k = Math.Min(_nn, cap - 1); k > j; k--) { D[k] = D[k - 1]; _near[k] = _near[k - 1]; } D[j] = d; _near[j] = i; if (_nn < cap) _nn++; } }
         for (int j = 0; j < _nn; j++)
         {
             int i = _near[j]; var h = _hearth[i]; h.Next -= _g; if (h.Next > 0) { _hearth[i] = h; continue; } float d = Eye(h.P);

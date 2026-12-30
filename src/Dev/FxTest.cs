@@ -20,20 +20,18 @@ public sealed class FxTest : IDev
     {
         _m = m; Script.Fake(); var scene = m.Arg("scene", "muskets"); var set = new BattleSetup { MapFile = Skirmish.Map(m.Arg("map", scene switch { "one" or "mg" or "barrage" or "tanks" or "air" or "drive" => "m095", _ => "m000" })).Path, Sky = Enum.Parse<Era.Sim.Sky>(m.Arg("sky", "Clear"), true), Hour = m.Num("hour", 12), Seed = 5 }; set.Night = set.Hour < 5.5f || set.Hour > 19.5f;
         bool old = scene is "muskets" or "battery" or "village" or "all" or "arrows" or "march"; string e0 = scene == "arrows" ? "ro" : old ? "fr" : "wb", e1 = scene == "arrows" ? "ro" : old ? "gb" : "wd"; for (int f = 0; f < 2; f++) { var q = new FactionSetup { Nation = f == 0 ? e0 : e1, Era = GameDb.Get.Nat[f == 0 ? e0 : e1].Eras[0], Name = "", HomeZ = f == 0 ? 600 : -600, R = f == 0 ? .2f : .9f, G = .3f, B = f == 0 ? .9f : .2f }; set.Factions.Add(q); }
-        Script.Cast(scene, set, m); Battle.Mods.Add(b => _sc = new Script(b, scene, m)); var bt = new Battle(set); Battle.Mods.RemoveAt(Battle.Mods.Count - 1); if (m.Args.ContainsKey("where")) foreach (var o in bt.L.D.Houses.OrderBy(q => M0.Hyp(q.X, q.Z)).Take(12)) GD.Print($"房 {o.X:0},{o.Z:0} 地面 {o.By:0.0} {o.W:0.0}x{o.D:0.0}x{o.H:0.0} {o.K} {o.St} {o.Mat?.K}"); float warm = m.Num("t0", 20); var pre = new List<Ev>(); while (bt.T < warm - 12) { bt.Step(); pre.AddRange(bt.Events); bt.Events.Clear(); }
-        var h = new SimHost(bt); m.Stage = _s = m.MakeStage(); _s.Shot = m.Args.ContainsKey("shot"); _s.SeeAll = !m.Args.ContainsKey("fog"); _s.Q.Level = (int)m.Num("q", 2); _s.Open(h); foreach (var e in pre) _s.Ground.Apply(e); Mirror(pre); _s.Prepare(); _s.LoadAll(); _until = warm; if (m.Args.ContainsKey("looks")) for (int i = 0; i < PhysDb.Get.Ammo.Length; i += 10) GD.Print(string.Join("  ", Enumerable.Range(i, Math.Min(10, PhysDb.Get.Ammo.Length - i)).Select(_s.Part<FxPart>().LookName))); if (!m.Args.ContainsKey("noland")) Land(set);
+        Script.Cast(scene, set, m); Battle.Mods.Add(b => _sc = new Script(b, scene, m)); var bt = new Battle(set); Battle.Mods.RemoveAt(Battle.Mods.Count - 1); if (m.Args.ContainsKey("where")) foreach (var o in bt.L.D.Houses.OrderBy(q => M0.Hyp(q.X, q.Z)).Take(12)) GD.Print($"房 {o.X:0},{o.Z:0} 地面 {o.By:0.0} {o.W:0.0}x{o.D:0.0}x{o.H:0.0} {o.K} {o.St} {o.Mat?.K}"); float warm = m.Num("t0", 20); while (bt.T < warm - 12) bt.Step();
+        var h = new SimHost(bt); m.Stage = _s = m.MakeStage(); _s.Shot = m.Args.ContainsKey("shot"); _s.SeeAll = !m.Args.ContainsKey("fog"); _s.Q.Level = (int)m.Num("q", 2); _s.Open(h); _s.Prepare(); _s.LoadAll(); _until = warm; if (m.Args.ContainsKey("looks")) for (int i = 0; i < PhysDb.Get.Ammo.Length; i += 10) GD.Print(string.Join("  ", Enumerable.Range(i, Math.Min(10, PhysDb.Get.Ammo.Length - i)).Select(_s.Part<FxPart>().LookName))); if (!m.Args.ContainsKey("noland")) Land(set);
         if (!AudioPart.Offline) foreach (var u in bt.Units) if (u.Kind != null && u.N > 0 && u.Veh == null && u.Air == null) { _t ??= new Troops(m.GetWorld3D().Scenario); try { var a = Assets.Kind(u.K.Model ?? u.Kind).GetAwaiter().GetResult(); var v = _t.Add(a); foreach (var b in v.View.Concat(v.Shade)) b?.Reserve(bt.M.N + 1); _k.Add((v, u)); } catch (Exception ex) { GD.Print("没有模型 " + u.Kind + " " + ex.Message); } }
     }
     public void Close() { _t?.Free(); _t = null; }
     float _until; bool _ff;
-    // 房屋火势、塌顶照事件抄到画面那一份地形状态上（LandState.Apply 做过了就是再抄一遍同样的数）
-    void Mirror(List<Ev> E) { foreach (var e in E) if (e.A >= 0) { if (e.T == EvT.Ignite) _s.Ground.Hurt(e.A).Fire = e.F; else if (e.T == EvT.RoofFall) _s.Ground.Hurt(e.A).RoofGone = true; } }
 
     // 预热：开场先按大步子把特效推过去，这样截图时烟已经攒起来了
     public void Frame(double dt)
     {
-        if (!_ff) { _ff = true; while (_s.T < _until) { if (_s.Host.B.T < _until + .2f) { _s.Frame(.05); Mirror(_s.Events); } else break; System.Threading.Thread.Sleep(0); } }
-        Mirror(_s.Events); if (_t == null) return; _t.Begin(); var cp = _m.Cam.Position; var M = _s.B; foreach (var (v, u) in _k)
+        if (!_ff) { _ff = true; while (_s.T < _until) { if (_s.Host.B.T < _until + .2f) _s.Frame(.05); else break; System.Threading.Thread.Sleep(0); } }
+        if (_t == null) return; _t.Begin(); var cp = _m.Cam.Position; var M = _s.B; foreach (var (v, u) in _k)
         {
             var C = v.A.Anim.Clips; for (int i = u.O; i < u.O + u.N0; i++)
             {

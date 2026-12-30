@@ -23,6 +23,8 @@ public sealed partial class HousePart
         {
             _s = _h._s; _ho = new Wreck[_s.Land.Houses.Length]; _fo = new Wreck[_s.Land.Forts.Length]; _cap = q.Debris; int l = Math.Clamp(q.Level, 0, 3); _dn = l switch { 0 => .6f, 1 => .9f, 2 => 1.25f, _ => 1.5f }; _max = l switch { 0 => 24, 1 => 48, 2 => 96, _ => 160 }; Plain = _h._skin.Mat("TWO"); RenderingServer.MaterialSetParam(Plain, "litw", 0f); Crumbs(l switch { 0 => 450, 1 => 1100, 2 => 2600, _ => 4200 });
             for (int i = 0; i < _ho.Length; i++) if (Bad(i)) _req.Add(i); for (int i = 0; i < _fo.Length; i++) if (BadF(i)) _reqF.Add(i); // 开局就坏的
+            // 画面打开以前就倒了的木栅、开了口子的矮墙：直接摆成倒好的样子，不再倒一遍
+            var B = _s.Land.Boxes; for (int i = 0; i < B.Length; i++) if (_s.Ground.Stake[i] <= 0) Stakes(B[i], default, false); foreach (var (x, z, r) in _s.Ground.Gaps) Gap(V3(x, _s.Land.Bare(x, z), z), default, r, false);
         }
         bool Bad(int i) { var u = _s.Ground.Houses[i]; if (u == null) return false; if (u.Razed || u.RoofGone || u.Holes.Count > 0 || u.Roof < .97f || u.Fire > .3f) return true; foreach (var k in u.K) foreach (float v in k) if (v < .97f) return true; if (u.A != null) for (int k = 0; k < u.A.Length; k++) if (u.A[k] < .995f || u.B[k] < .995f) return true; return false; }
         bool BadF(int i) { var u = _s.Ground.Forts[i]; if (u == null) return false; if (u.Core < .97f || u.Ruin > .03f || u.Fire > .3f) return true; foreach (var k in u.K) foreach (float v in k) if (v < .97f) return true; return false; }
@@ -44,16 +46,16 @@ public sealed partial class HousePart
         }
 
         // 一段木栅倒了：盒子范围里的木桩整根切成几节倒下去；名额满了就直接藏掉
-        void Stakes(Box b, Vector3 dir)
+        void Stakes(Box b, Vector3 dir, bool fresh)
         {
-            var L = new List<Town.Rec>(); foreach (var r in _h._town.Recs) if (r.K == 'p' && r.Hide == 0) { float x = r.X - b.X, z = r.Z - b.Z; if (MathF.Abs(b.C * x - b.S * z) < b.W + .12f && MathF.Abs(b.S * x + b.C * z) < b.D + .25f) L.Add(r); } if (L.Count == 0) return; if (_all.Count >= _max) { foreach (var r in L) _h._town.Set(r, true, 0, false); _h.Dust(V3(b.X, b.Y + 1, b.Z), 1.5f, 5); return; }
+            var L = new List<Town.Rec>(); foreach (var r in _h._town.Recs) if (r.K == 'p' && r.Hide == 0) { float x = r.X - b.X, z = r.Z - b.Z; if (MathF.Abs(b.C * x - b.S * z) < b.W + .12f && MathF.Abs(b.S * x + b.C * z) < b.D + .25f) L.Add(r); } if (L.Count == 0) return; if (_all.Count >= _max) { foreach (var r in L) _h._town.Set(r, true, 0, false); if (fresh) _h.Dust(V3(b.X, b.Y + 1, b.Z), 1.5f, 5); return; }
             var j = new Job { X = b.X, Z = b.Z, Y = _s.Ground.Bare(b.X, b.Z), C = b.C, S = b.S, M = "wood", T = .2f, N = 60, Heap = true }; float rr = MathF.Max(b.W, b.D) + 3; j.Gn = 6; j.Gd = rr * 2 / 5; j.Gx = b.X - rr; j.Gz = b.Z - rr; j.Gh = new float[36]; for (int v = 0; v < 6; v++) for (int u = 0; u < 6; u++) j.Gh[v * 6 + u] = _s.Ground.Bare(j.Gx + u * j.Gd, j.Gz + v * j.Gd);
-            var w = new Wreck(_h, this) { Recs = [.. L], J = j, By = j.Y }; var tw = _h._town; var sk = _h._skin; _jobs.Add((w, Task.Run(() => { var P = new List<Poly>(); foreach (var r in L) P.AddRange(tw.Polys(r)); return new Shards(P, j, sk); }), true, dir));
+            var w = new Wreck(_h, this) { Recs = [.. L], J = j, By = j.Y }; var tw = _h._town; var sk = _h._skin; _jobs.Add((w, Task.Run(() => { var P = new List<Poly>(); foreach (var r in L) P.AddRange(tw.Polys(r)); return new Shards(P, j, sk); }), fresh, dir));
         }
         // 矮墙、栅栏开了口子：那一截网格拿掉，换成一地碎石、断木
-        void Gap(Vector3 p, Vector3 dir, float r)
+        void Gap(Vector3 p, Vector3 dir, float r, bool fresh)
         {
-            r = MathF.Max(.8f, r); _h._town.Gap(p.X, p.Z, r); Line best = null; float bd = 3; foreach (var l in _s.Land.Low) { float d = l.L.At(p.X, p.Z).D; if (d < bd) { bd = d; best = l; } } bool wood = best == null || best.K == "f"; float hh = best?.H > 0 ? best.H : 1; int n = wood ? 14 : Math.Min(70, (int)(r * 26)); for (int i = 0; i < n; i++) { float a = Rnd.F() * MathF.Tau, q = MathF.Sqrt(Rnd.F()) * r; var x = p + V3(MathF.Cos(a) * q, 0, MathF.Sin(a) * q); x.Y = _s.Ground.Bare(x.X, x.Z) + Rnd.F() * hh; Crumb(x, dir * (.5f + 1.5f * Rnd.F()) + V3(Rnd.S(), Rnd.F(), Rnd.S()), wood ? .05f + .05f * Rnd.F() : .07f + .16f * Rnd.F(), wood ? V3(.17f, .13f, .085f) : V3(.27f, .245f, .20f) * (.6f + .7f * Rnd.F()), wood ? 9 : 1); } _h.Dust(p + Vector3.Up * .5f, 1.2f, wood ? 3 : 7);
+            r = MathF.Max(.8f, r); _h._town.Gap(p.X, p.Z, r); Line best = null; float bd = 3; foreach (var l in _s.Land.Low) { float d = l.L.At(p.X, p.Z).D; if (d < bd) { bd = d; best = l; } } bool wood = best == null || best.K == "f"; float hh = best?.H > 0 ? best.H : 1; int n = wood ? 14 : Math.Min(70, (int)(r * 26)); for (int i = 0; i < n; i++) { float a = Rnd.F() * MathF.Tau, q = MathF.Sqrt(Rnd.F()) * r; var x = p + V3(MathF.Cos(a) * q, 0, MathF.Sin(a) * q); x.Y = _s.Ground.Bare(x.X, x.Z) + (fresh ? Rnd.F() * hh : .05f); Crumb(x, dir * (.5f + 1.5f * Rnd.F()) + V3(Rnd.S(), Rnd.F(), Rnd.S()), wood ? .05f + .05f * Rnd.F() : .07f + .16f * Rnd.F(), wood ? V3(.17f, .13f, .085f) : V3(.27f, .245f, .20f) * (.6f + .7f * Rnd.F()), wood ? 9 : 1); } if (fresh) _h.Dust(p + Vector3.Up * .5f, 1.2f, wood ? 3 : 7);
         }
 
         // ---- 每帧 ----
@@ -61,8 +63,8 @@ public sealed partial class HousePart
         public void Frame(Stage s)
         {
             var sw = System.Diagnostics.Stopwatch.GetTimestamp(); _s = s; float dt = s.Dt; _push.Clear(); Mounds = 2; foreach (var e in s.Events) { switch (e.T) { case EvT.WallHit: case EvT.PanelFall: case EvT.Raze: case EvT.RoofFall: case EvT.Core: case EvT.Ignite: if (e.A >= 0 && e.A < _ho.Length) { var v = Stage.G(e.V); if (e.T == EvT.WallHit || !_push.ContainsKey(e.A)) _push[e.A] = v.LengthSquared() > 1e-6f ? v.Normalized() : default; if (_ho[e.A] == null) _req.Add(e.A); } break; case EvT.FortWall: if (e.A >= 0 && e.A < _fo.Length) { _push[-1 - e.A] = Stage.G(e.V); if (_fo[e.A] == null) _reqF.Add(e.A); } break; } }
-            foreach (var e in s.Events) if (e.T == EvT.WallCut) { if (e.A >= 0) { if (e.G <= 0 && e.A < s.Land.Boxes.Length) Stakes(s.Land.Boxes[e.A], Stage.G(e.V)); } else Gap(Stage.G(e.P), Stage.G(e.V), e.F); }
-            if ((_scan -= (float)s.Real) <= 0 || _scan > 1) { _scan = .5f; for (int i = 0; i < _ho.Length; i++) if (_ho[i] == null && s.Ground.Houses[i] != null && Bad(i)) _req.Add(i); for (int i = 0; i < _fo.Length; i++) if (_fo[i] == null && s.Ground.Forts[i] != null && BadF(i)) _reqF.Add(i); }
+            foreach (var e in s.Events) if (e.T == EvT.WallCut) { if (e.A >= 0) { if (e.G <= 0 && e.A < s.Land.Boxes.Length) Stakes(s.Land.Boxes[e.A], Stage.G(e.V), true); } else Gap(Stage.G(e.P), Stage.G(e.V), e.F, true); }
+            if ((_scan -= dt) <= 0) { _scan = .5f; for (int i = 0; i < _ho.Length; i++) if (_ho[i] == null && s.Ground.Houses[i] != null && Bad(i)) _req.Add(i); for (int i = 0; i < _fo.Length; i++) if (_fo[i] == null && s.Ground.Forts[i] != null && BadF(i)) _reqF.Add(i); }
             // 熏黑、着火但还没塌的：先在大网格上染色
             for (int i = 0; i < _ho.Length; i++) if (_ho[i] == null && s.Ground.Houses[i] is { Fire: > 0 } u) { int r = s.Land.Houses[i].Rec; if (r >= 0) _h._town.Set(_h._town.Recs[r], false, MathF.Min(1, u.Fire * 1.2f), true); }
             while (_jobs.Count < 3 && (_req.Count > 0 || _reqF.Count > 0))
@@ -73,7 +75,7 @@ public sealed partial class HousePart
             }
             for (int i = _jobs.Count - 1; i >= 0; i--)
             {
-                var (w, t, fresh, push) = _jobs[i]; if (!t.IsCompleted) continue; _jobs.RemoveAt(i); if (t.Exception != null) { GD.PrintErr("切房子：" + t.Exception.InnerException); continue; } w.S = t.Result; w.Show(s.Scenario); _all.Add(w); w.Push = push; w.Late = fresh; if (w.H == null && w.F == null) { w.Raze(false, push); continue; } if (w.H != null) _ho[w.H.I] = w; else _fo[w.F.I] = w;
+                var (w, t, fresh, push) = _jobs[i]; if (!t.IsCompleted) continue; _jobs.RemoveAt(i); if (t.Exception != null) { GD.PrintErr("切房子：" + t.Exception.InnerException); continue; } w.S = t.Result; w.Show(s.Scenario); _all.Add(w); w.Push = push; w.Late = fresh; if (w.H == null && w.F == null) { w.Raze(!fresh, push); if (!fresh) w.Settle(); continue; } if (w.H != null) _ho[w.H.I] = w; else _fo[w.F.I] = w;
                 if (w.H != null) { var L = s.Ground.Houses[w.H.I].Holes; for (int k = 0; k < L.Count; k++) { w.H.World(L[k].X, L[k].Z, out float x, out float z); w.Hole(V3(x, w.H.By + L[k].Y, z), L[k].W, push, !fresh || k < L.Count - 1); } } if (!fresh) { w.Sync(true, push); w.Settle(); } if (_h._rooms != null && w.H != null) _h._rooms.Close(w.H.I);
             }
             foreach (var e in s.Events) if (e.T == EvT.WallHit && Of(e.A) is { } w && e.F > 0) w.Hole(Stage.G(e.P), e.F, Stage.G(e.V), false); else if (e.T == EvT.Boom && e.F > .02f) foreach (var q in _all) q.Blast(Stage.G(e.P), e.F);

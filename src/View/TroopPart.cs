@@ -38,7 +38,7 @@ public sealed partial class TroopPart : IPart
     readonly struct Job(int u, int a, int b) { public readonly int U = u, A = a, B = b; }
 
     Stage _s; Snap _A, _B; Mv[] _m = []; Uv[] _u = []; Job[] _job = []; readonly Gang _gang = new(6); Troops _t; HeldLib _hl; readonly List<ArmView> _arms = []; readonly Dictionary<string, short> _armBy = []; readonly List<HeldView> _held = []; HeldView _lo, _pack; string[] _need; readonly Dictionary<string, Task<KindAsset>> _wait = [];
-    readonly List<Batch> _dirty = []; Action<int, int> _doMen, _doBox; Node _sunNode; double _sunT; int[] _un;
+    readonly List<Batch> _dirty = []; Action<int, int> _doMen, _doBox; DirectionalLight3D _sunNode; double _sunT; int[] _un;
     float _now, _al, _dtS, _g, _last; Vector3 _eye, _fwd, _sunDir; float _l0, _l1, _l2, _h0, _h1, _r0 = 26, _r1 = 78, _r2 = 218, _rf = 520, _k = 1, _budget = 1, _shLen;
     public (int Men, int Still, long Tris, float Scale) Stat { get { var (t, n) = _t.Count(); return (n, _stillN, t + _pileTris, _budget); } }
 
@@ -49,7 +49,7 @@ public sealed partial class TroopPart : IPart
         for (int i = 0; i < s.B.Arm.Length; i++) if (KeyOf(s.B.Arm[i]) is { } a) { var nat = HeldLib.Nat(s.Units[UnitOf(s, i)].Kind); arms.Add(HeldLib.MeshKey(a, nat)); if (HeldLib.BayKey(a) is { } b) arms.Add(b); }
         _hl = new HeldLib(); bool ww = s.Units.Any(u => u.K.Modern); var t1 = Task.Run(() => { if (ww) _hl.Load(arms); }); FlagLib.Read(); Task.WaitAll(_need.Select(k => (Task)Assets.Kind(k)).Append(t1).ToArray());
     }
-    static IEnumerable<string> Models(Kind k) { if (Assets.Has(k.Model)) yield return k.Model; if (k.Crew != null && Assets.Has(k.Crew)) yield return k.Crew; if (k.Pilot != null && Assets.Has(k.Pilot)) yield return k.Pilot; }
+    static IEnumerable<string> Models(Kind k) { if (Assets.Has(k.Model)) yield return k.Model; if (k.Crew != null && Assets.Has(k.Crew)) yield return k.Crew; if (k.Pilot != null && Assets.Has(k.Pilot)) yield return k.Pilot; foreach (var m in RigPart.Men(k)) if (Assets.Has(m)) yield return m; }
     static IEnumerable<string> ArmsOf(Kind k) => k.Modern ? k.Arms.Append(k.ArmKey).Where(a => a != null) : [];
     static string KeyOf(short raw) { var w = PhysDb.Get.Weapons; return raw < 0 || raw >= w.Length || w[raw] == null ? null : GameDb.Get.Arm.ContainsKey(w[raw].Key) ? w[raw].Key : null; }
     static int UnitOf(Stage s, int man) { int a = 0, b = s.Units.Length - 1; while (a < b) { int m = (a + b + 1) / 2; if (s.Units[m].O <= man) a = m; else b = m - 1; } return a; }
@@ -95,7 +95,7 @@ public sealed partial class TroopPart : IPart
     {
         _A = s.A; _B = s.B; _al = s.Al; _now = s.T; _dtS = MathF.Max(0, _B.T - _A.T); _g = Cl(_now - _last, 0, .25f); _last = _now; _eye = s.Eye; _fwd = -s.Cam.GlobalBasis.Z; _sunDir = s.Sun; _t.Begin(); foreach (var h in _held) h.Begin(); foreach (var e in s.Events) OnEvent(e); Scale(s); Params(false); AskGuns();
         for (int q = 0; q < _u.Length; q++) if (!_u[q].Skip) UnitStep(_u[q]);
-        StillStep(); _gang.Run(_job.Length, 1, _doMen); foreach (var v in _t.All) if (v.A.FineUsed < 0) Assets.WantFine(v.A); Horses(); DrawExtras(); Flags(); _dirty.Clear(); foreach (var v in _t.All) { for (int i = 0; i < 6; i++) if (v.View[i] != null) _dirty.Add(v.View[i]); foreach (var b in v.Shade) _dirty.Add(b); } foreach (var h in _held) { foreach (var b in h.View) if (b != null) _dirty.Add(b); _dirty.Add(h.Shade); }
+        StillStep(); _gang.Run(_job.Length, 1, _doMen); foreach (var v in _t.All) if (v.A.FineUsed < 0) Assets.WantFine(v.A); Horses(); Riders(); DrawExtras(); Flags(); _dirty.Clear(); foreach (var v in _t.All) { for (int i = 0; i < 6; i++) if (v.View[i] != null) _dirty.Add(v.View[i]); foreach (var b in v.Shade) _dirty.Add(b); } foreach (var h in _held) { foreach (var b in h.View) if (b != null) _dirty.Add(b); _dirty.Add(h.Shade); }
         _gang.Run(_dirty.Count, 8, _doBox); foreach (var b in _dirty) b.Push(); Budget();
     }
 
@@ -103,7 +103,7 @@ public sealed partial class TroopPart : IPart
     void Scale(Stage s)
     {
         var q = s.Q; float vh = s.Root.GetViewport().GetVisibleRect().Size.Y; _k = s.Fovk * Cl(vh / 1000, .75f, 1.7f); float b = _k * _budget; _l0 = q.Lod0 * .62f * b; _l1 = q.Lod1 * .40f * b; _l2 = q.Lod2 * .62f * b; _h0 = q.Hero * s.Fovk * MathF.Sqrt(_budget); _h1 = _h0 * .42f;
-        if (s.Real - _sunT > 1 || _sunNode == null) { _sunT = s.Real; _sunNode = s.Root.GetNodeOrNull("Sun"); if (_sunNode is DirectionalLight3D l) { _rf = l.DirectionalShadowMaxDistance; _r0 = l.DirectionalShadowSplit1 * _rf; _r1 = l.DirectionalShadowSplit2 * _rf; _r2 = l.DirectionalShadowSplit3 * _rf; } else { _rf = q.ShadowFar; _r0 = _rf * .05f; _r1 = _rf * .15f; _r2 = _rf * .42f; } }
+        if (s.Real - _sunT > 1 || _sunNode == null) { _sunT = s.Real; _sunNode = s.Part<SkyPart>()?.Lamp ?? s.Root.GetNodeOrNull<DirectionalLight3D>("Sun"); if (_sunNode is { } l) { _rf = l.DirectionalShadowMaxDistance; _r0 = l.DirectionalShadowSplit1 * _rf; _r1 = l.DirectionalShadowSplit2 * _rf; _r2 = l.DirectionalShadowSplit3 * _rf; } else { _rf = q.ShadowFar; _r0 = _rf * .05f; _r1 = _rf * .15f; _r2 = _rf * .42f; } }
         _shLen = 2.2f * Cl(Hyp(_sunDir.X, _sunDir.Z) / MathF.Max(.08f, _sunDir.Y), 0, 7);
     }
     // 三角太多就把各档距离往回收，人少了再慢慢放开。目标按画质定

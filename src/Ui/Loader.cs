@@ -18,7 +18,7 @@ public sealed class Loader
     public Loader(Main m, Match q, Stage old) { Q = q; _old = old; Battle = old.Host.Battle; Stage = m.MakeStage(); Stage.Q.Level = Prefs.Quality; Stage.Q.Far = old.Q.Far; Stage.Q.Scale = old.Q.Scale; Stage.Me = old.Me; Stage.SeeAll = old.SeeAll; Stage.Shot = old.Shot; foreach (var i in old.Sel) Stage.Sel.Add(i); Extra?.Invoke(Stage); _t = Task.Run(Work); }
     void Work()
     {
-        SimHost h; if (_old != null) { h = _old.Host; Stage.Open(h); Stage.Ground = _old.Ground; } else { Battle = Q.Make(); _done = 1; _what = "部队进场"; h = new SimHost(Battle) { Paused = true }; Stage.Open(h); foreach (var e in h.NewEvents) Stage.Ground.Apply(e); }
+        SimHost h; if (_old != null) { h = _old.Host; Stage.Open(h, _old); } else { Battle = Q.Make(); _done = 1; _what = "部队进场"; h = new SimHost(Battle) { Paused = true }; Stage.Open(h); }
         Build = _sw.ElapsedMilliseconds; _done = 2; _what = "布置战场"; var sum = new int[1]; Parallel.ForEach(Stage.Parts, new ParallelOptions { MaxDegreeOfParallelism = 6 }, p => { p.Prepare(Stage); Interlocked.Increment(ref sum[0]); _done = 2 + sum[0]; }); Prep = _sw.ElapsedMilliseconds - Build;
     }
     public int Total => 2 + Stage.Parts.Count * 2; public float P => (float)(_done + _next) / Total; public string What => Err != null ? "出错了：" + Err.Message : _t.IsCompleted ? "送进显卡" : _what;
