@@ -19,7 +19,7 @@ uniform sampler2DArray lc : source_color, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D gr : filter_linear, repeat_disable; // 离路边、路中多远，石板路
 uniform sampler2D gmv : filter_linear, repeat_disable; // 顶点里用的 gm
 
-varying vec3 vP; varying vec3 vN; varying vec2 vG; varying float cs;
+varying vec3 vP; varying vec3 vN; varying vec2 vG; varying float cs; varying float vD; // vD：细节比 3 米格的地面高多少
 
 #if GEO < 2
 float hgt(vec2 p) {
@@ -62,7 +62,7 @@ void vertex() {
 		float t = alongz ? g.y : g.x, q = floor(t / s + 1e-3) * s, f = (t - q) / s; vec2 g0 = alongz ? vec2(g.x, q) : vec2(q, g.y), g1 = alongz ? vec2(g.x, min(q + s, TS)) : vec2(min(q + s, TS), g.y);
 		if (s > 2.) { p = vec3(o.x + g.x, hgt(o + g), o.y + g.y); } else p = f < .01 ? node(o + g0, cam) : mix(node(o + g0, cam), node(o + g1, cam), f);
 	} else p = node(o + g, cam);
-	vP = p; vG = o + g; vec2 q = clamp((p.xz + 600.) / 3., 0., 399.999); ivec2 j = ivec2(q); vec2 f = q - vec2(j); vec2 n = mix(mix(texelFetch(ht, j, 0).gb, texelFetch(ht, j + ivec2(1, 0), 0).gb, f.x), mix(texelFetch(ht, j + ivec2(0, 1), 0).gb, texelFetch(ht, j + ivec2(1, 1), 0).gb, f.x), f.y); vN = vec3(n.x, sqrt(max(1. - dot(n, n), .01)), n.y); NORMAL = vN; VERTEX = p - MODEL_MATRIX[3].xyz;
+	vP = p; vG = o + g; vD = p.y - hgt(p.xz); vec2 q = clamp((p.xz + 600.) / 3., 0., 399.999); ivec2 j = ivec2(q); vec2 f = q - vec2(j); vec2 n = mix(mix(texelFetch(ht, j, 0).gb, texelFetch(ht, j + ivec2(1, 0), 0).gb, f.x), mix(texelFetch(ht, j + ivec2(0, 1), 0).gb, texelFetch(ht, j + ivec2(1, 1), 0).gb, f.x), f.y); vN = vec3(n.x, sqrt(max(1. - dot(n, n), .01)), n.y); NORMAL = vN; VERTEX = p - MODEL_MATRIX[3].xyz;
 #ifdef SHADE
 	VERTEX.y -= .05;
 #endif
@@ -89,7 +89,7 @@ float lum(vec3 c) { return dot(c, vec3(.333)); }
 void fragment() {
 	vec2 p = vP.xz, gu = (p + 700.) / 1400.; vec3 cam = CAMERA_POSITION_WORLD, V = normalize(cam - vP); float dist = length(vP - cam); vec3 N = normalize(vN), Dn = vec3(0., 1., 0.); vec4 T = vec4(1., 0., 0., 0.);
 #if GEO < 2
-	if (det > .5) { vec2 u = (vG + 600.25) / 1200.; T = texture(tb, u); vec2 q = texture(ta, u).ba - 128. / 255.; q *= 2.; q *= step(.012, max(abs(q.x), abs(q.y))); Dn = vec3(q.x, sqrt(max(.02, 1. - dot(q, q))), q.y); N = normalize(vec3(N.xz / N.y + Dn.xz / Dn.y, 1.)).xzy; float k = length(Dn.xz); p += Dn.xz / max(k, .01) * vP.y * step(.62, k); /* 陡壁上纹理别拉长：按高低顺着坡挪 */ }
+	if (det > .5) { vec2 u = (vG + 600.25) / 1200.; T = texture(tb, u); vec2 q = texture(ta, u).ba - 128. / 255.; q *= 2.; q *= step(.012, max(abs(q.x), abs(q.y))); Dn = vec3(q.x, sqrt(max(.02, 1. - dot(q, q))), q.y); N = normalize(vec3(N.xz / N.y + Dn.xz / Dn.y, 1.)).xzy; p -= Dn.xz * vD / (1. + Dn.y); /* 坑壁沟壁上纹理别拉长：按深浅顺着坡铺开，正好等于坡面的长度。不能用海拔算，朝向稍微一变就错开好几米 */ }
 #endif
 	vec2 PX = dFdx(p), PY = dFdy(p); vec3 qx = dFdx(vP), qy = dFdy(vP); if (max(dot(PX, PX), dot(PY, PY)) > 5. * max(dot(qx, qx), dot(qy, qy))) { PX = qx.xz; PY = qy.xz; }
 	float nl = log2(max(pow(max(dot(PX, PX), dot(PY, PY)), .35) * pow(max(min(dot(PX, PX), dot(PY, PY)), 1e-9), .15), 1e-4) * float(textureSize(g_noise, 0).x)); // 杂点贴图该用第几级：远处不糊掉会闪、会看出格子
