@@ -19,7 +19,9 @@ public partial class UiTest : Node, IDev
         M = m; _out = m.Arg("out", ProjectSettings.GlobalizePath("res://shots")); if (!m.Args.ContainsKey("real")) { Registry.Init(); Battle.Brains.Insert(0, (b, u) => new DemoBrain(b, u)); Battle.Mods.Add(b => new DemoJudge(b)); if (!m.Args.ContainsKey("land")) Loader.Extra = s => s.Add(new FakeLand()); }
         if (m.Args.ContainsKey("scale")) Prefs.UiScale = (int)m.Num("scale", 0); Sh = new Shell { Only = m.Args.ContainsKey("hand") ? -1 : Dev }; m.AddChild(Sh); Sh.Start(m); _it = Script(m.Arg("scene", "menu"));
     }
-    public void Frame(double dt) { if ((_w -= (float)dt) > 0) return; try { if (_it.MoveNext()) { _w = _it.Current; return; } } catch (Exception e) { GD.PushError(e.ToString()); _bad++; } GD.Print(_bad == 0 ? "界面测试通过" : $"界面测试有 {_bad} 处不对"); foreach (var s in _log) GD.Print("  " + s); _w = 1e9f; GetTree().Quit(_bad > 0 ? 1 : 0); }
+    public void Frame(double dt) { if ((_w -= (float)dt) > 0) return; try { if (_it.MoveNext()) { _w = _it.Current; return; } } catch (Exception e) { GD.PushError(e.ToString()); _bad++; }
+        // 没挂在树上又没释放的节点就是漏了；列出来好找
+        int orp = (int)Performance.GetMonitor(Performance.Monitor.ObjectOrphanNodeCount); Ok(orp == 0, $"没有漏掉的节点（{orp} 个）"); if (orp > 0) PrintOrphanNodes(); GD.Print(_bad == 0 ? "界面测试通过" : $"界面测试有 {_bad} 处不对"); foreach (var s in _log) GD.Print("  " + s); _w = 1e9f; GetTree().Quit(_bad > 0 ? 1 : 0); }
     void Ok(bool b, string t) { _log.Add((b ? "对  " : "不对  ") + t); if (!b) _bad++; }
 
     // 真鼠标要是停在窗口上会来捣乱：不是自己发的就吞掉，再把假鼠标放回原处

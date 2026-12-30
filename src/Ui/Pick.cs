@@ -15,7 +15,7 @@ public partial class ArmyPane : PanelContainer
 
     public ArmyPane(bool pickNat)
     {
-        _pickNat = pickNat; AddThemeStyleboxOverride("panel", Look.Box(Look.Deep)); var v = this.Add(Look.Col(0)); v.AddChild(_head); var h = _head.Add(Look.Col(7)); h.AddChild(_title); if (pickNat) h.AddChild(_nat); var m = v.Add(Look.Margin(14, 9, 14, 6)).Add(Look.Col(7)); var r = m.Add(Look.Row(8)); r.AddChild(_money); r.AddChild(Look.Push()); r.AddChild(_num); m.AddChild(_bar); m.AddChild(_pre); var sc = v.Add(Look.Scroll()); sc.Fill(true, true); sc.Add(Look.Margin(6, 0, 6, 8).Fill()).Add(_list.Fill());
+        _pickNat = pickNat; AddThemeStyleboxOverride("panel", Look.Box(Look.Deep)); var v = this.Add(Look.Col(0)); v.AddChild(_head); var h = _head.Add(Look.Col(7)); h.AddChild(_title); h.AddChild(_nat); _nat.Visible = pickNat; var m = v.Add(Look.Margin(14, 9, 14, 6)).Add(Look.Col(7)); var r = m.Add(Look.Row(8)); r.AddChild(_money); r.AddChild(Look.Push()); r.AddChild(_num); m.AddChild(_bar); m.AddChild(_pre); var sc = v.Add(Look.Scroll()); sc.Fill(true, true); sc.Add(Look.Margin(6, 0, 6, 8).Fill()).Add(_list.Fill());
     }
     public void Set(SideCfg s, int budget, string foe, string[] no)
     {
