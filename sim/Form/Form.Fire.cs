@@ -78,10 +78,8 @@ public sealed partial class FormBrain
         {
             var a = new Vector3(M.X[m], M.Y[m] + W.MuzzleY, M.Z[m]);
             var b = new Vector3(M.X[j], M.Y[j] + 1.1f, M.Z[j]);
-            // 两队中心连线没挡住，个别枪手仍可能瞄着前队的侧翼。近处保留扇面检查，
-            // 远处只看实际枪口到瞄点的直线，和直射炮一样查到 100 米，散布后仍能误伤。
-            if (!B.Phys.Clear(m, a, b) || Gun && !B.Phys.Clear(m, Muzzle(m, W),
-                new(M.X[j], M.Y[j] + AimHeight(j), M.Z[j]), 0, 100))
+            // 弓弩只看跟前有没有人，有就改成吊射。火枪按误伤的机会算（Phys.Risk）：前头隔着一队、贴着友军边上、和敌人搅在一起都不放，本队前两排不算
+            if (!Gun ? !B.Phys.Clear(m, a, b) : B.Phys.Risk(m, Muzzle(m, W), new(M.X[j], M.Y[j] + AimHeight(j), M.Z[j]), W, W.Pa * P.PaK * (1 - .75f * M0.Clamp01(u.Sup / 100)), W.Sa * P.SaK, M.Mnt[j] == Mount.Foot ? 1.7f : 2.2f, mates: 0, back: 20).Bad)
             {
                 if (Bow) high = true;
                 else { M.Tm[m] = .4f; return; }

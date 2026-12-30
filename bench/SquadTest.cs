@@ -10,13 +10,13 @@ using Era.Sim;
 
 namespace Era.Bench;
 
-// 近现代步兵小队的测试：squadtest info|duel|fire|cover|trench|storm|charge|tank|speed [键=值…]
-public static class SquadTest
+// 近现代步兵小队的测试：squadtest info|duel|fire|cover|trench|storm|charge|tank|speed|stride|lane [键=值…]
+public static partial class SquadTest
 {
     static Dictionary<string, string> _o; static string G(string k, string d) => _o.GetValueOrDefault(k, d); static int Gi(string k, int d) => int.Parse(G(k, d.ToString())); static string[] Gs(string k, string d) => G(k, d).Split(',', StringSplitOptions.RemoveEmptyEntries); static string P(double v) => double.IsFinite(v) ? $"{v * 100:0}%" : "—";
     public static int Run(string[] a)
     {
-        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "trace" => Trace(), "fire" => Fire(), "cover" => Hide(), "trench" => TrenchT(), "storm" => StormT(), "charge" => ChargeT(), "tank" => TankT(), "speed" => Speed(), "orders" => Orders(), "soak" => Soak(), "air" => AirT(), "dug" => Dug(), "walk" => WalkT(), "flame" => FlameT(), "pill" => PillT(), "rout" => RoutT(), _ => 1 };
+        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "trace" => Trace(), "fire" => Fire(), "cover" => Hide(), "trench" => TrenchT(), "storm" => StormT(), "charge" => ChargeT(), "tank" => TankT(), "speed" => Speed(), "orders" => Orders(), "soak" => Soak(), "air" => AirT(), "dug" => Dug(), "walk" => WalkT(), "flame" => FlameT(), "pill" => PillT(), "rout" => RoutT(), "stride" => StrideT(), "lane" => LaneT(a.Skip(1).Where(s => !s.Contains((char)61)).ToArray()), _ => 1 };
     }
 
     // ---- 摆场子 ----

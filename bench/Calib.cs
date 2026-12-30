@@ -26,11 +26,12 @@ public static partial class Calib
     {
         var o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); string G(string k, string d) => o.GetValueOrDefault(k, d);
         if (a.FirstOrDefault() == "series") return Series(o);
+        if (a.FirstOrDefault() == "friend") return Friend(o);
         OutDir = G("out", Path.Combine(Paths.Data, "local", "calib")); Directory.CreateDirectory(OutDir);
         var eras = G("era", "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(); int n = int.Parse(G("n", "8"));
         return (a.Length > 0 ? a[0] : "") switch { "battle" => Battles(eras, G("map", ""), G("seed", "1").Split(',').Select(int.Parse).ToHashSet(), n, int.Parse(G("max", "999"))), "duel" => Duels(eras, G("mode", "rush,fire,att").Split(',').ToHashSet(), n, int.Parse(G("step", "1"))), "base" => Base(), _ => Usage() };
     }
-    static int Usage() { Console.WriteLine("calib battle|series|duel|base [era=] [seed=] [mode=] [n=] [step=] [max=] [map=] [setup=] [count=] [out=]"); return 1; }
+    static int Usage() { Console.WriteLine("calib battle|series|duel|base|friend [era=] [seed=] [mode=] [n=] [step=] [max=] [map=] [setup=] [count=] [out=]"); return 1; }
 
     static IEnumerable<JsonElement> Rows(string pattern) { foreach (var f in Directory.GetFiles(Stat, pattern).OrderBy(f => f)) foreach (var e in JsonDocument.Parse(File.ReadAllBytes(f)).RootElement.EnumerateArray()) yield return e; }
     static float[] Nums(JsonElement e, string k) => e.GetProperty(k).EnumerateArray().Select(v => v.GetSingle()).ToArray();

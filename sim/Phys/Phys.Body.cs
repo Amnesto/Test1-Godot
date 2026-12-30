@@ -110,4 +110,44 @@ public sealed partial class Phys
         }
         return true;
     }
+
+    // 开火前估误伤：一颗子弹会碰到自己人的机会 Own、碰到靶子的机会 Foe。真瞄着的那一份 pa 散得窄，其余的散得宽、还偏高；人按半米宽、各种姿势的高低，弹道按微微往下弯的线，一直看到靶子后面十几到几十米。
+    // 所以枪口跟前的、正好在线上的人才挡枪；远处散布再宽，落到一个站在边上的人身上也只有千分之几。Core：最险的那个人被瞄准的那几发打中的机会是靶子的几倍；Side：他在线的左边（正）还是右边；At：他离枪口多远；V：他走得多快
+    public struct Fear
+    {
+        public float Own, Foe, Core, Top, Side, At, V;
+        // 不打的线：一颗误伤的机会超过千分之八、再加上打中靶子机会的一成半；连发的一扣好几颗，千分之八要除以颗数的平方根。或者有自己人差不多和靶子一样正在准星底下。Calm 严一些，挪步找地方时用
+        const float T0 = .008f, K1 = .15f, K2 = .5f; public float Lim; public Fear(int per) { Lim = T0 / MathF.Sqrt(Math.Max(1, per)); } public readonly bool Bad => Own > Lim + K1 * Foe || Core > K2; public readonly bool Calm => Own < .6f * Lim + .5f * K1 * Foe && Core < .6f * K2;
+    }
+    // sa 瞄准的误差（弧度），tall 靶子露出来多高，rise 没瞄准的上下散布是左右的几成（架着的机枪一半），wide 往两边看多远（米），mates 同队四米以内的人偏出多少就算让开了（密集横队 0：前排蹲着、侧身让枪），back 最多看到靶子后面几米（打密集横队时子弹多半让前头的敌人挡下了，看二十米）
+    public Fear Risk(int man, Vector3 from, Vector3 to, WeaponDef w, float pa, float sa, float tall = 1.6f, float rise = 1, bool rule4 = true, float wide = 2.6f, float mates = .3f, float back = 60)
+    {
+        var f = new Fear(w.Per); var M = B.M; var g = B.Grid; int un = M.Un[man]; byte fac = B.Units[un].Fac; float dx = to.X - from.X, dz = to.Z - from.Z, L = MathF.Max(.3f, M0.Hyp(dx, dz)), ex = dx / L, ez = dz / L, sl = (to.Y - from.Y) / L, end = L + MathF.Min(back, 14 + .5f * L), drop = w.Ammo.V0 > 30 ? C.Grav / (1.5f * w.Ammo.V0 * w.Ammo.V0) : 0, s1 = MathF.Sqrt(sa * sa + w.Sm * w.Sm), su = MathF.Max(w.Su, sa), s2 = MathF.Sqrt(su * su + w.Sm * w.Sm); pa = M0.Clamp01(pa);
+        float hit = Over(0, .25f, -tall * .5f, tall * .5f, s1 * L); f.Foe = pa * hit + (1 - pa) * Over(0, .25f, -tall * .5f - .05f * L, tall * .5f - .05f * L, s2 * L, rise); hit = 1 / MathF.Max(.02f, hit);
+        bool xx = MathF.Abs(ex) >= MathF.Abs(ez); float u0 = xx ? from.X : from.Z, v0 = xx ? from.Z : from.X, eu = xx ? ex : ez, ev = xx ? ez : ex, tilt = ev / eu; int c0 = Slot(u0), c1 = Slot(u0 + eu * end), step = c1 >= c0 ? 1 : -1; for (int c = c0; ; c += step)
+        {
+            float a0 = Math.Clamp((c * Grid.S + Grid.O - u0) / eu, 0, end), a1 = Math.Clamp(((c + 1) * Grid.S + Grid.O - u0) / eu, 0, end); if (a0 > a1) (a0, a1) = (a1, a0); float r = (a0 > 40 ? .5f + 1.6f * s1 * a1 : wide) + .9f, va = v0 + ev * a0, vb = v0 + ev * a1; if (va > vb) (va, vb) = (vb, va); r *= 1 + .42f * MathF.Abs(tilt); int d0 = Slot(va - r), d1 = Slot(vb + r); for (int d = d0; d <= d1; d++) foreach (int j in g.At(xx ? d * Grid.W + c : c * Grid.W + d))
+                {
+                    if (j == man || M.Alive[j] != 1) continue; float rx = M.Px[j] - from.X, rz = M.Pz[j] - from.Z, al = rx * ex + rz * ez; if (al < .15f || al > end) continue; float la = rx * ez - rz * ex, a = MathF.Abs(la), reach = al > 40 ? .5f + 1.6f * s1 * al : wide; if (a > reach + 1.4f) continue; var q = B.Units[M.Un[j]]; if (q.Fac != fac && B.Foe(fac, q.Fac)) continue;
+                    float vl = M.Vx[j] * ez - M.Vz[j] * ex; if (MathF.Abs(vl) > .4f) { float l2 = la + vl * .35f; a = l2 * la < 0 ? 0 : MathF.Min(a, MathF.Abs(l2)); }                     // 正往线上走的，按三分之一秒后算
+                    if (a > reach) continue; float hi = M.Mnt[j] != Mount.Foot ? 2.5f : M.Sta[j] switch { Pose.Prone => .35f, Pose.Crouch => 1.05f, _ => 1.75f }, y0 = M.Py[j] - (from.Y + sl * al + drop * al * (L - al)), y1 = y0 + hi, hw = M.Mnt[j] == Mount.Foot ? .25f : .6f, p, core;
+                    if (rule4 && M.Un[j] == un && rx * rx + rz * rz < 16) { if (a >= mates || y1 < -.1f || y0 > .1f) continue; p = .5f; core = 0; }                                                // 同一个班挨着的会让开，除非枪口正顶着他后背
+                    else
+                    {
+                        if (MathF.Abs(al - L) < 2.2f && a < 2.2f) a = MathF.Max(0, a - .6f);                                                                                         // 正和靶子扭在一起，站不住位置
+                        float k = M.In[j] >= 0 && M.In[j] != M.In[man] ? .3f : 1; core = Over(a, hw, y0, y1, s1 * al) * k; p = pa * core + (1 - pa) * k * Over(a, hw, y0 - .05f * al, y1 - .05f * al, s2 * al, rise); core *= hit;
+                    }
+                    f.Own += p; if (core > f.Core) f.Core = core; if (p > f.Top) { f.Top = p; f.Side = la; f.At = al; f.V = M0.Hyp(M.Vx[j], M.Vz[j]); }
+                }
+            if (c == c1) break;
+        }
+        // 自己这边的车：打不坏，可也挡子弹
+        foreach (var u in Hulks()) { var h = u.Veh; if (h == null || u.Fac != fac && B.Foe(fac, u.Fac)) continue; float rx = h.X - from.X, rz = h.Z - from.Z, al = rx * ex + rz * ez; if (al < 0 || al > end) continue; float a = MathF.Abs(rx * ez - rz * ex); if (a > 6 + h.Hl) continue; float t = h.Dir - MathF.Atan2(ex, ez), hw = MathF.Abs(MathF.Cos(t)) * h.Hw + MathF.Abs(MathF.Sin(t)) * h.Hl; if (a > hw + wide || M0.Hyp(rx, rz) < h.Hw) continue; float y0 = h.Y - (from.Y + sl * al + drop * al * (L - al)), core = Over(a, hw, y0, y0 + 2 * h.Hh, s1 * al), p = .1f * (pa * core + (1 - pa) * Over(a, hw, y0 - .05f * al, y0 + 2 * h.Hh - .05f * al, s2 * al, rise)); f.Own += p; if (core * hit > f.Core && al < L + 6) f.Core = core * hit; if (p > f.Top) { f.Top = p; f.Side = rx * ez - rz * ex; f.At = al; f.V = MathF.Abs(h.Sp); } }
+        return f;
+    }
+    static int Slot(float v) => Math.Clamp((int)((v - Grid.O) * .25f), 0, Grid.W - 1);
+    // 散布 s 米的一颗，落在横向 a±hw、纵向 y0…y1 这块里的机会
+    static float Over(float a, float hw, float y0, float y1, float s, float rise = 1) { s = 1 / MathF.Max(.03f, s); float x = Cum((a + hw) * s) - Cum((a - hw) * s); s /= rise; return x < 1e-5f ? 0 : x * (Cum(y1 * s) - Cum(y0 * s)); }
+    static float Cum(float x) => x > 5 ? 1 : x < -5 ? 0 : 1 / (1 + MathF.Exp(-x * (1.5976f + .07056f * x * x)));                                                                            // 正态分布，差不到万分之二
+    sealed class Fleet { public int N; public Unit[] U; } Fleet _fleet; Unit[] Hulks() { var h = _fleet; if (h == null || h.N != B.Units.Count) _fleet = h = new Fleet { N = B.Units.Count, U = B.Units.FindAll(u => u.Cls == Cls.Veh).ToArray() }; return h.U; }   // 场上的车。两个线程同时建也一样
 }

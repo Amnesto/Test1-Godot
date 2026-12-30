@@ -60,7 +60,7 @@ public sealed partial class SquadBrain
         for (int i = O; i < O + N0; i++) if (Up(i)) { var s = S[i - O]; M.X[i] = s.Gx; M.Z[i] = s.Gz; M.Dir[i] = MathF.Atan2(s.Fx, s.Fz); if (s.Slot >= 0 && Cv.From(s.Slot) == Cover.Src.House && (Cv.S[s.Slot].K is CovK.Win or CovK.Post)) { M.In[i] = (short)Cv.S[s.Slot].Ref; M.Rm[i] = Cv.S[s.Slot].Room; M.Fl[i] = Cv.Floor(s.Slot); } Arrive(i, s); }
     }
     void Claim(int i, int slot, float tx, float tz) { var s = S[i - O]; Cv.Take(slot, i); s.Slot = slot; Cv.Pos(slot, tx, tz, out s.Gx, out s.Gz, out s.Fx, out s.Fz); if (s.Fx == 0 && s.Fz == 0) { s.Fx = tx; s.Fz = tz; } s.On = false; if (s.Pass == 0) s.W?.Clear(-1); }
-    void Arrive(int i, Sol s) { s.On = true; s.Stk = 0; s.Try = 0; s.Mp = null; M.Up[i] = 0; }
+    void Arrive(int i, Sol s) { s.On = true; s.Hx = s.Gx; s.Hz = s.Gz; s.Aside = false; s.Stk = 0; s.Try = 0; s.Mp = null; M.Up[i] = 0; }
 
     // 出发去 (x,z)：先定好到了以后的位置，再找路。能走战壕就走战壕
     void Go(float x, float z, float dir, bool run, bool charge = false, bool look = false, float r = -1, bool houses = true)

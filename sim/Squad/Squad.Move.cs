@@ -27,7 +27,7 @@ public sealed partial class SquadBrain
             else if (U.Low && !U.Run && !_trp && !U.Charge && Mode == 0 && _path != null && !s.Trn && ds > 6 && !Wired(M.X[i], M.Z[i]) && ((i - O) & 1) != _bd) go = false; // 交替跃进：轮到另一半
             if (_rush && !U.Charge && !U.Run && !s.Trn && ds > 12) go = false;                   // 敌人冲到跟前了：站住打
         }
-        if (go && Advance(i, s, rout, dp)) return; M.V[i] = 0; Stay(i, s, dp);
+        if (s.Aside && Sidle(i, s, go)) return; if (go && Advance(i, s, rout, dp)) return; M.V[i] = 0; Stay(i, s, dp);
     }
     bool Wired(float x, float z) { var w = L.Wire; if (w == null) return false; int i = (int)MathF.Floor((x + 600) / 2), j = (int)MathF.Floor((z + 600) / 2); return i >= 0 && j >= 0 && i < LandData.WN && j < LandData.WN && w[j * LandData.WN + i] != 0; }
     // 位子在屋里、人还在外头：先去门口。返回那个口子
@@ -76,7 +76,7 @@ public sealed partial class SquadBrain
         Pos(i, p); if (Shifting(i) && !rout) { M.V[i] = 0; Act(i, Do.Idle); M.WalkT[i] = -1; return true; }
         // 前头挡着自己人就往旁边让
         float st = MathF.Min(sp * DT, last ? MathF.Max(.02f, d) : sp * DT); if (!_trp) { float push = 0; foreach (int j in B.Grid.Around(x, z, 1.3f)) { if (j == i || M.Alive[j] == 0) continue; float rx = M.Px[j] - x, rz = M.Pz[j] - z, e = M0.Hyp(rx, rz); if (e > 1.25f || e < .01f || rx * ux + rz * uz < .1f) continue; push += (ux * rz - uz * rx > 0 ? -1 : 1) * (1.25f - e) * .9f; } if (push != 0) { push = Math.Clamp(push, -.9f, .9f); float hx = ux - uz * push, hz = uz + ux * push, l = M0.Hyp(hx, hz); ux = hx / l; uz = hz / l; } }
-        float mv = M0.Hyp(x - M.Px[i], z - M.Pz[i]); M.X[i] = x + ux * st; M.Z[i] = z + uz * st; M.V[i] = st / DT; Face2(i, MathF.Atan2(ux, uz), p == Pose.Prone ? 2.2f : 7);
+        if (s.DrT > t && !_trp && p == Pose.Stand) Drift(i, s, x, z, ref ux, ref uz); M.X[i] = x + ux * st; M.Z[i] = z + uz * st; M.V[i] = st / DT; float hd = s.Hd = MathF.Atan2(ux, uz); if (M.WalkT[i] >= 0 && p == Pose.Stand) { float q = M0.Wrap(M.WalkA[i] - hd); hd += q > TwL ? MathF.Min(.45f, q - TwL) : q < TwR ? MathF.Max(-.55f, q - TwR) : 0; } Face2(i, hd, p == Pose.Prone ? 2.2f : 7);
         // 五秒没靠近下一个拐点、或者挤着不动，算走不通，自己找路；试过六次就地算到位，别拖着全班干等
         float moved = M0.Hyp(M.Vx[i], M.Vz[i]); if (d < s.Best - .5f) { s.Best = d; s.BestT = t; } bool lost = t - s.BestT > 5 && s.Best < 1e8f && !_trp && !s.Trn; if (s.Best > 1e8f) s.BestT = t; if (moved < sp * .3f && t - s.Ab > .3f || lost) { s.Stk += DT; if (s.Stk > 1.6f || lost) { s.Stk = 0; s.Best = 1e9f; s.BestT = t; if (++s.Try <= 6) s.Ask = true; else if (!rout) { s.Slot = -1; s.Gx = M.X[i]; s.Gz = M.Z[i]; Arrive(i, s); return false; } } } else s.Stk = MathF.Max(0, s.Stk - DT * .5f);
         Act(i, sp > 2.2f && p == Pose.Stand ? Do.Run : Do.March); M.Up[i] = 0; if (!rout) { M.Tm[i] -= DT; s.Exp = p == Pose.Stand && U.Will; } return true;                            // Exp：能边走边打的到 Act 里再看
