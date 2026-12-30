@@ -17,8 +17,11 @@ public static class CrewTest
     static readonly GameDb Db = GameDb.Get; static readonly PhysDb Ph = PhysDb.Get;
     public static int Run(string[] a)
     {
-        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "mg" => MgT(), "zone" => Zone1(), "gun" => GunT(), "set" => SetT(), _ => 1 };
+        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); Tune(); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "mg" => MgT(), "zone" => Zone1(), "gun" => GunT(), "set" => SetT(), _ => 1 };
     }
+
+    // 试校准系数：cal=迫击炮.SaK=1.5,xd_88.ReloadK=1.2（类名或者兵种号），临时乘在 phys/kinds.json 的结果上
+    static void Tune() { foreach (string s in Gs("cal", "")) { var p = s.Split('.', 2); var q = p[1].Split('='); float x = float.Parse(q[1], System.Globalization.CultureInfo.InvariantCulture); foreach (var k in Db.Kinds) if (k.Id == p[0] || k.Modern && What(k.Id) == p[0]) { var v = Ph.Of(k); switch (q[0]) { case "SaK": v.SaK *= x; break; case "PaK": v.PaK *= x; break; case "ReloadK": v.ReloadK *= x; break; case "CasK": v.CasK *= x; break; case "SupK": v.SupK *= x; break; default: throw new ArgumentException(s); } } } }
 
     // ---- 摆场子 ----
     static readonly (string id, float x, float z) Flat = ("阿拉曼", 450, 150);
