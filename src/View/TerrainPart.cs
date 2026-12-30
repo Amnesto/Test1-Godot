@@ -87,7 +87,7 @@ public sealed partial class TerrainPart : IPart
     {
         var o = new List<float>(); void Band(Polyline l, float w, float paved, float kind, float R)
         {
-            for (int i = 0; i + 1 < l.N; i++) { Span<float> v = stackalloc float[8]; for (int e = 0; e < 2; e++) { int q = i + e, a = Math.Max(0, q - 1), b = Math.Min(l.N - 1, q + 1); float vx = l.X[b] - l.X[a], vz = l.Z[b] - l.Z[a], n = MathF.Max(MathF.Sqrt(vx * vx + vz * vz), 1e-6f); for (int k = 0; k < 2; k++) { float sg = k * 2 - 1; v[e * 4 + k * 2] = l.X[q] - vz / n * sg * R; v[e * 4 + k * 2 + 1] = l.Z[q] + vx / n * sg * R; } } ReadOnlySpan<int> tri = [0, 1, 2, 1, 3, 2]; foreach (int t in tri) { o.Add(v[t * 2]); o.Add(v[t * 2 + 1]); o.Add(0); o.Add(0); o.Add((t & 1) == 0 ? -R : R); o.Add(w); o.Add(paved); o.Add(kind); } }
+            Span<float> v = stackalloc float[8]; for (int i = 0; i + 1 < l.N; i++) { for (int e = 0; e < 2; e++) { int q = i + e, a = Math.Max(0, q - 1), b = Math.Min(l.N - 1, q + 1); float vx = l.X[b] - l.X[a], vz = l.Z[b] - l.Z[a], n = MathF.Max(MathF.Sqrt(vx * vx + vz * vz), 1e-6f); for (int k = 0; k < 2; k++) { float sg = k * 2 - 1; v[e * 4 + k * 2] = l.X[q] - vz / n * sg * R; v[e * 4 + k * 2 + 1] = l.Z[q] + vx / n * sg * R; } } ReadOnlySpan<int> tri = [0, 1, 2, 1, 3, 2]; foreach (int t in tri) { o.Add(v[t * 2]); o.Add(v[t * 2 + 1]); o.Add(0); o.Add(0); o.Add((t & 1) == 0 ? -R : R); o.Add(w); o.Add(paved); o.Add(kind); } }
         }
         foreach (var r in L.Roads) Band(r.L, r.W, r.K == "pave" ? 1 : 0, 0, r.W + 8); foreach (var l in L.Lines) Band(l.L, l.W > 0 ? l.W : 2, 0, l.K switch { "h" => .35f, "c" => .6f, "y" => .8f, _ => 1 }, 9); _line = o.ToArray();
         // 远景图上的河
