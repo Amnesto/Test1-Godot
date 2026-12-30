@@ -73,17 +73,17 @@ void vertex() { vP = VERTEX; vN = NORMAL; vG = VERTEX.xz; }
 
 #ifndef SHADE
 // 一层贴图：两个尺度叠起来打散重复，凑近了再叠一层更细的。FD 远近，FN 贴近，CH 底色越灰杂色压得越狠（不然草叶间的泥点会泛紫）
-vec3 det3(int l, vec2 p, float s, vec2 w, float sat, vec2 PX, vec2 PY, float FD, float FN, float FB, float CH) {
-	const mat2 R = mat2(vec2(.799, .602), vec2(-.602, .799)); vec3 a = textureGrad(lc, vec3(p / s + w, float(l)), PX / s, PY / s).rgb / mn[l]; float s2 = s * 3.7, bl = mix(1., 5., FD) / s2; vec3 b = textureGrad(lc, vec3(R * p / s2 + w * .6 + .37, float(l)), R * PX * bl, R * PY * bl).rgb / mn[l], d = mix(b, a * .7 + b * .3, FD); // 大的一层凑近了要糊掉，不然是一米长的草叶
+vec3 det3(int l, vec2 p, float s, vec2 w, float sat, vec2 PX, vec2 PY, float FD, float FN, float FB, float CH, float BL) {
+	const mat2 R = mat2(vec2(.799, .602), vec2(-.602, .799)); vec3 a = textureGrad(lc, vec3(p / s + w, float(l)), PX / s, PY / s).rgb / mn[l]; float s2 = s * 3.7, bl = BL / s2; vec3 b = textureGrad(lc, vec3(R * p / s2 + w * .6 + .37, float(l)), R * PX * bl, R * PY * bl).rgb / mn[l], d = mix(b, a * .62 + b * .38, FD); // 大的一层只在眼前糊掉，不然是一米长的草叶；中距离的颗粒全靠它
 	if (FN > .01) { float s3 = s / 4.3; vec3 e = textureGrad(lc, vec3(vec2(p.y, -p.x) / s3 + .19, float(l)), vec2(PX.y, -PX.x) / s3, vec2(PY.y, -PY.x) / s3).rgb / mn[l]; d *= mix(vec3(1.), .45 + .55 * clamp(e, .2, 2.2), FN); }
-	else { vec3 e = textureLod(lc, vec3(R * p.yx / (s * 13.) + .61, float(l)), 5.2).rgb / mn[l]; d *= mix(1., clamp(1. + (dot(e, vec3(.333)) - 1.) * 1.3, .6, 1.5), FB); } // 远处看得出三米一格的重复，叠一层糊掉的大块明暗盖住
+	else { vec3 e = textureLod(lc, vec3(R * p.yx / (s * 13.) + .61, float(l)), 5.2).rgb / mn[l]; d *= mix(1., clamp(1. + (dot(e, vec3(.333)) - 1.) * .65, .7, 1.4), FB); } // 远处看得出三米一格的重复，叠一层糊掉的大块明暗盖住
 	return mix(vec3(dot(d, vec3(.333))), d, sat * CH);
 }
 vec2 nrm(int l, vec2 p, float s, vec2 w, vec2 PX, vec2 PY, float FN) {
 	vec2 n = textureGrad(ln, vec3(p / s + w, float(l)), PX / s, PY / s).xy * 2. - 1.; if (FN > .01) { vec2 e = textureGrad(ln, vec3(vec2(p.y, -p.x) * 4.3 / s + .19, float(l)), vec2(PX.y, -PX.x) * 4.3 / s, vec2(PY.y, -PY.x) * 4.3 / s).xy * 2. - 1.; n += vec2(-e.y, e.x) * .7 * FN; } return n;
 }
 float lum(vec3 c) { return dot(c, vec3(.333)); }
-#define DET(l, p, s, w, sat) det3(l, p, s, w, sat, PX, PY, FD, FN, FB, CH)
+#define DET(l, p, s, w, sat) det3(l, p, s, w, sat, PX, PY, FD, FN, FB, CH, BL)
 #define NRM(l, p, s, w) nrm(l, p, s, w, PX, PY, FN)
 
 void fragment() {
@@ -104,7 +104,7 @@ void fragment() {
 #endif
 	float dirt = clamp(m.g + W.r * .72 * (1. - snw * .4) + W.g, 0., 1.), cob = smoothstep(.20, .48, m.b), crop = m.r * (1. - W.r);
 	float FD = 1. - smoothstep(120., 700., dist), FB = smoothstep(34., 130., dist) * .8, FN = 1. - smoothstep(9., 34., dist), fn = 1. - smoothstep(60., 320., dist); vec2 w = (textureLod(g_noise, p / 60., 4.5).rg - .5) * .8; float big = textureLod(g_noise, p / 210., 0.).g * .5 + textureLod(g_noise, p / 37., 0.).b * .5; mac = mix(vec3(lum(mac)), mac, 1.10) * GAL * (.80 + .40 * big);
-	float CH; { float hi = max(mac.r, max(mac.g, mac.b)), lo = min(mac.r, min(mac.g, mac.b)); CH = smoothstep(.12, .42, (hi - lo) / max(hi, .001)); }
+	float CH, BL = mix(5., 1., smoothstep(18., 52., dist)); { float hi = max(mac.r, max(mac.g, mac.b)), lo = min(mac.r, min(mac.g, mac.b)); CH = smoothstep(.12, .42, (hi - lo) / max(hi, .001)); }
 	vec3 dg = pow(max(DET(0, p, 3.1, w, .5), 0.), vec3(1.55)), a = mac * mix(vec3(1.), clamp(dg, .2, 2.6), .85 * FD + .15); vec2 nb = FD > .01 ? NRM(0, p, 3.1, w) * .9 : vec2(0.); float ro = .93, hg = lum(dg);
 	// 翻土、踩踏
 	float dk = smoothstep(.25, .75, dirt + (hg - 1.) * -.25 + (big - .5) * .5); if (dk > .004) {
@@ -115,7 +115,7 @@ void fragment() {
 	float rs = m.a * 2. - 1., ra = abs(rs); if (ra > .04) { vec2 q = fuv(p); float k = (rs > 0. ? q.y : q.x) * 4.6 + textureLod(g_noise, p / 14., 0.).r * 1.6, fw = fwidth(k), fa = (1. - smoothstep(.7, 2.6, fw)) * ra * (1. - W.r * .7), s = sin(k); a *= 1. - fa * (.20 - .24 * s); vec2 dir = rs > 0. ? vec2(.1197, .9928) : vec2(.9928, -.1197); nb -= dir * cos(k) * fa * .42; }
 	if (L.r > .01) { float k = smoothstep(.2, .7, L.r + (lum(dg) - 1.) * .2); a = mix(a, mac * DET(3, p, 2.4, w, .75), k); nb = mix(nb, NRM(3, p, 2.4, w), k); }
 	if (L.a > .01) { float k = smoothstep(.15, .75, L.a + (big - .5) * .6), sc = snw > .01 ? 4.2 : 3.0; vec3 ds = DET(6, p, sc, w, .5); a = mix(a, mac * mix(ds, vec3(1.), snw * .55), k); nb = mix(nb, NRM(6, p, sc, w) * mix(1.1, .55, snw), k); ro = mix(ro, mix(.9, .62, snw), k); }
-	if (L.g > .01) { vec3 dr = det3(4, p, 5.2, w * .4, .55, PX, PY, FD * (1. - .85 * smoothstep(70., 260., dist)), FN, FB, CH); /* 岩石花纹大，远了最容易看出一格一格 */ float k = smoothstep(.25, .62, L.g + (lum(dr) - 1.) * .35); a = mix(a, mac * dr, k); nb = mix(nb, NRM(4, p, 5.2, w * .4) * 1.5, k); ro = mix(ro, .82, k); dk *= 1. - k; }
+	if (L.g > .01) { vec3 dr = det3(4, p, 5.2, w * .4, .55, PX, PY, FD * (1. - .85 * smoothstep(70., 260., dist)), FN, FB, CH, BL); /* 岩石花纹大，远了最容易看出一格一格 */ float k = smoothstep(.25, .62, L.g + (lum(dr) - 1.) * .35); a = mix(a, mac * dr, k); nb = mix(nb, NRM(4, p, 5.2, w * .4) * 1.5, k); ro = mix(ro, .82, k); dk *= 1. - k; }
 	if (L.b > .01) { vec3 dp = DET(5, p, 2.2, w * .5, .7); float k = smoothstep(.2, .6, L.b + (lum(dp) - 1.) * .3); a = mix(a, mac * dp, k); nb = mix(nb, NRM(5, p, 2.2, w * .5) * 1.2, k); ro = mix(ro, .7, k); dk *= 1. - k; }
 	if (cob > .01) { vec3 dc = DET(2, p, 2.6, vec2(0.), .7); a = mix(a, mac * dc * mix(.85, 1.1, big), cob); nb = mix(nb, NRM(2, p, 2.6, vec2(0.)) * 1.1, cob); ro = mix(ro, .66, cob); }
 	float cg = smoothstep(.12, .5, crop); a *= mix(1., .76, cg * fn);
