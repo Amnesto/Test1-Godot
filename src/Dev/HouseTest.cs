@@ -15,13 +15,21 @@ namespace Era.Dev;
 //   act=时刻:动作:参数;…   动作：
 //     hit:房号,面,板号[,板还剩几成,洞半径]   fall:房号,面,板号   roof:房号[,还剩几成]   raze:房号   fire:房号[,每秒烧多少]   core:房号,列号,外剩,内剩
 //     fort:院子号,面,板号,剩   pill:碉堡号,还剩血   cut:x,z,半径   stake:盒子号（木栅倒）   gap:x,z,半径（矮墙、栅栏开口）   smash:房号（整面打烂）
+//   more=map=m031 house=28+map=m058 house=1 …：拍完一套接着换下一套（加号隔开，空格分参数；没写的键沿用默认），不用重开程序，顺便查放没放干净
 //   house=房号 dist=米 az=度 el=度：机位绕着这座房子摆；fort= pill= 同理
 public sealed class HouseTest : IDev
 {
     Main _m; Stage _s; HousePart _p; readonly List<(float t, string k, string[] a)> _act = []; readonly List<(Vector3 e, Vector3 l)> _views = []; float[] _at = []; int _ai, _vi, _hold; string _out; readonly Dictionary<int, float> _burn = []; bool _bench;
 
     static float N(string s) => float.Parse(s, CultureInfo.InvariantCulture);
-    public void Start(Main m) { try { Open(m); } catch (Exception e) { GD.PrintErr(e); m.GetTree().Quit(1); } }
+    public void Start(Main m) { _more = new(m.Arg("more", "").Split('+', StringSplitOptions.RemoveEmptyEntries)); foreach (var k in new[] { "dev", "q", "far", "list" }) if (m.Args.TryGetValue(k, out var v)) _keep[k] = v; Try(m); }
+    Queue<string> _more; readonly Dictionary<string, string> _keep = []; void Try(Main m) { try { Open(m); } catch (Exception e) { GD.PrintErr(e); m.GetTree().Quit(1); } }
+    // 收掉这一套，开下一套
+    void Next()
+    {
+        _p.Unload(_s); _p = null; if (_more.Count == 0) { _m.GetTree().Quit(); return; } foreach (var c in _m.GetChildren()) if (c != _m.Cam) c.QueueFree(); _m.Args.Clear(); foreach (var (k, v) in _keep) _m.Args[k] = v; foreach (var q in _more.Dequeue().Split(' ', StringSplitOptions.RemoveEmptyEntries)) { int i = q.IndexOf('='); _m.Args[q[..i]] = q[(i + 1)..]; }
+        _act.Clear(); _views.Clear(); _burn.Clear(); _ai = _vi = _hold = 0; Try(_m); GC.Collect(); GD.Print($"显存 {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) / 1e6:F0} MB");
+    }
     void Open(Main m)
     {
         _m = m; var s = _s = new Stage { Root = m, Scenario = m.GetWorld3D().Scenario, Cam = m.Cam }; m.Cam.Fov = m.Num("fov", 40); s.Q.Level = (int)m.Num("q", 2); s.Q.Far = m.Num("far", 1); var file = System.IO.Path.Combine(Paths.Data, "land", m.Arg("map", "m094") + ".land"); s.Setup = new BattleSetup { MapFile = file }; s.Land = LandData.Load(file); s.Ground = new LandState(s.Land); s.Wind = new Vector3(2.2f, 0, .8f); s.Night = m.Num("night", 0); s.Snow = m.Num("snow", 0); s.Rain = m.Num("wet", 0);
@@ -64,7 +72,7 @@ public sealed class HouseTest : IDev
         _p.Frame(s); if (!shoot) return;
         // 拍照：停住时间，换机位，等几帧让切割、阴影到位
         if (_hold == 0) { if (_ai < _at.Length && s.T >= _at[_ai] && _p.Idle) { _hold = 1; _vi = 0; Look(); } return; }
-        if (++_hold < 7) return; _m.GetViewport().GetTexture().GetImage().SavePng($"{_out}{_ai}{(char)('a' + _vi)}.png"); _hold = 1; if (++_vi < Math.Max(1, _views.Count)) { Look(); return; } _hold = 0; if (++_ai >= _at.Length) { GD.Print(_p.Info); _p.Unload(_s); _p = null; _m.GetTree().Quit(); }
+        if (++_hold < 7) return; _m.GetViewport().GetTexture().GetImage().SavePng($"{_out}{_ai}{(char)('a' + _vi)}.png"); _hold = 1; if (++_vi < Math.Max(1, _views.Count)) { Look(); return; } _hold = 0; if (++_ai >= _at.Length) { GD.Print($"{_m.Arg("map", "")} {_p.Info}"); Next(); }
     }
     void Look() { if (_views.Count > 0) _m.Cam.LookAtFromPosition(_views[_vi].e, _views[_vi].l); }
 
