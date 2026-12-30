@@ -17,7 +17,7 @@ public partial class UiTest : Node, IDev
     public void Start(Main m)
     {
         M = m; _out = m.Arg("out", ProjectSettings.GlobalizePath("res://shots")); if (!m.Args.ContainsKey("real")) { Registry.Init(); Battle.Brains.Insert(0, (b, u) => new DemoBrain(b, u)); Battle.Mods.Add(b => new DemoJudge(b)); if (!m.Args.ContainsKey("land")) Loader.Extra = s => s.Add(new FakeLand()); }
-        if (m.Args.ContainsKey("scale")) Prefs.UiScale = (int)m.Num("scale", 0); Sh = new Shell(); m.AddChild(Sh); Sh.Start(m); _it = Script(m.Arg("scene", "menu"));
+        if (m.Args.ContainsKey("scale")) Prefs.UiScale = (int)m.Num("scale", 0); Sh = new Shell { Only = m.Args.ContainsKey("hand") ? -1 : Dev }; m.AddChild(Sh); Sh.Start(m); _it = Script(m.Arg("scene", "menu"));
     }
     public void Frame(double dt) { if ((_w -= (float)dt) > 0) return; try { if (_it.MoveNext()) { _w = _it.Current; return; } } catch (Exception e) { GD.PushError(e.ToString()); _bad++; } GD.Print(_bad == 0 ? "界面测试通过" : $"界面测试有 {_bad} 处不对"); foreach (var s in _log) GD.Print("  " + s); _w = 1e9f; GetTree().Quit(_bad > 0 ? 1 : 0); }
     void Ok(bool b, string t) { _log.Add((b ? "对  " : "不对  ") + t); if (!b) _bad++; }

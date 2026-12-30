@@ -103,9 +103,12 @@ public partial class Shell : CanvasLayer
         else if (Play != null) Play.Frame(dt); else BackStep(dt);
     }
     void After(double dt) => Play?.After(dt);
-    public override void _Notification(int what) { if (what == NotificationApplicationFocusOut && Play != null && !Test && GetWindow().Mode == Window.ModeEnum.Minimized) Play.Pause(true); }
+    public override void _Notification(int what) { if (what == NotificationWMMouseExit && Only < 0) Mouse = new Vector2(-1, -1); if (what == NotificationApplicationFocusOut && Play != null && !Test && GetWindow().Mode == Window.ModeEnum.Minimized) Play.Pause(true); }
+    // 鼠标位置自己记：GetMousePosition 问的是系统的真鼠标，注入输入的测试里会串。Only ≥ 0 时只认这个设备号
+    public int Only = -1; public Vector2 Mouse = new(-1, -1);
     public override void _Input(InputEvent e)
     {
+        if (Only >= 0 && e.Device != Only) return; if (e is InputEventMouse mm) Mouse = mm.Position;
         if (e is InputEventKey { Pressed: true, Echo: false } k) { if (k.Keycode == Key.Escape && _pops.Count > 0) { ClosePop(); GetViewport().SetInputAsHandled(); } else if (k.Keycode == Key.Escape && State is St.Skirmish or St.Brawl && k.Keycode == Key.Escape) { Menu(); GetViewport().SetInputAsHandled(); } else if (k.Keycode == Key.F11 || k.Keycode == Key.Enter && k.AltPressed) { Prefs.Window = Prefs.Window == 0 ? 1 : 0; Prefs.Save(); Prefs.ApplyWindow(GetWindow(), false); GetViewport().SetInputAsHandled(); } }
     }
     public override void _UnhandledInput(InputEvent e) { if (Play != null && State == St.Battle && _pops.Count == 0) Play.Input(e); }
