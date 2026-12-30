@@ -21,7 +21,7 @@ public sealed partial class SquadBrain
         internal void ResetAim() { Lx = float.NaN; Series = float.PositiveInfinity; Adj = 0; }
         public Arty(SquadBrain own, Kind k, PhysDb db)
         {
-            Own = own; K = k; F = db.GunOf(k); Kp = db.Of(k); P.Model = k.Model; Ags = k.Ags; Aag = k.Aag; Mg = k.Mg && !Aag; Mo = k.Mo; Lob = k.Lob || Mo; Msl = k.Msl != null; Heavy = Aag || !k.Mg && !Mo && !k.Hand; Nest = Mg || Msl; Range = Msl && F?.Msl != null ? F.Msl.R1 * 1.02f : k.Range; Near = Msl && F?.Msl != null ? F.Msl.R0 : k.Near;
+            Own = own; K = k; F = db.GunOf(k); Kp = db.Of(k); P.Model = k.GunKey ?? k.Model; Ags = k.Ags; Aag = k.Aag; Mg = k.Mg && !Aag; Mo = k.Mo; Lob = k.Lob || Mo; Msl = k.Msl != null; Heavy = Aag || !k.Mg && !Mo && !k.Hand; Nest = Mg || Msl; Range = Msl && F?.Msl != null ? F.Msl.R1 * 1.02f : k.Range; Near = Msl && F?.Msl != null ? F.Msl.R0 : k.Near;
             Turn = Mg ? 1.1f : Mo ? .5f : k.Hand ? .6f : .28f; Setup = Mg ? 2.2f : Mo ? 3 : 3.5f; Pack = Mg ? 1.2f : Mo ? 1.8f : 2; Walk = Mg ? 1.5f : Mo ? 1.6f : k.Lob ? .85f : 1.05f; Run = Mg ? 2.3f : Mo ? 2.4f : k.Hand ? 1.5f : Walk * 1.3f; Rounds = k.Mn > 0 ? k.Mn : k.Rk > 0 ? 6 : Ags ? 50 : Mg || Aag ? 160 : Mo ? 60 : 48; P.Light = !Heavy; if (Heavy) P.Team = T = Team.Of(k, F);
         }
     }

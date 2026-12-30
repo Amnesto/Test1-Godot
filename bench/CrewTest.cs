@@ -145,6 +145,7 @@ public static class CrewTest
                 b.Events.Clear();
             }
             float miss = M0.Hyp(g.X - gx, g.Z - gz);
+            ok &= g.Model == k.GunKey && System.IO.File.Exists(System.IO.Path.Combine(Paths.Data, "proc", $"gun_{g.Model}.prc")); // 画面按这个名字找炮的模型，填成炮手就会画出假人
             ok &= at > 0 && set > at && fire > set && a.Rounds < rounds && g.Set && !g.Moving && !g.Limbered && miss < 2 && g.Crew == u.N0;
             n++; if (!ok) bad++; Console.WriteLine($"{(ok ? "  " : "! ")}{k.Id,-7}{k.Label,-16} 停 {at,5:0.0} 架好 {set,5:0.0} 开火 {fire,5:0.0} 秒  炮离目的地 {miss:0.0} 米 组 {g.Crew} 人");
         }

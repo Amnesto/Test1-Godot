@@ -67,7 +67,7 @@ public partial class Main : Node3D
     public override void _Process(double dt)
     {
         if (_dead) return; if (Args.TryGetValue("quit", out var qs) && Time.GetTicksMsec() > double.Parse(qs, CultureInfo.InvariantCulture) * 1000) { Args.Remove("quit"); GD.Print($"退出 {DateTime.Now:HH:mm:ss.fff}"); GetTree().Quit(); } // quit=秒：开机后过这么久退出，反复开关检查用
-        _n++; ulong c0 = Time.GetTicksUsec(); _dev?.Frame(dt); if (Stage != null) Stage.Frame(dt); double mine = (Time.GetTicksUsec() - c0) / 1000.0; int first = (int)Num("wait", 45); var vp = GetViewport().GetViewportRid();
+        _n++; ulong c0 = Time.GetTicksUsec(); _dev?.Frame(dt); if (Stage != null) { if (Args.TryGetValue("at", out var at)) AimAt(at); Stage.Frame(dt); } double mine = (Time.GetTicksUsec() - c0) / 1000.0; int first = (int)Num("wait", 45); var vp = GetViewport().GetViewportRid();
         if (_n == first) { _t0 = Time.GetTicksUsec(); _worst = 0; } if (_n > first) { _tm[0] += mine; _tm[1] += RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp); _tm[2] += RenderingServer.ViewportGetMeasuredRenderTimeCpu(vp); _worst = Math.Max(_worst, dt * 1000); }
         if (!_busy && _n >= first && Args.TryGetValue("shot", out var s)) { _busy = true; GetViewport().GetTexture().GetImage().SavePng(s); if (!Args.ContainsKey("bench")) GetTree().Quit(); }
         // PlantTest 自己读取逐行的场景参数，不要再把同一文件交给 JSON 机位解析器。
@@ -108,6 +108,14 @@ public partial class Main : Node3D
     {
         if (_tour == null) { Vector3 V(System.Text.Json.JsonElement e) => new(e[0].GetSingle(), e[1].GetSingle(), e[2].GetSingle()); _tour = [.. System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllBytes(file)).RootElement.EnumerateArray().Select(e => (e.GetProperty("n").GetString(), V(e.GetProperty("cam")), V(e.GetProperty("look")), e.GetProperty("fov").GetSingle()))]; _due = first; Aim(0); }
         if (_n < _due) return; GetViewport().GetTexture().GetImage().SaveJpg(System.IO.Path.Combine(Arg("out", "shots"), _tour[_stop].n + ".jpg"), .92f); if (++_stop >= _tour.Length) { GetTree().Quit(); return; } Aim(_stop);
+    }
+    // at=炮的模型名或兵种编号[,距离,方位,俯角]：镜头对准第一门这样的炮（或这支部队），查模型用
+    void AimAt(string s)
+    {
+        var q = s.Split(','); float D(int i, float d) => q.Length > i ? float.Parse(q[i], CultureInfo.InvariantCulture) : d; var snap = Stage.B; if (snap == null) return; float x = 0, z = 0, dir = 0; bool hit = false;
+        foreach (var g in snap.Guns) if (g.Model == q[0] && !g.Dead) { x = g.X; z = g.Z; dir = g.Dir; hit = true; break; }
+        if (!hit) for (int i = 0; i < snap.U.Length && !hit; i++) if (Stage.Units[i].Kind == q[0] && snap.U[i].N > 0) { x = snap.U[i].X; z = snap.U[i].Z; dir = snap.U[i].Dir; hit = true; }
+        if (!hit) return; float r = D(1, 9), yaw = dir + D(2, .7f), el = D(3, 14) * MathF.PI / 180; var to = new Vector3(x, Stage.Ground.Y(x, z) + .9f, z); Cam.LookAtFromPosition(to + new Vector3(MathF.Sin(yaw) * MathF.Cos(el), MathF.Sin(el), MathF.Cos(yaw) * MathF.Cos(el)) * r, to);
     }
     void Aim(int i) { var q = _tour[i]; Cam.Fov = q.fov; Cam.LookAtFromPosition(q.cam, q.look); _due = _n + (int)Num("gap", 24); }
     public override void _ExitTree() { _dev?.Close(); Stage?.Close(); }
