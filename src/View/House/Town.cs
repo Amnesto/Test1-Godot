@@ -33,6 +33,14 @@ public sealed partial class HousePart
             Recs = Js.GetProperty("recs").EnumerateArray().Select((e, i) => new Rec { I = i, K = e[0].GetString()[0], X = e[1].GetSingle(), Z = e[2].GetSingle() }).ToArray();
             for (int i = 0; i < _r0.Length; i++) if (_r0[i].Rec >= 0) Recs[_r0[i].Rec].P0.Add(i); for (int i = 0; i < _r1.Length; i++) if (_r1[i].Rec >= 0) Recs[_r1[i].Rec].P1.Add(i);
             foreach (var h in land.Houses) if (h.Rec >= 0 && h.Rec < Recs.Length) { Recs[h.Rec].House = h.I; Recs[h.Rec].Heap = h.K is "pile" or "shell" || h.Ruined; } foreach (var f in land.Forts) { var r = Array.Find(Recs, q => q.K == 'f' && MathF.Abs(q.X - f.X) < .6f && MathF.Abs(q.Z - f.Z) < .6f); if (r != null) r.Fort = f.I; }
+            foreach (var h in land.Houses) if (h.K == "windmill" && h.Rec >= 0 && h.Rec < Recs.Length) { foreach (int i in Recs[h.Rec].P0) Bald(M0[i], h); foreach (int i in Recs[h.Rec].P1) Bald(M1[i], h); }
+        }
+        // 风车的网格里自带一副不会转的翼和轴，和 Mills 转着的那副叠成八片：去掉。翼都在正面墙外（欧式 2.95 米、地中海式 3.4 米以外），轴在八米多高
+        static void Bald(RMesh m, House h)
+        {
+            bool med = h.St is { } st && (st.Contains("med") || st.Contains("gre") || st.Contains("mx")); float zf = med ? 3.4f : 2.95f, yh = med ? 8.2f : 8.4f; var I = m.I; var o = new List<int>(I.Length);
+            for (int t = 0; t + 2 < I.Length; t += 3) { bool sail = true, axle = true; for (int e = 0; e < 3; e++) { m.Pos(I[t + e], out float x, out float y, out float z); float a = x - h.X, b = z - h.Z, lx = h.C * a - h.S * b, lz = h.S * a + h.C * b; y -= h.By; sail &= lz > zf && y > .5f; axle &= MathF.Abs(lx) < .3f && MathF.Abs(y - yh) < .3f && lz > 1.6f; } if (sail || axle) continue; o.Add(I[t]); o.Add(I[t + 1]); o.Add(I[t + 2]); }
+            m.I = [.. o];
         }
 
         static int Cell(float x, float z) => Math.Clamp((int)((x + CS * CN / 2) / CS), 0, CN - 1) * CN + Math.Clamp((int)((z + CS * CN / 2) / CS), 0, CN - 1);
