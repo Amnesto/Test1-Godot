@@ -9,7 +9,7 @@ using NV = System.Numerics.Vector3;
 
 namespace Era.Dev;
 
-// 看特效、听声音用的剧本：dev=FxTest scene=muskets|battery|mg|barrage|tanks|village|arrows|air|all t0=20 map=m000 cam= look= hour= sky= shot=
+// 看特效、听声音用的剧本：dev=FxTest scene=muskets|battery|mg|barrage|tanks|village|arrows|air|march|drive|all t0=20 map=m000 cam= look= hour= sky= shot=
 // 剧本作为一个 ISystem 挂在真的 Battle 里跑，事件、弹丸、快照走的都是正式的路。
 // 地面、房屋、兵只在对应部件还没写好（parts= 里没有它们）时用简单的形体代替
 public sealed class FxTest : IDev
@@ -18,11 +18,11 @@ public sealed class FxTest : IDev
 
     public void Start(Main m)
     {
-        _m = m; Script.Fake(); var scene = m.Arg("scene", "muskets"); var set = new BattleSetup { MapFile = Skirmish.Map(m.Arg("map", scene switch { "one" or "mg" or "barrage" or "tanks" or "air" => "m095", _ => "m000" })).Path, Sky = Enum.Parse<Era.Sim.Sky>(m.Arg("sky", "Clear"), true), Hour = m.Num("hour", 12), Seed = 5 }; set.Night = set.Hour < 5.5f || set.Hour > 19.5f;
-        bool old = scene is "muskets" or "battery" or "village" or "all" or "arrows"; string e0 = scene == "arrows" ? "ro" : old ? "fr" : "wb", e1 = scene == "arrows" ? "ro" : old ? "gb" : "wd"; for (int f = 0; f < 2; f++) { var q = new FactionSetup { Nation = f == 0 ? e0 : e1, Era = GameDb.Get.Nat[f == 0 ? e0 : e1].Eras[0], Name = "", HomeZ = f == 0 ? 600 : -600, R = f == 0 ? .2f : .9f, G = .3f, B = f == 0 ? .9f : .2f }; set.Factions.Add(q); }
+        _m = m; Script.Fake(); var scene = m.Arg("scene", "muskets"); var set = new BattleSetup { MapFile = Skirmish.Map(m.Arg("map", scene switch { "one" or "mg" or "barrage" or "tanks" or "air" or "drive" => "m095", _ => "m000" })).Path, Sky = Enum.Parse<Era.Sim.Sky>(m.Arg("sky", "Clear"), true), Hour = m.Num("hour", 12), Seed = 5 }; set.Night = set.Hour < 5.5f || set.Hour > 19.5f;
+        bool old = scene is "muskets" or "battery" or "village" or "all" or "arrows" or "march"; string e0 = scene == "arrows" ? "ro" : old ? "fr" : "wb", e1 = scene == "arrows" ? "ro" : old ? "gb" : "wd"; for (int f = 0; f < 2; f++) { var q = new FactionSetup { Nation = f == 0 ? e0 : e1, Era = GameDb.Get.Nat[f == 0 ? e0 : e1].Eras[0], Name = "", HomeZ = f == 0 ? 600 : -600, R = f == 0 ? .2f : .9f, G = .3f, B = f == 0 ? .9f : .2f }; set.Factions.Add(q); }
         Script.Cast(scene, set, m); Battle.Mods.Add(b => _sc = new Script(b, scene, m)); var bt = new Battle(set); Battle.Mods.RemoveAt(Battle.Mods.Count - 1); if (m.Args.ContainsKey("where")) foreach (var o in bt.L.D.Houses.OrderBy(q => M0.Hyp(q.X, q.Z)).Take(12)) GD.Print($"房 {o.X:0},{o.Z:0} 地面 {o.By:0.0} {o.W:0.0}x{o.D:0.0}x{o.H:0.0} {o.K} {o.St} {o.Mat?.K}"); float warm = m.Num("t0", 20); var pre = new List<Ev>(); while (bt.T < warm - 12) { bt.Step(); pre.AddRange(bt.Events); bt.Events.Clear(); }
         var h = new SimHost(bt); m.Stage = _s = m.MakeStage(); _s.Shot = m.Args.ContainsKey("shot"); _s.SeeAll = !m.Args.ContainsKey("fog"); _s.Q.Level = (int)m.Num("q", 2); _s.Open(h); foreach (var e in pre) _s.Ground.Apply(e); Mirror(pre); _s.Prepare(); _s.LoadAll(); _until = warm; if (!m.Args.ContainsKey("noland")) Land(set);
-        foreach (var u in bt.Units) if (u.Kind != null && u.N > 0 && u.Veh == null && u.Air == null) { _t ??= new Troops(m.GetWorld3D().Scenario); try { var a = Assets.Kind(u.K.Model ?? u.Kind).GetAwaiter().GetResult(); var v = _t.Add(a); foreach (var b in v.View.Concat(v.Shade)) b?.Reserve(bt.M.N + 1); _k.Add((v, u)); } catch (Exception ex) { GD.Print("没有模型 " + u.Kind + " " + ex.Message); } }
+        if (!AudioPart.Offline) foreach (var u in bt.Units) if (u.Kind != null && u.N > 0 && u.Veh == null && u.Air == null) { _t ??= new Troops(m.GetWorld3D().Scenario); try { var a = Assets.Kind(u.K.Model ?? u.Kind).GetAwaiter().GetResult(); var v = _t.Add(a); foreach (var b in v.View.Concat(v.Shade)) b?.Reserve(bt.M.N + 1); _k.Add((v, u)); } catch (Exception ex) { GD.Print("没有模型 " + u.Kind + " " + ex.Message); } }
     }
     float _until; bool _ff;
     // 房屋火势、塌顶照事件抄到画面那一份地形状态上（LandState.Apply 做过了就是再抄一遍同样的数）
@@ -75,10 +75,13 @@ public sealed class Script : ISystem
     {
         var o = m.Arg("at", "0,0").Split(','); float cx = float.Parse(o[0]), cz = float.Parse(o[1]); void U(int f, string k, int men, float x, float z, float d, Form fm = Form.Line) { var K = GameDb.Get.Kind; if (!K.ContainsKey(k)) { GD.Print("没有兵种 " + k); return; } b.Factions[f].Units.Add(new UnitSetup { Kind = k, Men = men, X = cx + x, Z = cz + z, Dir = d, Form = fm }); }
         if (sc is "muskets" or "all") for (int i = 0; i < (sc == "all" ? 6 : 3); i++) { float x = (i - (sc == "all" ? 2.5f : 1)) * 82; U(0, "fr_line", 240, x, 55, MathF.PI); U(1, "br_line", 240, x, -55, 0); } if (sc is "battery" or "all") { U(0, "fr_art", 36, sc == "all" ? -40 : 0, sc == "all" ? 95 : 0, MathF.PI); U(0, "fr_hus", 90, 90, 70, MathF.PI); }
-        if (sc == "arrows") { U(0, "ro_vel", 160, 0, 40, MathF.PI); U(1, "ro_tri", 200, 0, -40, 0); } if (sc is "mg" or "barrage" or "tanks" or "air") { for (int i = 0; i < 3; i++) { U(0, "wb_rif", 10, (i - 1) * 30, 45, MathF.PI, Form.Loose); U(1, "wd_rif", 10, (i - 1) * 30, -75, 0, Form.Loose); } } if (sc == "village") U(0, "fr_line", 60, 60, 60, MathF.PI);
+        if (sc == "arrows") { U(0, "ro_vel", 160, 0, 40, MathF.PI); U(1, "ro_tri", 200, 0, -40, 0); } if (sc is "mg" or "barrage" or "tanks" or "air" or "quiet") { for (int i = 0; i < 3; i++) { U(0, "wb_rif", 10, (i - 1) * 30, 45, MathF.PI, Form.Loose); U(1, "wd_rif", 10, (i - 1) * 30, -75, 0, Form.Loose); } } if (sc == "village") U(0, "fr_line", 60, 60, 60, MathF.PI);
+        if (sc == "march") { U(0, "fr_line", 180, -30, 60, MathF.PI); U(0, "fr_hus", 90, 60, 90, MathF.PI); U(0, "fr_art", 36, -70, 70, MathF.PI); U(1, "br_line", 180, -30, -60, 0); U(1, "fr_hus", 60, 70, -90, 0); }   // 行军、冲锋、白刃：听脚步、鼓、马蹄、号角
+        if (sc == "drive") { int i = 0; foreach (var k in "xb_cro xd_tig vr_62 xd_222".Split(' ')) { U(i < 1 ? 0 : 1, k, GameDb.Get.Kind[k].Raw.TryGetProperty("n", out var n) ? n.GetInt32() : 4, -45 + 30 * i, i < 1 ? 60 : -60, i < 1 ? MathF.PI : 0); i++; } foreach (var k in "xb_spi xd_stu va_f4 va_uh1 va_ah1 va_b52".Split(' ')) U(0, k, 2, 0, 0, 0); }   // 车开过去、飞机飞过去
     }
     public void Start()
     {
+        foreach (var u in B.Units) if (u.K.Vh != null) u.Veh = new VehRec { Key = u.K.Vh, X = u.X, Z = u.Z, Dir = u.Dir, Y = Y(u.X, u.Z) }; else if (u.K.Ac != null) { u.Air = new AirRec { Key = u.K.Ac }; u.Air.Planes.Add(new AirRec.Plane { Rotor = 1 }); }
         foreach (var u in B.Units) { int fl = u.K.Modern ? 5 : u.Horse ? 24 : Math.Max(1, u.N0 / 3); float gx = u.K.Modern ? 4 : u.Horse ? 1.3f : .75f, gz = u.K.Modern ? 5 : u.Horse ? 3 : .9f; if (_sc == "arrows" && u.Fac == 1) { fl = 25; gx = .9f; gz = 1.2f; } for (int i = 0; i < u.N0; i++) { int r = i / fl, c = i % fl; u.Spot((c - (fl - 1) / 2f) * gx + C() * (u.K.Modern ? 2 : .1f), -r * gz + C() * .1f, out float x, out float z); int k = u.O + i; B.M.X[k] = B.M.Px[k] = x; B.M.Z[k] = B.M.Pz[k] = z; B.M.Dir[k] = B.M.Pdir[k] = u.Dir; B.M.St[k] = Do.Aim; } u.Hw = fl * gx / 2; u.Hd = u.N0 / fl * gz / 2; _next[u.Id] = 1 + u.Id * 2.6f + (u.Fac * 1.3f); }
         if (_sc is "tanks") { for (int i = 0; i < 6; i++) _tk.Add((i < 3 ? -55 + i * 50 : -70 + (i - 3) * 55, i < 3 ? 90 : -110, i < 3 ? MathF.PI : 0)); }
     }
@@ -90,7 +93,28 @@ public sealed class Script : ISystem
 
     public void Think() { } public void Move()
     {
+        if (_sc == "march") { March(); return; } if (_sc == "drive") { Drive(); return; }
         foreach (var u in B.Units) { bool ride = u.Horse; if (_sc is "battery" or "all" && ride || _sc == "arrows" && u.Fac == 1 && B.T is > 8 and < 26) { float v = ride ? 8 : 1.3f; float d = u.Dir; if (ride) d = u.Dir = M0.Wrap(u.Dir + .18f * Era.Sim.C.DT); u.Speed = v; for (int i = u.O; i < u.O + u.N0; i++) if (B.M.Alive[i] == 1) { B.M.X[i] += MathF.Sin(d) * v * Era.Sim.C.DT; B.M.Z[i] += MathF.Cos(d) * v * Era.Sim.C.DT; B.M.Dir[i] = d; B.M.V[i] = v; } u.X += MathF.Sin(d) * v * Era.Sim.C.DT; u.Z += MathF.Cos(d) * v * Era.Sim.C.DT; } else { u.Speed = 0; if (_sc == "arrows") for (int i = u.O; i < u.O + u.N0; i++) B.M.V[i] = 0; } }
+    }
+    // 行军 10 秒，冲锋，接着打在一起，最后一队溃散
+    void March()
+    {
+        float T = B.T, dt = Era.Sim.C.DT; foreach (var u in B.Units)
+        {
+            bool cav = u.Horse, ch = T > 10 && T < 17; float v = T < 1 ? 0 : cav ? T < 5 ? 1.6f : T < 10 ? 3.6f : T < 18 ? 9.5f : 0 : u.Cls == Cls.Art ? T < 22 ? 2 : 0 : T < 10 ? 1.45f : T < 17 ? 3.4f : 0; if (u.Id == 3 && T > 24) { u.State = UState.Rout; v = -4.2f; if (_brk) { _brk = false; Say(EvT.Break, new(u.X, Y(u.X, u.Z), u.Z), default, u.Id); Say(EvT.Cheer, new(B.Units[0].X, 0, B.Units[0].Z), default, 0); } }
+            u.Charge = ch && u.Cls != Cls.Art; u.Run = u.Charge; u.Speed = MathF.Abs(v); u.Engaged = T > 17 && T < 24 && u.Cls == Cls.Inf ? 40 : 0; float dx = MathF.Sin(u.Dir) * v * dt, dz = MathF.Cos(u.Dir) * v * dt; u.X += dx; u.Z += dz; if (u.Guns != null) foreach (var g in u.Guns) { g.X += dx; g.Z += dz; g.Limbered = v > 0; }
+            for (int i = u.O; i < u.O + u.N0; i++) if (B.M.Alive[i] == 1) { B.M.X[i] += dx; B.M.Z[i] += dz; B.M.V[i] = MathF.Abs(v); B.M.St[i] = u.Engaged > 0 && (i - u.O) < 60 ? Do.Melee : Do.Idle; if (B.M.St[i] == Do.Melee && _r.Next(60) == 0) { var p = new NV(B.M.X[i], B.M.Y[i] + 1.2f, B.M.Z[i]); Say(_r.Next(3) == 0 ? EvT.HitMan : EvT.Clash, p, default, u.Id, i, -1, 60); } }
+        }
+    }
+    bool _brk = true;
+    // 车从镜头左右开过，飞机轮流飞越；俯冲轰炸机带着汽笛栽下来；直升机悬停再走
+    void Drive()
+    {
+        float T = B.T, dt = Era.Sim.C.DT; int k = 0; foreach (var u in B.Units)
+        {
+            if (u.Veh is { } v) { v.Sp = T % 16 < 11 ? 7.5f : 0; if (T % 32 > 16) v.Sp = -v.Sp; v.X += MathF.Sin(v.Dir) * v.Sp * dt; v.Z += MathF.Cos(v.Dir) * v.Sp * dt; v.Y = Y(v.X, v.Z); u.X = v.X; u.Z = v.Z; u.Speed = MathF.Abs(v.Sp); }
+            else if (u.Air is { } a) { var p = a.Planes[0]; int i = k++; bool hel = i is 3 or 4; float V = hel ? 45 : i == 2 ? 230 : i == 5 ? 200 : 110, t = T - 3 - i * 5; float s = (t - 4) * V; p.H = .4f + i; p.P = i == 1 ? -1 : 0; p.V = V; float h = hel ? 40 : i == 5 ? 1500 : i == 1 ? MathF.Max(60, 700 - MathF.Max(0, t) * 100) : 120; if (i == 1) { s *= .5f; if (t > 7) p.P = .3f; } p.X = _cx + MathF.Sin(p.H) * s; p.Z = _cz + MathF.Cos(p.H) * s; p.Y = Y(p.X, p.Z) + h; p.Gone = t < 0 || t > 12; u.X = p.X; u.Z = p.Z; }
+        }
     }
     public void Act()
     {
