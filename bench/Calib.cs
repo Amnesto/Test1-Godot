@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Era.Sim;
+
+namespace Era.Bench;
+
+// 和网页版对照：用同样的开局跑新的模拟，比伤亡、时间、胜负。只量，不改任何数值
+//   calib battle [era=nap,syw] [seed=1] [n=8] [max=20]     整场会战
+//   calib duel   [era=…] [mode=rush,fire,att] [n=8] [step=5]  两个编队单挑，step 是每几场取一场
+// 数据来自 data/local/stat（网页版批量跑出来的），结果写到 data/local/calib
+public static class Calib
+{
+    static string Stat => Path.Combine(Paths.Data, "local", "stat"); static string OutDir => Path.Combine(Paths.Data, "local", "calib");
+
+    public static int Run(string[] a)
+    {
+        var o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); string G(string k, string d) => o.GetValueOrDefault(k, d); Directory.CreateDirectory(OutDir);
+        var eras = G("era", "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(); int n = int.Parse(G("n", "8"));
+        return (a.Length > 0 ? a[0] : "") switch { "battle" => Battles(eras, G("seed", "1").Split(',').Select(int.Parse).ToHashSet(), n, int.Parse(G("max", "999"))), "duel" => Duels(eras, G("mode", "rush,fire,att").Split(',').ToHashSet(), n, int.Parse(G("step", "1"))), _ => Usage() };
+    }
+    static int Usage() { Console.WriteLine("calib battle|duel [era=] [seed=] [mode=] [n=] [step=] [max=]"); return 1; }
+
+    static IEnumerable<JsonElement> Rows(string pattern) { foreach (var f in Directory.GetFiles(Stat, pattern).OrderBy(f => f)) foreach (var e in JsonDocument.Parse(File.ReadAllBytes(f)).RootElement.EnumerateArray()) yield return e; }
+    static float[] Nums(JsonElement e, string k) => e.GetProperty(k).EnumerateArray().Select(v => v.GetSingle()).ToArray();
+    static Form FormOf(string s, Kind k) => k.Modern ? k.Cls == Cls.Art ? Form.Battery : Form.Loose : s switch { "column" => Form.Column, "square" => Form.Square, "skirm" => Form.Skirm, "garrison" => Form.Garrison, "battery" => Form.Battery, _ => Form.Line };
+    static float Mean(IEnumerable<float> v) { float s = 0; int n = 0; foreach (var x in v) if (float.IsFinite(x)) { s += x; n++; } return n > 0 ? s / n : float.NaN; }
+    static string P(float v) => float.IsFinite(v) ? (v * 100).ToString("0", CultureInfo.InvariantCulture) + "%" : "—";
+    static string N(float v, string f = "0.##") => float.IsFinite(v) ? v.ToString(f, CultureInfo.InvariantCulture) : "";
+    // 名次相关：1 是排名完全一样
+    static float Rank(IReadOnlyList<(float a, float b)> v) { int n = v.Count; if (n < 4) return float.NaN; float[] R(Func<(float a, float b), float> f) { var ix = Enumerable.Range(0, n).OrderBy(i => f(v[i])).ToArray(); var r = new float[n]; for (int i = 0; i < n;) { int j = i; while (j + 1 < n && f(v[ix[j + 1]]) == f(v[ix[i]])) j++; for (int k = i; k <= j; k++) r[ix[k]] = (i + j) / 2f; i = j + 1; } return r; } var x = R(q => q.a); var y = R(q => q.b); float mx = x.Average(), my = y.Average(), sxy = 0, sx = 0, sy = 0; for (int i = 0; i < n; i++) { sxy += (x[i] - mx) * (y[i] - my); sx += (x[i] - mx) * (x[i] - mx); sy += (y[i] - my) * (y[i] - my); } return sx > 0 && sy > 0 ? sxy / MathF.Sqrt(sx * sy) : float.NaN; }
+
+    // ---------- 整场会战 ----------
+    sealed class Res { public string Era, Map; public int Seed, Win = -1, Def = -1, Men; public float T, First; public readonly float[] Loss = new float[2]; public readonly float[] Cause = new float[5]; public float Ms; public string Err; } // Cause：枪箭 炮 白刃 踩踏 其他
+    static Res Web(JsonElement e)
+    {
+        var r = new Res { Era = J.S(e, "era"), Map = J.S(e, "id"), Seed = J.I(e, "seed"), Win = J.I(e, "win", -1), Def = J.I(e, "def", -1), T = J.F(e, "t"), First = J.F(e, "first") }; float[] n0 = [0, 0], n = [0, 0]; foreach (var u in e.GetProperty("units").EnumerateArray()) { int s = u[0].GetInt32(); n0[s] += u[2].GetSingle(); n[s] += u[3].GetSingle(); }
+        for (int i = 0; i < 2; i++) r.Loss[i] = 1 - n[i] / MathF.Max(1, n0[i]); r.Men = (int)(n0[0] + n0[1]); float all = 0; foreach (var c in e.GetProperty("cause").EnumerateObject()) { float v = c.Value.GetSingle(); all += v; r.Cause[c.Name switch { "m" => 0, "c" => 1, "x" => 2, "t" => 3, _ => 4 }] += v; }
+        if (all > 0) for (int i = 0; i < 5; i++) r.Cause[i] /= all; return r;
+    }
+    public static BattleSetup SetupOf(JsonElement e, uint seed)
+    {
+        var db = GameDb.Get; string era = J.S(e, "era"); int def = J.I(e, "def", -1); var nat = J.Ss(e, "nat"); var b = new BattleSetup { MapFile = Skirmish.Map(J.S(e, "id")).Path, Title = J.S(e, "map"), Seed = seed, Rule = def >= 0 ? Rule.Hold : Rule.Meet, TimeLimit = J.F(e, "time", 1200), Sight = J.F(e, "sight", 900) };
+        if (e.TryGetProperty("point", out var p) && p.ValueKind == JsonValueKind.Array) b.Point = (p[0].GetSingle(), p[1].GetSingle(), p[2].GetSingle(), p[3].GetString()); int side = 0;
+        foreach (var s in e.GetProperty("pos").EnumerateArray())
+        {
+            float hz = side == 0 ? 680 : -680; var c = Skirmish.Palette[side]; var f = new FactionSetup { Nation = nat[side], Era = era, HomeZ = hz, HomeDir = side == 0 ? MathF.PI : 0, Attacker = def >= 0 && def != side, R = c.r, G = c.g, B = c.b }; b.Factions.Add(f);
+            foreach (var u in s.EnumerateArray()) { var k = db.Kind[u[0].GetString()]; int fort = u[6].GetInt32(); f.Units.Add(new UnitSetup { Kind = k.Id, Men = u[1].GetInt32(), X = u[2].GetSingle(), Z = u[3].GetSingle(), Dir = u[4].GetSingle(), Form = FormOf(u[5].GetString(), k), Fort = fort - 1, Name = u.GetArrayLength() > 7 ? u[7].GetString() : null }); } side++;
+        }
+        return b;
+    }
+    static int CauseI(Cause c) => c switch { Cause.Bullet or Cause.Arrow => 0, Cause.Ball or Cause.Blast or Cause.Frag => 1, Cause.Melee => 2, Cause.Trample => 3, _ => 4 };
+    static Res Fight(JsonElement e, int seed)
+    {
+        var r = new Res { Era = J.S(e, "era"), Map = J.S(e, "id"), Seed = seed, Def = J.I(e, "def", -1) }; var sw = Stopwatch.StartNew(); try
+        {
+            var b = new Battle(SetupOf(e, (uint)seed * 1013 + 7)) { Serial = true }; float all = 0; while (!b.Over && b.T < b.Setup.TimeLimit + 5) { b.Step(); foreach (var v in b.Events) if (v.T == EvT.Fall) { if (all == 0) r.First = b.T; all++; r.Cause[CauseI((Cause)v.C)]++; } b.Events.Clear(); }
+            r.T = b.T; r.Win = b.Winner; for (int i = 0; i < 2; i++) { int n0 = b.Fac[i].Units.Sum(u => u.N0), n = b.Fac[i].Units.Sum(u => u.N); r.Men += n0; r.Loss[i] = 1 - (float)n / Math.Max(1, n0); } if (all > 0) for (int i = 0; i < 5; i++) r.Cause[i] /= all;
+        }
+        catch (Exception x) { r.Err = x.GetType().Name + " " + x.Message + " " + x.StackTrace?.Split('\n').FirstOrDefault()?.Trim(); } r.Ms = (float)sw.Elapsed.TotalMilliseconds; return r;
+    }
+    static int Battles(HashSet<string> eras, HashSet<int> seeds, int thr, int max)
+    {
+        bool Ok(JsonElement e) => eras.Count == 0 || eras.Contains(J.S(e, "era")); var web = Rows("bat*.json").Where(Ok).Select(Web).ToList(); var set = Rows("setup_*.json").Where(e => Ok(e) && seeds.Contains(J.I(e, "seed"))).GroupBy(e => J.S(e, "era")).SelectMany(g => g.Take(max)).ToList(); var res = new Res[set.Count]; var sw = Stopwatch.StartNew();
+        Parallel.For(0, set.Count, new ParallelOptions { MaxDegreeOfParallelism = thr }, i => res[i] = Fight(set[i], J.I(set[i], "seed"))); foreach (var r in res.Where(r => r.Err != null).Take(10)) Console.WriteLine($"出错 {r.Era} {r.Map}：{r.Err}");
+        Console.WriteLine($"新版 {res.Length} 场，{sw.Elapsed.TotalSeconds:0} 秒；网页版 {web.Count} 场。每格：网页版 → 新版"); Console.WriteLine("年代   场数      时长          首个伤亡      南方胜率      南方损失      北方损失      胜方损失      败方损失      枪箭/炮/白刃/踩踏/其他");
+        var csv = new StringBuilder("ver,era,map,seed,win,def,men,t,first,loss0,loss1,shot,gun,melee,tram,other,ms\n"); foreach (var (v, l) in new[] { ("web", (IEnumerable<Res>)web), ("new", res) }) foreach (var r in l) csv.Append($"{v},{r.Era},{r.Map},{r.Seed},{r.Win},{r.Def},{r.Men},{N(r.T)},{N(r.First)},{N(r.Loss[0])},{N(r.Loss[1])},{string.Join(',', r.Cause.Select(c => N(c)))},{N(r.Ms, "0")}\n"); File.WriteAllText(Path.Combine(OutDir, "battle.csv"), csv.ToString(), new UTF8Encoding(true));
+        foreach (var E in GameDb.Get.Eras)
+        {
+            var w = web.Where(r => r.Era == E.Key).ToList(); var q = res.Where(r => r.Era == E.Key && r.Err == null).ToList(); if (q.Count == 0) continue; string Two(Func<List<Res>, float> f, Func<float, string> s) => $"{s(f(w)),5} → {s(f(q)),-5}"; float WL(List<Res> l, bool win) => Mean(l.Where(r => r.Win is 0 or 1).Select(r => r.Loss[win ? r.Win : 1 - r.Win]));
+            Console.WriteLine($"{E.Key,-5}{w.Count,3}/{q.Count,-3} {Two(l => Mean(l.Select(r => r.T)), v => N(v, "0"))} {Two(l => Mean(l.Select(r => r.First)), v => N(v, "0"))} {Two(l => Mean(l.Select(r => r.Win == 0 ? 1f : 0)), P)} {Two(l => Mean(l.Select(r => r.Loss[0])), P)} {Two(l => Mean(l.Select(r => r.Loss[1])), P)} {Two(l => WL(l, true), P)} {Two(l => WL(l, false), P)} {string.Join('/', Enumerable.Range(0, 5).Select(i => N(Mean(w.Select(r => r.Cause[i])) * 100, "0")))} → {string.Join('/', Enumerable.Range(0, 5).Select(i => N(Mean(q.Select(r => r.Cause[i])) * 100, "0")))}  {N(Mean(q.Select(r => r.Ms)) / 1000, "0.0")} 秒/场");
+        }
+        return res.Any(r => r.Err != null) ? 1 : 0;
+    }
+
+    // ---------- 单挑 ----------
+    sealed class Du { public string Era, Mode, A, B; public float D, T, First; public int[] N0; public float[] Lw = new float[2], Ln = new float[2]; public bool[] Bw = new bool[2], Bn = new bool[2]; public string Err; }
+    static readonly (string id, float x, float z) Old = ("禁门之变", -150, 0), Late = ("西柏林", -100, -180); // 网页版跑单挑用的两块平地
+    static void Duel(Du q, float lim)
+    {
+        try
+        {
+            var db = GameDb.Get; bool ww = db.Era[q.Era].Modern; var ar = ww ? Late : Old; var s = new BattleSetup { MapFile = Skirmish.Map(ar.id).Path, Seed = 1020, TimeLimit = 3600 };
+            for (int i = 0; i < 2; i++) { var k = db.Kind[i == 0 ? q.A : q.B]; var f = new FactionSetup { Nation = k.Nat, Era = q.Era, HomeZ = i == 0 ? 680 : -680, HomeDir = i == 0 ? MathF.PI : 0 }; f.Units.Add(new UnitSetup { Kind = k.Id, Men = q.N0[i], X = ar.x, Z = ar.z + (i == 0 ? 1 : -1) * q.D / 2, Dir = i == 0 ? MathF.PI : 0, Form = FormOf(k.Cls == Cls.Art ? "battery" : "line", k) }); s.Factions.Add(f); }
+            var b = new Battle(s) { Serial = true }; foreach (var f in b.Fac) f.Cmd = null; var U = b.Units; var go = Order.Attack(1, q.Mode == "rush", q.Mode == "rush"); if (q.Mode != "fire") b.Cmd(U[0], go); float brk = -1;
+            while (b.T < lim) { b.Step(); if (q.Mode == "rush" && b.Tick % 20 == 0 && U[0].State == UState.Ok && U[0].Order.T == Ord.Hold && U[1].Fights) b.Cmd(U[0], go); if (q.First == 0 && b.Events.Any(e => e.T == EvT.Fall)) q.First = b.T; b.Events.Clear(); for (int i = 0; i < 2; i++) if (!q.Bn[i] && (U[i].State != UState.Ok || U[i].N < 1)) { q.Bn[i] = true; brk = b.T; } if (U[0].N < 1 || U[1].N < 1 || q.Bn[0] && q.Bn[1] || brk >= 0 && b.T > brk + 8) break; }
+            q.T = b.T; for (int i = 0; i < 2; i++) q.Ln[i] = 1 - (float)U[i].N / U[i].N0;
+        }
+        catch (Exception x) { q.Err = x.GetType().Name + " " + x.Message + " " + x.StackTrace?.Split('\n').FirstOrDefault()?.Trim(); }
+    }
+    static int Duels(HashSet<string> eras, HashSet<string> modes, int thr, int step)
+    {
+        var L = Rows("duel*_*.json").Where(e => !(GameDb.Get.Era[J.S(e, "era")].Modern && J.S(e, "mode") == "fire")).Concat(Rows("att*_*.json")).Where(e => (eras.Count == 0 || eras.Contains(J.S(e, "era"))) && modes.Contains(J.S(e, "mode"))).Where((_, i) => i % step == 0).Select(e => { var n0 = Nums(e, "n0"); var n = Nums(e, "n"); var b = Nums(e, "brk"); return new Du { Era = J.S(e, "era"), Mode = J.S(e, "mode"), A = J.S(e, "a"), B = J.S(e, "b"), D = J.F(e, "d"), N0 = [(int)n0[0], (int)n0[1]], Lw = [1 - n[0] / n0[0], 1 - n[1] / n0[1]], Bw = [b[0] >= 0, b[1] >= 0] }; }).ToArray(); var sw = Stopwatch.StartNew(); var db = GameDb.Get;
+        Parallel.ForEach(L, new ParallelOptions { MaxDegreeOfParallelism = thr }, q => Duel(q, q.Mode == "fire" ? 60 : q.Mode == "att" ? 240 : db.Era[q.Era].Modern ? 120 : 90)); foreach (var q in L.Where(q => q.Err != null).Take(10)) Console.WriteLine($"出错 {q.Era} {q.A}→{q.B}：{q.Err}");
+        Console.WriteLine($"{L.Length} 场，{sw.Elapsed.TotalSeconds:0} 秒。每格：网页版 → 新版；一致＝谁吃亏判断相同（网页版差距大于 15 点的场次里）；名次＝吃亏程度的排名相关"); Console.WriteLine("年代  打法   场数   甲损失         乙损失         甲溃           乙溃           一致   名次");
+        foreach (var g in L.Where(q => q.Err == null).GroupBy(q => (db.Era[q.Era].I, q.Era, q.Mode)).OrderBy(g => g.Key)) { var l = g.ToList(); var dec = l.Where(q => MathF.Abs(q.Lw[0] - q.Lw[1]) > .15f).ToList(); string T(Func<Du, float> a, Func<Du, float> b) => $"{P(Mean(l.Select(a))),4} → {P(Mean(l.Select(b))),-5}"; Console.WriteLine($"{g.Key.Era,-5} {g.Key.Mode,-5} {l.Count,4}   {T(q => q.Lw[0], q => q.Ln[0])}   {T(q => q.Lw[1], q => q.Ln[1])}   {T(q => q.Bw[0] ? 1 : 0, q => q.Bn[0] ? 1 : 0)}   {T(q => q.Bw[1] ? 1 : 0, q => q.Bn[1] ? 1 : 0)}   {(dec.Count > 0 ? P(Mean(dec.Select(q => (q.Lw[0] - q.Lw[1]) * (q.Ln[0] - q.Ln[1]) > 0 ? 1f : 0))) : "—"),4}   {N(Rank(l.Select(q => (q.Lw[0] - q.Lw[1], q.Ln[0] - q.Ln[1])).ToList()), "0.00")}"); }
+        // 每个兵种：平均让对方损失减去自己损失，按兵力折算；差得最多的列出来
+        var score = L.Where(q => q.Err == null).SelectMany(q => new[] { (q.Era, k: q.A, w: q.Lw[1] - q.Lw[0], n: q.Ln[1] - q.Ln[0]), (q.Era, k: q.B, w: q.Lw[0] - q.Lw[1], n: q.Ln[0] - q.Ln[1]) }).GroupBy(q => (q.Era, q.k)).Select(g => (g.Key.Era, g.Key.k, w: g.Average(q => q.w), n: g.Average(q => q.n), c: g.Count())).ToList(); Console.WriteLine("和网页版差得最多的兵种（交换比差，正数是占便宜）："); foreach (var q in score.OrderByDescending(q => MathF.Abs(q.n - q.w)).Take(24)) Console.WriteLine($"  {q.Era,-4} {q.k,-8} {db.Kind[q.k].Label,-10} {q.w,6:0.00} → {q.n,6:0.00}   {q.c} 场");
+        var csv = new StringBuilder("era,mode,a,b,d,menA,menB,webLossA,webLossB,newLossA,newLossB,webBrokeA,webBrokeB,newBrokeA,newBrokeB,first,t\n"); foreach (var q in L) csv.Append($"{q.Era},{q.Mode},{q.A},{q.B},{N(q.D)},{q.N0[0]},{q.N0[1]},{N(q.Lw[0])},{N(q.Lw[1])},{N(q.Ln[0])},{N(q.Ln[1])},{(q.Bw[0] ? 1 : 0)},{(q.Bw[1] ? 1 : 0)},{(q.Bn[0] ? 1 : 0)},{(q.Bn[1] ? 1 : 0)},{N(q.First)},{N(q.T)}\n"); File.WriteAllText(Path.Combine(OutDir, "duel.csv"), csv.ToString(), new UTF8Encoding(true)); return L.Any(q => q.Err != null) ? 1 : 0;
+    }
+}
