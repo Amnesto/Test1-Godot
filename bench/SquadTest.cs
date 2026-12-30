@@ -16,7 +16,7 @@ public static class SquadTest
     static Dictionary<string, string> _o; static string G(string k, string d) => _o.GetValueOrDefault(k, d); static int Gi(string k, int d) => int.Parse(G(k, d.ToString())); static string[] Gs(string k, string d) => G(k, d).Split(',', StringSplitOptions.RemoveEmptyEntries); static string P(double v) => double.IsFinite(v) ? $"{v * 100:0}%" : "—";
     public static int Run(string[] a)
     {
-        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "trace" => Trace(), "fire" => Fire(), "cover" => Hide(), "trench" => TrenchT(), "storm" => StormT(), "charge" => ChargeT(), "tank" => TankT(), "speed" => Speed(), _ => 1 };
+        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "trace" => Trace(), "fire" => Fire(), "cover" => Hide(), "trench" => TrenchT(), "storm" => StormT(), "charge" => ChargeT(), "tank" => TankT(), "speed" => Speed(), "orders" => Orders(), "soak" => Soak(), "air" => AirT(), _ => 1 };
     }
 
     // ---- 摆场子 ----
@@ -177,6 +177,55 @@ public static class SquadTest
             Go(true, out _, out _, out _); var a = Go(true, out double m1, out double x1, out _); var c = Go(false, out double m2, out double x2, out _); bool same = Sum(a) == Sum(c); if (!same) rc = 1; Console.WriteLine($"{m.Id}：{l.Count} 个班 {men} 人，60 秒打完剩 {Alive(a, 0)}/{Alive(a, 1)}；整局每刻 单线程 {m1:0.00} 毫秒（最多 {x1:0.0}），多线程 {m2:0.00}（最多 {x2:0.0}）；两种结果{(same ? "一样" : "不一样")}{Sane(a)}");
         }
         return rc;
+    }
+
+    // ---- 命令：进房、换楼层、出来、压住一栋房子 ----
+    static int Orders()
+    {
+        string ka = G("a", "xb_rif"), kb = G("b", "xd_rif"); int n = 0; double inn = 0, tin = 0, up = 0, down = 0, outN = 0, tout = 0, seat = 0; var bad = new List<string>(); object l = new(); int nb = 0; double sup = 0, hurt = 0; Parallel.ForEach(Modern(Gi("step", 3)), new ParallelOptions { MaxDegreeOfParallelism = Gi("n", 4) }, m =>
+        {
+            var D = LandData.Load(m.Path); int c = 0; foreach (var h in D.Houses)
+            {
+                if (h.Rooms == null || h.Ruined || h.Rooms.Rm.Length < 3 || h.Rooms.Fl.Length < 2 || c >= Gi("k", 2) || MathF.Abs(h.X) > 480 || MathF.Abs(h.Z) > 480) continue; var L = new LandState(D); var nav = new Nav(L); float X = float.NaN, Z = 0; for (int q = 0; q < 12 && float.IsNaN(X); q++) { float a = q * C.TAU / 12, x = h.X + MathF.Sin(a) * (h.R + 25), z = h.Z + MathF.Cos(a) * (h.R + 25); if (nav.Cost(NavC.Foot, x, z) < 3 && L.InBox(x, z) < 0) { X = x; Z = z; } } if (float.IsNaN(X)) continue; c++;
+                var b = New(Many(m.File, (uint)c, (ka, 0, X, Z, 0, -1), (kb, 1, -560, -560, 0, -1))); var U = b.Units[0]; var S = (SquadBrain)U.Brain; int In(Func<int, bool> f = null) => Enumerable.Range(U.O, U.N0).Count(i => b.M.Alive[i] == 1 && b.M.In[i] == h.I && (f == null || f(i))); void Run(float t, Func<bool> done = null) { float e = b.T + t; while (b.T < e && !(done?.Invoke() ?? false)) { b.Step(); b.Events.Clear(); } } string w = "";
+                var o = Order.Move(h.X, h.Z, false); o.T = Ord.Garrison; o.House = h.I; b.Cmd(U, o); float t0 = b.T; Run(70, () => In() == U.N && !S.Moving); float t1 = b.T - t0; Run(1); int i1 = In(), sl = Enumerable.Range(U.O, U.N0).Count(i => b.Cover.Of(i) >= 0); if (i1 < U.N && sl >= U.N) w += $" 进屋 {i1}/{U.N}"; if (t1 > 45) w += $" 进屋用了 {t1:0} 秒：{string.Join("；", Enumerable.Range(U.O, U.N0).Where(S.Wants).Take(2).Select(S.Man))}"; float f1 = h.Rooms.Fl[1] - .3f; b.Cmd(U, new Order { T = Ord.Floor, V = 1 }); Run(25); double u1 = In(i => b.M.Fl[i] > f1) / (double)Math.Max(1, In()); b.Cmd(U, new Order { T = Ord.Floor, V = 2 }); Run(25); double u2 = In(i => b.M.Fl[i] <= f1) / (double)Math.Max(1, In());
+                t0 = b.T; b.Cmd(U, Order.Move(X, Z, false)); Run(60, () => In() == 0); float t2 = b.T - t0; if (In() > 0) w += $" 60 秒没出来 {In()} 个：{string.Join("；", Enumerable.Range(U.O, U.N0).Where(i => b.M.In[i] >= 0).Take(2).Select(S.Man))}"; w += Sane(b); lock (l) { n++; inn += (double)i1 / U.N; seat += (double)sl / U.N; tin += t1; up += u1; down += u2; outN += 1 - (double)In() / U.N; tout += t2; if (w != "") bad.Add($"{m.Id} 房{h.I} {h.K} {h.Rooms.Fl.Length} 层 {w}"); }
+                // 压住一栋有人的房子：看里头的人抬不抬得起头
+                var b2 = New(Many(m.File, (uint)c, (ka, 0, X, Z, 0, -1), (kb, 1, h.X, h.Z, 0, h.I))); var bo = new Order { T = Ord.Bomb, X = h.X, Z = h.Z, House = h.I, Target = -1 }; b2.Cmd(b2.Units[0], bo); double s2 = 0; int k2 = 0; while (b2.T < 30) { b2.Step(); b2.Events.Clear(); s2 += b2.Units[1].Sup; k2++; } lock (l) { nb++; sup += s2 / k2; hurt += b2.Units[1].Loss; }
+            }
+        });
+        Console.WriteLine($"{n} 栋两层以上的房子：进屋 {P(inn / n)}（有位子的 {P(seat / n)}），用 {tin / n:0} 秒；叫上楼以后在楼上 {P(up / n)}，叫下楼以后在底层 {P(down / n)}；出来 {P(outN / n)}，用 {tout / n:0} 秒；照着房子打 30 秒：里头压制平均 {sup / nb:0}，损失 {P(hurt / nb)}"); foreach (var s in bad.Take(12)) Console.WriteLine("  " + s); return 0;
+    }
+
+    // ---- 乱下命令跑几分钟：有没有异常、卡住的人、坏坐标；串行并行一样不一样 ----
+    static int Soak()
+    {
+        var db = GameDb.Get; int rc = 0; foreach (var m in Modern(Gi("step", 9)).Skip(Gi("skip", 0)))
+        {
+            var g = (m.I % 4) switch { 0 => Gen.Ww1, 1 => Gen.Ww2, 2 => Gen.Cw60, _ => Gen.Cw80 }; var ks = db.Kinds.Where(k => k.Modern && (k.Cls is Cls.Inf or Cls.Gen) && k.Gen == g).Select(k => k.Id).ToArray(); var D = LandData.Load(m.Path); var L = new LandState(D); var nav = new Nav(L); var r = new Rand(3, 0, m.I, Use.Setup); var l = new List<(string, int, float, float, float, int)>(); for (int q = 0; q < 4000 && l.Count < Gi("units", 36); q++) { int f = l.Count % 3; float x = r.R(-200, 200), z = r.R(-200, 200); if (nav.Cost(NavC.Foot, x, z) > 6 || L.InBox(x, z) >= 0) continue; l.Add((ks[l.Count * 5 % ks.Length], f, x, z, r.R(0, C.TAU), -1)); }
+            ulong[] sum = new ulong[2]; string say = ""; for (int p = 0; p < 2; p++)
+            {
+                var b = New(Many(m.File, 5, l.ToArray()), p == 0); var M = b.M; var qx = new float[M.N]; var qz = new float[M.N]; var st = new float[M.N]; var seen = new HashSet<int>(); var why = new List<string>(); int storms = 0; for (int i = 0; i < Gi("t", 120) * 20; i++)
+                {
+                    if (b.Tick % 20 == 10) foreach (var u in b.Units)
+                        {
+                            var q = new Rand(9, b.Tick, u.Id, Use.Setup); if (!u.Fights || !q.P(.06f)) continue; int w = q.I(8); if (w == 0) b.Cmd(u, Order.Of(Ord.Hold)); else if (w <= 3) b.Cmd(u, Order.Move(u.X + q.R(-90, 90), u.Z + q.R(-90, 90), q.P(.4f))); else if (w == 4) { var o = new Order { T = Ord.Stance, V = 1 + q.I(3) }; b.Cmd(u, o); }
+                            else if (w == 5) { var h = D.Houses.Where(h => h.Rooms != null && M0.Hyp(h.X - u.X, h.Z - u.Z) < 120).ToList(); if (h.Count > 0) { var k = h[q.I(h.Count)]; var o = Order.Move(k.X, k.Z, true); o.T = Ord.Garrison; o.House = k.I; b.Cmd(u, o); } } else { var e = b.Units.Where(e => e.Fights && b.Foe(u, e)).OrderBy(e => M0.Hyp(e.X - u.X, e.Z - u.Z)).FirstOrDefault(); if (e != null) b.Cmd(u, Order.Attack(e.Id, w == 7, w == 7)); }
+                        }
+                    b.Step(); b.Events.Clear(); if (p == 0 && b.Tick % 20 == 0) { foreach (var u in b.Units) if (u.Brain is SquadBrain { Storming: >= 0 }) storms++; for (int k = 0; k < M.N; k++) { var u = b.Units[M.Un[k]]; bool wants = M.Here(k) && u.Fights && u.Brain is SquadBrain s && s.Wants(k); if (!wants || M0.Hyp(M.X[k] - qx[k], M.Z[k] - qz[k]) > .8f) { qx[k] = M.X[k]; qz[k] = M.Z[k]; st[k] = b.T; } else if (b.T - st[k] > 25 && seen.Add(k)) why.Add($"{b.T:0} 秒 {u.Kind} 兵{k} ({M.X[k]:0.0},{M.Z[k]:0.0}) {u.State} {u.Order.T} 压{u.Sup:0} {((SquadBrain)u.Brain).Status} {((SquadBrain)u.Brain).Man(k)}"); } }
+                }
+                sum[p] = Sum(b); if (p == 0) { say = $"{m.Id} {g}：{l.Count} 个班 {M.N} 人，剩 {string.Join("/", b.Fac.Select(f => Alive(b, f.I)))}，强攻 {storms} 班秒，想走走不动超过 25 秒的 {seen.Count} 个{Sane(b)}"; foreach (var s in why.Take(Gi("show", 4))) say += "\n    " + s; }
+            }
+            if (sum[0] != sum[1]) rc = 1; Console.WriteLine($"{(sum[0] == sum[1] ? "" : "并行不一样 ")}{say}");
+        }
+        return rc;
+    }
+
+    // ---- 肩扛导弹打飞机：只看发不发、朝不朝它去（飞机模块还没有）----
+    static int AirT()
+    {
+        var db = GameDb.Get; foreach (string ka in Gs("a", "vr_sa7,zr_igl,zc_hn5")) { var air = db.Kinds.First(k => k.Cls == Cls.Air && k.Modern && k.Gen == db.Kind[ka].Gen); var b = New(Two(ka, air.Id, 500, 5)); var A = b.Units[1]; A.Air = new AirRec { Key = air.Ac }; var p = new AirRec.Plane { X = A.X - 900, Y = b.L.Y(A.X, A.Z) + 300, Z = A.Z, H = C.PI / 2, V = 120 }; A.Air.Planes.Add(p); int n = 0; float off = 0, t0 = 0; while (b.T < 25) { p.Px = p.X; p.X += 90 * C.DT; A.X = p.X; b.Step(); foreach (var e in b.Events) if (e.T == EvT.Launch && e.A == 0) { n++; if (n == 1) { t0 = b.T; var d = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3(p.X, p.Y, p.Z) - e.P); off = MathF.Acos(Math.Clamp(System.Numerics.Vector3.Dot(d, System.Numerics.Vector3.Normalize(e.V)), -1, 1)) * 57.3f; } } b.Events.Clear(); } Console.WriteLine($"{ka} {db.Kind[ka].Label} 对 {air.Label}：25 秒发射 {n} 枚，第一枚在 {t0:0.0} 秒，离目标方向 {off:0.0} 度"); }
+        return 0;
     }
 
     static int Info()

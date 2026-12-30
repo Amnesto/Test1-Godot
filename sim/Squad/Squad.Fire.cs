@@ -62,7 +62,7 @@ public sealed partial class SquadBrain
         if (g.T == Arms.Flame) { Flame(i, s, j, d, ref r); return; } if (g.T == Arms.Tube) { Launch(i, s, j, e, d, ref r); return; } if (e.Veh != null && !g.Heavy && B.Phys.Expect(w, e, d) < .004f) { M.Tm[i] = 1; M.Aim[i] = -1; return; }     // 步枪打不动的铁家伙，不费那个子弹
         var to = Spot(j); float a = MathF.Atan2(to.X - M.X[i], to.Z - M.Z[i]); var p = Muzzle(i, a, how == 3 || d < 2.2f ? .05f : w.MuzzleF); var vt = e.Veh != null ? new Vector3(e.Veh.X - e.Veh.Px, 0, e.Veh.Z - e.Veh.Pz) / DT : new Vector3(M.Vx[j], 0, M.Vz[j]); float vj = vt.Length(); if (vj < .3f) vt = default;
         if (!B.Phys.Aim(w.Ammo, p, to, vt * .92f, false, out var v, out _)) { M.Tm[i] = .8f; return; } if (!B.Phys.Clear(i, p, to, .03f, MathF.Min(d, 30))) { M.Tm[i] = .3f; M.Aim[i] = -1; return; }
-        float pa = w.Pa * Kp.PaK / (1.25f + d / (K.Snp ? 600 : 130)) * (1 - MathF.Min(.75f, U.Sup * .0075f)) * (how == 2 ? w.WalkF : how == 3 ? .7f : how == 1 ? 1.25f : 1) * (M.Sta[i] == Pose.Prone ? 1.08f : 1) * (vj > 2.2f ? .75f : vj > .8f ? .9f : 1) * (M.Wounds[i] > 0 ? .75f : 1); Open(i, s, v, pa, g.A.Sp * (how == 2 ? .7f : 1) * (d < 60 ? 1.25f : 1) * SupK(pa, w, d), p, how, ref r);
+        float pa = w.Pa * Kp.PaK / (1.25f + d / (K.Snp ? 600 : 130)) * (1 - MathF.Min(.75f, U.Sup * .0075f)) * (how == 2 ? w.WalkF : how == 3 ? .7f : how == 1 ? 1.25f : 1) * (M.Sta[i] == Pose.Prone ? 1.08f : 1) * (vj > 2.2f ? .62f : vj > .8f ? .85f : 1) * (M.Wounds[i] > 0 ? .75f : 1); Open(i, s, v, pa, g.A.Sp * (how == 2 ? .7f : 1) * (d < 60 ? 1.25f : 1) * SupK(pa, w, d), p, how, ref r);
     }
     float[] _bp;                                                                          // 这次点射每颗真正瞄着的机会
     // 扣扳机：第一发现在打，连发的后几发由 Round 接着打
