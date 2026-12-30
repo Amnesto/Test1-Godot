@@ -58,24 +58,24 @@ public sealed partial class HousePart
 
         Rid Join(Chunk c, List<(int part, int[] tri)> L, RMesh[] M, Row[] R, Skin skin, bool far)
         {
-            if (L.Count == 0) return default; int nv = 0, ni = 0; Vector3 lo = V3(1e9f, 1e9f, 1e9f), hi = -lo; var maps = new int[L.Count][];
+            if (L.Count == 0) return default; int nv = 0, ni = 0; Vector3 lo = V3(1e9f, 1e9f, 1e9f), hi = -lo; var maps = new int[L.Count][]; var from = new int[L.Count];
             for (int q = 0; q < L.Count; q++)
             {
-                var (pi, tri) = L[q]; var m = M[pi]; if (tri == null) { nv += m.Verts; ni += m.I.Length; var a = V3(m.Min[0], m.Min[1], m.Min[2]); lo = lo.Min(a); hi = hi.Max(a + V3(m.Ext[0], m.Ext[1], m.Ext[2])); continue; }
-                var map = maps[q] = new int[m.Verts]; Array.Fill(map, -1); foreach (int t in tri) for (int e = 0; e < 3; e++) { int v = m.I[t + e]; if (map[v] < 0) { map[v] = nv++; m.Pos(v, out float x, out float y, out float z); var P = V3(x, y, z); lo = lo.Min(P); hi = hi.Max(P); } } ni += tri.Length * 3;
+                var (pi, tri) = L[q]; var m = M[pi]; from[q] = nv; if (tri == null) { nv += m.Verts; ni += m.I.Length; var a = V3(m.Min[0], m.Min[1], m.Min[2]); lo = lo.Min(a); hi = hi.Max(a + V3(m.Ext[0], m.Ext[1], m.Ext[2])); continue; }
+                var map = maps[q] = new int[m.Verts]; Array.Fill(map, -1); foreach (int t in tri) for (int e = 0; e < 3; e++) { int v = m.I[t + e]; if (map[v] < 0) { map[v] = nv++; m.Pos(v, out float x, out float y, out float z); var P = V3(x, y, z); lo = lo.Min(P); hi = hi.Max(P); } } ni += tri.Length * 3; // 整件和零碎件混在一格里，各件的起点在这儿记好
             }
             var ext = (hi - lo).Max(V3(.01f, .01f, .01f)); lock (c) { c.Lo = c.Lo.Min(lo); c.Hi = c.Hi.Max(hi); }
-            var vb = new byte[nv * 8]; var ab = new byte[nv * AttSize]; var I = new int[ni]; var Pp = MemoryMarshal.Cast<byte, ushort>(vb.AsSpan()); var A = MemoryMarshal.Cast<byte, Att>(ab.AsSpan()); int ov = 0, oi = 0; var K = V3(65535 / ext.X, 65535 / ext.Y, 65535 / ext.Z);
+            var vb = new byte[nv * 8]; var ab = new byte[nv * AttSize]; var I = new int[ni]; var Pp = MemoryMarshal.Cast<byte, ushort>(vb.AsSpan()); var A = MemoryMarshal.Cast<byte, Att>(ab.AsSpan()); int oi = 0; var K = V3(65535 / ext.X, 65535 / ext.Y, 65535 / ext.Z);
             for (int q = 0; q < L.Count; q++)
             {
-                var (pi, tri) = L[q]; var m = M[pi]; var r = R[pi]; var map = maps[q]; ushort id = r.Rec >= 0 ? (ushort)r.Rec : (ushort)65535; bool[] heap = r.Rec >= 0 && Recs[r.Rec].Heap ? Slopes(m) : null; float su = r.Du / 65535, sv = r.Dv / 65535; var gl = Panes(m);
+                var (pi, tri) = L[q]; var m = M[pi]; var r = R[pi]; var map = maps[q]; int ov = from[q]; ushort id = r.Rec >= 0 ? (ushort)r.Rec : (ushort)65535; bool[] heap = r.Rec >= 0 && Recs[r.Rec].Heap ? Slopes(m) : null; float su = r.Du / 65535, sv = r.Dv / 65535; var gl = Panes(m);
                 for (int v = 0; v < m.Verts; v++)
                 {
                     int o = map == null ? ov + v : map[v]; if (o < 0) continue; m.Pos(v, out float x, out float y, out float z); Pp[o * 4] = (ushort)Math.Clamp((x - lo.X) * K.X + .5f, 0, 65535); Pp[o * 4 + 1] = (ushort)Math.Clamp((y - lo.Y) * K.Y + .5f, 0, 65535); Pp[o * 4 + 2] = (ushort)Math.Clamp((z - lo.Z) * K.Z + .5f, 0, 65535);
                     var (nx, ny, nz) = MeshTier.UnOct(m.N[v * 2], m.N[v * 2 + 1], 10); int b = v * 8; byte lay = m.B[b + 4] < Skin.Keys.Length ? skin.Layer[heap != null && heap[v] ? Stony : m.B[b + 4]] : Skin.None;
                     A[o] = new Att { C = BitConverter.ToUInt32(m.B, b), L = (byte)(lay | (m.B[b + 7] > 0 ? 32 : 0)), R = m.B[b + 5], I0 = (byte)id, I1 = (byte)(id >> 8), U = r.U + m.X[v * 2] * su, V = r.V + m.X[v * 2 + 1] * sv, Nx = Sn(nx), Ny = Sn(ny), Nz = Sn(nz), Tag = gl == null ? (sbyte)0 : gl[v] };
                 }
-                if (map == null) { for (int i = 0; i < m.I.Length; i++) I[oi++] = ov + m.I[i]; ov += m.Verts; } else { lock (c) c.Fr.Add((far, nv > 65536, pi, oi, tri)); foreach (int t in tri) { I[oi++] = map[m.I[t]]; I[oi++] = map[m.I[t + 1]]; I[oi++] = map[m.I[t + 2]]; } }
+                if (map == null) { for (int i = 0; i < m.I.Length; i++) I[oi++] = ov + m.I[i]; } else { lock (c) c.Fr.Add((far, nv > 65536, pi, oi, tri)); foreach (int t in tri) { I[oi++] = map[m.I[t]]; I[oi++] = map[m.I[t + 1]]; I[oi++] = map[m.I[t + 2]]; } }
             }
             var mesh = RenderingServer.MeshCreate(); Surf(mesh, lo, ext, vb, ab, Idx(I, nv), nv, ni); return mesh;
         }
