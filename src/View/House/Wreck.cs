@@ -49,7 +49,7 @@ public sealed partial class HousePart
             for (int i = 1; i < P.Count; i++)
             {
                 var p = P[i]; if (p.St == 3) continue; var l = J.Loc(p.C); int s = p.Side; if (F != null) { s = -1; float b = 1.7f + F.T; if (l.Y < J.Y + 3.4f && !p.Roof) { if (hd - MathF.Abs(l.Z) < b) s = l.Z > 0 ? 0 : 2; else if (hw - MathF.Abs(l.X) < b) s = l.X > 0 ? 1 : 3; } }
-                else if (s < 0 && !p.In && !p.Roof) { float ez = hd - MathF.Abs(l.Z), ex = hw - MathF.Abs(l.X); if (MathF.Min(ex, ez) < .6f) s = ez < ex ? l.Z > 0 ? 0 : 2 : l.X > 0 ? 1 : 3; } if (p.In || p.Roof || H != null && s >= 0 && MathF.Abs((s & 1) == 0 ? hd - MathF.Abs(l.Z) : hw - MathF.Abs(l.X)) > .9f) s = -1; p.Side = (sbyte)s; if (s < 0) continue;
+                else if (!p.In && !p.Roof && (s < 0 || Off_(s) > .9f)) { float ez = hd - MathF.Abs(l.Z), ex = hw - MathF.Abs(l.X); s = MathF.Min(ex, ez) < .6f ? ez < ex ? l.Z > 0 ? 0 : 2 : l.X > 0 ? 1 : 3 : -1; } /* 空壳房子的墙里面那层皮朝里、窗洞的侧壁朝旁边：按位置归到挨着的那面墙 */ float Off_(int k) => MathF.Abs((k & 1) == 0 ? hd - (k == 0 ? l.Z : -l.Z) : hw - (k == 1 ? l.X : -l.X)); if (p.In || p.Roof || H != null && s >= 0 && Off_(s) > .9f) s = -1; p.Side = (sbyte)s; if (s < 0) continue;
                 float L = (s & 1) == 0 ? hw * 2 : hd * 2, u = (s & 1) == 0 ? l.X : l.Z; p.Panel = (short)Math.Clamp((int)((u / L + .5f) * K[s].Length), 0, K[s].Length - 1);
             }
         }
