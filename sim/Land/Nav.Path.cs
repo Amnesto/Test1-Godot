@@ -7,7 +7,7 @@ using System.Runtime.CompilerServices;
 namespace Era.Sim;
 
 // 路线上的一个折点。W：从上一个折点走到这里，最窄处有多宽（米，99 就是开阔地）；G：正在过哪个窄处；End：1 这是窄处的入口 2 是出口
-public readonly record struct Way(float X, float Z, float W, Pass G, byte End);
+public readonly record struct NavWay(float X, float Z, float W, NavPass G, byte End);
 
 // 寻路：带权 A*，然后拉直，再把过桥、过门的那一段对准中线。每个线程一份草稿纸，不分配大块内存
 public sealed partial class Nav
@@ -37,9 +37,9 @@ public sealed partial class Nav
     }
     // 编队走的路。hw 是半宽（米）：比它窄的地方多算一点路程，能走宽处就走宽处；每一段带着宽度，太窄就先收成纵队。
     // widths=false 时不算宽度（快一点）
-    public List<Way> Route(NavC c, float x0, float z0, float x1, float z1, float hw = 0, Func<int, float> danger = null, bool widths = true)
+    public List<NavWay> Route(NavC c, float x0, float z0, float x1, float z1, float hw = 0, Func<int, float> danger = null, bool widths = true)
     {
-        int k = (int)c; var C = _c[k]; var R = new List<Way>(8); float gx = Math.Clamp(x1, -642, 642), gz = Math.Clamp(z1, -642, 642), ax = x0, az = z0, bx = gx, bz = gz; if (!Snap2(k, ref ax, ref az) || !Snap2(k, ref bx, ref bz)) { R.Add(new(x1, z1, 99, null, 0)); return R; }
+        int k = (int)c; var C = _c[k]; var R = new List<NavWay>(8); float gx = Math.Clamp(x1, -642, 642), gz = Math.Clamp(z1, -642, 642), ax = x0, az = z0, bx = gx, bz = gz; if (!Snap2(k, ref ax, ref az) || !Snap2(k, ref bx, ref bz)) { R.Add(new(x1, z1, 99, null, 0)); return R; }
         // 起点终点不连着：去终点那边最近的能到的地方；自己困在小块地里就先翻出来
         var lab = Labels(k); int la = lab[Idx(ax, az)], lb = lab[Idx(bx, bz)]; if (la != lb) { if (_size[k][la] < 60 && _size[k][lb] > _size[k][la]) Nearest(k, lb, ref ax, ref az); else Nearest(k, la, ref bx, ref bz); }
         float[] clr = hw > 0 || widths ? Clear(k) : null; if (hw <= 0) hw = 0; var T = _desk ??= new Desk(); T.D = danger; T.Open(); int s = Idx(ax, az), e = Idx(bx, bz); float d = M0.Hyp(bx - ax, bz - az); var P = T.P; P.Clear();
@@ -72,9 +72,9 @@ public sealed partial class Nav
     // 这一点左右能摆开多宽（米），99 封顶
     public float Width(NavC c, float x, float z) => Wide(Clear((int)c)[Idx(x, z)]);
     // 路线上最窄的一段
-    public static float Narrowest(List<Way> w) { float m = 99; foreach (var p in w) m = MathF.Min(m, p.W); return m; }
+    public static float Narrowest(List<NavWay> w) { float m = 99; foreach (var p in w) m = MathF.Min(m, p.W); return m; }
     // 路线总长（米），从 (x,z) 出发
-    public static float Length(List<Way> w, float x, float z) { float s = 0; foreach (var p in w) { s += M0.Hyp(p.X - x, p.Z - z); x = p.X; z = p.Z; } return s; }
+    public static float Length(List<NavWay> w, float x, float z) { float s = 0; foreach (var p in w) { s += M0.Hyp(p.X - x, p.Z - z); x = p.X; z = p.Z; } return s; }
     // 绕开这些火力点：给 danger 用。r 米以内、看得见的每一处加 add 倍路程，16 米一块，边走边算
     public Func<int, float> Avoid(IReadOnlyList<Vector2> guns, float r = 330, float add = .55f)
     {
@@ -121,7 +121,7 @@ public sealed partial class Nav
         bool m = false; foreach (var p in Passes) { if (!p.Open || p.W < Need[k] || p.K == "渡口" || p.K == "坝" && k <= (int)NavC.Skirm) continue; float u = p.Along(x, z), h; if (u <= p.Lo || u >= p.Hi) continue; float v = p.Side(x, z); if (MathF.Abs(v) > p.W / 2 + Reach(p.K) || MathF.Abs(v) <= (h = MathF.Max(0, p.W / 2 - .7f))) continue; float d = Math.Clamp(v, -h, h) - v; x += p.Nz * d; z -= p.Nx * d; m = true; } return m;
     }
     // 过桥、过门、过渡口：对准中线，加上入口和出口两个点。起点或终点就在桥上的，只加一个
-    void Through(int k, List<Way> R, Vector2 a, Vector2 b)
+    void Through(int k, List<NavWay> R, Vector2 a, Vector2 b)
     {
         Span<int> id = stackalloc int[16]; Span<float> at = stackalloc float[16], sd = stackalloc float[16]; int n = 0;
         foreach (var p in Passes)
@@ -140,7 +140,7 @@ public sealed partial class Nav
     }
     bool Good(int k, float x, float z) => _c[k][Idx(x, z)] < Inf && Stand(x, z, .3f);
     // 加了桥头、门口的点以后，后面那一段可能会蹭上房子：蹭上的那一段重新找路
-    void Mend(int k, List<Way> R, float x, float z, float[] clr, float hw, Desk T)
+    void Mend(int k, List<NavWay> R, float x, float z, float[] clr, float hw, Desk T)
     {
         var C = _c[k]; for (int i = 0; i < R.Count; i++)
         {

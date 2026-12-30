@@ -5,9 +5,9 @@ using System.Numerics;
 namespace Era.Sim;
 
 // 从一片目的地往回铺开的走法：溃兵往家跑、很多人去同一处时用，每人每步只查一格
-public sealed class Flow
+public sealed class NavFlow
 {
-    readonly int[] _to; public readonly float[] D; public readonly int Version; internal Flow(int[] to, float[] d, int v) { _to = to; D = d; Version = v; }  // D：到目的地还有多远（相当于平地几米），走不到是无穷大
+    readonly int[] _to; public readonly float[] D; public readonly int Version; internal NavFlow(int[] to, float[] d, int v) { _to = to; D = d; Version = v; }  // D：到目的地还有多远（相当于平地几米），走不到是无穷大
     public float Dist(float x, float z) => D[Nav.Idx(x, z)];
     // 往前看 n 格，给出该朝哪儿跑；已经到了或者走不到返回 false
     public bool Ahead(float x, float z, out float tx, out float tz, int n = 3)
@@ -20,7 +20,7 @@ public sealed class Flow
 public sealed partial class Nav
 {
     // 往自家边缘跑：离 (hx,hz) 近的那段边最好，free 米以内一样好，再远就要多跑；danger 是每格的附加倍数（敌人占着的地方调高，就会绕去别的边）
-    public Flow Flee(NavC c, float hx, float hz, Func<int, float> danger = null, float free = 400)
+    public NavFlow Flee(NavC c, float hx, float hz, Func<int, float> danger = null, float free = 400)
     {
         float m = MathF.Max(MathF.Max(MathF.Abs(hx), MathF.Abs(hz)), 1), px = hx / m * 640, pz = hz / m * 640; var L = new List<(int q, float v)>(); for (int j = 1; j < N - 1; j++) for (int i = 1; i < N - 1; i++) { if (i > 2 && j > 2 && i < N - 3 && j < N - 3) { i = N - 4; continue; } int q = j * N + i; if (!(_c[(int)c][q] < Inf)) continue; float d = Rim(Cx(q), Cz(q), px, pz); L.Add((q, d <= free ? 0 : 200 + (d - free))); }
         return Spread(c, L, danger);
@@ -28,13 +28,13 @@ public sealed partial class Nav
     // 沿着方形边框走，两点隔多远（米）
     static float Rim(float x0, float z0, float x1, float z1) { static float At(float x, float z) => z >= MathF.Abs(x) ? x + 640 : x >= MathF.Abs(z) ? 1280 + 640 - z : -z >= MathF.Abs(x) ? 2560 + 640 - x : 3840 + 640 + z; float d = MathF.Abs(At(x0, z0) - At(x1, z1)); return MathF.Min(d, 5120 - d); }
     // 很多人去同一处
-    public Flow To(NavC c, float x, float z, Func<int, float> danger = null) { Snap(c, ref x, ref z); return Spread(c, [(Idx(x, z), 0)], danger); }
+    public NavFlow To(NavC c, float x, float z, Func<int, float> danger = null) { Snap(c, ref x, ref z); return Spread(c, [(Idx(x, z), 0)], danger); }
     // 多个目的地，v 是到了以后还要再加的路程
-    public Flow Spread(NavC c, List<(int q, float v)> seeds, Func<int, float> danger = null)
+    public NavFlow Spread(NavC c, List<(int q, float v)> seeds, Func<int, float> danger = null)
     {
         var C = _c[(int)c]; var T = _desk ??= new Desk(); T.D = danger; T.Open(); var to = new int[NN]; var D = new float[NN]; Array.Fill(to, -1); Array.Fill(D, Inf); foreach (var (q, v) in seeds) if (C[q] < Inf && v < D[q]) { D[q] = v; T.Push(q, v); }
         while (T.Count > 0) { int q = T.Pop(out float f); float g = D[q]; if (f > g + .001f) continue; float cq = C[q] * (danger != null ? Extra(T, null, 0, q) : 1); for (int d = 0; d < 8; d++) { int o = q + Step8[d]; float co = C[o]; if (!(co < Inf) || d > 3 && (!(C[q + Sx[d]] < Inf) || !(C[q + Sz[d]] < Inf))) continue; if (danger != null) co *= Extra(T, null, 0, o); float t = g + (cq + co) * .5f * Len8[d]; if (t < D[o] - .001f) { D[o] = t; to[o] = q; T.Push(o, t); } } }
-        T.D = null; return new Flow(to, D, Version);
+        T.D = null; return new NavFlow(to, D, Version);
     }
 
     // ---- 战壕网：接口之间沿着壕走，人不用露头 ----

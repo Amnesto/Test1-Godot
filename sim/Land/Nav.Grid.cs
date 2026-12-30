@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace Era.Sim;
 
 // 要收窄了才过得去的地方。(X,Z) 中心，(Nx,Nz) 穿过的方向，L 半长，W 能走的宽度（米）。对象在一场仗里不换，正在过的队伍可以一直拿着
-public sealed class Pass
+public sealed class NavPass
 {
     public float X, Z, Nx, Nz, L, W, Lo, Hi; public string K; public int Id; public bool Open = true;          // Lo..Hi：沿穿过的方向，这一段两边是水、是墙，偏不得； K：桥 渡口 门 缺口 院门 坝；Open=false：没了（楼塌了堵上、合并到别的缺口里）
     public float Along(float x, float z) => (x - X) * Nx + (z - Z) * Nz; public float Side(float x, float z) => (x - X) * Nz - (z - Z) * Nx;
@@ -19,7 +19,7 @@ public sealed class Pass
 public sealed partial class Nav
 {
     public const int N = 324, NN = N * N, K = (int)NavC.N; public const float O = -648, S = 4, Inf = float.PositiveInfinity;
-    readonly float[][] _c = new float[K][]; public readonly List<Pass> Passes = []; public int Version; int[] _ph; readonly List<(int p, int next)> _pn = [];
+    readonly float[][] _c = new float[K][]; public readonly List<NavPass> Passes = []; public int Version; int[] _ph; readonly List<(int p, int next)> _pn = [];
     readonly List<(float x, float z, float c, float s, float w, float l)> _wreck = []; readonly List<int> _cored = [];
 
     // 走一米相当于几米的倒数，按地形码。前六列是 1914 年以前的走法（tac.js TV），后四列是近现代的（w1_nav.js VT）
@@ -112,13 +112,13 @@ public sealed partial class Nav
     bool Ruined(Box b) { if (b.Hs == null || b.Hs.Length == 0) return false; foreach (int h in b.Hs) if (h >= 0 && !L.D.Houses[h].Ruined && L.Houses[h]?.Razed != true) return false; return true; }
 
     // ---- 窄处 ----
-    IEnumerable<Pass> FixedPasses()
+    IEnumerable<NavPass> FixedPasses()
     {
-        var D = L.D; foreach (var p in D.Passages) yield return new Pass { X = p.X, Z = p.Z, Nx = p.Nx, Nz = p.Nz, L = p.L, W = p.W, K = p.K }; foreach (var c in D.Causeways) yield return new Pass { X = c.x, Z = c.z, Nx = c.dx, Nz = c.dz, L = 7, W = 4.6f, K = "坝" }; // 大路过壕的土坝，坝面 4.6 米
-        foreach (var f in D.Forts) { yield return new Pass { X = f.X, Z = f.Z1, Nx = 0, Nz = 1, L = 5, W = 3.8f, K = "院门" }; yield return new Pass { X = f.X, Z = f.Z0, Nx = 0, Nz = 1, L = 5, W = 3.8f, K = "院门" }; } // 院子只在南北两边当中有门
+        var D = L.D; foreach (var p in D.Passages) yield return new NavPass { X = p.X, Z = p.Z, Nx = p.Nx, Nz = p.Nz, L = p.L, W = p.W, K = p.K }; foreach (var c in D.Causeways) yield return new NavPass { X = c.x, Z = c.z, Nx = c.dx, Nz = c.dz, L = 7, W = 4.6f, K = "坝" }; // 大路过壕的土坝，坝面 4.6 米
+        foreach (var f in D.Forts) { yield return new NavPass { X = f.X, Z = f.Z1, Nx = 0, Nz = 1, L = 5, W = 3.8f, K = "院门" }; yield return new NavPass { X = f.X, Z = f.Z0, Nx = 0, Nz = 1, L = 5, W = 3.8f, K = "院门" }; } // 院子只在南北两边当中有门
     }
     // 城墙、院墙轰开的缺口：挨着的几段并成一个，窄于 3.6 米（院墙 1.5 米）的不算
-    List<Pass> Holes()
+    List<NavPass> Holes()
     {
         var B = new List<(float ax, float az, float bx, float bz, float d)>(); foreach (int i in _cored)
         {
@@ -126,13 +126,13 @@ public sealed partial class Nav
             if (u.Razed) { Put(-w, w); continue; } if (u.A == null) continue; int n = u.A.Length; float st = h.W / n, from = float.NaN; for (int c = 0; c <= n; c++) { bool dn = c < n && MathF.Max(u.A[c], u.B[c]) * h.H <= 1.5f; if (dn && float.IsNaN(from)) from = -h.W / 2 + c * st; else if (!dn && !float.IsNaN(from)) { Put(from, -h.W / 2 + c * st); from = float.NaN; } }
         }
         for (bool m = true; m;) { m = false; for (int i = 0; i < B.Count && !m; i++) for (int j = 0; j < B.Count; j++) if (i != j && M0.Hyp(B[i].bx - B[j].ax, B[i].bz - B[j].az) < 1.4f) { B[i] = (B[i].ax, B[i].az, B[j].bx, B[j].bz, MathF.Max(B[i].d, B[j].d)); B.RemoveAt(j); m = true; break; } }
-        var R = new List<Pass>(); foreach (var e in B) { float dx = e.bx - e.ax, dz = e.bz - e.az, l = M0.Hyp(dx, dz); if (l >= 3.6f) R.Add(new Pass { X = (e.ax + e.bx) / 2, Z = (e.az + e.bz) / 2, Nx = -dz / l, Nz = dx / l, L = e.d / 2 + 6, W = l - 1, K = "缺口" }); }
-        for (int fi = 0; fi < L.Forts.Length; fi++) if (L.Forts[fi] is { } h) { var f = h.F; for (int s = 0; s < 4; s++) { var k = h.K[s]; bool xs = (s & 1) == 0; float len = xs ? f.X1 - f.X0 : f.Z1 - f.Z0, st = len / k.Length; int from = -1; for (int i = 0; i <= k.Length; i++) { bool dn = i < k.Length && k[i] <= 0; if (dn && from < 0) from = i; else if (!dn && from >= 0) { float w = (i - from) * st, u = (from + i) * .5f * st; R.Add(new Pass { X = xs ? f.X0 + u : s == 1 ? f.X1 : f.X0, Z = xs ? s == 0 ? f.Z1 : f.Z0 : f.Z0 + u, Nx = xs ? 0 : 1, Nz = xs ? 1 : 0, L = 5, W = w - .6f, K = "院门" }); from = -1; } } } }
+        var R = new List<NavPass>(); foreach (var e in B) { float dx = e.bx - e.ax, dz = e.bz - e.az, l = M0.Hyp(dx, dz); if (l >= 3.6f) R.Add(new NavPass { X = (e.ax + e.bx) / 2, Z = (e.az + e.bz) / 2, Nx = -dz / l, Nz = dx / l, L = e.d / 2 + 6, W = l - 1, K = "缺口" }); }
+        for (int fi = 0; fi < L.Forts.Length; fi++) if (L.Forts[fi] is { } h) { var f = h.F; for (int s = 0; s < 4; s++) { var k = h.K[s]; bool xs = (s & 1) == 0; float len = xs ? f.X1 - f.X0 : f.Z1 - f.Z0, st = len / k.Length; int from = -1; for (int i = 0; i <= k.Length; i++) { bool dn = i < k.Length && k[i] <= 0; if (dn && from < 0) from = i; else if (!dn && from >= 0) { float w = (i - from) * st, u = (from + i) * .5f * st; R.Add(new NavPass { X = xs ? f.X0 + u : s == 1 ? f.X1 : f.X0, Z = xs ? s == 0 ? f.Z1 : f.Z0 : f.Z0 + u, Nx = xs ? 0 : 1, Nz = xs ? 1 : 0, L = 5, W = w - .6f, K = "院门" }); from = -1; } } } }
         return R;
     }
-    void Add(Pass p) { p.Id = Passes.Count; Fit(p); Passes.Add(p); Link(p); }
+    void Add(NavPass p) { p.Id = Passes.Count; Fit(p); Passes.Add(p); Link(p); }
     // 两边真正卡人的是哪一段：桥看水面到哪儿为止，墙看多厚
-    void Fit(Pass p)
+    void Fit(NavPass p)
     {
         float c = p.K switch { "门" or "缺口" => MathF.Max(1.5f, p.L - 5), "坝" => 3, "院门" => 2, _ => p.L }; p.Lo = -c; p.Hi = c; if (p.K != "桥") return;
         bool Dry(float t) { float o = p.W / 2 + 1; for (int i = 0; i < 3; i++, o += 1.5f) if (L.Wet(p.X + p.Nx * t + p.Nz * o, p.Z + p.Nz * t - p.Nx * o) || L.Wet(p.X + p.Nx * t - p.Nz * o, p.Z + p.Nz * t + p.Nx * o)) return false; return true; }
@@ -140,8 +140,8 @@ public sealed partial class Nav
     }
     // 沿着中线把路过的格子记下来，过门的格子按窄处算，不按盒子算
     readonly List<int> _pq = [];
-    void Link(Pass p) { Cells(p); foreach (int q in _pq) { _pn.Add((p.Id, _ph[q])); _ph[q] = _pn.Count - 1; } }
-    void Cells(Pass p)
+    void Link(NavPass p) { Cells(p); foreach (int q in _pq) { _pn.Add((p.Id, _ph[q])); _ph[q] = _pn.Count - 1; } }
+    void Cells(NavPass p)
     {
         _pq.Clear(); if (p.K == "渡口") return; float half = MathF.Min(p.W / 2 - (p.K == "桥" ? .5f : 1f), 30), len = p.K is "桥" or "坝" ? p.L - 1 : p.L; int m = Math.Max(0, (int)(half / 1.5f)); _near.Clear();
         if (p.K is "门" or "缺口") foreach (var b in L.D.Boxes) if (b.Lo <= 0 && M0.Hyp(b.X - p.X, b.Z - p.Z) < b.R + len + half + 1 && !Core(b)) _near.Add(b);
@@ -152,11 +152,11 @@ public sealed partial class Nav
     // 缺口变了：老的缺口沿用原来的对象，格子重算
     void Rehole()
     {
-        var H = Holes(); int fix = _fix; bool same = true; var old = new List<Pass>(); for (int i = fix; i < Passes.Count; i++) if (Passes[i].Open) old.Add(Passes[i]);
+        var H = Holes(); int fix = _fix; bool same = true; var old = new List<NavPass>(); for (int i = fix; i < Passes.Count; i++) if (Passes[i].Open) old.Add(Passes[i]);
         same = old.Count == H.Count; if (same) for (int i = 0; i < H.Count && same; i++) same = old[i].X == H[i].X && old[i].Z == H[i].Z && old[i].W == H[i].W; if (same) return;
         var dirty = new HashSet<int>(); foreach (var p in old) { p.Open = false; Cells(p); foreach (int q in _pq) dirty.Add(q); }
-        foreach (var n in H) { Fit(n); Pass o = null; foreach (var p in old) if (!p.Open && p.K == n.K && M0.Hyp(p.X - n.X, p.Z - n.Z) < 1.5f) { o = p; break; } if (o != null) { o.X = n.X; o.Z = n.Z; o.Nx = n.Nx; o.Nz = n.Nz; o.L = n.L; o.W = n.W; o.Lo = n.Lo; o.Hi = n.Hi; o.Open = true; } else { n.Id = Passes.Count; Passes.Add(n); } }
+        foreach (var n in H) { Fit(n); NavPass o = null; foreach (var p in old) if (!p.Open && p.K == n.K && M0.Hyp(p.X - n.X, p.Z - n.Z) < 1.5f) { o = p; break; } if (o != null) { o.X = n.X; o.Z = n.Z; o.Nx = n.Nx; o.Nz = n.Nz; o.L = n.L; o.W = n.W; o.Lo = n.Lo; o.Hi = n.Hi; o.Open = true; } else { n.Id = Passes.Count; Passes.Add(n); } }
         Array.Fill(_ph, -1); _pn.Clear(); foreach (var p in Passes) if (p.Open) { Link(p); if (p.Id >= fix) foreach (int q in _pq) dirty.Add(q); } foreach (int q in dirty) Redo(q);
     }
-    int _fix; bool Twin(Pass p) { foreach (var o in Passes) if (o.K == p.K && M0.Hyp(o.X - p.X, o.Z - p.Z) < 3 && MathF.Abs(o.Nx * p.Nx + o.Nz * p.Nz) > .9f) return true; return false; } // 大路正好从两条壕接头的地方过：坝只有一条
+    int _fix; bool Twin(NavPass p) { foreach (var o in Passes) if (o.K == p.K && M0.Hyp(o.X - p.X, o.Z - p.Z) < 3 && MathF.Abs(o.Nx * p.Nx + o.Nz * p.Nz) > .9f) return true; return false; } // 大路正好从两条壕接头的地方过：坝只有一条
 }

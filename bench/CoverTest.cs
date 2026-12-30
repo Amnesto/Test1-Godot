@@ -10,7 +10,7 @@ namespace Era.Bench;
 // 掩体测试。covertest [地图…|all] [-v]
 public static class CoverTest
 {
-    static readonly string[] Def = ["m000", "m001", "m014", "m038", "m043", "m046", "m106", "m112", "m051", "m059", "m064", "m068", "m071", "m076", "m084", "m088", "m116", "m119"];
+    static readonly string[] Def = ["m000", "m001", "m014", "m038", "m043", "m046", "m106", "m112", "m051", "m059", "m064", "m068", "m071", "m076", "m078", "m084", "m088", "m116", "m119"];
     static readonly List<string> Bad = []; static void Check(bool ok, string s) { if (!ok) Bad.Add(s); }
     public static int Run(string[] a)
     {
@@ -59,5 +59,68 @@ public static class CoverTest
     {
         if (L == null) { L = new LandState(LandData.Load(Skirmish.Map(f).Path)); _ = new Nav(L); c = new Cover(L); } var h = L.D.Houses.Where(h => h.Rooms != null && !h.Ruined && MathF.Abs(h.X) < 400 && MathF.Abs(h.Z) < 400).OrderBy(h => MathF.Abs(h.W * h.D - 110)).FirstOrDefault(); float x0 = h?.X ?? 0, z0 = h?.Z ?? 0; var P = new HashSet<int>(c.Pick(x0, z0, 0, -1, 12, 30, i => true, true, true)); const string S = "tcobwhgkenviurxlsp";
         Console.WriteLine($"{f} {h?.K} {x0:f0},{z0:f0}　t战壕 c交通壕 o弹坑 b沙袋 w石墙 h树篱 g拒马 k路堤 e屋角 n屋后 v窗口 i岗位 u废墟 r瓦砾 l树 s石头 p碉堡；# 墙 ~ 水；大写是给 12 个人挑的，敌人在上"); for (int j = -16; j <= 16; j++) { var row = new char[70]; for (int i = 0; i < 70; i++) { float x = x0 + i - 35, z = z0 + j; row[i] = L.Wet(x, z) ? '~' : L.InBox(x, z, 0, true) >= 0 ? '#' : L.Deep(x, z) > .5f ? '_' : '.'; } for (int i = 0; i < c.N; i++) { ref var s = ref c.S[i]; int a = (int)MathF.Round(s.X - x0) + 35, b = (int)MathF.Round(s.Z - z0); if (s.Dead || b != j || a < 0 || a >= 70 || s.Up > 0) continue; char k = S[(int)s.K]; if (P.Contains(i)) row[a] = char.ToUpper(k); else if (!char.IsUpper(row[a])) row[a] = k; } Console.WriteLine(new string(row)); }
+    }
+}
+
+// 屋里的路测试。roomtest [地图…|all]：每座能进的房子，从外头走到每个窗口和岗位，再走出来；清屋、驻守、院墙
+public static class RoomTest
+{
+    static readonly string[] Def = ["m000", "m001", "m014", "m046", "m059", "m068", "m071", "m076", "m084", "m088", "m116", "m119", "m125"];
+    static readonly Dictionary<string, (int n, string ex)> Bad = []; static void Check(bool ok, string k, Func<string> s) { if (ok) return; Bad.TryGetValue(k, out var v); Bad[k] = (v.n + 1, v.ex ?? s()); }
+    public static int Run(string[] a)
+    {
+        var ms = NavTest.Maps(a, Def); long ins = 0, outs = 0, hs = 0, shut = 0, wn = 0; double us = 0, sec = 0; foreach (var f in ms)
+        {
+            var L = new LandState(LandData.Load(Skirmish.Map(f).Path)); _ = new Nav(L); var c = new Cover(L); var r = new Random(5); var w = new RoomWalk(); var M = new Men(2); int step = Math.Max(1, L.D.Houses.Length / 260), hn = 0; var sw = new Stopwatch(); var ks = new Dictionary<string, int>(); foreach (var h in L.D.Houses)
+            {
+                if (!Rooms.Livable(L, h.I) || MathF.Max(MathF.Abs(h.X), MathF.Abs(h.Z)) > 560 || h.I % step != 0) continue; hn++; hs++; var n = L.Now(h.I); int open = n.Gates.Count(g => !g.Blocked); wn += n.Gates.Count(g => g.K == 'w'); if (open == 0) { shut++; continue; } ks[h.K ?? ""] = ks.GetValueOrDefault(h.K ?? "") + 1;
+                var (s0, s1) = c.Berths(h.I); for (int i = s0; i < s1; i += 1 + (s1 - s0) / 14)
+                {
+                    float an = (float)r.NextDouble() * 6.28f, x = h.X + MathF.Sin(an) * (h.R + 20), z = h.Z + MathF.Cos(an) * (h.R + 20); sw.Start(); var g = Rooms.Entry(n, x, z, 0, 0, false, out _); var s = c.S[i]; bool ok = Rooms.In(L, n, g, s.Room, s.X, s.Z, c.Floor(i), w); sw.Stop(); ins++; Check(ok, "进不去", () => $"{f} 房 {h.I} {h.K} 去 {s.Room} 间"); if (!ok) continue; Rooms.Out(h, g, 0, out x, out z); float fl = L.Y(x, z) - h.By; Follow(L, n, w, ref x, ref z, ref fl, g.R, f, out short rm, out float t); sec += t; Check(rm == s.Room && M0.Hyp(x - s.X, z - s.Z) < .1f && MathF.Abs(fl - c.Floor(i)) < .05f, "没走到位置", () => $"{f} 房 {h.I} {h.K} 到了 {rm} 间，该去 {s.Room}；高 {fl:f1}/{c.Floor(i):f1}");
+                    sw.Start(); var e = Rooms.Leave(L, n, rm, x, z, fl, h.X + 40, h.Z, null, false, w, out _); sw.Stop(); outs++; Check(e != null, "出不来", () => $"{f} 房 {h.I} {h.K} 从 {rm} 间"); if (e == null) continue; Follow(L, n, w, ref x, ref z, ref fl, rm, f, out rm, out _); h.Local(x, z, out float lx, out float lz); Check(rm == -1 && (MathF.Abs(lx) > h.W / 2 - n.P.Sx || MathF.Abs(lz) > h.D / 2 - n.P.Sz) && !L.Wet(x, z), "出来以后还在屋里", () => $"{f} 房 {h.I} {h.K} {lx:f1},{lz:f1} 半宽 {h.W / 2:f1}×{h.D / 2:f1}");
+                }
+                Clear(f, L, n); Fill(f, L, c, h, r); See(f, L, n, M, r);
+            }
+            us += sw.Elapsed.TotalMilliseconds * 1000; Yards(f, L); if (ms.Length < 30) Console.WriteLine($"{f} {L.D.Id,-10} 走了 {hn} 座房子：{string.Join(" ", ks.OrderByDescending(k => k.Value).Take(9).Select(k => (k.Key == "" ? "民房" : k.Key) + k.Value))}");
+        }
+        Console.WriteLine($"{hs} 座房子，进屋 {ins} 次、出屋 {outs} 次，每次找路 {us / Math.Max(1, ins + outs):f1} 微秒，进门走到位置平均 {sec / Math.Max(1, ins):f1} 秒；门全堵死的 {shut} 座，翻窗口子 {wn} 个"); Check(shut <= hs / 20, "进不去的房子太多", () => $"{shut}"); Breach(); Sample("m088"); Sample("m000");
+        foreach (var (k, v) in Bad) Console.WriteLine($"  ✗ {k} {v.n} 次，例如 {v.ex}"); Console.WriteLine(Bad.Count == 0 ? "房间：全部通过" : $"房间：{Bad.Count} 类不对"); return Bad.Count == 0 ? 0 : 1;
+    }
+    // 照着路走，每步 .1 秒：不穿墙（换房间必须在门洞或楼梯上），高度连得上
+    static void Follow(LandState L, HouseNow n, RoomWalk w, ref float x, ref float z, ref float fl, int start, string f, out short rm, out float t)
+    {
+        rm = -1; t = 0; var h = n.H; int last = -1; for (int k = 0; k < 4000 && !w.Done; k++) { float x0 = x, z0 = z, f0 = fl; float v = MathF.Min(1.25f, w.Limit(fl)); bool more = w.Go(ref x, ref z, ref fl, ref rm, v * .1f); t += .1f; Check(M0.Hyp(x - x0, z - z0) < .2f, "一步跨得太远", () => $"{f} 房 {h.I}"); if (rm >= 0) { h.Local(x, z, out float a, out float b); var r = n.P.Rm[rm]; float o = MathF.Max(MathF.Max(r.X0 - a, a - r.X1), MathF.Max(r.Z0 - b, b - r.Z1)); int rr = rm; Check(o < .75f, "走出了房间", () => $"{f} 房 {h.I} {h.K} {rr} 间外 {o:f1} 米"); if (last >= 0 && last != rm) { int la = last; Check(n.P.Rm[last].Nb.Any(e => e.R == rr), "跳到不挨着的房间", () => $"{f} 房 {h.I} {la}→{rr}"); } last = rm; } if (!more) break; }
+        Check(w.Done, "走不完", () => $"{f} 房 {h.I} {h.K}");
+    }
+    // 一队人清屋：每间都清到，不会没完没了
+    static void Clear(string f, LandState L, HouseNow n)
+    {
+        n.Cnt = []; n.Tot = []; n.Cl = []; int at = 0, k = 0; for (; k < n.Nr + 2; k++) { int q = Rooms.Next(null, n, 0, at, 10); if (q < 0) break; Rooms.Spot(n, q, k, out float x, out float z); int rq = q; Check(Rooms.RoomAt(n.P, n.P.Rm[q].F, Loc(n, x, z).a, Loc(n, x, z).b) == q, "散开站到别的房间", () => $"{f} 房 {n.H.I} {rq} 间"); int wt = Rooms.Wait(n, at, q, k, out _, out _, out _); Check(wt == q || n.P.Rm[wt].Nb.Any(e => e.R == rq), "等的地方不挨着", () => $"{f} 房 {n.H.I}"); Rooms.Cleared(n, 0, q, 11); at = q; } int kk = k; Check(k <= n.Nr, "清不完", () => $"{f} 房 {n.H.I} {n.H.K} {n.Nr} 间清了 {kk} 次"); Check(Enumerable.Range(0, n.Nr).All(r => n.Cl[r] == 11), "漏了房间", () => $"{f} 房 {n.H.I}"); n.Cnt = []; n.Tot = []; n.Cl = [];
+    }
+    static (float a, float b) Loc(HouseNow n, float x, float z) { n.H.Local(x, z, out float a, out float b); return (a, b); }
+    static void Fill(string f, LandState L, Cover c, House h, Random r)
+    {
+        var o = new List<Berth>(); float an = (float)r.NextDouble() * 6.28f; int k = Rooms.Garrison(L, h.I, MathF.Sin(an), MathF.Cos(an), 80, i => true, o); for (int i = 0; i < o.Count; i++) { h.Local(o[i].X, o[i].Z, out float a, out float b); Check(MathF.Abs(a) < h.W / 2 && MathF.Abs(b) < h.D / 2, "驻守的人站到屋外", () => $"{f} 房 {h.I}"); if (o[i].Slot < 0) for (int j = 0; j < i; j++) Check(o[j].Room != o[i].Room || M0.Hyp(o[i].X - o[j].X, o[i].Z - o[j].Z) > .5f, "驻守的人叠在一起", () => $"{f} 房 {h.I}"); } Check(k >= Math.Min(6, c.Berths(h.I).b - c.Berths(h.I).a), "装不下几个人", () => $"{f} 房 {h.I} {h.K} {h.W:f0}×{h.D:f0} 只能站 {k} 人");
+        var B = new List<int>(); int nb = Rooms.Berths(L, h.I, MathF.Sin(an), MathF.Cos(an), 10, null, B); int front = B.Take(3).Count(i => c.S[i].Side >= 0 && c.S[i].Nx * MathF.Sin(an) + c.S[i].Nz * MathF.Cos(an) > 0), wins = h.Rooms.Wins.Count(w => MathF.Sin(an) * (h.C * w.Nx + h.S * w.Nz) + MathF.Cos(an) * (h.C * w.Nz - h.S * w.Nx) > .3f); Check(nb == 0 || wins < 3 || front >= 1, "好位置没朝着敌人", () => $"{f} 房 {h.I}"); Check(B.Distinct().Count() == B.Count, "一个窗口派了两个人", () => f);
+    }
+    // 屋里互相看见要对称；窗口里能看到窗外、看不到背后
+    static void See(string f, LandState L, HouseNow n, Men M, Random r)
+    {
+        for (int q = 0; q < 6; q++) { for (int i = 0; i < 2; i++) { var m = n.P.Rm[r.Next(n.Nr)]; n.H.World(m.X0 + (m.X1 - m.X0) * (float)r.NextDouble(), m.Z0 + (m.Z1 - m.Z0) * (float)r.NextDouble(), out M.X[i], out M.Z[i]); M.In[i] = (short)n.H.I; M.Rm[i] = (short)m.Id; M.Fl[i] = m.Y; } Check(Rooms.SeeIn(L, M, 0, 1) == Rooms.SeeIn(L, M, 1, 0), "屋里互相看见不对称", () => $"{f} 房 {n.H.I}"); if (M.Rm[0] == M.Rm[1]) Check(Rooms.SeeIn(L, M, 0, 1), "一间屋里看不见", () => f); }
+        foreach (var w in n.P.Wins.Take(3)) { n.H.World(w.X, w.Z, out M.X[0], out M.Z[0]); M.Rm[0] = (short)w.R; M.Fl[0] = n.P.Fl[w.F]; float nx = n.H.C * w.Nx + n.H.S * w.Nz, nz = -n.H.S * w.Nx + n.H.C * w.Nz; Check(Rooms.Looks(L, M, 0, M.X[0] + nx * 60, M.Z[0] + nz * 60), "窗口看不到外面", () => $"{f} 房 {n.H.I}"); }
+    }
+    static void Yards(string f, LandState L)
+    {
+        foreach (var o in L.D.Forts) { for (int i = 0; i < 90; i++) { Rooms.Ring(o, i, 90, out float x, out float z, out float d); Check(Rooms.InYard(o, x, z, -.5f) && !Rooms.InYard(o, x + MathF.Sin(d) * 2, z + MathF.Cos(d) * 2), "院墙边的人没朝外", () => $"{f} {o.K}"); float X = x + MathF.Sin(d) * .9f, Z = z + MathF.Cos(d) * .9f; Rooms.Fence(L, x, z, ref X, ref Z); Check(Rooms.InYard(o, X, Z), "穿过了院墙", () => $"{f} {o.K} 第 {i} 个"); } float gx = o.X, gz = o.Z1 - .5f; Rooms.Fence(L, gx, o.Z1 + .5f, ref gx, ref gz); Check(gz < o.Z1, "院门过不去", () => f); var n = L.Nav.Route(NavC.Foot, o.X + 60, o.Z, o.X, o.Z); Check(M0.Hyp(n[^1].X - o.X, n[^1].Z - o.Z) < 8 && n.Any(w => w.G?.K == "院门"), "从外头走不进院子", () => $"{f} {o.K} 终点 {n[^1].X:f0},{n[^1].Z:f0}，院子 {o.X:f0},{o.Z:f0}"); }
+    }
+    // 墙轰开以后多一个口子，强攻的人先走它
+    static void Breach()
+    {
+        var L = new LandState(LandData.Load(Skirmish.Map("m084").Path)); _ = new Nav(L); _ = new Cover(L); int n = 0, used = 0; foreach (var h in L.D.Houses) { if (!Rooms.Livable(L, h.I) || h.W < 9 || n >= 40) continue; var now = L.Now(h.I); int g0 = now.Gates.Count; var k = L.Hurt(h.I).K[2]; k[k.Length / 2] = 0; L.Version++; Rooms.Refresh(L, now); n++; Check(now.Gates.Count == g0 + 1, "墙洞没变成口子", () => $"房 {h.I}"); h.World(0, -h.D / 2 - 20, out float x, out float z); if (Rooms.Entry(now, x, z, 0, 0, true, out _) is { K: 'h' }) used++; } Console.WriteLine($"  炸开后墙 {n} 座，从洞里强攻的 {used} 座"); Check(used > n / 2, "没人走墙洞", () => $"{used}/{n}");
+    }
+    static void Sample(string f)
+    {
+        var L = new LandState(LandData.Load(Skirmish.Map(f).Path)); _ = new Nav(L); var c = new Cover(L); var h = L.D.Houses.Where(h => Rooms.Livable(L, h.I) && MathF.Max(MathF.Abs(h.X), MathF.Abs(h.Z)) < 500).MaxBy(h => h.Rooms.Fl.Length * 100 + h.Rooms.Rm.Length); if (h == null) return; var B = new List<int>(); Rooms.Berths(L, h.I, 0, -1, 10, null, B); var o = new List<Berth>(); int cap = Rooms.Garrison(L, h.I, 0, -1, 999, null, o); Console.WriteLine($"  {f} {(string.IsNullOrEmpty(h.K) ? "民房" : h.K)} {h.W:f0}×{h.D:f0} 米 {h.Rooms.Fl.Length} 层 {h.Rooms.Rm.Length} 间，窗 {h.Rooms.Wins.Length}，最多装 {cap} 人。敌人在北边，10 个人：{string.Join("，", B.Select(i => $"{c.S[i].Up + 1} 楼{(c.S[i].Side < 0 ? c.S[i].Side == -1 ? "守门" : "预备" : "南东北西"[(int)MathF.Round(MathF.Atan2(c.S[i].Nx, c.S[i].Nz) / 1.5708f) & 3] + "窗")}"))}");
+        Rooms.Facing(L, h.I, h.X, h.Z - 120, L.D.Bare(h.X, h.Z - 120) + 1.2f, B); Console.WriteLine($"    北边 120 米有个站着的人，{B.Count} 扇窗打得到他");
     }
 }
