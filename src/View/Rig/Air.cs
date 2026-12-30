@@ -47,7 +47,7 @@ public sealed partial class RigPart
                 case Bone.WingL: bo[q] = (b.Cut & 1) != 0 ? default : M34.Id; break;
                 case Bone.WingR: bo[q] = (b.Cut & 2) != 0 ? default : M34.Id; break;
                 case Bone.Tail: bo[q] = (b.Cut & 4) != 0 ? default : M34.Id; break;
-                case Bone.Prop: { pn++; bool fast = rpm > .5f && !dead; float a0 = p.Spin * MathF.Tau * (fast ? 19 : 9) + p.Seed * 9 + B.I; if (Off(B, b.Cut, st)) { bo[q] = default; break; } bo[q] = fast ? default : B.Rest * M34.Pose(0, 0, 0, 0, 0, a0); if (fast && dist < 1800 * _s.Fovk) { int bl = (int)M.Json.GetProperty("props")[B.I][4].GetSingle(); _dc.Put(m * B.Rest * M34.At(0, 0, .06f), B.R, .30f, bl, a0 * .13f, 0); } break; }
+                case Bone.Prop: { pn++; bool fast = rpm > .5f && !dead; float a0 = p.Spin * MathF.Tau * (fast ? 19 : 9) + p.Seed * 9 + B.I; if (Off(B, b.Cut, st)) { bo[q] = default; break; } bo[q] = fast ? default : B.Rest * M34.Pose(0, 0, 0, 0, 0, a0); if (fast && dist < 1800 * _s.Fovk) { int bl = M.Blades; _dc.Put(m * B.Rest * M34.At(0, 0, .06f), B.R, .30f, bl, a0 * .13f, 0); } break; }
                 case Bone.Rotor:
                     {
                         if ((b.Cut & (B.I == 0 ? 8u : 16u)) != 0 || B.I > 0 && (b.Cut & 4) != 0) { bo[q] = default; break; } var r = M.Json.GetProperty("rot")[B.I]; float a0 = p.Spin * r[7].GetSingle() * MathF.Tau * r[8].GetSingle() + p.Seed * 9; bo[q] = B.Rest * (B.Side != 0 ? M34.Pose(0, 0, 0, 0, a0) : M34.Pose(0, 0, 0, a0) * M34.Id);

@@ -131,6 +131,7 @@ public static class RigLib
         if (cut) { if (!P.Has("core")) throw new Exception(key + " 没有断开的模型"); Add("core", Bone.Body, M34.Id, c: ca); foreach (var (p, k) in new[] { ("cut1", Bone.WingL), ("cut2", Bone.WingR), ("cut4", Bone.Tail) }) if (P.Has(p)) Add(p, k, M34.Id, c: ca); }
         else Add("body", Bone.Body, M34.Id, c: ca);
         int n = 0; if (js.TryGetProperty("props", out var pr)) foreach (var q in pr.EnumerateArray()) { if (P.Has("prop")) Add("prop", Bone.Prop, M34.At(q[0].GetSingle(), q[1].GetSingle(), q[2].GetSingle()), n, q[3].GetSingle()); n++; }
+        if (P.Has("prop")) { uint hit = 0; var V = P.Get("prop", 1).V; float R = V.Max(v => new Vector2(v.P.X, v.P.Y).Length()); foreach (var v in V) if (new Vector2(v.P.X, v.P.Y).Length() > R * .8f) hit |= 1u << (int)((MathF.Atan2(v.P.Y, v.P.X) / MathF.Tau + 1) * 32) % 32; m.Blades = (byte)Math.Clamp(System.Numerics.BitOperations.PopCount(hit & ~(hit << 1 | hit >> 31)), 2, 6); } // 数一数桨尖有几处，转起来的圆盘按这个画
         if (js.TryGetProperty("rot", out var ro))
         {
             n = 0; foreach (var q in ro.EnumerateArray()) { bool tl = q.GetArrayLength() > 9 && q[9].ValueKind == JsonValueKind.Number && q[9].GetSingle() != 0; Add($"{key}@{q[0].GetString()}/body", Bone.Rotor, M34.Pose(q[1].GetSingle(), q[2].GetSingle(), q[3].GetSingle(), 0, 0, q.GetArrayLength() > 10 ? q[10].GetSingle() : 0), n++, q[4].GetSingle(), tl ? 1 : 0); }
