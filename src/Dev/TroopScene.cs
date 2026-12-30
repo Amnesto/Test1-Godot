@@ -12,6 +12,7 @@ namespace Era.Dev;
 //   dev=TroopScene a=fr_line:120 b=br_line:120 play=line            两队列：行进、齐射、冲锋、白刃、溃散
 //   dev=TroopScene a=wb_rif b=wd_rif play=squad                     两个班：跃进、卧倒、匍匐、射击、装弹、投弹、边走边打、白刃
 //   play=still 站着不动；play=march 一直往前走；play=gun 炮组；play=dead 全倒下；a=兵种*队数:人数,…
+//   play=trench 两个班进战壕（地图要有战壕，at 自动挑最长的那条）：壕沿上走、跳下去、沿壕走、站着和蹲着打
 //   play=seat 别的部件交来的人和马（Extras）：拉炮的马、骑在马上的驭手、坐着和站着只露上半身的乘员；mark=1 在每队头 24 个人的枪口插一根红针，核对 Muzzle
 //   at=x,z 地点；t=秒 先走到这一刻；seq=秒@镜头@看哪@第几队;… 依次截图存成 out_序号.png；镜头坐标相对地点的地面，写了第几队就相对那队的队心，它往哪走跟到哪
 public sealed class TroopScene : IDev
@@ -29,7 +30,7 @@ public sealed class TroopScene : IDev
             float side = f == 0 ? 1 : -1; int per = (int)m.Num("per", 8); for (int i = 0; i < us.Count; i += per) { var g = us.Skip(i).Take(per).ToArray(); float w = g.Sum(q => q.w + 4) - 4; x = -w / 2; foreach (var (u, uw) in g) { u.X = at[0] + x + uw / 2; u.Z = at[1] + z0 + row * side; x += uw + 4; fs.Units.Add(u); } row += m.Num("rows", 14); }
             set.Factions.Add(fs);
         }
-        Script.Play = play; Battle.Brains.Insert(0, (b, u) => new Script(b, u)); var bt = new Battle(set); float warm = m.Num("t", 0); while (bt.T < warm) bt.Step();
+        Script.Play = play; Battle.Brains.Insert(0, (b, u) => new Script(b, u)); var bt = new Battle(set); float warm = m.Num("t", 0); if (play == "trench") { var tr = bt.L.D.Trenches.Where(q => q.Dug > .5f).OrderByDescending(q => q.L.Len).First(); Script.Line0 = tr.L; bool Open(float s) { for (float q = -18; q <= 26; q++) { Script.On(s + q, out var a, out var c, out _, out _); if (bt.L.Deep(a, c) < 1.2f) return false; } return true; } Script.Mid = Enumerable.Range(0, (int)tr.L.Len).Select(q => (float)q).Where(q => q > 20 && q < tr.L.Len - 28 && Open(q)).OrderBy(q => MathF.Abs(q - tr.L.Len / 2)).First(); Script.On(Script.Mid, out at[0], out at[1], out _, out _); GD.Print($"战壕 {tr.K} 长 {tr.L.Len:F0} 米，在 {at[0]:F0},{at[1]:F0}，深 {bt.L.Deep(at[0], at[1]):F2} 米"); } while (bt.T < warm) bt.Step();
         _h = new SimHost(bt) { Speed = m.Num("speed", 1) }; _s = new Stage { Root = m, Scenario = m.GetWorld3D().Scenario, Cam = m.Cam, SeeAll = true, Shot = m.Args.ContainsKey("shot") }; _s.Q.Level = (int)m.Num("q", 2); _s.Rain = m.Num("rain", 0); _s.Snow = m.Num("snow", 0); _s.Add(new TroopPart()); m.TreeExiting += () => { _s?.Close(); _s = null; };
         _s.Open(_h); _o = new Vector3(at[0], _s.Ground.Y(at[0], at[1]), at[1]); Env(m, at[0], at[1]); var sw = System.Diagnostics.Stopwatch.StartNew(); _s.Prepare(); long t1 = sw.ElapsedMilliseconds; _s.LoadAll(); _load = sw.Elapsed.TotalMilliseconds; GD.Print($"{bt.M.N} 人 {bt.Units.Count} 队；读取 {t1} ms，上传 {_load - t1:F0} ms");
         if (m.Args.TryGetValue("seq", out var sq)) foreach (var s in sq.Split(';')) { var p = s.Split('@'); _seq.Add((F(p[0]), Main.Vec(p[1]), Main.Vec(p[2]), p.Length > 3 ? int.Parse(p[3]) : -1)); } _out = m.Arg("out", null); _bench = m.Args.ContainsKey("bench"); if (_seq.Count > 0) { _s.Shot = true; Aim(_seq[0].c, _seq[0].l, _seq[0].u); } else if (m.Args.TryGetValue("cam", out var cc)) Aim(Main.Vec(cc), Main.Vec(m.Arg("look", "0,1,0")));
@@ -93,7 +94,7 @@ public sealed class TroopScene : IDev
                     case "march": v = Go(U.Horse || U.Big != BigK.No ? MathF.Min(8.5f, t * .55f) : MathF.Min(3.6f, .6f + t * .22f)); break;
                     case "dead": if (t > .5f && Each(t, .1f)) { Kill(new[] { Cause.Bullet, Cause.Melee, Cause.Ball, Cause.Blast, Cause.Fire, Cause.Arrow }[_kill % 6], _kill % 5 == 0 ? 7 : 1.5f, Math.Max(1, U.N0 / 60)); } break;
                     case "line": Line(t, ref v); break;
-                    case "squad": { float sx = 0, sz = 0; int c = 0; for (int i = U.O; i < U.O + U.N0; i++) if (B.M.Alive[i] != 0) { sx += B.M.X[i]; sz += B.M.Z[i]; c++; } if (c > 0) { v = M0.Hyp(sx / c - U.X, sz / c - U.Z) / C.DT; U.X = sx / c; U.Z = sz / c; } } if (t > 24 && t < 34 && Each(t + U.Id, 2.2f)) Kill(Cause.Bullet, 1); if (t > 40 && Each(t, 3)) Kill(Cause.Melee, 1.5f); if (t > 40) { U.Engaged = 1; if (U.Fac == 0) U.Charge = t < 44; } break;
+                    case "squad" or "trench": { float sx = 0, sz = 0; int c = 0; for (int i = U.O; i < U.O + U.N0; i++) if (B.M.Alive[i] != 0) { sx += B.M.X[i]; sz += B.M.Z[i]; c++; } if (c > 0) { v = M0.Hyp(sx / c - U.X, sz / c - U.Z) / C.DT; U.X = sx / c; U.Z = sz / c; } } if (Play == "trench") break; if (t > 24 && t < 34 && Each(t + U.Id, 2.2f)) Kill(Cause.Bullet, 1); if (t > 40 && Each(t, 3)) Kill(Cause.Melee, 1.5f); if (t > 40) { U.Engaged = 1; if (U.Fac == 0) U.Charge = t < 44; } break;
                 }
             U.Speed += (v - U.Speed) * .2f; _v = v; U.Still = U.Speed < .2f ? U.Still + C.DT : 0;
         }
@@ -109,7 +110,7 @@ public sealed class TroopScene : IDev
             var M = B.M; float t = T; for (int k = 0; k < U.N0; k++)
             {
                 int i = U.O + k; if (M.Alive[i] == 0) continue; float rn = M.Rnd[i]; if (M.Stun[i] > t) { M.V[i] = 0; continue; }
-                if (Mod && U.Guns == null) { Squad(k, i, rn, t); continue; }
+                if (Mod && U.Guns == null) { if (Play == "trench") Dug(k, i, rn, t); else Squad(k, i, rn, t); continue; }
                 U.Spot(_a[k], _b[k], out float x, out float z); if (U.State == UState.Rout) { M.Dir[i] = M0.To(M.Dir[i], _dir + MathF.PI + (rn - .5f) * .8f, 4 * C.DT); x += MathF.Cos(_dir) * (rn - .5f) * 6; z += (rn * 13 % 1 - .5f) * 10; }
                 float dx = x - M.X[i], dz = z - M.Z[i], d = M0.Hyp(dx, dz), max = MathF.Max(1.2f, MathF.Abs(_v) * 1.25f + .4f), go = MathF.Min(d, max * C.DT); if (d > .01f) { M.X[i] += dx / d * go; M.Z[i] += dz / d * go; } M.V[i] = go / C.DT; if (U.State == UState.Rout) { M.Set(i, Do.Run, t); continue; }
                 if (U.Guns != null) { M.Set(i, Do.Idle, t); continue; } if (Play == "march") { M.Set(i, Do.March, t); continue; } if (Play is "still" or "dead") { M.Set(i, Do.Idle, t); continue; }
@@ -134,6 +135,14 @@ public sealed class TroopScene : IDev
             else if (t < 40) { M.SetPose(i, k % 2 == 0 ? Pose.Stand : Pose.Crouch, T); if (t < 36.8f) M.Set(i, Do.Ready, T); else if (t < 38.2f) M.Set(i, Do.Throw, T); else M.Set(i, Do.Reload, T); M.Tm[i] = MathF.Max(0, 40 - t); }
             else { M.SetPose(i, Pose.Stand, T); int f = -1; float bd = 1e9f; var e = U.Tgt; if (e != null) for (int j = e.O; j < e.O + e.N0; j++) if (M.Alive[j] != 0) { float d = M0.Hyp(M.Px[j] - M.X[i], M.Pz[j] - M.Z[i]) + MathF.Abs(j - e.O - k) * 1.5f; if (d < bd) { bd = d; f = j; } } if (f < 0) { M.Set(i, Do.Cheer, T); M.V[i] = 0; return; } float dx = M.Px[f] - M.X[i], dz = M.Pz[f] - M.Z[i], q = M0.Hyp(dx, dz); M.Dir[i] = M0.To(M.Dir[i], MathF.Atan2(dx, dz), 5 * C.DT); if (q > 1.35f) { M.Set(i, Do.Charge, T); if (U.Fac == 0 || q < 6) { M.V[i] = 3.7f; M.X[i] += dx / q * 3.7f * C.DT; M.Z[i] += dz / q * 3.7f * C.DT; } else { M.V[i] = 0; M.Set(i, Do.Ready, T); } } else { M.V[i] = 0; M.Foe[i] = f; M.Set(i, Do.Melee, T); M.Sw[i] -= C.DT; if (M.Sw[i] <= 0) { M.HitT[i] = T; M.Sw[i] = 1.5f + rn; } } return; }
             M.V[i] = v; M.X[i] += s * v * C.DT; M.Z[i] += c * v * C.DT;
+        }
+        // 0 在壕沿外面走 3 跳进去 4 沿壕走 8 站着、蹲着打
+        public static Polyline Line0; public static float Mid;
+        public static void On(float s, out float x, out float z, out float dx, out float dz) { var L = Line0; int k = 0; while (k + 2 < L.N && L.S[k + 1] < s) k++; float w = L.S[k + 1] - L.S[k], q = (s - L.S[k]) / MathF.Max(.01f, w); dx = (L.X[k + 1] - L.X[k]) / MathF.Max(.01f, w); dz = (L.Z[k + 1] - L.Z[k]) / MathF.Max(.01f, w); x = L.X[k] + dx * q * w; z = L.Z[k] + dz * q * w; }
+        void Dug(int k, int i, float rn, float t)
+        {
+            var M = B.M; var arm = GameDb.Get.Arm.GetValueOrDefault(U.K.Arms.Length > 0 ? U.K.Arms[k % U.K.Arms.Length] : "") ?? new ArmDef { C = 2, Mag = 5, T = "rif" }; On(Mid + (U.Fac == 0 ? 2 + k * 2 : -2 - k * 2) + MathF.Min(t, 8) * 1.2f - 5, out float x, out float z, out float dx, out float dz); float side = t < 3 ? 2.6f : MathF.Max(0, 2.6f - (t - 3) * 2.6f), face = MathF.Atan2(dx, dz); x += dz * side; z -= dx * side; M.V[i] = M0.Hyp(x - M.X[i], z - M.Z[i]) / C.DT; if (M.V[i] > 12) M.V[i] = 0; M.X[i] = x; M.Z[i] = z;
+            if (t < 8) { M.SetPose(i, Pose.Stand, T); M.Set(i, Do.March, T); M.Dir[i] = face; return; } M.Dir[i] = M0.To(M.Dir[i], face + MathF.PI / 2, 4 * C.DT); M.SetPose(i, k % 4 == 3 ? Pose.Crouch : Pose.Stand, T); if (k % 4 == 3) { M.Set(i, Do.Idle, T); M.Dk[i] = .5f; } else Shoot(i, arm, rn);
         }
         void Shoot(int i, ArmDef a, float rn)
         {
