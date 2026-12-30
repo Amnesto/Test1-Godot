@@ -21,10 +21,10 @@ public static partial class AirTest
 
     public static int Run(string[] a)
     {
-        _bad = 0; if (a.Length > 0 && a[0] == "list") return List(a.Length > 1 ? a[1] : null); if (a.Length > 2 && a[0] == "one") return One(a[1], a[2], a.Length > 3 ? float.Parse(a[3]) : 90, a.Length > 4 ? a[4] : "attack"); var all = new (string, Action)[] { ("flight", Flight), ("sortie", Sortie), ("bounds", Bounds), ("lift", Lift), ("sam", Sam), ("flak", AntiAir), ("wire", Wire), ("same", Same) };
+        _bad = 0; if (a.Length > 0 && a[0] == "list") return List(a.Length > 1 ? a[1] : null); if (a.Length > 2 && a[0] == "one") return One(a[1], a[2], a.Length > 3 ? float.Parse(a[3]) : 90, a.Length > 4 ? a[4] : "attack"); var all = new (string, Action)[] { ("flight", Flight), ("sortie", Sortie), ("bounds", Bounds), ("lift", Lift), ("sam", Sam), ("flak", AntiAir), ("wire", Wire), ("same", Same), ("fleet", Fleet), ("pattern", Pattern), ("strafe", Strafe), ("damage", Damage), ("cycles", Sorties), ("calibre", Calibre), ("pk", Pk) };
         var want = a.Length > 0 ? a[0].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : null; int ran = 0;
         foreach (var (n, f) in all) if (want == null || want.Any(q => n.Contains(q))) { ran++; var sw = Stopwatch.StartNew(); Console.WriteLine(n); f(); Console.WriteLine($"  用时 {sw.Elapsed.TotalSeconds:f1} 秒"); }
-        if (ran == 0) { Console.Error.WriteLine($"没有匹配的空战测试：{a[0]}，可选 flight、sortie、bounds、lift、sam、flak、wire、same"); return 1; }
+        if (ran == 0) { Console.Error.WriteLine($"没有匹配的空战测试：{a[0]}，可选 {string.Join("、", all.Select(t => t.Item1))}"); return 1; }
         Console.WriteLine(_bad == 0 ? "全部通过" : $"{_bad} 项失败"); return _bad == 0 ? 0 : 1;
     }
 

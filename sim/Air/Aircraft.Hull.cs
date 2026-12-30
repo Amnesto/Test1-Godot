@@ -33,7 +33,16 @@ public sealed partial class Aircraft
         part = -1; n = default; if (Box(T.Body, o, v, ref best, out var q)) { part = PBody; n = q; } if (Box(T.Boom, o, v, ref best, out q)) { part = PBoom; n = q; } if (p.Down) return part >= 0; if ((p.Cut & 4) == 0) { if (Box(T.Fin, o, v, ref best, out q)) { part = PTail; n = q; } if (Box(T.Tail, o, v, ref best, out q)) { part = PTail; n = q; } }
         if (T.Half > 0)
         {
-            if (T.Bi) { for (int s = 0; s < 2; s++) { float y = s == 0 ? T.Y0 : T.Y1; if (Box(new Bx6(-T.Half, T.Half, y - .06f, y + .06f, T.Zr, T.Zf), o, v, ref best, out q)) { part = o.X + v.X * best > 0 ? PLw : PRw; n = q; } } }
+            if (T.Bi)
+            {
+                // 双翼机断掉一侧时，上下两片翼面都不再挡弹。机体坐标的正 X 是左侧。
+                float x0 = (p.Cut & 2) == 0 ? -T.Half : 0, x1 = (p.Cut & 1) == 0 ? T.Half : 0;
+                for (int s = 0; s < 2 && x0 < x1; s++)
+                {
+                    float y = s == 0 ? T.Y0 : T.Y1;
+                    if (Box(new Bx6(x0, x1, y - .06f, y + .06f, T.Zr, T.Zf), o, v, ref best, out q)) { part = x0 == 0 || o.X + v.X * best > 0 ? PLw : PRw; n = q; }
+                }
+            }
             else for (int s = 1; s >= -1; s -= 2)
                 {
                     // 上反角：把翼面剪切成水平的板子再求交
