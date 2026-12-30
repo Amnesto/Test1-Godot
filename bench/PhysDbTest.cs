@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
+using System.Threading.Tasks;
 using Era.Sim;
 
 namespace Era.Bench;
@@ -24,7 +26,7 @@ public static class PhysDbTest
         try { Db = PhysDb.Get; } catch (InvalidDataException e) { Console.WriteLine(e.Message); return 1; }
         Console.WriteLine($"加载 {sw.ElapsedMilliseconds} 毫秒：弹药 {Db.Ammo.Length}，爆炸 {Db.Bursts.Length}，近战兵器 {Db.Melees.Length}，护甲 {Db.Armours.Length}，盾 {Db.Shields.Length}，身体 {Db.Bodies.Length}，武器 {Db.Weapons.Length}（其中拟合过的 {Db.Jobs.Count} 件、{Db.Jobs.Select(j => j.Key).Distinct().Count()} 组），炮 {Db.GunBy.Count}，兵种 {Db.Kinds.Length}");
         if (mode == "kinds") { foreach (var k in Db.Kinds) if (a.Length < 2 || a[1].Split(',').Contains(PhysDb.NatOf(k.K))) Console.WriteLine(Show(k)); return 0; } if (mode == "parr") { Parr(true); return 0; } if (mode == "guns") { Guns(true); return 0; }
-        Tables(); Law(); Flight(); Examples(); Armour(); Guns(false); Rates(); Hands(); Parr(false); Equip(); Console.WriteLine($"\n{_n} 项检查，{_bad} 项不对，{sw.Elapsed.TotalSeconds:0.0} 秒"); return _bad > 0 ? 1 : 0;
+        Tables(); Law(); Flight(); Examples(); Armour(); Guns(false); Rates(); Hands(); Parr(false); Equip(); Solid(); Fire(); Mixed(); Console.WriteLine($"\n{_n} 项检查，{_bad} 项不对，{sw.Elapsed.TotalSeconds:0.0} 秒"); return _bad > 0 ? 1 : 0;
     }
 
     // ---- 网页版的公式（每次扣扳机平均放倒几个人，对手没有护甲、站在空地上），见 sim_classic.md、sim_modern.md
@@ -174,5 +176,38 @@ public static class PhysDbTest
             string f = Path.Combine(Paths.Data, "land", map + ".land"); if (!File.Exists(f)) { Ok(false, $"没有地图 {map}"); continue; } var s = new BattleSetup { MapFile = f, Seed = 7 }; foreach (string nt in new[] { x, y }) { var q = new FactionSetup { Nation = nt, Era = era }; int i = 0; foreach (var k in G.KindsOf(nt, era)) q.Units.Add(new UnitSetup { Kind = k.Id, Men = Skirmish.MenOf(k, .3f), X = (i % 8 - 4) * 60, Z = (nt == x ? -1 : 1) * (80 + i++ / 8 * 40) }); s.Factions.Add(q); }
             var b = new Battle(s); var M = b.M; int men = 0, arm = 0, mel = 0, sh = 0, bad = 0; foreach (var u in b.Units) { var p = b.Ph.Of(u.K); for (int i = u.O; i < u.O + u.N0; i++) { men++; if (M.Arm[i] >= 0) arm++; if (M.Mel[i] >= 0) mel++; if (M.Shield[i] > 0) sh++; bool foot = u.K.Cls is Cls.Inf or Cls.Cav or Cls.Gen; if (M.Body[i] != p.Body || M.Mnt[i] != b.Ph.Bodies[M.Body[i]].Mount || foot && M.Mel[i] < 0 || foot && u.K.Range > 0 && p.Squad == null && M.Arm[i] < 0 || M.Arm[i] >= 0 && M.Mag[i] < 1) { if (bad++ < 3) Console.WriteLine($"  不对：{u.K.Id} 第 {i - u.O} 人 武器 {W(M.Arm[i])} 近战 {Ml(M.Mel[i])} 弹匣 {M.Mag[i]}"); } if (p.Squad != null && u.K.Cls != Cls.Art) if (M.Arm[i] != p.Squad[(i - u.O) % p.Squad.Length]) bad++; } } Ok(bad == 0, $"{map} {era} 有 {bad} 个兵的装备不对"); Console.WriteLine($"  {map} {era} {x} 对 {y}：{b.Units.Count} 队 {men} 人，{arm} 人有枪弓，{mel} 人有近战兵器，{sh} 人有盾");
         }
+    }
+
+    // ---- 11 所有表里没有 NaN、无穷大、负数；读两遍一模一样；很多线程同时拿、同时查也一样；查不到的一律是 null，不出错
+    static string Dump(object o, string who)
+    {
+        var s = new StringBuilder(who); foreach (var f in o.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance)) { object v = f.GetValue(o); if (v is float x) { Ok(float.IsFinite(x) && x >= 0, $"{who} 的 {f.Name} 是 {x}"); s.Append(BitConverter.SingleToInt32Bits(x)).Append(','); } else if (v is float[] a) { Ok(a.All(y => float.IsFinite(y) && y >= 0), $"{who} 的 {f.Name} 有坏数"); foreach (float y in a) s.Append(BitConverter.SingleToInt32Bits(y)).Append(','); } else if (v is short[] q) s.AppendJoin(',', q); else if (v is string or bool or int or short or byte or Enum) s.Append(v).Append(','); else if (f.Name is "Ammo" or "Man" or "Beast" or "Shield" && v != null) s.Append(v.GetType().GetField("Key").GetValue(v)).Append(','); }
+        return s.ToString();
+    }
+    static string All(PhysDb d) => string.Join("\n", d.Ammo.Select(x => Dump(x, "弹药 " + x.Key)).Concat(d.Bursts.Select(x => Dump(x, "爆炸 " + x.Key))).Concat(d.Melees.Select(x => Dump(x, "近战 " + x.Key))).Concat(d.Weapons.Select(x => Dump(x, "武器 " + x.Key))).Concat(d.Armours.Select(x => Dump(x, "护甲 " + x.Key))).Concat(d.Shields.Select(x => Dump(x, "盾 " + x.Key))).Concat(d.Bodies.Select(x => Dump(x, "身体 " + x.Key))).Concat(d.Kinds.Select(x => Dump(x, "兵种 " + x.K.Id))));
+    static void Solid()
+    {
+        H("坏数、重复加载、多线程、查不到"); string a = All(Db), b = All(new PhysDb(G)); Ok(a == b, "同一份数据读两遍结果不一样"); var gs = G.Nat.Keys.ToArray(); int off = 0; Parallel.For(0, 64, i => { var d = PhysDb.Get; if (d != Db) System.Threading.Interlocked.Increment(ref off); foreach (string n in gs) if (d.Grenade(n) != Db.Grenade(n) || d.Tube(n) != Db.Tube(n) || d.ArmWeapon("snp", n) != Db.ArmWeapon("snp", n)) System.Threading.Interlocked.Increment(ref off); }); Ok(off == 0, $"多线程拿到的不一样 {off} 次");
+        foreach (string n in new[] { null, "", "没有这国", "fr" }) Ok(Db.ThrowKey(n) == null && Db.Grenade(n) == null && Db.AtGrenade(n) == null && Db.RifleGrenade(n) == null && Db.Tube(n) == null, $"国家“{n}”不该有近现代的投掷物"); Ok(Db.ArmWeapon(null) == null && Db.ArmWeapon("没有") == null && Db.ArmWeapon("snp", "没有") == Db.WeaponBy["snp"], "查单兵武器"); Ok(Db.Gun(null) == null && Db.Gun("没有") == null && Db.Missile(null) == null && Db.VehGuns(null).Length == 0 && Db.VehGuns("没有").Length == 0 && Db.VehAa(null) == null && Db.AirOf(null) == null && Db.GunOf(null) == null && Db.AaOf(null) == null && Db.MinRange(null) == 0 && Db.Tnt(null) == 0, "查不到的应当是空的");
+        foreach (string n in gs) { bool m = G.Nat[n].Eras.Any(e => e is "ww" or "w2" or "c6" or "c8"); Ok(!m || Db.Grenade(n) != null, $"近现代的 {n} 没有手榴弹"); } Console.WriteLine($"  {a.Length / 1024} KB 的表读两遍逐字相同，{gs.Length} 国查了 64 遍");
+    }
+
+    // ---- 12 打停的节奏、散布：网页版的规则折成 MagN、Reload、Cycle；曲射标记和引擎的规矩一致
+    static void Fire()
+    {
+        H("打停的节奏、曲射、长杆"); foreach (var w in Db.Weapons) { Ok(!w.High || w.Ammo.BurnT <= 0, $"{w.Key} 是火箭弹又标成高抛，两公里以内打不了"); Ok(w.MagN >= 1 && w.Per >= 1 && w.Reload >= 0, $"{w.Key} 的弹匣、点射数不对"); }
+        int n = 0; float lo = 9, hi = 0; foreach (var k in G.Kinds) if (Db.GunOf(k) is { Mg: true, Main: { } w } && Db.Jobs.FirstOrDefault(j => j.W == w) is { Web: "mg_old" } job) { float mine = 0, web = 0; foreach (var q in Table(job)) { mine += Rate(w, q.d, q.slope, q.p, q.p2, Est.Line3, out _) / (w.Cycle + w.Reload / w.MagN); web += 55 * (.17f * MathF.Exp(-q.d / 120) + .018f) / (1.85f + k.Reload); } float r = mine / web, rpm = w.Per * 60 / w.Cycle; n++; lo = MathF.Min(lo, r); hi = MathF.Max(hi, r); Ok(r is > .8f and < 1.25f, $"{k.Id} 长时间平均的火力是网页版的 {r:0.00} 倍"); Ok(rpm is > 300 and < 900, $"{k.Id} 点射时一分钟 {rpm:0} 发，不像真的"); }
+        Console.WriteLine($"  1914 年以前的机枪 {n} 种：长时间平均火力是网页版的 {lo:0.00}–{hi:0.00} 倍"); Ok(n > 0, "没有 1914 年以前的机枪");
+        int mg = 0, ac = 0, ms = 0, aa = 0; foreach (var v in G.Veh.Values) { var f = Db.VehGuns(v.Key); Ok(f.Length == v.W.Length, $"车辆 {v.Key} 的武器数不对"); for (int i = 0; i < f.Length; i++) { var g = v.W[i]; if (f[i].Main is not { } w) { Ok(g.R <= 0, $"车辆 {v.Key} 第 {i} 件武器是空的"); continue; } if (g.K == 'r') { ms++; Ok(w.Cycle >= g.C * .99f && w.MagN == Math.Max(1, g.N), $"{w.Key} 的导弹间隔 {w.Cycle}，应当 {g.C}"); } else if (g.K != 'g') { if (g.Cn >= 20) ac++; else mg++; Ok(w.MagN == 14 && w.Reload is 3.6f or 5, $"{w.Key} 打停不对"); Ok(Db.Jobs.Any(j => j.W == w), $"{w.Key} 没有拟合"); if (g.Cn >= 20) Ok(f[i][Rd.Ap].Sa == w.Sa && f[i][Rd.Ap].Pa == w.Pa, $"{w.Key} 穿甲弹和榴弹的瞄准不一样"); } else foreach (var x in f[i].By) if (x != null) Ok(!x.High && x.Reload == g.C, $"{x.Key} 车上的炮不该高抛，间隔 {x.Reload}"); } if (Db.VehAa(v.Key)?.Main is { } z) { aa++; Ok(z.MagN > 1 && z.Reload > 1, $"{z.Key} 防空炮没有停顿"); } }
+        Console.WriteLine($"  车上机枪 {mg}、机关炮 {ac}、导弹 {ms}、防空 {aa} 件"); foreach (var k in G.Kinds) if (Db.GunOf(k) is { Gun: not null } f && k.Cls == Cls.Art) { foreach (var x in f.By) if (x != null) { Ok(x.MagN == Math.Max(1, k.Rk), $"{x.Key} 一次装 {x.MagN} 发"); Ok(k.Rk > 0 || MathF.Abs(x.Reload - k.Reload) < 1e-3f, $"{x.Key} 间隔 {x.Reload}，兵种 {k.Reload}"); } if (!f.Gun.Lob && f[Rd.He] is { } he && f[Rd.Ap] is { } ap && ap != he) Ok(he.Sa < ap.Sa, $"{k.Id} 平射榴弹的误差应当另给"); }
+        foreach (var p in Db.Kinds) if (p.Melee >= 0 && (Db.Melees[p.Melee].ReachMin > 0 || p.Melee2 >= 0 && Db.Melees[p.Melee2].ReachMin > 0)) Ok(Db.Bodies[p.Body].Mount == default && !Db.Melees[p.Melee].Charge && (p.Melee2 < 0 || Db.Melees[p.Melee2].ReachMin <= 0), $"{p.K.Id} 不是步兵的长杆，却会被引擎当成架着的长枪阵");
+    }
+
+    // ---- 13 八方混战：古代、近现代混在一起，同一国出现两次，人数从 1 到几十；标枪兵带几枝
+    static void Mixed()
+    {
+        H("八方混战发装备"); string f = Path.Combine(Paths.Data, "land", "m010.land"); if (!File.Exists(f)) { Ok(false, "没有地图 m010"); return; } var s = new BattleSetup { MapFile = f, Seed = 3 }; (string n, string e)[] t = [("eg", "bz"), ("ro", "rr"), ("mo", "hm"), ("fr", "nap"), ("wd", "ww"), ("xu", "w2"), ("zr", "c8"), ("ro", "rr")]; int fi = 0;
+        foreach (var (n, e) in t) { var q = new FactionSetup { Nation = n, Era = e }; int i = 0; foreach (var k in G.KindsOf(n, e)) q.Units.Add(new UnitSetup { Kind = k.Id, Men = i % 3 == 0 ? 1 : i % 3 == 1 ? 2 : Skirmish.MenOf(k, .3f), X = (i % 8 - 4) * 40 + (fi % 4 - 1.5f) * 350, Z = (fi / 4 * 2 - 1) * (120 + i++ / 8 * 30) }); Ok(q.Units.Count > 0, $"{n} {e} 没有兵种"); s.Factions.Add(q); fi++; }
+        var b = new Battle(s); var M = b.M; int men = 0, bad = 0, jav = 0; foreach (var u in b.Units) { var p = b.Ph.Of(u.K); for (int i = u.O; i < u.O + u.N0; i++) { men++; if (M.Body[i] != p.Body || M.Hp[i] != 1 || M.Arm[i] >= b.Ph.Weapons.Length || M.Mel[i] >= b.Ph.Melees.Length || M.Arm[i] >= 0 && M.Mag[i] < 1) bad++; if (M.Arm[i] >= 0 && !u.K.Modern && (u.K.Pil > 0 || u.K.Jn > 0)) { jav++; if (M.Mag[i] != (u.K.Pil > 0 ? u.K.Pil : u.K.Jn)) bad++; } } } Ok(bad == 0, $"{bad} 个兵的装备不对"); Ok(jav > 0, "没有带标枪的兵"); Console.WriteLine($"  {b.Units.Count} 队 {men} 人，其中 {jav} 个带标枪的按兵种的枝数发");
     }
 }

@@ -227,6 +227,6 @@ public sealed partial class PhysDb
     void LoadFit()
     {
         string f = Path.Combine(Paths.Data, "phys", "fit.json"); if (NoFit && !File.Exists(f)) return; var fit = Doc("fit.json"); var t = J.E(fit, "rows"); var ts = J.E(fit, "su");
-        foreach (var j in Jobs) if (J.Fs(t, j.Key) is { Length: 2 } v) { j.W.Pa = v[0]; j.W.Sa = v[1] * .001f; j.W.Su = J.F(ts, j.Key, j.W.Su); } else if (!NoFit) Bad($"fit.json 里没有 {j.Key}，要重新跑 bench physdbtest fit"); foreach (var w in _lw) if (w.Key.EndsWith("_ap") && WeaponBy.TryGetValue(w.Key[..^3], out var b)) { w.Pa = b.Pa; w.Sa = b.Sa; w.Su = b.Su; }
+        foreach (var j in Jobs) if (J.Fs(t, j.Key) is { Length: 2 } v) { j.W.Pa = v[0]; j.W.Sa = v[1] * .001f; j.W.Su = J.F(ts, j.Key, j.W.Su); if (WeaponBy.TryGetValue(j.W.Key + "_ap", out var w)) { w.Pa = j.W.Pa; w.Sa = j.W.Sa; w.Su = j.W.Su; } } else if (!NoFit) Bad($"fit.json 里没有 {j.Key}，要重新跑 bench physdbtest fit");
     }
 }
