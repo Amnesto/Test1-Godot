@@ -89,8 +89,9 @@ public sealed partial class FxPart
     void One(Stage s, in Flying f, Vector3 p, float T)
     {
         var l = _look[f.Ammo]; if (l.K == 0) return; var a = PhysDb.Get.Ammo[f.Ammo]; var V = Stage.G(f.V); float v = V.Length(); var d = v > .1f ? V / v : Vector3.Forward; if (f.State == 4 && a.Sticks) { Stick(p, V, a, -1); return; }
-        float age = T - f.T0; if ((l.K & 2) != 0 && f.State == 1 && v > 60 && (!l.Every || Traced(s, f, l))) { float L = MathF.Min(l.Cal > .03f ? 14 : 9, v * age * .8f + .5f); if (s.Sees(p, 12)) Lamps.Streak(p, -d * L, l.Cal > .03f ? .06f : l.Cal > .0145f ? .035f : .018f, l.Cal > .0145f ? 1.5f : 1, l.Tr); }
-        if (l.Motor) Motor(s, f, p, d, age, a); if ((l.K & 1) == 0 || !s.Sees(p, 2)) return; Draw(l, p, d, l.Spin ? age * 5 : f.Id * 2.4f);
+        float age = T - f.T0; bool rocket = a.Look is "rocket" or "missile" or "shell"; var k = Vector3.Zero; float q = 99; if (f.Man >= 0 && age < .6f && f.State == 1 && v > 40 && (rocket || l.K == 2)) k = Join(f, p, d, rocket, out q);
+        if ((l.K & 2) != 0 && f.State == 1 && v > 60 && (!l.Every || Traced(s, f, l))) { float L = MathF.Min(l.Cal > .03f ? 14 : 9, v * age * .8f + .5f); if (q < L) L = MathF.Max(q, 0); if (L > .05f && s.Sees(p, 12)) Lamps.Streak(p + k, k * (L / MathF.Max(30 - q, 1)) - d * L, l.Cal > .03f ? .06f : l.Cal > .0145f ? .035f : .018f, l.Cal > .0145f ? 1.5f : 1, l.Tr); }
+        p += k; if (l.Motor) Motor(s, f, p, d, age, a); if ((l.K & 1) == 0 || !s.Sees(p, 2)) return; Draw(l, p, d, l.Spin ? age * 5 : f.Id * 2.4f);
         if (f.State == 3 && l.Cal > .04f && R() < _g * 9 && Eye(p) < 400) Dust(p, 1, .4f);
     }
     // 子弹里哪些是曳光：机枪、车载、机载的隔一发一颗，班里的自动枪四发一颗，单发的枪只有本来就是曳光弹才亮

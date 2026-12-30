@@ -92,12 +92,13 @@ public sealed partial class FxPart
     // 头一帧：把前半分钟该冒的烟、扬的尘补出来，硝烟、烟柱、炊烟一打开就在天上。粒子的位置只由出生时间算，所以按当时的时间放进去就行
     void Warm(Stage s)
     {
-        float T = _t, last = T - 40; foreach (var e in s.Fresh) { _t = e.Time; _bl *= MathF.Exp(-(_t - last) / 6); last = _t; On(e); }
+        float T = _t, last = T - 40; _past = true; foreach (var e in s.Fresh) { _t = e.Time; _bl *= MathF.Exp(-(_t - last) / 6); last = _t; On(e); } _past = false;
         const float st = .2f; for (float t = T - 22; t < T - .5f * st; t += st) { _t = t; _g = st; Fires(s); } _t = T; _g = st; Fires(s); _g = Shake = 0; // 最后一遍正好在 T：灯和火苗停着也亮
     }
-    void GroundFire(Vector3 p, float r, float dur, Vector3 V)
+    // V 是喷射器喷出去的那一股，un 哪个队喷的
+    void GroundFire(Vector3 p, float r, float dur, Vector3 V, int un = -1)
     {
-        if (V.LengthSquared() > 4) { Jet(p, V.Normalized(), V.Length() > 8 ? MathF.Min(V.Length(), 60) : r); p += V; p.Y = _s.Ground.Y(p.X, p.Z); dur = MathF.Max(dur, 1.5f); } Alight(p, r, dur);
+        if (V.LengthSquared() > 4) { var to = p + V; int man = _past || _tp == null ? -1 : _tp.Flamer(un, p); if (!Held(man, p, V.Normalized(), out var g, out _, out _)) man = -1; var w = to - g; Jet(g, w.Normalized(), w.Length() > 8 ? MathF.Min(w.Length(), 60) : r, man); p = to; p.Y = _s.Ground.Y(p.X, p.Z); dur = MathF.Max(dur, 1.5f); } Alight(p, r, dur);
     }
     void Alight(Vector3 p, float r, float dur)
     {
