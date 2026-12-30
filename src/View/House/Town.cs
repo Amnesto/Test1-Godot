@@ -146,14 +146,14 @@ public sealed partial class HousePart
         }
         public void Set(Rec r, bool hide, float soot, bool dark) { byte h = hide ? (byte)255 : (byte)0, s = (byte)Math.Clamp((int)(soot * 255), 0, 255), d = dark ? (byte)255 : (byte)0; if (r.Hide == h && Math.Abs(r.Soot - s) < 3 && r.Dark == d) return; r.Hide = h; r.Soot = s; r.Dark = d; _dirty = true; }
 
-        // 矮墙、栅栏被轧开一段：把那儿的三角形缩成一点
+        // 矮墙、栅栏被轧开一段：把那儿的三角形缩成一点；四边形的两半一起去，板子才不会剩个尖
         public void Gap(float x, float z, float r)
         {
             foreach (var c in _c.Values)
             {
                 if (x < c.Lo.X - r || x > c.Hi.X + r || z < c.Lo.Z - r || z > c.Hi.Z + r) continue; foreach (var (far, wide, pi, off, tri) in c.Fr)
                 {
-                    var m = (far ? M1 : M0)[pi]; int w = wide ? 12 : 6, a = -1; for (int k = 0; k <= tri.Length; k++) { bool hit = false; if (k < tri.Length) { int t = tri[k]; float X = 0, Z = 0; for (int e = 0; e < 3; e++) { m.Pos(m.I[t + e], out float px, out _, out float pz); X += px / 3; Z += pz / 3; } hit = (X - x) * (X - x) + (Z - z) * (Z - z) < r * r; } if (hit) { if (a < 0) a = k; } else if (a >= 0) { RenderingServer.MeshSurfaceUpdateIndexRegion(far ? c.Far : c.Near, 0, (off / 3 + a) * w, new byte[(k - a) * w]); a = -1; } }
+                    var m = (far ? M1 : M0)[pi]; int w = wide ? 12 : 6, a = -1; bool two = false, hit = false; for (int k = 0; k <= tri.Length; k++) { if (k == tri.Length) hit = false; else if (two) two = false; else { int t = tri[k], sh = 0; if (k + 1 < tri.Length && tri[k + 1] == t + 3) for (int e = 0; e < 3; e++) for (int q = 3; q < 6; q++) if (m.I[t + e] == m.I[t + q]) sh++; two = sh >= 2; int nv = two ? 6 : 3; float X = 0, Z = 0; for (int e = 0; e < nv; e++) { m.Pos(m.I[t + e], out float px, out _, out float pz); X += px / nv; Z += pz / nv; } hit = (X - x) * (X - x) + (Z - z) * (Z - z) < r * r; } if (hit) { if (a < 0) a = k; } else if (a >= 0) { RenderingServer.MeshSurfaceUpdateIndexRegion(far ? c.Far : c.Near, 0, (off / 3 + a) * w, new byte[(k - a) * w]); a = -1; } }
                 }
             }
         }
