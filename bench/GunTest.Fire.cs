@@ -59,6 +59,11 @@ public static partial class GunTest
                 });
                 bool ok = d > u.K.Range ? n == 0 : n >= 10 && first is >= 4 and <= 12.1f && gap >= .84f * u.K.Reload &&
                     can == (d == 150 ? n : 0) && u.Ammo == 48 - n / 4f && (d > 300 || u.Kills > 0);
+                if (d == 150)
+                {
+                    var side = b.Report().Sides[1];
+                    Check(side.Lost > 0 && side.Causes[1] == side.Lost, $"霰弹对 {f} 的伤亡归炮火 {side.Causes[1]}/{side.Lost}");
+                }
                 Check(ok, $"12磅炮 {f} {d}m 每门每分钟发射 {n / 4f:0.##} 命中 {hits / 4f:0.##} 放倒 {u.Kills / 4f:0.##}，霰弹共 {can}，首发 {first:0.##}s");
             }
 
@@ -109,6 +114,8 @@ public static partial class GunTest
             var b = Range("bw_art", 300);
             int bursts = 0;
             RunFor(b, 60, () => bursts += b.Events.Count(ev => ev.T == EvT.Airburst));
+            var side = b.Report().Sides[1];
+            Check(side.Lost > 0 && side.Causes[1] == side.Lost, $"榴霰弹的弹子和爆炸均归炮火 {side.Causes[1]}/{side.Lost}");
             Check(bursts > 10 && b.Units[0].Kills > 0, $"15磅炮 300 米榴霰弹空爆 {bursts} 次，放倒 {b.Units[0].Kills}");
         }
         {

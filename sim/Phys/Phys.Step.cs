@@ -13,7 +13,7 @@ public sealed partial class Phys
     const byte WNone = 0, WGround = 1, WWater = 2, WBox = 3, WTrunk = 4, WRock = 5, WObst = 6, WMan = 7, WHull = 8, WFuse = 9, WOut = 10, WGone = 11, WRest = 12; // 前 6 个和 HitWhat 一致；WOut 从屋里撞到外墙；WRest 滚停了
     struct Hit { public byte What, Part; public Zone Z; public bool Shield, Rear; public float S, T, Cos, Cos2, Depth; public int Id; public Vector3 P, N; }
     // 每种弹药预先算好的数。Small：在树林里按每米几率碰树（枪弹、箭），其余撞真树干；Solid：会弹跳滚动的重弹；Can：出膛就散开的霰弹；Boom：会炸
-    struct Am { public float Kb, Q, Af, Acc, E0, Cal; public DragShape Sh; public bool Small, Solid, Can, Boom; public byte Fuze; public AmmoDef Ammo; }
+    struct Am { public float Kb, Q, Af, Acc, E0, Cal; public DragShape Sh; public bool Small, Solid, Can, Boom; public Cause Cause; public byte Fuze; public AmmoDef Ammo; }
     // 弹丸的内部状态，和 Live 同序。O 出发点；Fk 翻滚后阻力变大几倍；P0..3 已经压制过的编队，N0..3 这一刻新擦过的；Last 刚穿过的人；In 正在哪个盒子里面
     struct Aux { public Vector3 O; public float Fk; public ulong P0, P1, P2, P3, N0, N1, N2, N3; public int Last, In, Cnt; public byte Hits, Bounce; public bool Steer, Heavy; }
     Am[] _am; Aux[] _ax = new Aux[1024]; Hit[] _hit = new Hit[1024]; HullHit[] _hh = new HullHit[1024]; int _id = 1; readonly PriorityQueue<int, long> _q = new(256); Action<int> _flyJob; const int CH = 48; uint[] _foe = [];
@@ -22,13 +22,17 @@ public sealed partial class Phys
 
     partial void Init()
     {
-        AddBalls(); _am = new Am[Db.Ammo.Length]; for (int i = 0; i < _am.Length; i++) _am[i] = MakeAm(Db.Ammo[i]); InitObs(); InitCeil(); InitMelee(); InitBlast();
+        AddBalls(); _am = new Am[Db.Ammo.Length]; for (int i = 0; i < _am.Length; i++) _am[i] = MakeAm(Db.Ammo[i]);
+        // 霰弹和榴霰弹的弹子按炮击记伤因，不能只按重量归入枪弹。
+        for (int i = 0; i < Db.Bursts.Length; i++)
+            if (_ballOf[i] >= 0) _am[_ballOf[i]].Cause = Cause.Ball;
+        InitObs(); InitCeil(); InitMelee(); InitBlast();
         _bodJob = BodPart; _flyJob = c => { int e = Math.Min((c + 1) * CH, Live.Count); for (int i = c * CH; i < e; i++) Fly(i, 0); };
     }
     Am MakeAm(AmmoDef a)
     {
         var b = a.Burst >= 0 && a.Burst < Db.Bursts.Length ? Db.Bursts[a.Burst] : null; bool ball = b != null && b.BallN > 0;
-        return new Am { Kb = Drag.Kb(a), Sh = a.Shape, Q = Terminal.QOf(a), Af = Terminal.AfOf(a), Acc = a.BurnT > 0 ? a.Thrust / a.M : 0, E0 = .5f * a.M * a.V0 * a.V0, Cal = MathF.Max(a.Dc, a.Kind == Contact2.Rod ? 0 : a.DRef), Small = b == null && a.M < 2.2f && a.DRef < .032f, Solid = a.M >= .25f && !a.Sticks && a.Kind is not (Contact2.Rod or Contact2.Jet), Can = ball && a.Fuze == 0, Boom = b != null && (b.W > 0 || b.NFrag > 0 || ball), Fuze = a.Fuze, Ammo = a };
+        return new Am { Cause = CauseOf(a), Kb = Drag.Kb(a), Sh = a.Shape, Q = Terminal.QOf(a), Af = Terminal.AfOf(a), Acc = a.BurnT > 0 ? a.Thrust / a.M : 0, E0 = .5f * a.M * a.V0 * a.V0, Cal = MathF.Max(a.Dc, a.Kind == Contact2.Rod ? 0 : a.DRef), Small = b == null && a.M < 2.2f && a.DRef < .032f, Solid = a.M >= .25f && !a.Sticks && a.Kind is not (Contact2.Rod or Contact2.Jet), Can = ball && a.Fuze == 0, Boom = b != null && (b.W > 0 || b.NFrag > 0 || ball), Fuze = a.Fuze, Ammo = a };
     }
     // 霰弹和榴霰弹里的子弹也是真弹丸：按重量补一种弹药放在表尾，画面照样能按编号查到。30 克以上算铁的，轻的算铅的
     readonly short[] _ballOf = new short[4096];
