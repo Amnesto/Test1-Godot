@@ -17,7 +17,7 @@ public sealed record Tow(int Horses, int Abreast, char Nag, float Lg, string Lim
 // 架在架子上的炮、机枪、迫击炮：架子、轮子、俯仰、后坐；挂在前车后头走；拉炮的马队和套绳
 public sealed partial class RigPart
 {
-    sealed class GunState { public RigView V; public string Model; public int Un = -1; public bool Init, Mg, Mor, Rk, Lob; public Kind K; public float El = .05f, BaseA, Hook, Seed, TipT = -9; public Vector3 TipP, TipD; public Tow Tow; public Team T; }
+    sealed class GunState { public RigView V; public string Model; public int Un = -1; public bool Init, Mg, Mor, Rk, Lob; public Kind K; public float El = .05f, BaseA, Hook, Seed, TipT = -9; public Vector3 TipP, TipD; public Carry C; public Tow Tow; public Team T; }
     // 实战旧炮的前车由模拟定位。演示和现代炮保持原来的跟随动画。
     sealed class Team { public bool Init; public float X, Z, D, V, Curve, Odo; public float[] Ph, Bl; public string[] Clip; public float Px, Pz, On; }
 
@@ -55,24 +55,47 @@ public sealed partial class RigPart
         float wr = 0; foreach (var B in M.Bones) if (B.K == Bone.Wheel) wr = B.R; if (st.Hook > 0 && st.Tow is { } tw) { float y0 = Y(X, Z), yh = y0 + .55f; if (st.T is { Init: true } T) yh = Y(T.X, T.Z) + .62f; float p = MathF.Asin(Math.Clamp((yh - y0 - .12f) / tw.Lg, -.35f, .5f)) * Sm(st.Hook); var q = M34.Pose(X, y0, Z, d) * M34.At(0, wr, 0) * M34.Pose(0, 0, 0, 0, -p) * M34.At(0, -wr, 0); m = q; } // 挂在前车后头：绕着轮轴把炮尾抬到挂钩那么高
         float el = b.Pitch != 0 || a.Pitch != 0 ? Lerp(a.Pitch, b.Pitch) : st.Mor ? 1.05f : st.Rk ? .45f : st.Lob ? .34f : .03f; if (lim || !b.Set && !st.Mor) el = MathF.Min(el, .03f); else if (b.Pitch != 0 || a.Pitch != 0) el -= MathF.Asin(Math.Clamp(m.Fwd.Y, -1, 1)); st.El = float.IsNaN(st.El) ? el : st.El + Math.Clamp(el - st.El, -dt * .6f, dt * .6f); if (!st.Mg) t = t < 0 ? 99 : t; bool tube = M.Find(Bone.Tube) >= 0, mod = !old;
         if (mod && !st.Mg && !st.Mor && tube && t < .4f && M.Find(Bone.Bog) < 0) m *= M34.At(0, 0, -.03f * MathF.Sin(t / .4f * MathF.PI)); // 整门炮跟着一顿
-        float sit = M.R < 1.6f && !b.Set && b.Moving ? .42f : 0; if (sit > 0) m = M34.Pose(X, m.Oy + sit, Z, d); // 小家伙两个人抬着走
-        if (!Put(st.V, m, b.Dead ? .55f : 0, .5f, st.Seed, 0, 0, 0, out var bo)) return; bool shut = !b.Set && M.Find(Bone.Closed) >= 0, piv = M.Find(Bone.Bog) >= 0; if (piv && b.Set && MathF.Abs(Wrap(d - st.BaseA)) > 3.2f || !b.Set) st.BaseA = d; float th = piv ? Wrap(d - st.BaseA) : 0;
+        bool hand = mod && (st.Mg && !st.K.Aag || st.Mor || st.K.Hand); float up2 = 0; M34 fold = M34.Id; if (hand) up2 = Tote(st, b, X, Z, d, ref m, out fold); if (hand && st.C is { Act: false } && !b.Set && b.Moving && M.R < 1.6f) m = M34.Pose(X, m.Oy + .42f, Z, d); // 抬着走：见 Haul.cs。照本子演的场景没记谁抬，就只把枪抬高
+        if (hand && st.Mg && b.Set && !b.Dead && up2 <= 0 && st.C is { Style: 0 } pc) fold = Prop(pc, b, gx, gz, ref m, M.Find(Bone.Base) is >= 0 and var bi ? M.Hi2[bi].Y : .5f, dt);
+        if (!Put(st.V, m, b.Dead ? .55f : 0, .5f, st.Seed, 0, 0, 0, out var bo)) return; bool shut = !b.Set && M.Find(Bone.Closed) >= 0, piv = M.Find(Bone.Bog) >= 0; if (piv && b.Set && MathF.Abs(Wrap(d - st.BaseA)) > 3.2f || !b.Set) st.BaseA = d; float th = 0; if (piv) th = Wrap(d - st.BaseA); else if (hand && st.C is { } hc) { if (hc.Act) st.BaseA = hc.Body = d; else th = Follow(st, hc, d, dt); }
         for (int q = 0; q < bo.Length; q++)
         {
             ref var B = ref M.Bones[q]; switch (B.K)
             {
-                case Bone.Base: bo[q] = shut ? default : th != 0 ? M34.Pose(0, 0, 0, -th) : M34.Id; break;
+                case Bone.Base: bo[q] = shut ? default : hand ? M34.Pose(0, 0, 0, -th) * fold : th != 0 ? M34.Pose(0, 0, 0, -th) : M34.Id; break;
                 case Bone.Closed: bo[q] = shut ? M34.Id : default; break;
                 case Bone.Bog: bo[q] = b.Set ? default : M34.Id; break;
                 case Bone.Wheel: bo[q] = B.Rest * M34.Pose(0, 0, 0, 0, -(odo - recoil) / B.R); break;
                 case Bone.Top or Bone.Tube:
                     {
                         float kick = 0, up = 0, sx = 0; if (st.Mg) { if (t is >= 0 and < .3f) sx = .006f * MathF.Sin(_now * 97); } else if (st.Mor) up = t < .35f ? -.05f * (1 - t / .35f) : 0; else if (!tube && !st.Rk) kick = t < .3f ? -.05f * (1 - t / .3f) : 0;
-                        var top = B.Rest * M34.At(0, up, sx) * M34.Pose(0, 0, 0, 0, st.Mg ? st.El : b.Set || !piv ? st.El : .02f) * M34.At(0, 0, kick); if (st.Mg) { var w = m * top; st.TipP = w.Pt(M.Tip[q]); st.TipD = w.Fwd; st.TipT = _now; } if (B.K == Bone.Tube) { float rc = t > 1.6f ? 0 : t < .16f ? Sm(t / .16f) : 1 - Sm((t - .3f) / 1.2f), rm = M.Json.GetProperty("meta").TryGetProperty("rec", out var r) ? r.GetSingle() : .6f; top *= M34.At(0, 0, -rm * rc); } bo[q] = top; break;
+                        var top = B.Rest * M34.At(0, up, sx) * M34.Pose(0, 0, 0, 0, up2 > 0 ? st.El + (.05f - st.El) * up2 : st.Mg ? st.El : b.Set || !piv ? st.El : .02f) * M34.At(0, 0, kick); if (st.Mg) { var w = m * top; st.TipP = w.Pt(M.Tip[q]); st.TipD = w.Fwd; st.TipT = _now; } if (B.K == Bone.Tube) { float rc = t > 1.6f ? 0 : t < .16f ? Sm(t / .16f) : 1 - Sm((t - .3f) / 1.2f), rm = M.Json.GetProperty("meta").TryGetProperty("rec", out var r) ? r.GetSingle() : .6f; top *= M34.At(0, 0, -rm * rc); } bo[q] = top; break;
                     }
             }
         }
         if (mod && b.Set && !b.Dead && c < 160 * _s.Fovk && !st.Mg) One("g/crate", Lie(X - MathF.Cos(d) * 1.5f - MathF.Sin(d) * 2.2f, Z + MathF.Sin(d) * 1.5f - MathF.Cos(d) * 2.2f, d + .3f, .5f), .4f, 0, .6f);
+    }
+
+    // 射手站着打还是坐着打（Tall），枪画多高（Want），都在这里定，炮手照着做。模拟里，站着能打的地方（树后、墙角、窗口）枪比脚高出四五十厘米，底下是空的：
+    // 露天平地就把枪画到地上，人坐着打；前头是矮墙、沙袋，还有壕里、坑里、窗口，枪抬到站着的人手边，三脚架的腿伸长踩到地
+    M34 Prop(Carry c, in GSnap b, float x, float z, ref M34 m, float piv, float dt)
+    {
+        int h = b.Hand[0] - 1; var B = _s.B; float foot = float.NaN; if (h >= 0 && h < B.X.Length && M0.Hyp(B.X[h] - x, B.Z[h] - z) < 1.5f && _s.Part<TroopPart>() is { } tp) foot = tp.Foot(h); float on = Y(x, z);
+        if (!float.IsNaN(foot))
+        {
+            float hi = m.Oy - foot, gap = m.Oy - on, sn = MathF.Sin(b.Dir), cs = MathF.Cos(b.Dir); bool open = B.In[h] < 0 && MathF.Abs(on - foot) < .25f; if (open && gap > .05f && _now >= c.LookT)
+            {
+                c.LookT = _now + .8f; bool Free(float y) { for (float r = 1; r < 7; r += 1.5f) if (Y(x + sn * r, z + cs * r) > on + y - .2f) return false; for (float r = .5f; r < 1.8f; r += .3f) if (_s.Ground.InBox(x + sn * r, z + cs * r) is >= 0 and var k && _s.Ground.Boxes[k] is var w && w.Y + w.H > on + y) return false; return true; } c.Over = !Free(.6f) && Free(1.2f);
+            }
+            bool rest = open && gap > .05f; c.Tall = rest ? c.Over : !open && hi > (c.Tall ? .22f : .28f); c.Want = c.Tall ? MathF.Max(0, .60f - hi) : rest ? -gap : 0; c.Foot = foot; c.Rise = float.IsNaN(c.Rise) ? c.Want : c.Rise + Math.Clamp(c.Want - c.Rise, -dt * .6f, dt * .6f);
+        }
+        if (!float.IsNaN(c.Rise)) m.Oy += c.Rise; if (!float.IsNaN(c.Foot) && MathF.Abs(c.Foot - on) < 9) on = MathF.Max(on, c.Foot); float up = m.Oy - on; if (up < .05f || !c.Tall) return M34.Id; var q = Squash(1, MathF.Min(2.6f, (piv + up) / piv), piv); if (h >= 0 && B.In[h] >= 0) q.Zz = .45f; return q; // piv 架子顶上，那儿不动，只有下面伸长；屋里前腿收拢，免得戳到墙外
+    }
+    // 架着的枪左右扫：架子不动，只有枪身转；转得太偏了，架子和射手的身子才慢慢挪过去。返回枪身比架子多转了多少
+    static float Follow(GunState st, Carry c, float d, float dt)
+    {
+        if (float.IsNaN(c.Body)) c.Body = d; float e = Wrap(d - st.BaseA), g = Wrap(d - c.Body); if (MathF.Abs(e) > 1.2f) { st.BaseA = d; e = 0; } if (MathF.Abs(g) > 1.2f) { c.Body = d; g = 0; }
+        if (MathF.Abs(e) > .34f) c.TurnB = true; else if (MathF.Abs(e) < .06f) c.TurnB = false; if (c.TurnB) st.BaseA = Wrap(st.BaseA + Math.Clamp(e, -dt, dt)); if (MathF.Abs(g) > .17f) c.TurnM = true; else if (MathF.Abs(g) < .03f) c.TurnM = false; if (c.TurnM) c.Body = Wrap(c.Body + Math.Clamp(g, -dt * .9f, dt * .9f)); c.Base = st.BaseA; return Wrap(d - st.BaseA);
     }
 
     // ---------- 马队 ----------

@@ -24,16 +24,16 @@ public sealed partial class TroopPart : IPart
     struct Mv
     {
         public float Sp, Vx, Vz, Old, F, CutT, CutD, Ph, HitT, Sw, ParT, OvT, Go, WaveT, StunT, RgT, Ox, Oz, Od, Hx, Hz, Yv, Tws, Rnd, J1, J2;
-        public short Clip, Pc, Arm, Raw; public byte Ov, Pend, Back, State, Mud, Horse; public int Blows;     // Clip Pc 这一段和上一段动作；Ov 临时动作 1 一缩 2 一蹲 3 惊马 4 长鸣；State 0 平常 1 倒下 2 不会再动
+        public short Clip, Pc, Arm, Raw; public byte Ov, Pend, Back, State, Mud, Horse, At; public int Blows;     // Clip Pc 这一段和上一段动作；Ov 临时动作 1 一缩 2 一蹲 3 惊马 4 长鸣；State 0 平常 1 倒下 2 不会再动；At 1 抬枪的人已经抓住枪了
         public float X, Y, Z, D, S, Lean, F0, F1, Mix, Prev, PrevW, Tag, Spare; public bool On;
     }
-    struct Pick { public int N; public float T, F, Lag, Gx, Gz, Gd; }                                         // N 动作；T 一次性动作的秒数；F 循环相位，−1 表示按时间走；G 站位目标
+    struct Pick { public int N; public float T, F, Lag, Gx, Gz, Gd, W; }                                         // N 动作；T 一次性动作的秒数；F 循环相位，−1 表示按时间走；G 站位目标；W 上身比脚多转多少（跟着枪转）
 
     // 一个编队里不变的和全队共用的东西
     sealed class Uv
     {
         public int I, O, N0; public Kind K; public Cls Cls; public string Model; public KindAsset As; public KindView V; public AnimSet An; public bool Cav, Big, Ele, Ww, Ha, Pike, Guns, Gen, Skip, HasB, HasS; public float Bl, Jit; public int Look, Bear = -1, Band; public string Flag;
-        public bool Shown, Cheer, Turn; public float Vph, CheerT = -99, OrdX, OrdZ, LastSp, TgtD; public bool WasCharge; public readonly int[] Crew = [-1, -1, -1, -1, -1, -1]; public float StakeX = 1e9f, StakeZ, StakeD;
+        public bool Shown, Cheer, Turn; public float Burst = .6f, Vph, CheerT = -99, OrdX, OrdZ, LastSp, TgtD; public bool WasCharge; public readonly int[] Crew = [-1, -1, -1, -1, -1, -1]; public float StakeX = 1e9f, StakeZ, StakeD;
     }
     readonly struct Job(int u, int a, int b) { public readonly int U = u, A = a, B = b; }
 
@@ -93,7 +93,7 @@ public sealed partial class TroopPart : IPart
 
     public void Frame(Stage s)
     {
-        _A = s.A; _B = s.B; _al = s.Al; _now = s.T; _dtS = MathF.Max(0, _B.T - _A.T); _g = Cl(_now - _last, 0, .25f); _last = _now; _eye = s.Eye; _fwd = -s.Cam.GlobalBasis.Z; _sunDir = s.Sun; _t.Begin(); foreach (var h in _held) h.Begin(); foreach (var e in s.Events) OnEvent(e); Scale(s); Params(false); _snap = _fr0 < 3 || !_asked && _fr0 < 30; _fr0++; AskGuns();
+        _A = s.A; _B = s.B; _al = s.Al; _now = s.T; _dtS = MathF.Max(0, _B.T - _A.T); _g = Cl(_now - _last, 0, .25f); _last = _now; _rig = s.Part<RigPart>(); _eye = s.Eye; _fwd = -s.Cam.GlobalBasis.Z; _sunDir = s.Sun; _t.Begin(); foreach (var h in _held) h.Begin(); foreach (var e in s.Events) OnEvent(e); Scale(s); Params(false); _snap = _fr0 < 3 || !_asked && _fr0 < 30; _fr0++; AskGuns();
         for (int q = 0; q < _u.Length; q++) if (!_u[q].Skip) UnitStep(_u[q]);
         StillStep(); _gang.Run(_job.Length, 1, _doMen); foreach (var v in _t.All) if (v.A.FineUsed < 0) Assets.WantFine(v.A); Horses(); Riders(); DrawExtras(); Flags(); _dirty.Clear(); foreach (var v in _t.All) { for (int i = 0; i < 6; i++) if (v.View[i] != null) _dirty.Add(v.View[i]); foreach (var b in v.Shade) _dirty.Add(b); } foreach (var h in _held) { foreach (var b in h.View) if (b != null) _dirty.Add(b); _dirty.Add(h.Shade); }
         _gang.Run(_dirty.Count, 8, _doBox); foreach (var b in _dirty) b.Push(); Budget();
@@ -125,8 +125,8 @@ public sealed partial class TroopPart : IPart
         if (u.Cav && !u.Gen) { if (u.WasCharge && !b.Charge && u.LastSp > 3.5f && b.Tgt >= 0 && u.TgtD < 26 && (_B.U[b.Tgt].Form == Form.Square || _u[b.Tgt].K.Pike || _u[b.Tgt].K.Spear)) for (int i = u.O; i < u.O + u.N0; i++) { ref var m = ref _m[i]; if (_B.Alive[i] != 0 && Fr(m.Rnd * 57.3f + _now) < .6f && Row(u, i) == 0) { m.Ov = 3; m.OvT = _now + Fr(m.Rnd * 9.1f) * .25f; m.Hx = m.X; m.Hz = m.Z; m.Od = m.D; } } u.WasCharge = b.Charge; u.LastSp += (v - u.LastSp) * MathF.Min(1, _g * 2.5f); }
         // 近现代：下了新命令，班长挥一下手
         if (u.Ww && (b.OrdX != u.OrdX || b.OrdZ != u.OrdZ)) { if (u.OrdX != 0 || u.OrdZ != 0) for (int i = u.O; i < u.O + u.N0; i++) if (_B.Alive[i] != 0) { if (_B.Sta[i] == Pose.Stand && _m[i].Sp < .3f) _m[i].WaveT = _now; break; } u.OrdX = b.OrdX; u.OrdZ = b.OrdZ; }
-        // 炮组里活着的头几个人各管一样活
-        if (u.Guns && u.Ww) { int c = 0; Array.Fill(u.Crew, -1); for (int i = u.O; i < u.O + u.N0 && c < 6; i++) if (_B.Alive[i] != 0 && _B.St[i] != Do.Off) u.Crew[c++] = i; }
+        // 炮组里谁管哪样活照模拟里派的来；照本子演的场景没派活，就按活着的头几个人排
+        if (u.Guns && u.Ww) { int c = 0; Array.Fill(u.Crew, -1); if (b.GunN > 0 && _B.Guns[b.GunO] is var gn) for (int j = 0; j < 6; j++) if ((u.Crew[j] = gn.Hand[j] - 1) >= 0) c = 6; for (int i = u.O; i < u.O + u.N0 && c < 6; i++) if (_B.Alive[i] != 0 && _B.St[i] != Do.Off) u.Crew[c++] = i; }
         // 旗手：离队伍中心最近的一个活人，倒下、震晕了换一个接着打
         if (u.Flag != null && b.N > 0 && (u.Bear < 0 || _B.Alive[u.Bear] == 0 || _B.Stun[u.Bear] > _now)) { u.Bear = -1; float bd = 1e9f; for (int i = u.O; i < u.O + u.N0; i++) if (_B.Alive[i] != 0 && _B.St[i] != Do.Off && _B.Stun[i] <= _now) { float d = Hyp(_B.X[i] - b.X, _B.Z[i] - b.Z); if (d < bd) { bd = d; u.Bear = i; } } }
         else if (b.N <= 0) u.Bear = -1;

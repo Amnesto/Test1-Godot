@@ -15,7 +15,7 @@ public sealed partial class TroopPart
     struct GunT { public float Tm, At; public int Burst; } GunT[] _gt = [], _gtB = []; bool _snap, _asked; int _fr0; bool _asking; double _askT; Func<Battle, float> _ask; Action<float> _got;
     void GunInit()
     {
-        int n = _B.Guns.Count; _gt = new GunT[n]; _gtB = new GunT[n]; _asking = false; _askT = -9; _asked = n == 0; _fr0 = 0; if (n == 0) return;
+        foreach (var u in _u) if (u.Guns && u.Ww && u.K.Mg && _s.Host.Battle.Ph.GunOf(u.K) is { } f && (f[Era.Sim.Rd.He] ?? f.Main) is { } w) u.Burst = w.Per * 60f / MathF.Max(1, w.Rpm); int n = _B.Guns.Count; _gt = new GunT[n]; _gtB = new GunT[n]; _asking = false; _askT = -9; _asked = n == 0; _fr0 = 0; if (n == 0) return;
         _ask = b => { int k = 0; foreach (var u in b.Units) if (u.Guns != null) foreach (var g in u.Guns) { if (k >= _gtB.Length) break; _gtB[k++] = new GunT { Tm = g.Tm, At = b.T, Burst = g.Burst }; } return b.T; }; _got = _ => { (_gt, _gtB) = (_gtB, _gt); _asking = false; _asked = true; };
     }
     void AskGuns() { if (_gt.Length == 0 || _asking || _s.Real - _askT < .22) return; _askT = _s.Real; _asking = true; _s.Host.Ask(_ask, _got); }
@@ -45,15 +45,42 @@ public sealed partial class TroopPart
     }
     static void Stand(ref Pick p, float gx, float gz, float d, float lx, float lz, float a) { var (s, c) = MathF.SinCos(d); p.Gx = gx + c * lx + s * lz; p.Gz = gz - s * lx + c * lz; p.Gd = d + a; }
 
-    // 1914 年以后的机枪、迫击炮、野炮
+    // ---- 1914 年以后的机枪、迫击炮、野炮 ----
+    RigPart _rig;
+    // 机器部件要知道：抬枪的人走到枪边了没有，脚踩在多高的地方
+    public bool Held(int i) => i >= 0 && i < _m.Length && _m[i].At == 1; public float Foot(int i) => i >= 0 && i < _m.Length && _m[i].On ? _m[i].Yv : float.NaN;
+
+    // 抬枪、扛枪的人（只有真抬着的那一两个）：先走到枪边，蹲下抓住，站起来，跟着枪一起走。枪和人的位置都由机器部件算（Rig/Haul.cs）
+    bool Porter(Uv u, int i, ref Mv m, ref Pick p, float x, float z)
+    {
+        if (_rig?.Porter(_B.U[u.I].GunO) is not { Act: true } c || _B.Sta[i] == Pose.Prone || !c.Place(i, out p.Gx, out p.Gz) || !u.An.Has(Q.cyRu)) return false; p.Gd = c.D; bool l = i == c.L; float px = m.On ? m.X : x, pz = m.On ? m.Z : z, ex = p.Gx - px, ez = p.Gz - pz, q = Hyp(ex, ez); if (_snap || !m.On || q > 7) m.At = 1;
+        if (m.At != 1)
+        {
+            float go = MathF.Min(q, _g * 2.5f); if (q > 1e-4f) { px += ex / q * go; pz += ez / q * go; } m.Ox = px - x; m.Oz = pz - z; if (q - go < .03f) m.At = 1; if (q > .22f) { Scoot(u, ref m, ref p, go); p.Gd = MathF.Atan2(ex, ez); return true; }
+        }
+        else { m.Ox = p.Gx - x; m.Oz = p.Gz - z; }
+        float v = c.V; int cur = m.Clip; if (c.Lift < 1 && v < .45f || v < .25f) { p.N = c.Solo ? Q.shU : l ? Q.cyRu : Q.cyLu; p.F = c.Lift; return true; }
+        bool slow = v < 1.75f + (cur == Q.shw || cur == Q.cyRw || cur == Q.cyLw ? .15f : -.15f), low = _B.Sta[i] == Pose.Crouch; p.N = c.Solo ? slow && !low ? Q.shw : Q.shj : low ? l ? Q.cyRc : Q.cyLc : slow ? l ? Q.cyRw : Q.cyLw : l ? Q.cyRj : Q.cyLj;
+        ref readonly var K = ref u.An.By[p.N]; m.Ph = Fr(m.Ph + _g * v / MathF.Max(.1f, K.V * K.T)); p.F = m.Ph; return true;
+    }
+    // 空着手挪几步；go 这一帧走了多远
+    void Scoot(Uv u, ref Mv m, ref Pick p, float go) { p.N = u.An.Has(Q.cwN) ? Q.cwN : Q.gwalk; ref readonly var K = ref u.An.By[p.N]; m.Ph = Fr(m.Ph + go / MathF.Max(.1f, K.V * K.T)); p.F = m.Ph; }
+
     bool WCrew(Uv u, int i, ref Mv m, ref Pick p)
     {
         ref var b = ref _B.U[u.I]; int gi = b.GunO, r = Array.IndexOf(u.Crew, i); if (r < 0 || gi >= _B.Guns.Count) return false; var g = _B.Guns[gi]; if (!g.Set || g.Limbered || g.Moving) return false; var k = u.K; int max = k.Mg || k.Mo ? 1 : 3; if (r > max || b.Sup > 66 && _B.Up[i] == 0 || !GunAt(gi, out float gx, out float gz, out float d, out float t, out float rem)) return false;
-        p.T = 0; p.F = -1; (float x, float z, float a) P; int n;
-        if (k.Mg) { bool on = t >= 0 && t < MathF.Max(.45f, MathF.Min(1, k.Reload * .6f)), up = g.Y - _s.Ground.Y(gx, gz) > .3f || _B.Deep[i] > .7f; if (up) { P = r == 1 ? (-.78f, -.42f, .72f) : (0, -.62f, 0); n = r == 1 ? Q.mgT : on ? Q.mgSF : Q.mgS; } else { P = r == 1 ? (-.64f, -.30f, .95f) : (0, 0, 0); n = r == 1 ? Q.mgL : on ? Q.mgF : Q.mgG; } } // up：架在胸墙、窗台上，人站着打
-        else if (k.Mo) { if (r == 0) { P = (-.50f, .47f, MathF.PI / 2); n = Q.moL; p.T = t is >= 0 and < 1.5f ? .80f + t : rem is > 0 and < .8f && b.CanFire ? .8f - rem : 0; } else { P = (.72f, -.18f, -1); n = Q.moI; } }
-        else { if (r == 0) { P = (.45f, -.78f, 0); n = Q.gsit; } else if (r == 1) { P = (-.52f, -.98f, MathF.PI / 2); n = Q.gbr; p.T = Cl(t - .55f, 0, 2.2f); } else if (r == 2) { P = (.10f, -1.72f, 0); n = t is >= 0 and < .5f ? Q.gidle : Q.gsh; p.T = Cl(t - 1.5f, 0, 2); } else { P = (.95f, -2.5f, -.6f); n = Q.moI; } }
-        Stand(ref p, gx, gz, d, P.x, P.z, P.a); p.N = n; return true;
+        p.T = 0; p.F = -1; p.W = 0; (float x, float z, float a) P; int n; float all = t + rem, dir = d; var c = _rig?.Porter(gi); if (c != null && !float.IsNaN(c.Base)) dir = c.Base; // dir 架子的朝向：副射手、迫击炮手跟着架子，不跟着枪管来回转
+        if (k.Mg)
+        {
+            // on 这一梭子还在打；q 换弹带、架好以后头一次装弹做到哪儿了；up 枪架得高（胸墙、窗台上），站着打，由机器部件定
+            bool on = t >= 0 && t < u.Burst + .1f, up = c != null && !float.IsNaN(c.Foot) ? c.Tall : g.Y - (float.IsNaN(m.Yv) ? _s.Ground.Y(_B.X[i], _B.Z[i]) : m.Yv) > .38f; float q = -1; if (!on && rem > .1f && all - u.Burst > 2.3f) q = 1 - (rem - .1f) / MathF.Min(all - u.Burst - .3f, 2.8f); if (q >= 0) p.F = MathF.Min(q, 1);
+            if (up) { P = r == 1 ? (-.78f, -.42f, .72f) : (0, -.62f, 0); n = r == 1 ? on ? Q.mgTF : q >= 0 ? Q.mgTR : Q.mgT : on ? Q.mgSF : q >= 0 ? Q.mgSR : Q.mgS; if (r == 0) dir = d; }                              // 架在胸墙、窗台上，人站着打
+            else { P = r == 1 ? (-.64f, -.30f, .95f) : (0, 0, 0); n = r == 1 ? on ? Q.mgLF : q >= 0 ? Q.mgLR : Q.mgL : on ? Q.mgF : q >= 0 ? Q.mgR : Q.mgG; if (r == 0) { if (c != null && !float.IsNaN(c.Body)) dir = c.Body; p.W = Wrap(d - dir); } }     // 坐着的射手：上身跟着枪转，屁股和脚慢慢挪
+        }
+        else if (k.Mo) { if (r == 0) { P = (-.50f, .47f, MathF.PI / 2); if (t is >= 0 and < 1.5f) { n = Q.moL; p.T = .80f + t; } else if (rem is > 0 and < .8f && b.CanFire) { n = Q.moL; p.T = .8f - rem; } else n = Q.moW; } else { P = (.72f, -.18f, -1); n = Q.moI; if (t is >= 0 and < 2.6f) { n = Q.moG; p.T = t; } } }
+        else { if (r == 0) { P = (.45f, -.78f, 0); n = Q.gsit; } else if (r == 1) { P = (-.52f, -.98f, MathF.PI / 2); if (t is >= .55f and < 2.75f) { n = Q.gbr; p.T = t - .55f; } else n = Q.gbrW; } else if (r == 2) { P = (.10f, -1.72f, 0); if (t is >= 1.5f and < 3.5f) { n = Q.gsh; p.T = t - 1.5f; } else n = Q.gshW; } else { P = (.95f, -2.5f, -.6f); n = Q.moI; } dir = d; }
+        if (!u.An.Has(n)) { p.F = -1; n = n == Q.mgLF || n == Q.mgLR ? Q.mgL : n == Q.mgTF || n == Q.mgTR ? Q.mgT : n == Q.mgR ? Q.mgG : n == Q.mgSR ? Q.mgS : n == Q.moW ? Q.moL : n == Q.moG ? Q.moI : n == Q.gbrW ? Q.gbr : Q.gsh; }
+        Stand(ref p, gx, gz, dir, P.x, P.z, P.a); p.N = n; float far = Hyp(p.Gx - _B.X[i], p.Gz - _B.Z[i]); return far < 4 && !(m.Sp > .5f && far > 1.3f); // 刚顶上来的还在往这儿跑：先照平常的样子跑。离得老远的不硬拽过来
     }
 
     // 机器部件算好的座位：乘员、驾驶员、赶车的、挽马，和 Extras 走同一条路。动作组和那个兵种包自己的不同时，用“名字@动作组”那一份
