@@ -183,7 +183,8 @@ public sealed partial class TroopPart : IPart
     {
         float dx = m.X - _eye.X, dy = m.Y + 1 - _eye.Y, dz = m.Z - _eye.Z, d = MathF.Sqrt(dx * dx + dy * dy + dz * dz), rad = V.A.Big ? 5.2f : 1.7f * bl + (dead ? .9f : 0); var c = new Vector3(m.X, m.Y + .9f, m.Z); bool see = _s.Sees(c, rad); float dep = dx * _fwd.X + dy * _fwd.Y + dz * _fwd.Z; bool sh = dep < _rf && (see || d < 12 || _s.Sees(c - new Vector3(_sunDir.X, 0, _sunDir.Z).Normalized() * (_shLen * .5f * bl), rad + _shLen * .5f * bl)); if (!see && !sh) return;
         Inst q = default; q.Place(m.X, m.Y, m.Z, m.D, m.S, m.Lean); q.Prev = m.Prev; q.PrevW = m.PrevW; q.Cut = 0; q.Spare = m.Spare; q.F0 = m.F0; q.F1 = m.F1; q.Mix = m.Mix; q.Tag = m.Tag; if (d > 130 * _k) q.Mix = 0; // 远处按 20 赫兹的原始帧放，少取一半贴图
-        float e = d / bl; if (see) { int l = e < _l0 ? 2 : e < _l1 ? 3 : e < _l2 ? 4 : 5; if (l == 2) Fine(V, d, in q); else V.At(l).Add() = q; } int ring = dep < _r0 ? 0 : dep < _r1 ? 1 : dep < _r2 ? 2 : 3; if (sh) { if (ring == 0 && e > 45 * _k) ring = 1; V.Shade[ring].Add() = q; }
+        float e = d / bl * (.92f + .16f * m.Rnd); if (see) // 换档的远近按人错开，队伍里看不出一条线
+        { int l = e < _l0 ? 2 : e < _l1 ? 3 : e < _l2 ? 4 : 5; if (l == 2) Fine(V, d, in q); else V.At(l).Add() = q; } int ring = dep < _r0 ? 0 : dep < _r1 ? 1 : dep < _r2 ? 2 : 3; if (sh) { if (ring == 0 && e > 45 * _k) ring = 1; V.Shade[ring].Add() = q; }
         if (arm >= 0 && m.Arm >= 0) Hold(u, ref m, in q, d, see, sh ? ring : 9, dead, arm);
     }
     // 凑到跟前的几百人换精细网格

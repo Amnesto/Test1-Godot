@@ -123,7 +123,7 @@ void fragment() {
 		if (hr > 0.5) { c *= 0.34 + 0.95 * vc.r; ro = 0.68; me = 0.0; }
 	}
 	#else
-	{ vec2 px = vec2(textureSize(ta, 0)), a1 = dFdx(UV) * px, a2 = dFdy(UV) * px; float mp = 0.5 * log2(max(max(dot(a1, a1), dot(a2, a2)), 1.0)); c = mix(c, dye(vec4(lin(vc.rgb), vc.a), vi), smoothstep(4.4, 6.2, mp)); }
+	{ vec2 px = vec2(textureSize(ta, 0)), a1 = dFdx(UV) * px, a2 = dFdy(UV) * px; float mp = 0.5 * log2(max(max(dot(a1, a1), dot(a2, a2)), 1.0)); mp = smoothstep(4.4, 6.2, mp); c = mix(c, dye(vec4(lin(vc.rgb), vc.a), vi), mp); me *= 1.0 - mp; ro = mix(ro, 0.8, mp); } // 太小的贴图把铁和布抹在一起，整个人泛白：连同金属、粗糙一起换成顶点上的，和最远那档接得上
 	#endif
 	#if KIND == 1
 	if (UV.x > 0.5) { // 白袜子、毛色深浅、腿上的泥

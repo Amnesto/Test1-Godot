@@ -92,11 +92,23 @@ public static class Assets
         {
             int at = k.IndexOf('@'); if (at >= 0) { var b0 = await Kind(k[..at]); var set = k[(at + 1)..]; var v = new KindAsset { Key = k, U = b0.U, Base = b0, Anim = Anims[set], TA = b0.TA, TB = b0.TB, Tip = b0.Tip }; Interlocked.Increment(ref b0.Refs); for (int i = 1; i < 6; i++) { v.Mesh[i] = b0.Mesh[i]; v.Tris[i] = b0.Tris[i]; } Mats(v, 0, false); v.Ready = true; return v; }
             var raw = File.ReadAllBytes(D($"units/{k}.u")); var a = new KindAsset { Key = k, U = UnitFile.Read(raw) }; var u = a.U; bool stk; using (var h = JsonDocument.Parse(new ReadOnlyMemory<byte>(raw, 8, BitConverter.ToInt32(raw, 4)))) stk = J.B(h.RootElement, "stk"); a.HasFine = File.Exists(D($"fine/{k}.u")); a.Anim = Anims[u.Set]; a.Tip = TipOf(u);
-            Parallel.For(1, 6, i => { if (u.Tiers.TryGetValue(TierName[i], out var t)) { a.Mesh[i] = Mesh(t); a.Tris[i] = t.Tris; } });
+            if (u.Tiers.TryGetValue("l3", out var far) && u.Tiers.TryGetValue("l2", out var mid)) Match(far, mid); Parallel.For(1, 6, i => { if (u.Tiers.TryGetValue(TierName[i], out var t)) { a.Mesh[i] = Mesh(t); a.Tris[i] = t.Tris; } });
             if (u.Color != null) { a.TA = Img(u.Color); a.TB = Img(u.Normal); u.Color = u.Normal = null; }
             Mats(a, u.Gun ? 2 : u.Cav || u.Big ? 1 : 0, stk); u.Tiers.Clear(); a.Ready = true; return a;
         }
         catch (Exception e) { GD.PrintErr("兵种 " + k + ": " + e); throw; }
+    }
+
+    // 最远那档只有一百来个三角，白皮带之类的小东西丢了，和上一档接不上：每个顶点改成上一档同一根骨头附近、朝向相近的那片颜色的平均（按线性亮度算）
+    static void Match(MeshTier a, MeshTier b)
+    {
+        float X(MeshTier t, int v, int c) => t.Min[c] + t.P[v * 3 + c] * t.Ext[c] / 65535; int Bone(MeshTier t, int v) { int k = 0; for (int i = 1; i < 4; i++) if (t.W[v * 4 + i] > t.W[v * 4 + k]) k = i; return t.J[v * 4 + k]; } float L(int v, int c) => MathF.Pow(b.C[v * 4 + c] / 255f, 2.2f);
+        var by = new Dictionary<int, List<(Vector3 P, Vector3 N, Vector3 C)>>(); for (int i = 0; i < b.I.Length; i += 3) { int p = b.I[i], q = b.I[i + 1], r = b.I[i + 2]; var P = new Vector3(X(b, p, 0), X(b, p, 1), X(b, p, 2)); var Q = new Vector3(X(b, q, 0), X(b, q, 1), X(b, q, 2)); var R = new Vector3(X(b, r, 0), X(b, r, 1), X(b, r, 2)); int k = Bone(b, p); if (!by.TryGetValue(k, out var l)) by[k] = l = []; l.Add(((P + Q + R) / 3, (Q - P).Cross(R - P) * .5f, new Vector3(L(p, 0) + L(q, 0) + L(r, 0), L(p, 1) + L(q, 1) + L(r, 1), L(p, 2) + L(q, 2) + L(r, 2)) / 3)); }
+        for (int v = 0; v < a.Verts; v++)
+        {
+            if (!by.TryGetValue(Bone(a, v), out var l)) continue; var p = new Vector3(X(a, v, 0), X(a, v, 1), X(a, v, 2)); var (nx, ny, nz) = MeshTier.UnOct(a.N[v * 2], a.N[v * 2 + 1], MeshCodec.NB); var n = new Vector3(nx, ny, nz); var s = Vector3.Zero; float w = 0; foreach (var (P, N, C) in l) { float g = MathF.Max(0, N.Dot(n)) * MathF.Exp(-(P - p).LengthSquared() * 160); s += C * g; w += g; } if (w < 1e-6f) continue; // 半径约 8 厘米
+            s /= w; for (int c = 0; c < 3; c++) a.C[v * 4 + c] = (byte)Math.Clamp((int)(MathF.Pow(s[c], 1 / 2.2f) * 255 + .5f), 0, 255);
+        }
     }
 
     // 武器骨头上的点沿枪身（本地 y）伸出去多远。火枪上了刺刀，枪口要往回收
