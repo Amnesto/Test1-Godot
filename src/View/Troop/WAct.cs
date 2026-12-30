@@ -82,19 +82,19 @@ public sealed partial class TroopPart
     void ManWw(Uv u, int i, ref Mv m, ref Pick p, ArmView a)
     {
         ref var b = ref _B.U[u.I]; var S = State(i, out float t0); var C = u.An; float age = MathF.Max(0, _now - t0), v = m.Sp, rn = m.Rnd; int cur = m.Clip; p.T = age; var sta = _B.Sta[i]; char fm = a.Fam; bool pi = fm == 'p', low = sta != Pose.Stand; int P(int s, int c, int l) => sta == Pose.Prone ? l : sta == Pose.Crouch ? c : s;
-        if (Stunned(u, i, ref m, ref p)) return; if (S == Do.Throw) { p.T = .48f + age; p.N = low ? Q.cthrow : Q.throw_; return; } if (S == Do.Melee) { ClashWw(u, i, ref m, ref p, a); return; }
+        if (Stunned(u, i, ref m, ref p)) return; if (S == Do.Throw) { p.T = .48f + age; p.N = low ? Q.cthrow : Q.throw_; return; } if (S == Do.Melee) { m.GunT = _now; ClashWw(u, i, ref m, ref p, a); return; }
         if (S == Do.Push && u.Guns) { p.N = Q.gpush; ref readonly var G = ref C.By[p.N]; m.Ph = Fr(m.Ph + _g * MathF.Min(v / MathF.Max(.1f, G.V), 1.55f) / MathF.Max(.1f, G.T)); p.F = m.Ph; return; } // 推炮：只有手搭在炮上的四个人
         // 卧倒、爬起
         float q = _now - _B.StT[i]; var was = _B.StP[i]; if (q >= 0) { if (q < .86f && sta == Pose.Prone && was != Pose.Prone) { p.T = q + .09f; p.N = Q.down; return; } if (q < .74f && low == false && was == Pose.Prone || q < .74f && sta == Pose.Crouch && was == Pose.Prone) { p.T = q * (low ? 1 : 1.35f); p.N = Q.up; return; } }
-        bool wf = _B.WalkT[i] >= 0 && sta == Pose.Stand && S is Do.Run or Do.March && b.State == UState.Ok; if (wf && v <= .22f) { p.N = pi ? Q.saim : fm == 'h' ? Q.haim : Q.aim; return; }
+        if (pi && (S is Do.Aim or Do.Fire || S is Do.Ready or Do.Reload && u.TgtD < 80 || _B.WalkT[i] >= 0 || _now - _B.ShotT[i] is >= 0 and < .8f)) m.GunT = _now; bool free = pi && !Drawn(ref m); bool wf = _B.WalkT[i] >= 0 && sta == Pose.Stand && S is Do.Run or Do.March && b.State == UState.Ok; if (wf && v <= .22f) { p.N = pi ? Q.saim : fm == 'h' ? Q.haim : Q.aim; return; }
         if (v > .22f)
         {
             int n; bool H(int c) => cur == c; if (_rig == null && u.Guns && (u.K.Mg || u.K.Mo) && (i == u.Crew[0] || i == u.Crew[1]) && b.State == UState.Ok && b.GunN > 0 && !_B.Guns[b.GunO].Set) n = Q.carry;
-            else if (sta == Pose.Prone) n = Q.crawl; else if (sta == Pose.Crouch) n = pi ? Q.scrun : v > 1.75f + (H(Q.cwalk) ? .15f : -.15f) ? Q.crun : Q.cwalk; else if (b.State == UState.Rout) n = v > 2 ? Q.flee : Q.walk;
+            else if (sta == Pose.Prone) n = Q.crawl; else if (sta == Pose.Crouch) n = pi && !free ? Q.scrun : free ? v > 1.75f + (H(Q.cwN) ? .15f : -.15f) ? Q.fcr : Q.cwN : v > 1.75f + (H(Q.cwalk) ? .15f : -.15f) ? Q.crun : Q.cwalk; else if (b.State == UState.Rout) n = v > 2 ? Q.flee : free ? Q.fwk : Q.walk;
             else if (wf) n = pi ? v > 2.3f + (H(Q.swaim) ? .15f : 0) - (H(Q.sraim) ? .15f : 0) ? Q.sraim : Q.swaim : v > 3.15f + (H(Q.jhip) ? .15f : 0) - (H(Q.rhip) ? .15f : 0) ? Q.rhip : v > 1.95f + (H(Q.waim) || H(Q.whip) ? .15f : 0) - (H(Q.jhip) ? .15f : 0) ? Q.jhip : fm == 'h' || a.Lmg || a.Rif && Fr(rn * 37) < .7f && a.D.R > 300 ? Q.whip : Q.waim; // 端着枪边走边打：短的抵肩，长的夹在腋下
-            else if (b.Charge && v > 2.7f && fm == 'r') n = Q.charge; else { n = v > 3.05f + (H(Q.jog) ? .15f : 0) - (H(Q.run) ? .15f : 0) ? Q.run : v > 1.95f + (H(Q.walk) ? .15f : 0) - (H(Q.jog) ? .15f : 0) ? Q.jog : Q.walk; if (pi) n = n == Q.walk ? Q.swalk : Q.srun; }
+            else if (b.Charge && v > 2.7f && fm == 'r') n = Q.charge; else { n = v > 3.05f + (H(Q.jog) || H(Q.fjg) ? .15f : 0) - (H(Q.run) || H(Q.frn) ? .15f : 0) ? Q.run : v > 1.95f + (H(Q.walk) || H(Q.fwk) ? .15f : 0) - (H(Q.jog) || H(Q.fjg) ? .15f : 0) ? Q.jog : Q.walk; if (free) n = n == Q.walk ? Q.fwk : n == Q.jog ? Q.fjg : Q.frn; else if (pi) n = n == Q.walk ? Q.swalk : Q.srun; }
             // 面朝敌人横着、倒着挪几步
-            if (sta == Pose.Stand && !wf && v < 1.35f && b.State == UState.Ok) { float rel = Wrap(MathF.Atan2(m.Vx, m.Vz) - _B.Dir[i]), ar = MathF.Abs(rel); int sd = ar < 1 ? -1 : ar > 2.4f ? Q.back[0] : rel > 0 ? Q.sideL[0] : Q.sideR[0]; if (sd >= 0 && C.Has(sd)) n = sd; }
+            if (sta == Pose.Stand && !wf && v < 1.35f && b.State == UState.Ok) { float rel = Wrap(MathF.Atan2(m.Vx, m.Vz) - _B.Dir[i]), ar = MathF.Abs(rel); int sd = ar < 1 ? -1 : ar > 2.4f ? Q.back[0] : rel > 0 ? Q.sideL[0] : Q.sideR[0]; if (sd >= 0 && C.Has(sd)) n = !free ? sd : sd == Q.back[0] ? Q.fbk : sd == Q.sideL[0] ? Q.fsL : Q.fsR; }
             if (!C.Has(n)) n = Q.walk; ref readonly var K = ref C.By[n]; m.Ph = Fr(m.Ph + _g * Cl(v / MathF.Max(.1f, K.V), .4f, 1.55f) / K.T); p.F = m.Ph; p.N = n; return;
         }
         // 开火：枪栓拉完才换别的动作
@@ -103,17 +103,33 @@ public sealed partial class TroopPart
             if (a.Rg || MathF.Abs(m.RgT - _B.ShotT[i]) < .15f && !a.Atl) { if (ft < .86f) { p.T = 1.38f + ft; p.N = Q.rgren; return; } } else if (fm == 'h') { if (ft < (a.Flm ? 1.15f : .5f)) { p.N = low ? Q.hkauto : Q.hauto; return; } } else if (pi) { if (ft < .8f) { p.T = ft; p.N = low ? Q.kfire : Q.sfire; return; } }
             else if (a.Auto) { if (ft < MathF.Max(.42f, a.Burst * a.Gap)) { p.N = P(Q.auto, Q.cauto, Q.pauto); return; } } else if (ft < (a.Gar || a.Atl ? .5f : 1.35f)) { p.T = ft; p.N = P(Q.fire, Q.cfire, Q.pfire); return; }
         }
-        if (u.Cheer && rn < .8f && !low) { p.N = pi ? Q.sidle : Q.cheer; return; } float wv = _now - m.WaveT; if (wv >= 0 && wv < 1.8f && !low) { p.T = wv; p.N = Q.wave; return; }
-        if (u.Gen && i < u.O + 2 && !b.Danger) { float k = (_now + rn * 60) / 8, z = MathF.Floor(k), h = Fr(z * .618f + rn * 7); if (h < .42f) { p.N = low ? Q.cbino : Q.bino; return; } if (h < .55f && !low && (k - z) * 8 < 1.8f) { p.T = (k - z) * 8; p.N = Q.wave; return; } } // 军官：举望远镜看，朝人挥手
+        if (u.Cheer && rn < .8f && !low) { if (pi) { p.T = Fr(_now / 2.6f + rn * 5) * 2.6f; p.N = Q.fwv; } else p.N = Q.cheer; return; } float wv = _now - m.WaveT; if (wv >= 0 && wv < 1.8f && !low) { p.T = wv; p.N = pi ? Q.fwv : Q.wave; return; }
+        if (u.Gen && i < u.O + 2 && !b.Danger && (free || !pi)) { float k = (_now + rn * 60) / 8, z = MathF.Floor(k), h = Fr(z * .618f + rn * 7); if (h < .42f) { p.N = low ? Q.cbino : Q.bino; return; } if (h < .55f && !low && (k - z) * 8 < 1.8f) { p.T = (k - z) * 8; p.N = pi ? Q.fwv : Q.wave; return; } } // 军官：举望远镜看，朝人挥手
         switch (S)
         {
-            case Do.Aim or Do.Fire or Do.Ready: if (a.Rg && u.TgtD > 45) { p.T = 1.36f; p.N = Q.rgren; return; } p.N = pi ? low ? Q.kaim : Q.saim : fm == 'h' ? low ? Q.hkaim : Q.haim : P(Q.aim, Q.caim, Q.paim); return;
-            case Do.Reload: { if (pi) { p.N = P(Q.sidle, Q.kidle, Q.pidle); return; } if (fm == 'h') { p.N = low ? Q.hkaim : Q.haim; return; } float T = age + MathF.Max(0, _B.Tm[i]), per = T / MathF.Max(1, MathF.Round(T / 3.3f)); p.T = per > .01f ? age % per / per * 3.2f : 0; p.N = P(Q.reload, Q.creload, Q.preload); return; }
-            case Do.Cheer when !low: p.N = pi ? Q.sidle : Q.cheer; return;
+            case Do.Aim or Do.Fire or Do.Ready when !free: if (a.Rg && u.TgtD > 45) { p.T = 1.36f; p.N = Q.rgren; return; } p.N = pi ? low ? Q.kaim : Q.saim : fm == 'h' ? low ? Q.hkaim : Q.haim : P(Q.aim, Q.caim, Q.paim); return;
+            case Do.Reload when !free: { if (pi) { p.N = P(Q.fiS, Q.fiK, Q.pidle); return; } if (fm == 'h') { p.N = low ? Q.hkaim : Q.haim; return; } float T = age + MathF.Max(0, _B.Tm[i]), per = T / MathF.Max(1, MathF.Round(T / 3.3f)); p.T = per > .01f ? age % per / per * 3.2f : 0; p.N = P(Q.reload, Q.creload, Q.preload); return; }
+            case Do.Cheer when !low: if (pi) { p.T = Fr(_now / 2.6f + rn * 5) * 2.6f; p.N = Q.fwv; } else p.N = Q.cheer; return;
         }
-        if ((_B.Dk[i] > 0 || b.Sup > 34) && _B.Up[i] == 0 && low) { p.N = sta == Pose.Prone ? Q.pduck : Q.cduck; return; } float od = _now - m.OvT; if (m.Ov == 1 && od >= 0 && od < .85f && !low && !pi) { p.T = od; p.N = Q.flinch; return; } if (m.Ov == 2 && od >= 0 && od < 1.35f && !low && !pi && C.Has(Q.duck)) { p.T = od; p.N = Q.duck; return; }
-        if (sta == Pose.Prone) { p.N = Q.pidle; return; } if (sta == Pose.Crouch) { p.N = pi ? Q.kidle : Q.cidle; return; } if (_dtS > 0 && MathF.Abs(Wrap(_B.Dir[i] - _A.Dir[i])) / _dtS > .6f) { p.N = pi ? Q.swalk : Q.turn; return; } p.N = pi ? Q.sidle : b.Danger || rn >= .34f ? Q.idle : Q.idle2;
+        if ((_B.Dk[i] > 0 || b.Sup > 34) && _B.Up[i] == 0 && low && (!free || sta == Pose.Prone)) { p.N = sta == Pose.Prone ? Q.pduck : Q.cduck; return; } float od = _now - m.OvT; if (m.Ov == 1 && od >= 0 && od < .85f && !low && !pi) { p.T = od; p.N = Q.flinch; return; } if (m.Ov == 2 && od >= 0 && od < 1.35f && !low && !pi && C.Has(Q.duck)) { p.T = od; p.N = Q.duck; return; }
+        if (sta == Pose.Prone) { p.N = free ? Q.fpr : Q.pidle; return; } if (sta == Pose.Crouch) { p.N = free ? Rest(u, i, ref m, true) : pi ? Q.fiK : Q.cidle; return; } if (_dtS > 0 && MathF.Abs(Wrap(_B.Dir[i] - _A.Dir[i])) / _dtS > .6f) { p.N = free ? Q.fwk : pi ? Q.swalk : Q.turn; return; } p.N = free ? Rest(u, i, ref m, false) : pi ? Q.fiS : b.Danger || rn >= .34f ? Q.idle : Q.idle2;
     }
+
+    // 手枪这会儿在不在手里：瞄着、打着的时候在，用完三秒收起来
+    bool Drawn(ref Mv m) => _now - m.GunT is >= 0 and < 3;
+
+    // 手枪收着、没活干的人摆什么姿势。每个姿势 6 到 14 秒（挨打时短些），演完了才换；忽然挨打、站起蹲下马上换。挑的时候避开自己刚才那个和旁边几个人的
+    int Rest(Uv u, int i, ref Mv m, bool low)
+    {
+        ref var b = ref _B.U[u.I]; byte s = (byte)(low && (b.Sup > 24 || _B.Dk[i] > 0) ? 4 : (low ? 2 : 0) + (b.Danger ? 1 : 0)); bool box = s < 4 && s != 1 && u.Guns && b.GunN > 0 && _rig != null && _rig.BoxMan(b.GunO) == i;
+        if (m.Idl >= 0 && _now < m.IdE && m.IdE - _now < 15 && (m.IdS >= 2) == low && (s < 4 || m.IdS == 4) && (box || m.Idl != Q.fkB)) return m.Idl;
+        var L = s switch { 0 => Q.RestS, 1 => Q.RestSD, 2 => Q.RestK, 3 => Q.RestKD, _ => Q.RestU }; int n = L.Length, h = (int)(R(i, 11) * n), c = L[h % n]; bool Near(int j, int q) => j >= u.O && j < u.O + u.N0 && _m[j].Idl == q;
+        for (int k = 0; k < n; k++) { int q = L[(h + k) % n]; if (q == m.Idl || Near(i - 1, q) || Near(i + 1, q) || Near(i - 2, q) || Near(i + 2, q)) continue; c = q; break; }
+        if (box && m.Idl != Q.fkB && R(i, 13) < .8f) c = Q.fkB; else if (s is 2 or 3 && (i - u.O) % 5 == 3 && m.Idl != Q.fkS && R(i, 14) < .5f) c = Q.fkS; m.Idl = (short)c; m.IdS = s; m.IdE = _now + (s == 4 ? 4 + 5 * R(i, 12) : 6 + 8 * R(i, 12)); return c;
+    }
+    // 给弹药箱找人：这个人在不在原地闲着（没趴下、没在走、没在管枪），画在哪儿、朝哪边
+    public bool Idler(int i, out float x, out float z, out float d) { x = z = d = 0; if (i < 0 || i >= _m.Length) return false; ref var m = ref _m[i]; x = m.X; z = m.Z; d = m.D; return m.On && m.State == 0 && _B.Alive[i] != 0 && m.Clip >= 0 && Array.IndexOf(Resting, m.Clip) >= 0; }
+    static readonly int[] Resting = [Q.fkA, Q.fkM, Q.fkH, Q.fhM, Q.fkB, Q.fkS, Q.fdk, Q.fdM, Q.fsq, Q.fqM, Q.fst, Q.fsM, Q.fbl, Q.fhs];
 
     // 白刃：刺刀捅、枪托砸；拿手枪的顶着打；大刀抡过头顶往下劈
     void ClashWw(Uv u, int i, ref Mv m, ref Pick p, ArmView r)
@@ -126,7 +142,7 @@ public sealed partial class TroopPart
     void Hold(Uv u, ref Mv m, in Inst q, float d, bool see, int ring, bool dead, int i)
     {
         var a = _arms[m.Arm]; bool far = d > 95 * _k; if (a.Flm && !far && _pack != null) { if (see) _pack.At(d < _h0 ? 0 : d < _l0 ? 1 : 2).Add() = q; if (ring < 2) _pack.Shade.Add() = q; }
-        if (a.V == null || m.Clip >= 0 && Q.Bare[m.Clip] || dead && _now - _B.DeadT[i] > 150 && d > 90) return; if (far && a.Fam == 'p') return; if (see) { if (far) _lo.At(2).Add() = q; else a.V.At(d < _h0 * 1.06f ? 0 : d < _l0 ? 1 : 2).Add() = q; } if (ring < 2) a.V.Shade.Add() = q; else if (ring == 2 && !far) _lo.Shade.Add() = q;
+        if (a.V == null || m.Clip >= 0 && Q.Bare[m.Clip] || dead && _now - _B.DeadT[i] > 150 && d > 90) return; if (a.Fam == 'p' && (far || !((dead ? _B.DeadT[i] : _now) - m.GunT is >= 0 and < 3))) return; if (see) { if (far) _lo.At(2).Add() = q; else a.V.At(d < _h0 * 1.06f ? 0 : d < _l0 ? 1 : 2).Add() = q; } if (ring < 2) a.V.Shade.Add() = q; else if (ring == 2 && !far) _lo.Shade.Add() = q;
         if (a.Rif && a.Bay != null && !far && d < _l0 * 3.4f) { ref var b = ref _B.U[u.I]; if (b.Charge || b.Engaged || m.Clip == Q.guard || m.Clip == Q.thrust) { if (see) a.Bay.At(d < _h0 ? 0 : 1).Add() = q; if (ring < 2) a.Bay.Shade.Add() = q; } }
     }
 }

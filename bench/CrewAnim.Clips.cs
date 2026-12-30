@@ -112,5 +112,5 @@ public static partial class CrewAnim
         // 装填手等着：抱着一发炮弹，两脚换着重心
         var ld = new Pz { Hip = V(0, .82f, -.03f), HipR = V(14, 6, 0), SpR = V(10, 8, 0), Head = V(4, 6, 0) }; ld.F[0] = new(.15f, 0, .12f, 16, 0); ld.F[1] = new(-.15f, 0, -.06f, -20, 0); ld.H[1] = Hd(-.12f, 1.02f, .28f, V(0, .6f, .8f), V(.5f, -.2f, .9f), V(-1, -.6f, 0)); ld.H[0] = Hd(.14f, 1.08f, .30f, V(0, .6f, .8f), V(-.5f, -.2f, .9f), V(1, -.6f, 0)); _new["gshW"] = Key([(0, ld), (1.2f, Do(ld, p => { p.Hip.X += .035f; p.HipR.Z -= 2; p.Head = V(-20, 0, 0); p.SpR += V(-6, -2, 2); })), (2.4f, Do(ld, p => { p.Hip.X += .035f; p.HipR.Z -= 2; p.Head = V(-8, 16, 0); p.H[0].P.Y += .02f; p.H[1].P.Y += .02f; })), (3.4f, Do(ld, p => { p.Hip.X -= .035f; p.HipR.Z += 2; p.Head = V(26, 0, 0); p.SpR += V(6, -2, -2); })), (4.6f, Do(ld, p => { p.Hip.X -= .03f; p.HipR.Z += 2; p.Head = V(12, 4, 0); })), (5.8f, ld)], 5.8f, true, 7, .14f, .75f, .9f);
     }
-    static void Make() { Carry(); Shoulder(); PutDown(); MachineGun(); Mortar(); }
+    static void Make() { Carry(); Shoulder(); PutDown(); MachineGun(); Mortar(); Idle(); }
 }

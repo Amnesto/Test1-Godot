@@ -23,8 +23,8 @@ public sealed partial class TroopPart : IPart
     // 一个兵在画面上的状态。前半是记忆，后半是这一帧画出来的样子（枪口、旗子、尸体都从这里取）
     struct Mv
     {
-        public float Sp, Vx, Vz, Old, F, CutT, CutD, Ph, HitT, Sw, ParT, OvT, Go, WaveT, StunT, RgT, Ox, Oz, Od, Hx, Hz, Yv, Tws, Rnd, J1, J2;
-        public short Clip, Pc, Arm, Raw; public byte Ov, Pend, Back, State, Mud, Horse, At; public int Blows;     // Clip Pc 这一段和上一段动作；Ov 临时动作 1 一缩 2 一蹲 3 惊马 4 长鸣；State 0 平常 1 倒下 2 不会再动；At 1 抬枪的人已经抓住枪了
+        public float Sp, Vx, Vz, Old, F, CutT, CutD, Ph, HitT, Sw, ParT, OvT, Go, WaveT, StunT, RgT, Ox, Oz, Od, Hx, Hz, Yv, Tws, Rnd, J1, J2, GunT, IdE;
+        public short Clip, Pc, Arm, Raw, Idl; public byte IdS, Ov, Pend, Back, State, Mud, Horse, At; public int Blows;     // Clip Pc 这一段和上一段动作；Ov 临时动作 1 一缩 2 一蹲 3 惊马 4 长鸣；State 0 平常 1 倒下 2 不会再动；At 1 抬枪的人已经抓住枪了；GunT 最后一次用手枪；Idl 闲着的姿势，IdE 演到几时，IdS 什么情形下挑的
         public float X, Y, Z, D, S, Lean, F0, F1, Mix, Prev, PrevW, Tag, Spare; public bool On;
     }
     struct Pick { public int N; public float T, F, Lag, Gx, Gz, Gd, W; }                                         // N 动作；T 一次性动作的秒数；F 循环相位，−1 表示按时间走；G 站位目标；W 上身比脚多转多少（跟着枪转）
@@ -67,7 +67,7 @@ public sealed partial class TroopPart : IPart
             var U = s.Units[q]; var k = U.K; var mod = Models(k).FirstOrDefault(); var u = _u[q] = new Uv { I = q, O = U.O, N0 = U.N0, K = k, Cls = U.Cls, Model = mod, Skip = mod == null, Gen = U.Cls == Cls.Gen, Pike = k.Pike, Guns = k.GunKey != null, Look = J.I(k.Raw, "look"), Vph = rnd.Length > U.O ? rnd[U.O] : 0, Band = clash ? U.Fac % 8 + 1 : 0 }; for (int i = 0; i < U.N0; i++) _un[U.O + i] = q;
             if (u.Skip) continue; u.As = Assets.Kind(mod).Result; u.V = _t.Add(u.As); u.An = u.As.Anim; u.Big = u.As.Big; u.Ele = U.Big == BigK.Elephant; u.Cav = u.As.Cav; u.Ww = u.An.Name == "wwi"; u.Ha = U.Cls == Cls.Cav && k.Range > 0 && !u.Big; if (!u.Ww && _bore.TryGetValue(mod, out var bore)) u.Bore = bore.Result; u.HasB = u.An.Has(Q.bmarch); u.HasS = u.An.Has(Q.idleS); u.Flag = FlagOf(s, U);
             u.Bl = !u.Big ? u.Cav ? 1.55f : 1 : u.An.Name switch { "elt" => 2.2f, "elj" => 2.1f, "chs" or "chq" => 1.75f, "chh" or "cht" => 1.72f, "chn" => 1.8f, _ => 1.7f }; u.Jit = u.Big || u.Gen || u.Ww ? 0 : u.Cav ? .42f : .21f; cnt[u.V] = cnt.GetValueOrDefault(u.V) + U.N0; for (int a = 0; a < U.N0; a += 96) jobs.Add(new Job(q, U.O + a, U.O + Math.Min(U.N0, a + 96)));
-            for (int i = U.O; i < U.O + U.N0; i++) { ref var m = ref _m[i]; float r = rnd[i]; m.Rnd = r; m.J1 = Fr(r * 91.7f) - .5f; m.J2 = Fr(r * 53.1f) - .5f; m.Clip = m.Pc = -1; m.Ph = r; m.CutT = m.HitT = m.ParT = m.OvT = m.WaveT = m.RgT = m.StunT = -99; m.CutD = .2f; m.Raw = -2; m.Arm = -1; m.Yv = float.NaN; m.HitT = _B.HitT[i]; m.Sw = _B.Sw[i]; if (u.Ww) ArmFor(u, i, ref m); }
+            for (int i = U.O; i < U.O + U.N0; i++) { ref var m = ref _m[i]; float r = rnd[i]; m.Rnd = r; m.J1 = Fr(r * 91.7f) - .5f; m.J2 = Fr(r * 53.1f) - .5f; m.Clip = m.Pc = -1; m.Ph = r; m.CutT = m.HitT = m.ParT = m.OvT = m.WaveT = m.RgT = m.StunT = m.GunT = m.IdE = -99; m.Idl = -1; m.CutD = .2f; m.Raw = -2; m.Arm = -1; m.Yv = float.NaN; m.HitT = _B.HitT[i]; m.Sw = _B.Sw[i]; if (u.Ww) ArmFor(u, i, ref m); }
         }
         foreach (var (v, c) in cnt) v.Reserve(c + 48); foreach (var v in _t.All) v.Reserve(16); int all = _u.Where(u => u.Ww).Sum(u => u.N0) + 16; foreach (var h in _held) h.Reserve(h == _lo ? all : 64); foreach (var g in _m.Where(m => m.Arm >= 0).GroupBy(m => m.Arm)) { _arms[g.Key].V?.Reserve(g.Count() + 16); _arms[g.Key].Bay?.Reserve(g.Count() + 16); }
         _job = jobs.ToArray(); StillInit(); FlagInit(); GunInit(); Params(true);

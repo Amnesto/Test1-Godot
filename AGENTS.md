@@ -37,5 +37,6 @@ dotnet build D:\Claude\Test1-Godot\Game.csproj -c Debug -v q --nologo
 - 全套测试：`& D:\Claude\tools\tests.ps1 -Dir D:\Claude\Test1-Godot -Build -All -Max 7 -Sec 270`（慢的已拆开并行，看用时的两项最后单独跑，共约三分钟）。近景截图：`closeup.ps1`；机枪射速和压制：`mgrate.ps1`；跟踪一门炮：`crewtest trace`。
 - 测试命令：`physdbtest phystest ruintest presstest ruinphys navtest covertest roomtest sighttest setuptest aitest landtest datatest`，各有返回值，非 0 就是没过。`phystest` 要一分多钟，可以加组名分开跑。
 - 1914 年以后的炮组动作（抬枪、扛枪、机枪射手和副射手、迫击炮、炮闩和装填手）是用代码做的，不是动作捕捉：姿势写在 `bench/CrewAnim.Clips.cs`，`crewanim try m=动作 …` 先看样张，满意了 `crewanim make` 写进 `data/anim/anim-wwi.anim`（按名字换，可以反复跑，别的动作不动）。枪抬着时摆在哪儿由 `src/View/Rig/Haul.cs` 算，里面的握距、高度（`Side` `Raise`、扛肩的高度、站着打的 .60 米）要和 `CrewAnim.Clips.cs` 里的一致，改一边就要改另一边。
+- 带手枪的人（炮组、机枪组、军官、下车的乘员）平时手枪收着、两手空着：动作写在 `bench/CrewAnim.Idle.cs`，`crewanim make idle=1` 只写这一批，别的动作不碰；挑哪个姿势在 `WAct.cs` 的 `Rest`。瞄准、开枪时手枪才出来，三秒后收起。
 - 谁在抬、谁在打看快照里的 `GSnap.Hand`（每样活是哪个兵，编号加 1，0 是没人），不要拿“班里前几个活人”去猜。
 - 查炮组：`crewtest carry map=… side=… to=秒 [list=30] [un=队号 from=秒]`（两人隔多远、什么姿势、枪比脚高多少、逐半秒的位置）；看画面：`g.ps1 … dev=CrewShow map=… side=… k=兵种 nth=0 t=秒 for=秒 n=20 cols=5 [go=右,下[,run]] [kill=秒:活;…] out=…png`，跟着一门枪连拍，拼成一张图。参数写在 `src/Dev/CrewShow.cs` 开头。

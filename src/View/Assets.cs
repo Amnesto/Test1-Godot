@@ -18,7 +18,7 @@ public readonly record struct Clip(int S, int N, bool Loop, float V, float T);
 // 动作名编成号：每帧要给上万人挑动作，不能拿字符串去查字典。各组动作共用一套号
 public static class An
 {
-    public const int Max = 256; static readonly Dictionary<string, int> _id = []; static readonly string[] _nm = new string[Max];
+    public const int Max = 384; static readonly Dictionary<string, int> _id = []; static readonly string[] _nm = new string[Max];
     public static int Id(string s) { lock (_id) { if (_id.TryGetValue(s, out int i)) return i; if (_id.Count >= Max) throw new Exception("动作名太多"); _nm[_id.Count] = s; _id[s] = _id.Count; return _id.Count - 1; } }
     public static string Name(int i) => i < 0 ? "" : _nm[i];
 }

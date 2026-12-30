@@ -17,7 +17,7 @@ public sealed record Tow(int Horses, int Abreast, char Nag, float Lg, string Lim
 // 架在架子上的炮、机枪、迫击炮：架子、轮子、俯仰、后坐；挂在前车后头走；拉炮的马队和套绳
 public sealed partial class RigPart
 {
-    sealed class GunState { public RigView V; public string Model; public int Un = -1; public bool Init, Mg, Mor, Rk, Lob; public Kind K; public float El = .05f, BaseA, Hook, Seed, TipT = -9; public Vector3 TipP, TipD; public Carry C; public Tow Tow; public Team T; }
+    sealed class GunState { public RigView V; public string Model; public int Un = -1; public bool Init, Mg, Mor, Rk, Lob; public Kind K; public float El = .05f, BaseA, Hook, Seed, TipT = -9; public Vector3 TipP, TipD; public Carry C; public float CrT = -9, BxT = -9, CrX, CrZ, CrA, BxX, BxZ; public int CrN, BxN, BxI = -1; public bool CrOn, BxOn, BxOk; public M34 CrM, BxM; public Tow Tow; public Team T; }
     // 实战旧炮的前车由模拟定位。演示和现代炮保持原来的跟随动画。
     sealed class Team { public bool Init; public float X, Z, D, V, Curve, Odo; public float[] Ph, Bl; public string[] Clip; public float Px, Pz, On; }
 
@@ -73,7 +73,50 @@ public sealed partial class RigPart
                     }
             }
         }
-        if (mod && b.Set && !b.Dead && c < 160 * _s.Fovk && !st.Mg) One("g/crate", Lie(X - MathF.Cos(d) * 1.5f - MathF.Sin(d) * 2.2f, Z + MathF.Sin(d) * 1.5f - MathF.Cos(d) * 2.2f, d + .3f, .5f), .4f, 0, .6f);
+        if (!b.Set || b.Dead) st.CrOn = st.BxOn = st.BxOk = false; else if (mod && c < 160 * _s.Fovk) Ammo(st, b, X, Z, d);
+    }
+
+    // 弹药箱。大箱子放在迫击炮、野炮右后方，挑一块平一点、没站着人的地方，贴着坡放稳；小箱子放在一个闲着的弹药手右膝前头，他跪着理弹药（fkB，手的位置见 CrewAnim.Idle.cs）。放好就不动，每 .7 秒看一眼有没有人踩进来
+    static readonly (float x, float z)[] CrAt = [(-1.5f, -2.2f), (1.6f, -2.2f), (-2.3f, -1.6f), (2.4f, -1.5f), (-1.2f, -3.2f), (1.3f, -3.2f), (-2.6f, -.4f), (2.7f, -.3f)];
+    public int BoxMan(int gi) => gi >= 0 && gi < _gun.Count && _gun[gi] is { BxOn: true, BxOk: true } g ? g.BxI : -1;
+    void Ammo(GunState st, in GSnap b, float X, float Z, float d)
+    {
+        var tp = _s.Part<TroopPart>(); var un = _s.Units[b.Un]; int o = un.O, n = un.N0; var B = _s.B; float sn = MathF.Sin(d), cs = MathF.Cos(d);
+        if (!st.Mg)
+        {
+            if (!st.CrOn || _now >= st.CrT || _now < st.CrT - 2)
+            {
+                float Crowd(float x, float z) { float r = 9; for (int i = o; i < o + n; i++) if (B.Alive[i] != 0) { var q = tp != null ? tp.Spot(i) : new Vector3(B.X[i], 0, B.Z[i]); r = MathF.Min(r, M0.Hyp(q.X - x, q.Z - z)); } return r; }
+                st.CrN = st.CrOn && Crowd(st.CrX, st.CrZ) < .62f ? st.CrN + 1 : 0; if (!st.CrOn || st.CrN > 2)
+                {
+                    float best = 1e9f; for (int k = 0; k < CrAt.Length; k++) { var (lx, lz) = CrAt[k]; float x = X + cs * lx + sn * lz, z = Z - sn * lx + cs * lz, y = Y(x, z), e = MathF.Max(MathF.Max(MathF.Abs(Y(x + .5f, z) - y), MathF.Abs(Y(x - .5f, z) - y)), MathF.Max(MathF.Abs(Y(x, z + .5f) - y), MathF.Abs(Y(x, z - .5f) - y))), w = MathF.Max(e - .06f, 0) * 5 + MathF.Max(0, .95f - Crowd(x, z)) * 6 + k * .12f + MathF.Abs(y - Y(X, Z)) * .5f; if (w < best) { best = w; st.CrX = x; st.CrZ = z; st.CrA = d + .3f; } }
+                    st.CrN = 0;
+                }
+                st.CrOn = true; st.CrT = _now + .7f; st.CrM = Flat(st.CrX, st.CrZ, st.CrA, .31f, .27f);
+            }
+            One("g/crate", st.CrM, .4f, 0, .6f);
+        }
+        if (tp == null || !st.Mg && !st.Mor && !st.K.Hand) return;
+        if (_now >= st.BxT || _now < st.BxT - 2)
+        {
+            st.BxT = _now + .7f; bool At(int i, out float x, out float z, out float a) { bool ok = tp.Idler(i, out x, out z, out a); var (s, c) = MathF.SinCos(a); (x, z) = (x - c * .165f + s * .52f, z + s * .165f + c * .52f); return ok; }
+            st.BxOk = st.BxOn && At(st.BxI, out float x0, out float z0, out _) && M0.Hyp(x0 - st.BxX, z0 - st.BxZ) < .16f; st.BxN = st.BxOk ? 0 : st.BxN + 1;
+            if (!st.BxOn || st.BxN > 8)
+            {
+                float best = 7; for (int i = o; i < o + n; i++)
+                {
+                    if (i == b.Hand[0] - 1 || i == b.Hand[1] - 1 || B.In[i] >= 0 || !At(i, out float x, out float z, out float a)) continue; float r = M0.Hyp(x - X, z - Z), y = Y(x, z); if (r < 1.1f || r >= best || MathF.Abs(tp.Foot(i) - y) > .16f) continue;
+                    bool clear = !st.CrOn || M0.Hyp(x - st.CrX, z - st.CrZ) > .7f; for (int j = o; j < o + n && clear; j++) if (j != i && B.Alive[j] != 0 && tp.Spot(j) is var q && M0.Hyp(q.X - x, q.Z - z) < .5f) clear = false; if (!clear) continue;
+                    best = r; st.BxOn = st.BxOk = true; st.BxN = 0; st.BxI = i; st.BxX = x; st.BxZ = z; st.BxM = Flat(x, z, a, .16f, .13f).Scaled(.5f);
+                }
+            }
+        }
+        if (st.BxOn) One("g/crate", st.BxM, .7f, 0, .4f, 90);
+    }
+    // 箱子贴地放：hx hz 半长半宽。歪不超过 25 度，四个角悬空了就往下沉一点
+    M34 Flat(float x, float z, float a, float hx, float hz)
+    {
+        var m = Lie(x, z, a, MathF.Max(hx, hz), .44f); float gap = 0; for (int k = 0; k < 4; k++) { var p = m.Pt(k % 2 == 0 ? hx : -hx, 0, k < 2 ? hz : -hz); gap = MathF.Max(gap, p.Y - Y(p.X, p.Z)); } m.Oy -= MathF.Min(gap * .8f + .01f, .16f); return m;
     }
 
     // 射手站着打还是坐着打（Tall），枪画多高（Want），都在这里定，炮手照着做。模拟里，站着能打的地方（树后、墙角、窗口）枪比脚高出四五十厘米，底下是空的：

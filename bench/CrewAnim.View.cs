@@ -26,7 +26,7 @@ public static partial class CrewAnim
     {
         if (_guns.TryGetValue(k, out var g)) return g; var pk = Pak.Read(File.ReadAllBytes(Path.Combine(Era.Sim.Paths.Data, "proc", $"gun_{k}.prc"))); var all = RMesh.Split(pk.Get("M")); g = new GunMesh { Meta = pk.Json.TryGetProperty("meta", out var me) ? me : default };
         foreach (var e in pk.Json.GetProperty("parts").EnumerateArray()) { string p = e.GetProperty("k").GetString(); if (e.GetProperty("q").GetInt32() != 0 && g.Part.ContainsKey(p)) continue; var m = all[e.GetProperty("m").GetInt32()]; var P = new Vector3[m.Verts]; var N = new Vector3[m.Verts]; var C = new Vector3[m.Verts]; for (int i = 0; i < m.Verts; i++) { m.Pos(i, out float x, out float y, out float z); P[i] = new(x, y, z); var (a, b, c) = MeshTier.UnOct(m.N[i * 2], m.N[i * 2 + 1], 10); N[i] = new(a, b, c); C[i] = m.NB >= 3 ? new Vector3(m.B[i * m.NB], m.B[i * m.NB + 1], m.B[i * m.NB + 2]) / 255 : new(.4f); } g.Part[p] = (P, N, C, m.I); }
-        if (g.Meta.ValueKind != default) { var pv = g.Meta.GetProperty("pv"); g.Pv = new(pv[0].GetSingle(), pv[1].GetSingle(), pv[2].GetSingle()); if (g.Meta.TryGetProperty("wheels", out var wh)) foreach (var w in wh.EnumerateArray()) g.Wh.Add(new(w[0].GetSingle(), w[1].GetSingle(), w[2].GetSingle())); } return _guns[k] = g;
+        if (g.Meta.ValueKind != default && g.Meta.TryGetProperty("pv", out var pv)) { g.Pv = new(pv[0].GetSingle(), pv[1].GetSingle(), pv[2].GetSingle()); if (g.Meta.TryGetProperty("wheels", out var wh)) foreach (var w in wh.EnumerateArray()) g.Wh.Add(new(w[0].GetSingle(), w[1].GetSingle(), w[2].GetSingle())); } return _guns[k] = g;
     }
 
     public sealed class View
