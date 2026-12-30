@@ -88,7 +88,7 @@ public static partial class AirTest
     // 全组震晕后再恢复；搬动中不能继续打，射手和炮号分别核对。
     static void AntiAir()
     {
-        Mobile(); Mixed();
+        Mobile(); Mixed(); SmallArms(true); SmallArms(false); Belt();
         foreach (var id in new[] { "vn_zpu", "vb_bof", "xd_88", "xb_vic" })
         {
             var b = Mk(7, W("xb_rif", 0, -500, -480), W(id, 0, OX, 0), W("va_uh1", 1, OX, 350)); var u = b.Units[1]; var h = b.Units[2];
@@ -107,6 +107,63 @@ public static partial class AirTest
             ok = b.Cmd(u, Order.Move(OX + 40, 0)); n = 0; Steps(b, 10, Fire);
             Ok(ok && !a.P.Set && n == 0, $"收架转移时对空开火 {n} 发");
         }
+    }
+
+    // 地面有目标时查重叠和装填，撤去地面目标另查每梭扣弹。Flak 直接发出事件，地面射击还会写进本班的 Out。
+    static void SmallArms(bool mixed)
+    {
+        var b = Mk(1, W("xu_rif", 0, OX, 0), W("va_uh1", 1, OX, 200, MathF.PI), W("xd_rif", 1, mixed ? OX + 25 : -500, mixed ? 190 : -500, MathF.PI));
+        var u = b.Units[0]; var h = b.Units[1]; h.Will = b.Units[2].Will = false;
+        bool ok = b.Cmd(h, Order.Of(Ord.Lift)); var m = b.M; var mag = (short[])m.Mag.Clone(); var tm = (float[])m.Tm.Clone();
+        var last = Enumerable.Repeat(-99f, m.N).ToArray(); var fired = new int[m.N];
+        int air = 0, ground = 0, starts = 0, dup = 0, loading = 0, reload = 0, refill = 0;
+        Steps(b, 30, () =>
+        {
+            // 先保持原地交火，再横移 25 米，让同一支枪也有空朝天打。
+            if (mixed && b.Tick == 15 * C.HZ) ok &= b.Cmd(u, Order.Move(OX - 25, 0, true));
+            int n = 0;
+            foreach (var e in u.Out.Evs) if (e.T == EvT.Shot) { fired[e.B] |= 1; n++; }
+            int count = b.Events.Count(e => e.A == u.Id && e.T == EvT.Shot) - n;
+            ground += n;
+            for (int i = u.O; i < u.O + u.N0; i++) if (m.St[i] == Do.Reload) reload++;
+            foreach (var e in b.Events.Where(e => e.A == u.Id && e.T == EvT.Shot).Take(count))
+            {
+                int i = e.B; air++; fired[i] |= 2;
+                if (u.Out.Shots.Any(x => x.Man == i)) dup++;
+                if (m.St[i] == Do.Reload) loading++;
+                if (b.T - last[i] > .15f)
+                {
+                    // 平静超过两秒，Stay 可以在这一刻先补满弹匣，然后才轮到对空开火。
+                    int full = b.Ph.Weapons[m.Arm[i]].MagN, before = mag[i];
+                    if (!mixed && !u.Danger && before < full && tm[i] - C.DT < -2) { before = full; refill++; }
+                    starts++; ok &= before > 0 && m.Mag[i] == before - 1 && m.Tm[i] > 0;
+                }
+                else ok &= mag[i] == m.Mag[i];
+                last[i] = b.T;
+            }
+            Array.Copy(m.Mag, mag, m.N); Array.Copy(m.Tm, tm, m.N);
+        });
+        int both = fired.Count(f => f == 3);
+        Ok(ok && air > starts && starts > 0 && (mixed ? both > 0 && reload > 0 : ground == 0 && refill > 0) && dup == 0 && loading == 0,
+            $"步兵{(mixed ? "混战" : "防空")}对空 {air} 发、{starts} 次点射，对地 {ground} 次，两向开火 {both} 人，同刻双发 {dup} 次，装填时射击 {loading} 次，补满后当刻开火 {refill} 次");
+    }
+
+    static void Belt()
+    {
+        var b = Mk(1, W("xb_vic", 0, OX, 0), W("va_uh1", 1, OX, 360, MathF.PI));
+        var u = b.Units[0]; var h = b.Units[1]; h.Will = false;
+        var a = ((SquadBrain)u.Brain).Piece; var w = a.F.Main;
+        a.Hot = w.MagN - 1; // 弹带只剩最后一梭，打完就要换。
+        bool ok = b.Cmd(h, Order.Of(Ord.Lift)); float full = a.Rounds, first = -1, second = -1;
+        Steps(b, 30, () =>
+        {
+            if (a.Rounds == full) return;
+            if (first < 0) { first = b.T; ok &= a.P.Tm >= w.Reload; }
+            if (a.Rounds == full - .5f) ok &= a.Hot == w.MagN;
+            else second = b.T;
+        }, () => second > 0);
+        Ok(ok && first > 0 && second - first >= w.Reload && a.Rounds == full - 1 && a.Hot == w.MagN + 1,
+            $"固定机枪对空打完弹带，间隔 {second - first:0.00} 秒，换带需 {w.Reload:0.00} 秒");
     }
 
     static void Mixed()

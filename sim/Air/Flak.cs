@@ -46,7 +46,7 @@ public sealed class Flak : ISystem
     public void After() { }
     public void Move()
     {
-        if (!_any) return; bool fly = false; foreach (var b in _a.All) if (b.A.Up > 0) { fly = true; break; } if (!fly) { foreach (var g in _g) { g.Sky = null; g.Busy = false; g.Left = 0; } _b.Clear(); return; }
+        if (!_any) return; bool fly = false; foreach (var b in _a.All) if (b.A.Up > 0) { fly = true; break; } if (!fly) { foreach (var g in _g) { g.Sky = null; g.Busy = false; g.Left = 0; } foreach (var b in _b) Stop(b); _b.Clear(); return; }
         foreach (var g in _g) Track(g);
     }
     public void Act()
@@ -114,24 +114,37 @@ public sealed class Flak : ISystem
         int n = 0; for (int i = u.O; i < u.O + u.N0 && n < 14; i++)
         {
             if (!M.Here(i) || M.Stun[i] > B.T || B.T < _next[i] || M.In[i] >= 0 || M.Arm[i] < 0 || M.Foe[i] >= 0 || M.Alive[i] != 1) continue; var w = B.Ph.Weapons[M.Arm[i]]; if (w.Ammo == null || w.Ammo.V0 < 35 || w.Ammo.Guide != Guide.None || w.Ammo.Kind == Contact2.Jet) continue; bool lmg = w.Auto && w.Range >= 350; if (mod) { if (w.Range < 150 || B.T - M.ShotT[i] < w.Cycle || d > (lmg ? 520 : 230) || !r.P(lmg ? .5f : .3f)) continue; } else if (!r.P(.10f)) continue;
+            if (u.Brain is SquadBrain sq && !sq.CanShootUp(i, w, false)) continue;
             _next[i] = B.T + (mod ? lmg ? 1.6f : MathF.Max(1.6f, w.Cycle) : MathF.Max(5, w.Reload + w.Cycle)); float s = Miss(p, from, mod ? lmg ? .02f : .025f : .045f, mod ? .06f : .1f); _b.Add(new Burst { U = u, Tu = tu, Man = i, W = w, P = p, Left = lmg ? 6 : 1, Rate = 10, Acc = r.F(), Sig = lmg ? .007f : .003f, Ea = s * r.Gauss(), Eb = s * r.Gauss() }); n++;
         }
+    }
+    static void Stop(in Burst b)
+    {
+        if (b.Started && b.Piece == null && b.U.Brain is SquadBrain sq) sq.StopSky(b.Man);
     }
     void Bursts()
     {
         var M = B.M; for (int k = _b.Count - 1; k >= 0; k--)
         {
             var b = _b[k];
-            if (!b.P.On || b.Piece != null && (b.Piece.User?.FlakMan != b.Man || b.Piece.Bn > 0) || !M.Here(b.Man) || M.Stun[b.Man] > B.T || b.Left <= 0) { _b.RemoveAt(k); continue; }
+            var sq = b.Piece == null ? b.U.Brain as SquadBrain : null;
+            if (!b.P.On || b.Piece != null && (b.Piece.User?.FlakMan != b.Man || b.Piece.Bn > 0) || !M.Here(b.Man) || M.Stun[b.Man] > B.T ||
+                sq != null && !sq.CanShootUp(b.Man, b.W, b.Started)) { Stop(b); _b.RemoveAt(k); continue; }
             b.Acc += b.Rate * C.DT; var r = B.Rng(b.Man, Use.Fire, 78); float y = M.Y[b.Man] + (M.Sta[b.Man] == Pose.Stand ? 1.5f : M.Sta[b.Man] == Pose.Crouch ? 1.1f : .6f); var from = new Vector3(M.X[b.Man], y, M.Z[b.Man]);
             while (b.Acc >= 1 && b.Left > 0)
             {
                 b.Acc--; b.Left--; if (!Lead(b.W.Ammo, from, b.P, b.Ea, b.Eb, b.Sig, ref r, out var v, out _)) { b.Left = 0; break; }
-                if (b.Piece != null && !b.Started) { b.Started = true; b.Piece.Rounds -= .5f; b.Piece.P.Tm = 1.3f; }
+                if (b.Piece != null && !b.Started)
+                {
+                    // 朝天和朝地面扫射共用一条弹带。
+                    b.Piece.Rounds -= .5f; b.Piece.P.Tm = 1.3f;
+                    if (++b.Piece.Hot % b.W.MagN == 0) b.Piece.P.Tm += b.W.Reload;
+                }
+                sq?.ShootUp(b.Man, !b.Started, b.Left); b.Started = true;
                 var n = Vector3.Normalize(v); if (b.U.Still > .4f) M.Dir[b.Man] = MathF.Atan2(n.X, n.Z);
                 Fire(b.U, 0, b.W.Ammo, from + n * .7f, v, 0, b.Man, b.Tu, b.Piece?.P, false);
             }
-            _b[k] = b;
+            if (b.Left == 0) { Stop(b); _b.RemoveAt(k); } else _b[k] = b;
         }
     }
 }
