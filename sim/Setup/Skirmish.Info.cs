@@ -40,7 +40,7 @@ public static partial class Skirmish
         var o = new Options { Map = f.Map, Seed = seed, Rule = f.Rule, Sky = f.Sky }; for (int i = 0; i < 2; i++) { int q = i == 0 ? f.South : 1 - f.South; bool att = f.Rule == Rule.Hold && f.Attacker == q; o.Sides.Add(new Side { Nation = f.Nat[q], Era = f.Era, Preset = preset, Funds = att ? (int)(funds * f.Ax) : funds, Attacker = att }); }
         for (int i = 0; i < 2; i++) o.Sides[i].Army = HistoricArmy(f, i == 0 ? f.South : 1 - f.South, seed * 31 + (uint)i, o.Sides[i].Funds, preset); return o;
     }
-    public static Dictionary<string, int> HistoricArmy(Fame f, int q, uint seed, int funds = 10000, string preset = "bal") => Fill(new Buy { Nation = f.Nat[q], Era = f.Era, Foe = f.Nat[1 - q], Funds = funds, Preset = preset, No = f.No, Must = f.Must[q] }, seed);
+    public static Dictionary<string, int> HistoricArmy(Fame f, int q, uint seed, int funds = 10000, string preset = "bal") => Fill(new Buy { Nation = f.Nat[q], Era = f.Era, Foes = [f.Nat[1 - q]], Funds = funds, Preset = preset, No = f.No, Must = f.Must[q] }, seed);
     // 攻方在这张图上多带几成（网页版 ax）：只对当年那个年代的仗算
     public static float AttackerExtra(MapInfo m, string era) => Battles(era).FirstOrDefault(f => f.MapId == m.Id)?.Ax ?? 1;
 
@@ -54,9 +54,9 @@ public static partial class Skirmish
     public static int CountOf(IReadOnlyDictionary<string, int> army) { int s = 0; foreach (var n in army.Values) s += n; return s; }
     public static int MenOf(IReadOnlyDictionary<string, int> army, float size = 1) { int s = 0; foreach (var (k, n) in army) { var K = GameDb.Get.Kind[k]; if (K.Cls is not (Cls.Veh or Cls.Air)) s += MenOf(K, size) * n; } return s; } // 车和飞机里的人不算
     // 这支军队哪儿不合规矩，没有就返回 null
-    public static string WrongArmy(Side s, Side foe = null)
+    public static string WrongArmy(Side s, IReadOnlyList<Side> all = null)
     {
-        if (s.Army is not { } a || CountOf(a) == 0) return "还没有选部队"; int cap = MaxUnits(GameDb.Get.Era[s.Era]); if (CountOf(a) > cap) return $"最多 {cap} 支部队"; if (CostOf(a) > s.Funds) return $"超支 {CostOf(a) - s.Funds}"; var K = Kinds(s.Nation, s.Era, foe?.Nation, foe?.Era).Select(k => k.Id).ToHashSet(); foreach (var (k, n) in a) if (n > 0 && !K.Contains(k)) return $"这一仗用不了{GameDb.Get.Kind[k].Label}"; return null;
+        if (s.Army is not { } a || CountOf(a) == 0) return "还没有选部队"; int cap = MaxUnits(GameDb.Get.Era[s.Era]); if (CountOf(a) > cap) return $"最多 {cap} 支部队"; if (CostOf(a) > s.Funds) return $"超支 {CostOf(a) - s.Funds}"; var K = Kinds(s, all).Select(k => k.Id).ToHashSet(); foreach (var (k, n) in a) if (n > 0 && !K.Contains(k)) return $"这一仗用不了{GameDb.Get.Kind[k].Label}"; return null;
     }
 
     // ---- 番号 ----
@@ -67,9 +67,9 @@ public static partial class Skirmish
         if (H.ValueKind != JsonValueKind.Object) return null; string cls = k.Cls switch { Cls.Inf => "inf", Cls.Cav => "cav", Cls.Art => "art", Cls.Veh => "veh", Cls.Air => "air", _ => "gen" }; var h = J.Ss(H, k.Id); if (h.Length == 0 && Array.IndexOf(Own, k.Id) < 0) { h = J.Ss(H, cls); if (h.Length == 0 && cls != "inf") h = J.Ss(H, "inf"); } if (h.Length == 0) return null;
         var N = GameDb.Get.Nat[k.Nat].Names(k.Id); string a = N.Length > 0 ? string.Join(' ', N[0].Split(' ').Skip(1)) : "", b = h[j % h.Length]; int n = j / h.Length + 1; var m = Regex.Match(a, @"^(第?)(.*?)(\d+)(.*)$"); return m.Success ? $"{b} {(m.Groups[1].Value != "" ? (k.Cls == Cls.Cav ? "骑兵" : k.Label) + "第" : m.Groups[2].Value)}{n}{m.Groups[4].Value}" : b + " " + a + (n > 1 ? " " + n : "");
     }
-    // 第 j 支同类部队叫什么。second：两边是同一个国家时后一方从名单后半截取
-    static string NameOf(string nat, Kind k, int j, bool second)
+    // 第 j 支同类部队叫什么。同一个国家出现 m 次，第 c 次从名单的第 c 段取起
+    static string NameOf(string nat, Kind k, int j, int c, int m)
     {
-        var P = GameDb.Get.Nat[nat].Names(k.Id); if (P.Length == 0) return k.Label + (j > 0 ? $" {j + 1}" : ""); string b = P[(j + (second ? (P.Length + 1) / 2 : 0)) % P.Length]; int r = j / P.Length; return r == 0 ? b : Regex.Replace(b, @" ?(\d)(营|连队)$", "") + $" {r + 1}{(k.Cls == Cls.Art ? "排" : k.Cls == Cls.Cav ? "中队" : "营")}";
+        var P = GameDb.Get.Nat[nat].Names(k.Id); if (P.Length == 0) return k.Label + (j > 0 ? $" {j + 1}" : ""); string b = P[(j + (c * P.Length + m - 1) / m) % P.Length]; int r = j / P.Length; return r == 0 ? b : Regex.Replace(b, @" ?(\d)(营|连队)$", "") + $" {r + 1}{(k.Cls == Cls.Art ? "排" : k.Cls == Cls.Cav ? "中队" : "营")}";
     }
 }
