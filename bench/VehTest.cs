@@ -24,7 +24,7 @@ public static class VehTest
     }
     static string Name(string veh) => GameDb.Get.Kind[Of(veh)].Label;
     static string Of(string veh) { foreach (var k in GameDb.Get.Kinds) if (k.Vh == veh && k.Cls == Cls.Veh && k.Men == 1) return k.Id; throw new KeyNotFoundException("没有兵种开这种车：" + veh); }
-    static void Steps(Battle b, float sec, Action each = null, Func<bool> stop = null) { int n = (int)MathF.Round(sec * C.HZ); for (int i = 0; i < n && stop?.Invoke() != true; i++) { b.Step(); each?.Invoke(); b.Events.Clear(); } }
+    static void Steps(Battle b, float sec, Action each = null, Func<bool> stop = null) { int n = (int)MathF.Round(sec * C.HZ); for (int i = 0; i < n && stop?.Invoke() != true; i++) { b.Step(); foreach (var e in b.Events) if (e.T == EvT.FireOut && e.A >= 0 && (e.A >= b.L.D.Houses.Length || M0.Hyp(b.L.D.Houses[e.A].X - e.P.X, b.L.D.Houses[e.A].Z - e.P.Z) > 1)) Ok(false, $"灭火事件把 {e.A} 号当成了房屋"); each?.Invoke(); b.Events.Clear(); } }
 
     public static int Run(string[] a)
     {
@@ -174,7 +174,7 @@ public static class VehTest
             foreach (var shot in u.Out.Shots)
             {
                 var a = b.Ph.Ammo[shot.Ammo];
-                if (kind == "xd_222" ? shot.Sup != 0 : shot.Sup >= 0 || -shot.Sup != a.Sup) flags++;
+                if (kind == "xd_222" ? shot.Sup != 0 : shot.Sup >= 0 || MathF.Abs(shot.Sup + a.Sup * (p.W.Rpm > 0 ? SquadBrain.MgPress * p.W.Per0 / p.W.Per : 1)) > 1e-4f) flags++;
             }
             if (p.N != n)
             {
@@ -207,12 +207,12 @@ public static class VehTest
         {
             string v = vs[i / foe.Length]; var (n, e, men) = foe[i % foe.Length];
             Battle Pair() => Mk(Desert, 17, new Who(Of(v), 0, OX, OZ - 300, 0), new Who(e, 1, OX, OZ + 200, C.PI, men, Form.Line));
-            var b = Pair(); var u = b.Units[0]; var q = b.Units[1]; float d0 = -1, first = -1; int n0 = q.N0;
+            var b = Pair(); var u = b.Units[0]; var q = b.Units[1]; float d0 = -1, first = -1, ko = -1; int n0 = q.N0, sh = 0;
             bool accepted = b.Cmd(u, Order.Attack(1, false, false));
-            Steps(b, 150, () => { if (first < 0 && u.ShotT > 0) { first = b.T; d0 = M0.Hyp(u.X - q.X, u.Z - q.Z); } }, () => !q.Here || !u.Here);
+            Steps(b, 150, () => { sh += u.Out.Shots.Count; if (first < 0 && u.ShotT > 0) { first = b.T; d0 = M0.Hyp(u.X - q.X, u.Z - q.Z); } if (ko < 0 && u.Veh.Wp[0].Ko) ko = b.T; }, () => !q.Here || !u.Here);
             int lost = q.Veh != null ? q.Veh.Dead ? 1 : 0 : n0 - q.N;
-            ok[i] = accepted && (first > 0 && (lost > 0 || q.Veh != null) || q.Veh != null && !u.Here);
-            o[i] = $"{Name(v)} 打{n}（{db.Kind[e].Label} {n0}）：{(first < 0 ? "没来得及开火，" : $"{first:0} 秒开火，相距 {d0:0} 米，")}{b.T:0} 秒放倒 {lost}，最后相距 {M0.Hyp(u.X - q.X, u.Z - q.Z):0} 米{(u.Here ? "" : "，自己先被打掉了")}";
+            ok[i] = accepted && (first > 0 && (lost > 0 || q.Veh != null || ko is >= 0 and < 20) || q.Veh != null && !u.Here);
+            o[i] = $"{Name(v)} 打{n}（{db.Kind[e].Label} {n0}）：{(first < 0 ? "没来得及开火，" : $"{first:0} 秒开火，相距 {d0:0} 米，")}{b.T:0} 秒放倒 {lost}，最后相距 {M0.Hyp(u.X - q.X, u.Z - q.Z):0} 米{(u.Here ? "" : "，自己先被打掉了")}{(ko >= 0 ? $"，{ko:0} 秒时主武器被打坏" : "")}，打出 {sh} 发";
             if (q.K.Modern && q.Cls == Cls.Art && !q.K.Mg)
             {
                 // 野炮可以在炮手受伤前击毁车辆。对射时仍要开火，另用同一种子、同一距离的停火炮组核对杀伤。

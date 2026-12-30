@@ -12,7 +12,7 @@ public sealed partial class SquadBrain
         if (U.RideIn >= 0) { U.Px = U.X; return; } Mid(); if (U.N < 1) return; if (Armed) GunThink(); _qx = _nx; _qz = _nz; _qt = _nt; if (U.State == UState.Rout) { Routing(); return; } if (U.State != UState.Ok) return; float t = B.T; int slow = (B.Tick + U.Id) % 20;
         U.Recent *= .99247f; if (slow == 0) Senses(); if (slow % 10 == 5) { Rushed(); Target(); }
         // 压制慢慢消退；军官在旁边、有掩体时退得快。重火力的震荡攒过这个班扛得住的数才趴下，缓过来就起身
-        float f = DT * (3.6f + (U.GenNear ? 2 : 0) + (U.Cover > .6f ? 1.6f : 0)), th = 34 + .42f * U.Morale; U.Sup = MathF.Max(0, U.Sup - f); U.Shock = MathF.Max(0, U.Shock - f * .8f); U.Low = U.Low ? U.Shock > th * .3f : U.Shock > th; _pinT = U.Sup > 74 ? _pinT + DT : 0; U.Pinned = U.Sup > 74 && (U.Low || _pinT > 4); _shell *= .9975f;
+        float f = DT * (3.6f + (U.GenNear ? 2 : 0) + (U.Cover > .6f ? 1.6f : 0)), th = 42 + .5f * U.Morale, pin = 64 + .25f * U.Morale; U.Sup = MathF.Max(0, U.Sup - f); U.Shock = MathF.Max(0, U.Shock - f * .8f); U.Low = U.Low ? U.Shock > th * .3f : U.Shock > th; _pinT = U.Sup > pin ? _pinT + DT : 0; U.Pinned = U.Sup > pin && (U.Low || _pinT > 4); _shell *= .9975f;
         float cap = K.Mor * (1 - .45f * (1 - (float)U.N / U.N0)); if (U.Morale < cap) U.Morale = MathF.Min(cap, U.Morale + DT * ((t - U.LastHit > 7 && U.Sup < 30 ? .8f : .08f) + (U.GenNear ? .6f : 0))); if (U.Sup > 72) U.Dm(Why.Sup, DT * (U.Cover > .6f ? .35f : .95f));
         if (U.Morale < 13 && !_hq || (float)U.N / U.N0 < .25f && U.Morale < 30 && (!_hq || U.Morale < 13)) { Break(); return; }
 

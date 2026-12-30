@@ -15,7 +15,7 @@ public static partial class AirTest
     const string Desert = "阿拉曼"; const float OX = 450, OZ = 150;
     static VehTest.Who W(string k, int f, float x, float z, float dir = 0, int men = 0) => new(k, f, x, z, dir, men);
     static Battle Mk(uint seed, params VehTest.Who[] w) => VehTest.Mk(Desert, seed, w);
-    static void Steps(Battle b, float sec, Action each = null, Func<bool> stop = null) { int n = (int)MathF.Round(sec * C.HZ); for (int i = 0; i < n && stop?.Invoke() != true; i++) { b.Step(); each?.Invoke(); b.Events.Clear(); } }
+    static void Steps(Battle b, float sec, Action each = null, Func<bool> stop = null) { int n = (int)MathF.Round(sec * C.HZ); for (int i = 0; i < n && stop?.Invoke() != true; i++) { b.Step(); foreach (var e in b.Events) if (e.T == EvT.FireOut && e.A >= 0 && (e.A >= b.L.D.Houses.Length || M0.Hyp(b.L.D.Houses[e.A].X - e.P.X, b.L.D.Houses[e.A].Z - e.P.Z) > 1)) Ok(false, $"灭火事件把 {e.A} 号当成了房屋"); each?.Invoke(); b.Events.Clear(); } }
     static string Nm(string k) => GameDb.Get.Kind[k].Label;
     static AirType Ty(string k) => AirType.Of(GameDb.Get.Kind[k].Ac);
 

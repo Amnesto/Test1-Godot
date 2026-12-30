@@ -127,16 +127,16 @@ public sealed partial class VehBrain
     // 点射剩下的几发：每秒十来发（口径大的慢），但总要在下一个点射之前打完
     void Salvo(int i, VehArm p, float op)
     {
-        float rate = MathF.Max(V.W[i].Cn >= 20 ? 7 : 11, p.W.Per / (.6f * V.W[i].C)) * C.DT; var r = B.Rng(U.Id * 8 + i, Use.Fire, 9); int n = (int)rate + (r.P(rate - (int)rate) ? 1 : 0); if (n == 0) return; var e = p.Tgt >= 0 ? B.Units[p.Tgt] : null; for (; n > 0 && p.Left > 0; n--, p.Left--) Bullet(i, p, e, ref r, false); R.ShotT[i] = U.ShotT = B.T;
+        float rate = (p.W.Rpm > 0 ? p.W.Rpm / 60 : MathF.Max(V.W[i].Cn >= 20 ? 7 : 11, p.W.Per / (.6f * V.W[i].C))) * C.DT; var r = B.Rng(U.Id * 8 + i, Use.Fire, 9); int n = (int)rate + (r.P(rate - (int)rate) ? 1 : 0); if (n == 0) return; var e = p.Tgt >= 0 ? B.Units[p.Tgt] : null; for (; n > 0 && p.Left > 0; n--, p.Left--) Bullet(i, p, e, ref r, false); R.ShotT[i] = U.ShotT = B.T;
         if (p.Left == 0) p.Man = -1; // 一梭打完，下一梭在同一队里重新挑人。主炮有自己的瞄准点。
     }
     // 打出去一发：瞄准误差、枪炮本身的散布都是正态；没认真瞄的只是把枪口朝那边放平
     void Bullet(int i, VehArm p, Unit e, ref Rand r, bool gun)
     {
-        var w = p.W; var v = p.V; float sp = v.Length(), h = M0.Hyp(v.X, v.Z), az, el; if (r.P(Math.Clamp(w.Pa * p.Kp, .02f, 1))) { float s = MathF.Sqrt(w.Sa * w.Sa * p.Ks * p.Ks + w.Sm * w.Sm); az = s * r.Gauss(); el = s * r.Gauss() + w.Er * p.Ks * p.Gap * r.Gauss(); } else { float s = MathF.Max(w.Su, w.Sa); az = s * r.Gauss(); el = s * r.Gauss() + .05f; }   // 估距错了，差的是高低：误差 × 弹道下坠的角度
+        var w = p.W; var v = p.V; float sp = v.Length(), h = M0.Hyp(v.X, v.Z), az, el; float pa = w.Pa * p.Kp; if (!gun && w.Rpm > 0 && e != null) pa = MathF.Max(pa, SquadBrain.MgMass * SquadBrain.Massed(e) * p.Kp); if (r.P(Math.Clamp(pa, .02f, 1))) { float s = MathF.Sqrt(w.Sa * w.Sa * p.Ks * p.Ks + w.Sm * w.Sm); az = s * r.Gauss(); el = s * r.Gauss() + w.Er * p.Ks * p.Gap * r.Gauss(); } else { float s = MathF.Max(w.Su, w.Sa); az = s * r.Gauss(); el = s * r.Gauss() + .05f; }   // 估距错了，差的是高低：误差 × 弹道下坠的角度
         float a = MathF.Atan2(v.X, v.Z) + az, b = MathF.Atan2(v.Y, h) + el, cb = MathF.Cos(b); var u = new Vector3(MathF.Sin(a) * cb, MathF.Sin(b), MathF.Cos(a) * cb); var q = Pivot(i) + u * (gun ? 1.7f : .9f); if (q.Y < B.L.Y(q.X, q.Z) + .1f) q.Y = B.L.Y(q.X, q.Z) + .1f;
         // 机枪连射也算重火力，负号只标类别，力度沿用弹药表。机关炮的穿甲弹和榴弹由物理判定。
-        float sup = !gun && V.W[i].Cn < 20 && w.Ammo.Burst < 0 ? -w.Ammo.Sup : 0;
+        float sup = !gun && V.W[i].Cn < 20 && w.Ammo.Burst < 0 ? -w.Ammo.Sup * (w.Rpm > 0 ? SquadBrain.MgPress * w.Per0 / w.Per : 1) : 0;
         U.Out.Shots.Add(new Shot { P = q, V = u * sp, Ammo = (short)w.Ammo.Id, Man = -1, Un = U.Id, Tgt = e?.Id ?? -1, Fac = U.Fac, Sup = sup, SkipVeh = -1, SkipBox = -1 }); U.Out.Evs.Add(new Ev { T = gun ? EvT.Gun : EvT.Shot, P = q, V = u, A = U.Id, B = gun ? i : -1 - i, C = w.Ammo.Id, F = V.W[i].Cal, Fac = U.Fac });
     }
 

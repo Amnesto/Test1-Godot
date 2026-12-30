@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using Era.Sim;
 using Godot;
@@ -19,6 +20,8 @@ public sealed partial class FxPart
         if (a != null && (a.Sticks || a.V0 is > 0 and < 120)) return;                         // 弓弩、投石、手榴弹：没有火光
         float D = Eye(P), dt = R() * .05f; if (D > 2600) return; bool far = D > 220; bool black = a?.Smoke ?? unit && _s.Units[e.A].Era.Gen == Gen.Classic; float cal = a?.DRef ?? .008f;
         if (black) { if (cal > .03f) Jing(P, d, dt); else Musket(P + d * .25f, d, dt, far); return; }
+        // 机枪一梭子报一次：照发数和射速一下一下闪，火光跟着枪口走（枪在一梭子里会转），远处隔几发闪一下
+        if (unit && e.G > 0 && e.F > 6 && _s.Units[e.A].K.Modern) { for (int i = _rat.Count - 1; i >= 0; i--) if (_rat[i].Un == e.A && _rat[i].Man == e.B) _rat.RemoveAt(i); _rat.Add(new Rat { Un = e.A, Man = e.B, Gun = _s.Units[e.A].K.Mg, N = (int)e.F, St = far ? 4 : e.G < .06f ? 2 : 1, G = e.G, T0 = _t, S = cal > .0105f ? 1.4f : 1, P = P, D = d }); return; }
         bool heavy = cal > .0105f, pistol = a is { M: < .0165f, V0: < 480 }; if (_s.Units.Length > e.A && unit && _s.Units[e.A].Cls is Cls.Veh or Cls.Air || heavy || cal > .0145f) { Mg(P, d, dt, cal > .0145f ? 1.5f : 1, far); return; }
         Lamps.Flash(P + d * .2f, d, pistol ? .4f : .55f, far ? 12 : 8, _t + dt); if (!far && R() < (pistol ? .15f : .3f)) Smoke.Add(P + d * .3f, d * (3 + R() * 2) + new Vector3(0, .3f, 0), 1.1f + R() * .8f, .08f, .55f + R() * .25f, Puffs.White, .13f, _t + dt);
     }
@@ -33,6 +36,17 @@ public sealed partial class FxPart
     void Jing(Vector3 p, Vector3 d, float dt)
     {
         float t = _t + dt; Lamps.Flash(p, d, 1.5f, 18, t); for (int i = 0; i < 8; i++) { float v = 2.4f + R() * 8 * (i / 8f + .25f), k = Thin(); if (k > 0) Smoke.Add(p + d * (.3f + i * .1f) + new Vector3(0, (R() - .4f) * .2f, 0), d * v + new Vector3(C() * 1.6f, .35f + R() * .8f, C() * 1.6f), 12 + R() * 12, .28f, (1.7f + R() * 1.5f) * k, Puffs.White, .42f + R() * .16f, t); }
+    }
+    struct Rat { public int Un, Man, I, N, St; public bool Gun; public float G, T0, S; public Vector3 P, D; } readonly List<Rat> _rat = [];
+    void Rattles(Stage s)
+    {
+        for (int k = _rat.Count - 1; k >= 0; k--)
+        {
+            var q = _rat[k]; if (_t - q.T0 > q.N * q.G + 1 || _t < q.T0) { _rat.RemoveAt(k); continue; } bool due = false; while (q.I < q.N && q.T0 + q.I * q.G <= _t) { q.I += q.St; due = true; } if (q.I >= q.N) _rat.RemoveAt(k); else _rat[k] = q; if (!due) continue;
+            if (q.I > q.St && (s.B.U[q.Un].N <= 0 || q.Man >= 0 && q.Man < s.B.Alive.Length && s.B.Alive[q.Man] != 1)) { if (q.I < q.N) _rat.RemoveAt(k); continue; }           // 射手倒了，后面的就不闪了
+            var p = q.P; var d = q.D; if (q.Gun && s.Part<RigPart>() is { } rig && rig.MgTip(q.Un, out var tp, out var td)) { p = tp; d = td; } bool far = Eye(p) > 220;
+            Lamps.Flash(p + d * .06f, d, (.5f + R() * .25f) * q.S, far ? 12 : 9, _t); if (!far && R() < .12f) Smoke.Add(p + d * .2f, d * (2.5f + R() * 2) + new Vector3(0, .35f, 0), 1.1f + R() * .8f, .08f, .5f + R() * .25f, Puffs.White, .11f, _t);
+        }
     }
     void Mg(Vector3 p, Vector3 d, float dt, float k, bool far) { Lamps.Flash(p + d * .1f, d, .7f * k, far ? 14 : 12, _t + dt); if (!far && R() < .35f) Smoke.Add(p + d * .4f, d * 3 + new Vector3(0, .4f, 0), 1.2f + R(), .10f, .7f * k, Puffs.White, .12f, _t + dt); }
 

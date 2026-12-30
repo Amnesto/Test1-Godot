@@ -37,7 +37,7 @@ public sealed partial class Aircraft
     // ---------- 往下掉 ----------
     void Fall(AirBrain b, AirRec.Plane p)
     {
-        if (p.Down) { if (p.Burning && B.T > p.FireEnd) { p.Burning = false; B.Say(new Ev { T = EvT.FireOut, P = p.Pos, A = b.U.Id, B = p.I, Fac = b.U.Fac }); } return; }
+        if (p.Down) { if (p.Burning && B.T > p.FireEnd) { p.Burning = false; B.Say(new Ev { T = EvT.FireOut, P = p.Pos, A = -1, B = p.I, C = b.U.Id, Fac = b.U.Fac }); } return; }
         const float dt = C.DT; var T = b.T; bool heli = T.D.Hel; float f = p.FallT += dt, g = G(p.X, p.Z), h = p.Y - g, V = T.D.V, sp = M0.Hyp(p.Vel.X, p.Vel.Z); if (p.Why == 7)
         {
             // 发动机停了：压低机头保持速度，贴着地拉平，肚皮着地滑行

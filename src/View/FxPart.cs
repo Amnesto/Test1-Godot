@@ -49,7 +49,7 @@ public sealed partial class FxPart : IPart
     public void Frame(Stage s)
     {
         if (!_open) return; long c0 = System.Diagnostics.Stopwatch.GetTimestamp(); float t = s.T; if (t < _t - .5f || t > _t + 20) { Smoke.Clear(); Lamps.Clear(); _t = t; } _g = Math.Clamp(t - _t, 0, .15f); _t = t; _far = s.Q.Far * s.Fovk; Env.Frame(s, t); Lamps.Begin(Env, t); Shake *= MathF.Exp(-5 * _g); _bl *= MathF.Exp(-_g / 6);
-        if (_warm) { _warm = false; Warm(s); } foreach (var e in s.Events) On(e); FromHouse(s);
+        if (_warm) { _warm = false; Warm(s); } foreach (var e in s.Events) On(e); Rattles(s); FromHouse(s);
         Fires(s); Tread(s); Fly(s); Ambient(s); Chunks.Frame(t, s); Smoke.Frame(s, Env, t); Lamps.End(s); Ms = (float)System.Diagnostics.Stopwatch.GetElapsedTime(c0).TotalMilliseconds;
     }
     public void Unload(Stage s) { _hearth.Clear(); _src = null; if (!_open) return; _open = false; FreeAmbient(); FreeProj(); Chunks.Free(); Lamps.Free(); Smoke.Free(); }

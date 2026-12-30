@@ -56,8 +56,8 @@ public sealed partial class SquadBrain
     {
         for (int k = 0; k < 11; k++) { float s = k == 0 ? 0 : (k + 1) / 2 * 4.5f * (k % 2 == 1 ? 1 : -1), b = k > 6 ? -5 : 0; if (k > 6) s = (k - 9) * 4.5f; float X = x + tz * s + tx * b, Z = z - tx * s + tz * b; bool bad = k > 0 && B.Nav.Cost(Nc, X, Z) > 20; if (!bad) foreach (var u in B.Units) if (u != U && u.Brain is SquadBrain { A: { } q } && (q.User != null || q.P.Set) && M0.Hyp(q.Gx - X, q.Gz - Z) < 4) { bad = true; break; } if (!bad) { x = X; z = Z; return; } }
     }
-    // 炮身搁多高：地上就是地面；胸墙、窗台、碉堡里按炮手的眼睛算，枪管在炮身上方 .62 米
-    float Rest() { var a = A; if (a.Slot < 0) return L.Y(a.P.X, a.P.Z); ref var c = ref Cv.S[a.Slot]; float f = Cv.From(a.Slot) == Cover.Src.House && c.K is CovK.Win or CovK.Post && c.Ref >= 0 && L.D.Houses[c.Ref] is { } h ? h.By + Cv.Floor(a.Slot) : L.Y(a.P.X - a.Nx * .62f, a.P.Z - a.Nz * .62f); return f + (Tall(a.Slot) ? .86f : .26f); }
+    // 炮身搁多高：地上就是地面；胸墙、窗台、碉堡里按炮手的眼睛算（枪口也是），握把正好在手边，枪管在炮身上方 .62 米
+    float Rest() { var a = A; if (a.Slot < 0) return L.Y(a.P.X, a.P.Z); if (There(_g0)) return B.Sight.EyeY(_g0) - .94f; ref var c = ref Cv.S[a.Slot]; float f = Cv.From(a.Slot) == Cover.Src.House && c.K is CovK.Win or CovK.Post && c.Ref >= 0 && L.D.Houses[c.Ref] is { } h ? h.By + Cv.Floor(a.Slot) : L.Y(a.P.X - a.Nx * .62f, a.P.Z - a.Nz * .62f); return f + (Tall(a.Slot) ? .64f : .26f); }
     bool Tall(int slot) => Cover.Kinds[(int)Cv.S[slot].K].Shoot == Pose.Stand;
 
     // ---- 各就各位 ----

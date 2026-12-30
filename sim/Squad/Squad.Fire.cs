@@ -16,7 +16,7 @@ public sealed partial class SquadBrain
         if (U.RideIn >= 0 || U.State is not (UState.Ok or UState.Rout)) return; float t = B.T; bool rout = U.State == UState.Rout; if (Armed && !rout) GunAct(); for (int j = 0; j < N0; j++)
         {
             int i = O + j; var s = S[j]; if (!Up(i)) { s.Bn = 0; s.Th = 0; continue; } if (M.Stunned(i, t) || _skyBurst?[j] == true) continue; if (s.Th != 0) { if (s.ThW != null && t - s.ThT >= .62f) Toss(i, s); continue; } if (M.In[i] >= 0) Eyes(i, s); else s.Hf = -1; if (s.Th != 0 || rout && s.Hf < 0) continue; if (s.Pass == 0 && Blade(i, s)) continue;
-            if (s.Bn > 0 && B.Tick % Math.Max(1, s.G.Gap) == 0) Round(i, s); if (s.G == null || s.G.Sky) continue;
+            if (s.Bn > 0) for (int n = Due(B.Tick, s.G.Rpm); n > 0 && s.Bn > 0; n--) Round(i, s); if (s.G == null || s.G.Sky) continue;
             if (s.Exp) { if (M.V[i] > .3f) { Striding(i, s); if (s.Gr > 0 && (U.Charge || K.Sto) && U.Will && (B.Tick + i * 7) % 40 == 0) Bombs(i, s); } else Shoot(i, s); }
             else if (M.V[i] < .1f && U.Will && M.Dk[i] < .4f && (M.St[i] is Do.Ready or Do.Aim) && s.Pass == 0 && s.Hf < 0) { if (s.Rg > 0 && s.G.T == Arms.Launcher && M.Dk[i] <= 0 && t > s.RgT && M.Sta[i] == Pose.Crouch && Lob(i, s)) continue; if (s.Gr > 0 && (B.Tick + i * 7) % 50 == 0) Bombs(i, s); }
         }
@@ -63,14 +63,14 @@ public sealed partial class SquadBrain
         if (g.T == Arms.Flame) { Flame(i, s, j, d, ref r); return; } if (g.T == Arms.Tube) { Launch(i, s, j, e, d, ref r); return; } if (e.Veh != null && !g.Heavy && B.Phys.Expect(w, e, d) < .004f) { M.Tm[i] = 1; M.Aim[i] = -1; return; }     // 步枪打不动的铁家伙，不费那个子弹
         var to = Spot(j); float a = MathF.Atan2(to.X - M.X[i], to.Z - M.Z[i]); var p = Muzzle(i, a, how == 3 || d < 2.2f ? .05f : w.MuzzleF); var vt = e.Veh != null ? new Vector3(e.Veh.X - e.Veh.Px, 0, e.Veh.Z - e.Veh.Pz) / DT : new Vector3(M.Vx[j], 0, M.Vz[j]); float vj = vt.Length(); if (vj < .3f) vt = default;
         if (!B.Phys.Aim(w.Ammo, p, to, vt * .92f, false, out var v, out _)) { M.Tm[i] = .8f; return; } if (!B.Phys.Clear(i, p, to, .03f, MathF.Min(d, 30))) { M.Tm[i] = .3f; M.Aim[i] = -1; return; }
-        float pa = w.Pa * Kp.PaK / (1.25f + d / (K.Snp ? 600 : 130)) * (1 - MathF.Min(.75f, U.Sup * .0075f)) * (how == 2 ? w.WalkF : how == 3 ? .7f : how == 1 ? 1.25f : 1) * (M.Sta[i] == Pose.Prone ? 1.08f : 1) * (vj > 2.2f ? .62f : vj > .8f ? .85f : 1) * (e.Veh != null || how is 1 or 3 ? 1 : Dug(j) ? .5f : M.Sta[j] switch { Pose.Prone => .6f, Pose.Crouch => .72f, _ => 1 }) * (M.Wounds[i] > 0 ? .75f : 1); Open(i, s, v, pa, g.A.Sp * (how == 2 ? .7f : 1) * (d < 60 ? 1.25f : 1) * SupK(pa, w, d), p, how, ref r);
+        float pa = w.Pa * Kp.PaK / (1.25f + d / (K.Snp ? 600 : 130)) * (1 - MathF.Min(.75f, U.Sup * .0075f)) * (how == 2 ? w.WalkF : how == 3 ? .7f : how == 1 ? 1.25f : 1) * (M.Sta[i] == Pose.Prone ? 1.08f : 1) * (vj > 2.2f ? .62f : vj > .8f ? .85f : 1) * (e.Veh != null || how is 1 or 3 ? 1 : Dug(j) ? .5f : M.Sta[j] switch { Pose.Prone => .6f, Pose.Crouch => .72f, _ => 1 }) * (M.Wounds[i] > 0 ? .75f : 1); if (g.T == Arms.Lmg && how != 2) pa = MathF.Max(pa, LmgMass * Massed(e) * Kp.PaK * (1 - MathF.Min(.75f, U.Sup * .0075f))); Open(i, s, v, pa, g.A.Sp * (how == 2 ? .7f : 1) * (d < 60 ? 1.25f : 1) * SupK(pa, w, d), p, how, ref r);
     }
     float[] _bp;                                                                          // 这次点射每颗真正瞄着的机会
     // 地面和对空共用弹匣、射击间隔和卡壳。一次点射只扣一次。
     void Cycle(int i, Gear g, ref Rand r)
     {
         M.Tm[i] = g.W.Cycle * (.82f + .36f * r.F()) * (U.Sup > 40 ? 1.3f : 1) * Kp.ReloadK; M.Mag[i]--;
-        if (g.A.Jam > 0 && r.P(g.A.Jam)) { M.Tm[i] += 5; M.Mag[i] = 0; }
+        if (g.A.Jam > 0 && r.P(g.A.Jam * g.W.Slow)) { M.Tm[i] += 5; M.Mag[i] = 0; }
     }
     // 对空点射由 Flak 逐发瞄准。Bn 留给换弹判断，最后一梭打完才装填。
     bool[] _skyBurst;
@@ -97,13 +97,16 @@ public sealed partial class SquadBrain
     void Open(int i, Sol s, Vector3 v, float pa, float sup, Vector3 p, int how, ref Rand r)
     {
         var g = s.G; var w = g.W; float t = B.T; _bp ??= new float[N0]; if (how != 2) { M.St[i] = Do.Fire; M.T0[i] = t; } M.ShotT[i] = t; U.ShotT = t; Cycle(i, g, ref r);
-        s.Bv = v; s.Bs = sup / w.Per * (g.T == Arms.Lmg ? -1 : 1); _bp[i - O] = pa; s.Bn = w.Per; U.Out.Evs.Add(new Ev { T = EvT.Shot, P = p, V = v, A = U.Id, B = i, C = w.Ammo.Id, F = w.Per, G = g.Gap * DT, Fac = U.Fac }); if (g.Gap == 0) while (s.Bn > 0) Round(i, s, p); else Round(i, s, p);
-        if (how == 0 && s.Slot >= 0 && r.P(.28f + U.Sup * .006f)) M.Dk[i] = .6f + 1.8f * r.F() + w.Per * g.Gap * DT;                                         // 打完缩一下
+        s.Bv = v; bool mg = g.T == Arms.Lmg; s.Bs = sup / w.Per * (mg ? -MgPress * w.Slow : 1); _bp[i - O] = pa; s.Bn = w.Per; U.Out.Evs.Add(new Ev { T = EvT.Shot, P = p, V = v, A = U.Id, B = i, C = w.Ammo.Id, F = w.Per, G = 60f / g.Rpm, Fac = U.Fac }); if (g.Gap == 0) while (s.Bn > 0) Round(i, s, p); else Round(i, s, p);
+        if (how == 0 && s.Slot >= 0 && r.P(.28f + U.Sup * .006f)) M.Dk[i] = .6f + 1.8f * r.F() + w.Per * 60f / g.Rpm;                                         // 打完缩一下
     }
+    // 按真的射速连发：这一刻该出膛几颗
+    static int Due(int tick, int rpm) => (int)((long)tick * rpm / 1200 - (long)(tick - 1) * rpm / 1200);
+    public const float MgPress = .55f;                                                                // 1914 年以后机枪的压制打的折扣：射速照真枪以后火力靠放倒人，不靠把人钉在地上
     void Round(int i, Sol s) { if (M.V[i] < .1f && M.Up[i] == 0 && M.In[i] < 0) { s.Bn = 0; return; } Round(i, s, Muzzle(i, MathF.Atan2(s.Bv.X, s.Bv.Z), s.G.W.MuzzleF)); }
     void Round(int i, Sol s, Vector3 p)
     {
-        var w = s.G.W; var r = B.Rng(i, Use.Aim, 10 + s.Bn); s.Bn--; bool aim = r.P(_bp[i - O]); float sa = aim ? w.Sa * Kp.SaK : MathF.Max(w.Su, w.Sa), e = MathF.Sqrt(sa * sa + w.Sm * w.Sm); U.Out.Shots.Add(new Shot { P = p, V = Off(s.Bv, e * r.Gauss(), e * r.Gauss() + (aim ? 0 : .05f)), Ammo = (short)w.Ammo.Id, Man = i, Un = U.Id, Fac = U.Fac, Tgt = U.Tgt?.Id ?? -1, Sup = s.Bs });
+        var w = s.G.W; var r = B.Rng(i, Use.Aim, 10 + s.Bn); s.Bn--; if (s.G.T == Arms.Lmg) M.ShotT[i] = U.ShotT = B.T; bool aim = r.P(_bp[i - O]); float sa = aim ? w.Sa * Kp.SaK : MathF.Max(w.Su, w.Sa), e = MathF.Sqrt(sa * sa + w.Sm * w.Sm); U.Out.Shots.Add(new Shot { P = p, V = Off(s.Bv, e * r.Gauss(), e * r.Gauss() + (aim ? 0 : .05f)), Ammo = (short)w.Ammo.Id, Man = i, Un = U.Id, Fac = U.Fac, Tgt = U.Tgt?.Id ?? -1, Sup = s.Bs });
     }
     // 没有看得见的人：照着指定的地方、或者刚才还露着头的地方打，让他们抬不起头
     void Sweep(int i, Sol s, ref Rand r)
@@ -221,7 +224,7 @@ public sealed partial class SquadBrain
             float bd = R; foreach (int k in B.Grid.Around(M.X[i], M.Z[i], R + 2.4f)) { if (M.Alive[k] == 0 || M.Un[k] == U.Id) continue; var q = B.Units[M.Un[k]]; if (!B.Foe(U, q) || q.Cls is Cls.Veh or Cls.Air || !Near(i, k, bd)) continue; bd = Far(i, k) - Fat(M.Mnt[k]); j = k; }
         }
         var r = B.Rng(i, Use.Melee, 1); if (j < 0) { if (M.Foe[i] >= 0) { M.Foe[i] = -1; _meT = 2.2f; Act(i, Do.Ready); } return false; } if (M.Foe[i] < 0) { M.Sw[i] = .45f + .6f * r.F(); s.W?.Clear(-1); s.Mp = null; s.Bn = 0; } M.Foe[i] = j; U.Engaged = 3; var e = B.Units[M.Un[j]]; float t = B.T; M.Sw[i] -= DT;
-        if (s.G != null && M.Mag[i] > 0 && (s.G.T is Arms.Smg or Arms.Pistol || s.G.T is Arms.Rifle or Arms.Lmg && s.G.W.Cycle < 2.3f)) { if (s.Bn > 0 && B.Tick % Math.Max(1, s.G.Gap) == 0) Round(i, s, Muzzle(i, MathF.Atan2(s.Bv.X, s.Bv.Z), .05f)); if (M.Tm[i] <= 0) { Trigger(i, s, j, 3, ref r); return true; } }                   // 手里是冲锋枪、手枪、半自动：顶着肚子打
+        if (s.G != null && M.Mag[i] > 0 && (s.G.T is Arms.Smg or Arms.Pistol || s.G.T is Arms.Rifle or Arms.Lmg && s.G.W.Cycle < 2.3f)) { if (s.Bn > 0) for (int n = Due(B.Tick, s.G.Rpm); n > 0 && s.Bn > 0; n--) Round(i, s, Muzzle(i, MathF.Atan2(s.Bv.X, s.Bv.Z), .05f)); if (M.Tm[i] <= 0) { Trigger(i, s, j, 3, ref r); return true; } }                   // 手里是冲锋枪、手枪、半自动：顶着肚子打
         if (M.Sw[i] > 0 || M.Mel[i] < 0) return true; var m = Db.Melees[M.Mel[i]]; M.Sw[i] = m.Cycle * (.72f + .37f * r.F()); M.HitT[i] = t; Act(i, Do.Melee); M.T0[i] = t; U.Out.Blows.Add(new Blow { Man = i, Foe = j, Mel = M.Mel[i], VClose = M.V[i], FoeUnit = e.Id, Skill = Kp.SkA / MathF.Max(.3f, Db.Of(e.K).SkD) * (U.Charge ? 1.3f : 1) * (e.Guns != null ? 1.4f : 1) * (e.State == UState.Rout ? 1.8f : 1) }); return true;
     }
     // Men 里：转过去、逼近。别人这一刻的位置正在改，只看上一刻的

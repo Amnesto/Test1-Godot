@@ -100,7 +100,8 @@ public sealed partial class RigPart : IPart
     static float Wrap(float a) => M0.Wrap(a); static float Sm(float x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); } static float Fr(float x) => x - MathF.Floor(x); static float H1(float n) => Fr(MathF.Sin(n * 127.1f + 3.7f) * 43758.5453f);
     float LerpA(float a, float b) => a + Wrap(b - a) * _s.Al; float Lerp(float a, float b) => a + (b - a) * _s.Al; float Y(float x, float z) => _s.Ground.Y(x, z); static Vector3 Up(in M34 m) => new(m.Yx, m.Yy, m.Yz);
     // 贴着坡面放：前后左右各取 h 米远的高度
-    M34 Lie(float x, float z, float a, float h) { float s = MathF.Sin(a) * h, c = MathF.Cos(a) * h, f = Y(x + s, z + c), b = Y(x - s, z - c), l = Y(x + c, z - s), r = Y(x - c, z + s); return M34.Pose(x, (f + b + l + r) * .25f, z, a, MathF.Atan2(f - b, 2 * h), MathF.Atan2(l - r, 2 * h)); }
+    // most：最多跟着坡歪多少弧度。战壕沿、弹坑边、窗台前后高低差很大，枪架炮架的人会把它垫平
+    M34 Lie(float x, float z, float a, float h, float most = 1.6f) { float s = MathF.Sin(a) * h, c = MathF.Cos(a) * h, f = Y(x + s, z + c), b = Y(x - s, z - c), l = Y(x + c, z - s), r = Y(x - c, z + s); return M34.Pose(x, (f + b + l + r) * .25f, z, a, Math.Clamp(MathF.Atan2(f - b, 2 * h), -most, most), Math.Clamp(MathF.Atan2(l - r, 2 * h), -most, most)); }
 
     public string Stat() => string.Join("  ", _rv.Where(v => v.Value is { Used: > 0 }).Select(v => $"{v.Key} {v.Value.Lods()}")) + $"  骨头 {_bp.N}  三角 {_rv.Values.Sum(v => v?.Tris() ?? 0) / 1000} k  座位 {Seats.Count}";
 

@@ -17,7 +17,7 @@ public sealed record Tow(int Horses, int Abreast, char Nag, float Lg, string Lim
 // 架在架子上的炮、机枪、迫击炮：架子、轮子、俯仰、后坐；挂在前车后头走；拉炮的马队和套绳
 public sealed partial class RigPart
 {
-    sealed class GunState { public RigView V; public string Model; public int Un = -1; public bool Init, Mg, Mor, Rk, Lob; public Kind K; public float El = .05f, BaseA, Hook, Seed; public Tow Tow; public Team T; }
+    sealed class GunState { public RigView V; public string Model; public int Un = -1; public bool Init, Mg, Mor, Rk, Lob; public Kind K; public float El = .05f, BaseA, Hook, Seed, TipT = -9; public Vector3 TipP, TipD; public Tow Tow; public Team T; }
     // 实战旧炮的前车由模拟定位。演示和现代炮保持原来的跟随动画。
     sealed class Team { public bool Init; public float X, Z, D, V, Curve, Odo; public float[] Ph, Bl; public string[] Clip; public float Px, Pz, On; }
 
@@ -43,14 +43,17 @@ public sealed partial class RigPart
         }
     }
 
+    // 一队的机枪枪口现在在哪、朝哪：一梭子打着时枪在转，火光跟着枪走。这一帧没画它时返回 false
+    public bool MgTip(int un, out Vector3 p, out Vector3 d) { foreach (var g in _gun) if (g.Un == un && g.Mg && g.TipT == _now) { p = g.TipP; d = g.TipD; return true; } p = d = default; return false; }
+
     void Piece(GunState st, in GSnap a, in GSnap b)
     {
         float X = Lerp(a.X, b.X), Z = Lerp(a.Z, b.Z), d = LerpA(a.Dir, b.Dir), dt = _dt, odo = Lerp(a.Odo, b.Odo), sh = _now >= b.T0 ? b.T0 : a.T0, t = _now - sh; var M = st.V.M; bool old = M.Key[0] == 'o', lim = b.Limbered && st.Tow != null; if (!st.Init) { st.Init = true; st.El = float.NaN; st.BaseA = d; st.Hook = lim ? 1 : 0; }
         st.Hook = Math.Clamp(st.Hook + (lim ? dt : -dt) / .8f, 0, 1); if (st.Tow != null) Horses(st, a, b, X, Z, d, lim); float c = new Vector3(X, _s.Eye.Y, Z).DistanceTo(_s.Eye); if (c > 1600 * _s.Fovk) return;
         float recoil = lerpRoll(a, b); static float lerpRoll(in GSnap a, in GSnap b) => MathF.Max(a.Roll, b.Roll); if (old && !st.Mg && recoil <= 0 && t is >= 0 and < 1.95f) recoil = .9f * J.F(st.K.Raw, "rc", 1) * (t < .49f ? Sm(t / .49f) : t < .95f ? 1 : 1 - Sm((t - .95f) / 1.0f)); // 老炮整门往后窜，炮手再推回去
-        else if (old) recoil = Lerp(a.Roll, b.Roll); float gx = X - MathF.Sin(d) * recoil, gz = Z - MathF.Cos(d) * recoil; var m = Lie(gx, gz, d, st.Mg ? .5f : old ? .74f : 1.0f); if (!old || st.Mg) m.Oy = MathF.Max(m.Oy, Y(gx, gz));
+        else if (old) recoil = Lerp(a.Roll, b.Roll); float gx = X - MathF.Sin(d) * recoil, gz = Z - MathF.Cos(d) * recoil; var m = Lie(gx, gz, d, st.Mg ? .5f : old ? .74f : 1.0f, st.Mg ? .1f : .42f); if (!old || st.Mg) m.Oy = MathF.Max(m.Oy, Y(gx, gz)); if (st.Mg && !old && b.Set && MathF.Abs(Lerp(a.Y, b.Y) - Y(gx, gz)) > .08f) m.Oy = Lerp(a.Y, b.Y);
         float wr = 0; foreach (var B in M.Bones) if (B.K == Bone.Wheel) wr = B.R; if (st.Hook > 0 && st.Tow is { } tw) { float y0 = Y(X, Z), yh = y0 + .55f; if (st.T is { Init: true } T) yh = Y(T.X, T.Z) + .62f; float p = MathF.Asin(Math.Clamp((yh - y0 - .12f) / tw.Lg, -.35f, .5f)) * Sm(st.Hook); var q = M34.Pose(X, y0, Z, d) * M34.At(0, wr, 0) * M34.Pose(0, 0, 0, 0, -p) * M34.At(0, -wr, 0); m = q; } // 挂在前车后头：绕着轮轴把炮尾抬到挂钩那么高
-        float el = b.Pitch != 0 || a.Pitch != 0 ? Lerp(a.Pitch, b.Pitch) : st.Mor ? 1.05f : st.Rk ? .45f : st.Lob ? .34f : .03f; if (lim || !b.Set && !st.Mor) el = MathF.Min(el, .03f); st.El = float.IsNaN(st.El) ? el : st.El + Math.Clamp(el - st.El, -dt * .6f, dt * .6f); if (!st.Mg) t = t < 0 ? 99 : t; bool tube = M.Find(Bone.Tube) >= 0, mod = !old;
+        float el = b.Pitch != 0 || a.Pitch != 0 ? Lerp(a.Pitch, b.Pitch) : st.Mor ? 1.05f : st.Rk ? .45f : st.Lob ? .34f : .03f; if (lim || !b.Set && !st.Mor) el = MathF.Min(el, .03f); else if (b.Pitch != 0 || a.Pitch != 0) el -= MathF.Asin(Math.Clamp(m.Fwd.Y, -1, 1)); st.El = float.IsNaN(st.El) ? el : st.El + Math.Clamp(el - st.El, -dt * .6f, dt * .6f); if (!st.Mg) t = t < 0 ? 99 : t; bool tube = M.Find(Bone.Tube) >= 0, mod = !old;
         if (mod && !st.Mg && !st.Mor && tube && t < .4f && M.Find(Bone.Bog) < 0) m *= M34.At(0, 0, -.03f * MathF.Sin(t / .4f * MathF.PI)); // 整门炮跟着一顿
         float sit = M.R < 1.6f && !b.Set && b.Moving ? .42f : 0; if (sit > 0) m = M34.Pose(X, m.Oy + sit, Z, d); // 小家伙两个人抬着走
         if (!Put(st.V, m, b.Dead ? .55f : 0, .5f, st.Seed, 0, 0, 0, out var bo)) return; bool shut = !b.Set && M.Find(Bone.Closed) >= 0, piv = M.Find(Bone.Bog) >= 0; if (piv && b.Set && MathF.Abs(Wrap(d - st.BaseA)) > 3.2f || !b.Set) st.BaseA = d; float th = piv ? Wrap(d - st.BaseA) : 0;
@@ -65,7 +68,7 @@ public sealed partial class RigPart
                 case Bone.Top or Bone.Tube:
                     {
                         float kick = 0, up = 0, sx = 0; if (st.Mg) { if (t is >= 0 and < .3f) sx = .006f * MathF.Sin(_now * 97); } else if (st.Mor) up = t < .35f ? -.05f * (1 - t / .35f) : 0; else if (!tube && !st.Rk) kick = t < .3f ? -.05f * (1 - t / .3f) : 0;
-                        var top = B.Rest * M34.At(0, up, sx) * M34.Pose(0, 0, 0, 0, st.Mg ? st.El : b.Set || !piv ? st.El : .02f) * M34.At(0, 0, kick); if (B.K == Bone.Tube) { float rc = t > 1.6f ? 0 : t < .16f ? Sm(t / .16f) : 1 - Sm((t - .3f) / 1.2f), rm = M.Json.GetProperty("meta").TryGetProperty("rec", out var r) ? r.GetSingle() : .6f; top *= M34.At(0, 0, -rm * rc); } bo[q] = top; break;
+                        var top = B.Rest * M34.At(0, up, sx) * M34.Pose(0, 0, 0, 0, st.Mg ? st.El : b.Set || !piv ? st.El : .02f) * M34.At(0, 0, kick); if (st.Mg) { var w = m * top; st.TipP = w.Pt(M.Tip[q]); st.TipD = w.Fwd; st.TipT = _now; } if (B.K == Bone.Tube) { float rc = t > 1.6f ? 0 : t < .16f ? Sm(t / .16f) : 1 - Sm((t - .3f) / 1.2f), rm = M.Json.GetProperty("meta").TryGetProperty("rec", out var r) ? r.GetSingle() : .6f; top *= M34.At(0, 0, -rm * rc); } bo[q] = top; break;
                     }
             }
         }

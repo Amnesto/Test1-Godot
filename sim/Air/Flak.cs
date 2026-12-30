@@ -90,7 +90,7 @@ public sealed class Flak : ISystem
         if (g.Big) { g.Tm = 3.2f + r.F(); if (!Lead(am, from, p, g.Ea, g.Eb, .003f, ref r, out v, out tof)) return; }
         if (q != null) q.Tm = g.Tm;
         if (g.Piece != null) g.Piece.Rounds -= g.Big ? 1 : .5f;
-        if (g.Big) { Fire(u, g.I, am, from + Vector3.Normalize(v) * 3, v, tof * (1 + .025f * r.Gauss()), -1, g.SkyU, q, true); return; } g.Left = Math.Max(1, g.W.Per); g.Rate = g.W.Per / MathF.Max(.1f, .6f * g.W.Cycle); g.Acc = 1; Spit(g, from, p, q);
+        if (g.Big) { Fire(u, g.I, am, from + Vector3.Normalize(v) * 3, v, tof * (1 + .025f * r.Gauss()), -1, g.SkyU, q, true); return; } int per = g.W.Per0 > 0 ? g.W.Per0 : g.W.Per; g.Left = Math.Max(1, per); g.Rate = per / MathF.Max(.1f, .6f * g.W.Cycle); g.Acc = 1; Spit(g, from, p, q);
     }
     void Spit(Tube g, Vector3 from, AirRec.Plane p, GunPiece q) { var r = B.Rng(g.U.O + g.I, Use.Fire, 32); g.Acc += g.Rate * C.DT; for (; g.Acc >= 1 && g.Left > 0; g.Acc--, g.Left--) { var a = g.He != null && g.Left % 3 != 0 ? g.He.Ammo : g.W.Ammo; if (!Lead(a, from, p, g.Ea, g.Eb, MathF.Max(.004f, g.W.Sm), ref r, out var v, out float tof)) { g.Left = 0; return; } Fire(g.U, g.I, a, from + Vector3.Normalize(v) * 1.6f, v, a.Burst >= 0 ? MathF.Max(1.5f, tof * 1.6f) : 0, g.Piece?.User.FlakMan ?? -1, g.SkyU, q, a.Dc >= GunCal); } }
     void Fire(Unit u, int gun, AmmoDef a, Vector3 p, Vector3 v, float fuse, int man, Unit tu, GunPiece q, bool big)
@@ -141,7 +141,7 @@ public sealed class Flak : ISystem
                     if (++b.Piece.Hot % b.W.MagN == 0) b.Piece.P.Tm += b.W.Reload;
                 }
                 sq?.ShootUp(b.Man, !b.Started, b.Left); b.Started = true;
-                var n = Vector3.Normalize(v); if (b.U.Still > .4f) M.Dir[b.Man] = MathF.Atan2(n.X, n.Z);
+                var n = Vector3.Normalize(v); if (b.U.Still > .4f) M.Dir[b.Man] = MathF.Atan2(n.X, n.Z); if (b.Piece?.P is { } gp) { gp.Dir = M0.Wrap(M0.To(gp.Dir, MathF.Atan2(n.X, n.Z), .35f)); gp.Pitch = MathF.Atan2(n.Y, M0.Hyp(n.X, n.Z)); }
                 Fire(b.U, 0, b.W.Ammo, from + n * .7f, v, 0, b.Man, b.Tu, b.Piece?.P, false);
             }
             if (b.Left == 0) { Stop(b); _b.RemoveAt(k); } else _b[k] = b;

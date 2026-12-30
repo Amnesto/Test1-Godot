@@ -34,4 +34,5 @@ dotnet build D:\Claude\Test1-Godot\Game.csproj -c Debug -v q --nologo
 
 - 不带参数启动就是正常的游戏界面。游戏先编译成功再启动。
 - 量帧数用 `g.ps1 -Solo … bench=5`，否则别的程序会影响结果。
+- 全套测试：`& D:\Claude\tools\tests.ps1 -Dir D:\Claude\Test1-Godot -Build -All -Max 7 -Sec 270`（慢的已拆开并行，看用时的两项最后单独跑，共约三分钟）。近景截图：`closeup.ps1`；机枪射速和压制：`mgrate.ps1`；跟踪一门炮：`crewtest trace`。
 - 测试命令：`physdbtest phystest ruintest presstest ruinphys navtest covertest roomtest sighttest setuptest aitest landtest datatest`，各有返回值，非 0 就是没过。`phystest` 要一分多钟，可以加组名分开跑。

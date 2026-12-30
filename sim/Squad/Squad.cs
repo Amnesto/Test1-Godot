@@ -14,9 +14,9 @@ public sealed partial class SquadBrain : Brain
     // 米每秒，满负荷的步兵
     const float Walk = 1.55f, Jog = 2.7f, Rush = 4.1f, Stoop = 2, Crawl = .62f, Climb = .9f, InWalk = 1.25f, InGo = 2.3f, DT = C.DT;
     enum Arms : byte { Rifle, Lmg, Smg, Pistol, Flame, Launcher, Tube }                        // Launcher：榴弹发射器、掷弹筒、小迫击炮（手里另有一把手枪）；Tube：火箭筒、肩扛导弹
-    sealed class Gear { public WeaponDef W; public ArmDef A; public Arms T; public int Gap = 2; public bool Guided, Sky, Heavy; }   // Gap 连发时隔几刻一颗；Sky 只打飞机；Heavy 反坦克枪
+    sealed class Gear { public WeaponDef W; public ArmDef A; public Arms T; public int Gap = 2, Rpm = 600; public bool Guided, Sky, Heavy; }   // Gap 连发时隔几刻一颗；Sky 只打飞机；Heavy 反坦克枪
     static Gear[] _gear; static readonly object _gl = new();
-    static Gear[] Gears(PhysDb p) { lock (_gl) { if (_gear != null) return _gear; var g = new Gear[p.Weapons.Length]; foreach (var w in p.Weapons) { int d = w.Key.IndexOf('.'); if (!GameDb.Get.Arm.TryGetValue(d < 0 ? w.Key : w.Key[..d], out var a)) continue; g[w.Id] = new Gear { W = w, A = a, T = a.T switch { "lmg" => Arms.Lmg, "smg" => Arms.Smg, "pst" => Arms.Pistol, "flm" => Arms.Flame, "kn" => Arms.Launcher, "atl" => Arms.Tube, _ => Arms.Rifle }, Gap = w.Per >= 6 ? 1 : 2, Guided = w.Ammo.Guide != Guide.None, Sky = a.Aam != null || w.Ammo.Guide != Guide.None && w.Ammo.Fuze == 4, Heavy = a.Ap >= 12 && a.T == "rif" }; } return _gear = g; } }
+    static Gear[] Gears(PhysDb p) { lock (_gl) { if (_gear != null) return _gear; var g = new Gear[p.Weapons.Length]; foreach (var w in p.Weapons) { int d = w.Key.IndexOf('.'); if (!GameDb.Get.Arm.TryGetValue(d < 0 ? w.Key : w.Key[..d], out var a)) continue; g[w.Id] = new Gear { W = w, A = a, T = a.T switch { "lmg" => Arms.Lmg, "smg" => Arms.Smg, "pst" => Arms.Pistol, "flm" => Arms.Flame, "kn" => Arms.Launcher, "atl" => Arms.Tube, _ => Arms.Rifle }, Gap = w.Per >= 6 ? 1 : 2, Rpm = w.Rpm > 0 ? (int)w.Rpm : w.Per >= 6 ? 1200 : 600, Guided = w.Ammo.Guide != Guide.None, Sky = a.Aam != null || w.Ammo.Guide != Guide.None && w.Ammo.Fuze == 4, Heavy = a.Ap >= 12 && a.T == "rif" }; } return _gear = g; } }
 
     // 一个兵自己的打算
     sealed class Sol

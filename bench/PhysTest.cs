@@ -20,7 +20,7 @@ public static partial class PhysTest
     {
         _only = a.Length > 0 && a[0] != "-v" ? a[0] : null; _loud = a.Contains("-v"); Defs(); Registry.Init(); Battle.Commanders = null; Battle.Mods.Clear(); Battle.Brains.Insert(0, (b, u) => new Tb(b, u)); var sw = Stopwatch.StartNew();
         foreach (var (n, f) in new (string, Action)[] { ("law", Law), ("range", Ranges), ("table", Table), ("wound", Wounds), ("armour", Armour), ("guns", Guns), ("cross", Cross), ("body", BodyT), ("aim", AimT), ("phit", Phit), ("friend", Friend), ("shot", RoundShot), ("canister", Canister), ("blast", BlastT), ("blastman", BlastMan), ("melee", MeleeT), ("fire", FireT), ("expect", ExpectT), ("missile", Missile), ("house", HouseT), ("cover", CoverT), ("hull", HullT), ("sides", Sides), ("edge", Edge), ("nfac", Nfac), ("indoor", Indoor), ("yard", Yard), ("wear", Wear), ("both", Both), ("fuse", Fuse), ("low", LowT), ("maps", MapsT), ("same", Same), ("speed", Speed) })
-        { if (_only != null && !n.Contains(_only)) continue; int b0 = _bad, n0 = _n; var t = Stopwatch.StartNew(); Say($"[{n}]"); try { f(); } catch (Exception e) { _bad++; Say("  错  抛出异常：" + e); } Say($"  {n}：{_n - n0} 项，{_bad - b0} 项不对，{t.ElapsedMilliseconds} 毫秒"); }
+        { if (_only != null && !(_only.Contains(',') ? _only.Split(',').Contains(n) : n.Contains(_only))) continue; int b0 = _bad, n0 = _n; var t = Stopwatch.StartNew(); Say($"[{n}]"); try { f(); } catch (Exception e) { _bad++; Say("  错  抛出异常：" + e); } Say($"  {n}：{_n - n0} 项，{_bad - b0} 项不对，{t.ElapsedMilliseconds} 毫秒"); }
         Say($"共 {_n} 项，{_bad} 项不对，{sw.Elapsed.TotalSeconds:f1} 秒"); return _bad > 0 ? 1 : 0;
     }
 

@@ -45,7 +45,7 @@ public sealed partial class Vehicles
     // ---------- 每刻：着火、弃车、修履带 ----------
     public void Crew(VehBrain b)
     {
-        var v = b.R; var u = b.U; float t = B.T; if (v.FirT >= 0) { v.Soot = MathF.Min(1, v.Soot + C.DT * .05f); if (v.FirS == 2 && !v.FirQ && t - v.FirT > .8f) { v.FirQ = true; if (B.Rng(u.Id, Use.Crew).P(.22f)) { v.FirT = v.FireT = v.OutT = -1; v.Burning = false; v.Eng = 2; Halt(v, "发动机报废"); v.Cond(); b.Msg("的火扑灭了，发动机报废"); B.Say(new Ev { T = EvT.FireOut, A = u.Id, P = v.Pos, Fac = u.Fac }); return; } } }     // 发动机的小火有时压得住
+        var v = b.R; var u = b.U; float t = B.T; if (v.FirT >= 0) { v.Soot = MathF.Min(1, v.Soot + C.DT * .05f); if (v.FirS == 2 && !v.FirQ && t - v.FirT > .8f) { v.FirQ = true; if (B.Rng(u.Id, Use.Crew).P(.22f)) { v.FirT = v.FireT = v.OutT = -1; v.Burning = false; v.Eng = 2; Halt(v, "发动机报废"); v.Cond(); b.Msg("的火扑灭了，发动机报废"); B.Say(new Ev { T = EvT.FireOut, A = -1, C = u.Id, P = v.Pos, Fac = u.Fac }); return; } } }     // 发动机的小火有时压得住
         if (v.OutT >= 0 && t > v.OutT) { bool f = v.FirT >= 0; var r = B.Rng(u.Id, Use.Crew, 1); if (f) { var H = new Harm(); for (int i = 0; i < v.Cs.Length; i++) if (v.Cs[i] > 0 && r.P((v.FirS == 3 ? .20f : .09f) * (v.Cs[i] == 1 ? 1.8f : 1))) Man(v, i, true, ref H, ref r); } Die(v, (byte)(f ? 2 : 4)); return; }                       // 从火里爬出来，有人出不来
         if ((B.Tick + u.Id) % 30 != 0) return; int n = v.Alive_; bool no = v.Wp.Length > 0, hard = v.Immobile && (v.Eng > 1 || v.Trn > 1), near = false, close = false, inf = false; foreach (var p in v.Wp) if (!p.Ko) no = false; foreach (var c in u.Near) { if (c.D > 150) break; if (!c.L) continue; close |= c.D < 70; near |= c.D < 140; inf |= c.E.Veh == null; }
         // 没有能打的武器又动不了，或者人手太少：撑一会儿就走
@@ -70,7 +70,7 @@ public sealed partial class Vehicles
     }
     void Hulk(VehBrain b)
     {
-        var v = b.R; if (!v.Burning) return; float t = B.T; if (v.CookT >= 0 && t > v.CookT) { v.CookT = -1; Cook(v, false); } v.Soot = MathF.Min(1, v.Soot + C.DT * .02f); if (t > v.FireEnd) { v.Burning = false; B.Say(new Ev { T = EvT.FireOut, A = v.U.Id, P = v.Pos, Fac = v.U.Fac }); }
+        var v = b.R; if (!v.Burning) return; float t = B.T; if (v.CookT >= 0 && t > v.CookT) { v.CookT = -1; Cook(v, false); } v.Soot = MathF.Min(1, v.Soot + C.DT * .02f); if (t > v.FireEnd) { v.Burning = false; B.Say(new Ev { T = EvT.FireOut, A = -1, C = v.U.Id, P = v.Pos, Fac = v.U.Fac }); }
     }
 
     // ---------- 弃车的人 ----------

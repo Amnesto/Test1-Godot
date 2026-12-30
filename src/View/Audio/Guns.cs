@@ -53,7 +53,7 @@ public sealed partial class AudioPart
             case Gt.Rif: Two(g.N, g.F, P, g.G, g.R, .12f, g.M, false, u); if (g.R > .8f && D(P, u) < 32) { Play("steel", P, .10f, 6, 1.25f, t: .62f + R() * .3f, un: u); Play("wood", P, .05f, 6, 1.6f, t: .95f + R() * .3f, un: u); } return;   // 拉枪栓
             case Gt.Pist: Play(g.N, P, g.G, 14, g.R, .16f, un: u, loud: 90); if (D(P, u) > 90) Play(g.F, P, g.G * .7f, 18, g.R, .16f, un: u, loud: 90); return;
             case Gt.Shot: if (Busy(_busy, e.B, .12f)) return; Play("mus", P, .8f, 20, .82f, un: u, loud: 100); Play("steel", P, .14f, 7, .8f, t: .42f, un: u); return;
-            case Gt.Burst: Burst(g, P, _busy, e.B, u, per, auto); if (g.N == "garS" && U.K.Nat is "xu" or "za" or "va" && D(P, u) < 34 && R() < .11f) Play("clip", P, .13f, 6, t: .32f, un: u); return;
+            case Gt.Burst: if (Long(g, P, _busy, e.B, e, D(P, u) < 60)) return; Burst(g, P, _busy, e.B, u, per, auto); if (g.N == "garS" && U.K.Nat is "xu" or "za" or "va" && D(P, u) < 34 && R() < .11f) Play("clip", P, .13f, 6, t: .32f, un: u); return;
             case Gt.Flame: if (!Busy(_busy, e.B, 1.1f)) Play("flam", P, 1, 22, pri: true, un: u); return;
             case Gt.Rocket: LaunchSnd(e); return;
             default: Gat(u, 0, P, per); return;
@@ -65,6 +65,12 @@ public sealed partial class AudioPart
     {
         if (per <= 1 && !auto) { Two("rifle", "rifF", P, g.G, g.R * (g.N == "garS" ? 1.03f : .98f), .1f, 150, false, u); return; }
         if (Busy(busy, i, g.Cnt * g.Iv * .92f)) return; float d = D(P, u); if (g.N == "agsS") { Play("agsS", P, 1, 34, 1, .04f, pri: true, un: u, loud: 80); return; } Two(g.N, g.F, P, g.G, g.R, .05f, g.M, d < 60, u);
+    }
+    // 机枪的长点射：一段录音只有四五发，照这一梭子的发数和射速一段接一段放完
+    bool Long(Gs g, Vector3 P, float[] busy, int i, in Ev e, bool pri)
+    {
+        int n = (int)e.F; if (e.G <= 0 || g.Iv <= 0 || g.N == "agsS" || n <= g.Cnt) return false; float k = Cl(g.Iv / e.G, .85f, 1.25f), len = g.Cnt * g.Iv / k; int m = Math.Max(1, (int)MathF.Round(n * e.G / len)); if (Busy(busy, i, m * len * .97f)) return true;
+        for (int q = 0; q < m; q++) Two(g.N, g.F, P, g.G, g.R * k, .015f, g.M, pri, e.A, t: q * len); return true;
     }
     void Gather(int u, Vector3 P, Gs g, int[] cnt, Gs[] gs, Vector3[] ps, List<int> l) { int n = cnt[u]++; if (n == 0) { l.Add(u); gs[u] = g; } if (n < Few) ps[u * Few + n] = P; else { int k = (int)(R() * cnt[u]); if (k < Few) ps[u * Few + k] = P; } }
     // 手摇、蜂窝机枪：哒哒声一直响到这一梭子打完
@@ -81,7 +87,7 @@ public sealed partial class AudioPart
             _s.Db.Veh.TryGetValue(K.Vh ?? "", out var V); VehGun w = null; if (V != null) { if (e.B >= 0 && e.B < V.W.Length) w = V.W[e.B]; if (w == null || (w.K == 'g') != (mm >= 35 && !(w.Cn >= 20))) foreach (var q in V.W) if (q.K == 'g' == mm >= 35) { w = q; break; } }
             if (w == null ? mm >= 35 : w.K == 'g') { float r = Cl(1.75f - mm * .006f, .95f, 1.6f); Cannon(P, .95f, .6f, r, u); return; } Auto(w?.Sd, w is { Cn: > 0 } ? MathF.Max(w.Cn, mm) : mm, w is { Iv: > 0 } ? w.Iv : .16f, a, key, P, u, .97f); return;
         }
-        if (K.Mg || K.Ags || mm < 20) { string s = K.Snd; if (s == null) { var g = OfMan(e.B >= U.O ? e.B : U.O, e.C, out int per, out _); if (g.T == Gt.Loop) { Gat(u, gun, P, per); return; } if (!K.Modern && g.T == Gt.Burst) { Burst(g, P, _gbusy, key, u, 9, true); return; } } Auto(s, mm, .16f, a, key, P, u, 1); return; }
+        if (K.Mg || K.Ags || mm < 20) { string s = K.Snd; if (s == null) { var g = OfMan(e.B >= U.O ? e.B : U.O, e.C, out int per, out _); if (g.T == Gt.Loop) { Gat(u, gun, P, per); return; } if (!K.Modern && g.T == Gt.Burst) { Burst(g, P, _gbusy, key, u, 9, true); return; } } else if (K.Modern && GS.TryGetValue(s, out var lg) && lg.T == Gt.Burst && Long(lg, P, _gbusy, key, e, true)) return; Auto(s, mm, .16f, a, key, P, u, 1); return; }
         if (K.Mo || a?.Look == "mortar") { Play("tube", P, 1, 36, Cl(1.15f - (a?.M ?? 5) * .02f, .8f, 1.15f), pri: true, un: u, loud: 60); return; }
         if (K.Rl) { Play("rktS", P, 1.1f, 60, pri: true, wet: .4f, un: u, loud: 60); return; }
         // 大炮：黑火药炮闷，无烟火药的钢炮脆；口径越大越沉

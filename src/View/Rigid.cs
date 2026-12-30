@@ -56,7 +56,7 @@ public struct RBone { public Bone K; public sbyte Side, On; public byte I; publi
 public sealed class RigModel
 {
     public const int NL = 5; public string Key; public RBone[] Bones; public readonly Rid[] Mesh = new Rid[NL], Blend = new Rid[NL]; public readonly int[] Tris = new int[NL]; public Rid MatNear, MatFar, MatBlend; public float R = 4, Step = .15f, PlateSign = -1, Foot; public Vector3 Lo, Hi; public bool Cloth; public byte Blades = 2;
-    public JsonElement Json, V2; public Vector3[] Solid, Lo2, Hi2; public byte[] SolidB; public float TurR = .9f, TurH = .7f;                  // Foot：履带、车轮最低点在车体原点上面多高。Solid：中档网格的三角形（各骨头自己的坐标），给弹孔找落点用
+    public JsonElement Json, V2; public Vector3[] Solid, Lo2, Hi2, Tip; public byte[] SolidB; public float TurR = .9f, TurH = .7f;                  // Foot：履带、车轮最低点在车体原点上面多高。Solid：中档网格的三角形（各骨头自己的坐标），给弹孔找落点用
     internal readonly RigMesh.Soup[] Cpu = new RigMesh.Soup[NL]; internal JsonElement Camo;
     public int Find(Bone k, int side = 0, int i = 0) { for (int q = 0; q < Bones.Length; q++) if (Bones[q].K == k && (side == 0 || Bones[q].Side == side) && Bones[q].I == i) return q; return -1; }
     public void Free() { for (int i = 0; i < NL; i++) { if (Mesh[i].IsValid) RenderingServer.FreeRid(Mesh[i]); if (Blend[i].IsValid) RenderingServer.FreeRid(Blend[i]); Mesh[i] = Blend[i] = default; } foreach (var m in new[] { MatNear, MatFar, MatBlend }) if (m.IsValid) RenderingServer.FreeRid(m); MatNear = MatFar = MatBlend = default; }

@@ -31,7 +31,7 @@ public sealed partial class FormBrain
     {
         var u = U; float dt = C.DT, t = B.T; u.Sup = MathF.Max(0, u.Sup * .99424f - .01f); bool melee = u.Engaged > 0; if (u.State != UState.Ok) { u.Low = u.Pinned = false; return; } if (u.Sup > 45) u.Dm(Why.Sup, (u.Sup - 45) * (u.Horse ? .07f : .035f) * dt);
         // 压得抬不起头：能打散兵的散开，别的趴下；不挨打了再起来
-        if (!u.Horse && !Firm && !melee && u.Cls == Cls.Inf) { if (u.Sup > 58) { _prT += dt; _upT = 0; if (_prT > 2.5f && !u.Low) { if (Legal(Form.Skirm) && u.Form != Form.Skirm && _sqz == null) { Reform(Form.Skirm); _auto = true; _prT = 0; } else _down = true; } } else { _prT = MathF.Max(0, _prT - dt); if (u.Sup < 25 && (_upT += dt) > 4) { _down = false; if (_auto && _upT > 14) { _auto = false; if (u.Form == Form.Skirm) Reform(Form.Line); } } } }
+        if (!u.Horse && !Firm && !melee && u.Cls == Cls.Inf) { if (u.Sup > 62 + .2f * u.Morale) { _prT += dt; _upT = 0; if (_prT > 2.5f && !u.Low) { if (Legal(Form.Skirm) && u.Form != Form.Skirm && _sqz == null) { Reform(Form.Skirm); _auto = true; _prT = 0; } else _down = true; } } else { _prT = MathF.Max(0, _prT - dt); if (u.Sup < 25 && (_upT += dt) > 4) { _down = false; if (_auto && _upT > 14) { _auto = false; if (u.Form == Form.Skirm) Reform(Form.Line); } } } }
         if (melee || u.Horse) _down = false; u.Low = _down && u.Speed < .5f || u.Low && _down; u.Pinned = u.Low && (u.Sup > 40 || u.Pinned && u.Sup > 15);
     }
 

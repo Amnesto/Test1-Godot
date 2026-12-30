@@ -17,7 +17,7 @@ public static class CrewTest
     static readonly GameDb Db = GameDb.Get; static readonly PhysDb Ph = PhysDb.Get;
     public static int Run(string[] a)
     {
-        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); Tune(); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "mg" => MgT(), "zone" => Zone1(), "gun" => GunT(), "observe" => ObserveT(), "first" => FirstT(), "set" => SetT(), "tows" => Tows(), "tow" => TowT(), _ => 1 };
+        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); Tune(); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "mg" => MgT(), "rate" => RateT(), "trace" => TraceT(), "zone" => Zone1(), "gun" => GunT(), "observe" => ObserveT(), "first" => FirstT(), "set" => SetT(), "tows" => Tows(), "tow" => TowT(), _ => 1 };
     }
 
     // 试校准系数：cal=迫击炮.SaK=1.5,xd_88.ReloadK=1.2（类名或者兵种号），临时乘在 phys/kinds.json 的结果上
@@ -30,6 +30,17 @@ public static class CrewTest
     static BattleSetup Many(string map, uint seed, params (string kind, int fac, float x, float z, float dir)[] L) { var s = new BattleSetup { MapFile = Skirmish.Map(map).Path, Seed = seed, TimeLimit = 3600 }; int nf = L.Max(q => q.fac) + 1; for (int i = 0; i < nf; i++) { var f = Fac(Db.Kind[L.First(q => q.fac == i).kind], i); foreach (var q in L) if (q.fac == i) f.Units.Add(new UnitSetup { Kind = q.kind, X = q.x, Z = q.z, Dir = q.dir, Form = FormOf(Db.Kind[q.kind]) }); s.Factions.Add(f); } return s; }
     static Battle New(BattleSetup s, bool serial = true) { var b = new Battle(s) { Serial = serial }; foreach (var f in b.Fac) f.Cmd = null; return b; }
 
+    // 跟踪一场遭遇战里某种机枪、火炮的第一门：crewtest trace map=索姆河 side=wb:ww:40000,wd:ww:40000 k=wb_vic from=20 to=30 step=.5
+    static int TraceT()
+    {
+        var o = new Skirmish.Options { Map = Skirmish.Map(G("map", "索姆河")), Seed = (uint)Gi("seed", 1), Minutes = 20, Hour = 12, Sky = Sky.Clear }; foreach (var s in Gs("side", "wb:ww:40000,wd:ww:40000")) { var p = s.Split(':'); o.Sides.Add(new Skirmish.Side { Nation = p[0], Era = p[1], Funds = p.Length > 2 ? int.Parse(p[2]) : 10000, Human = false }); }
+        Registry.Init(); var b = new Battle(Skirmish.Build(o)); float t0 = float.Parse(G("from", "20")), t1 = float.Parse(G("to", "30")), st = float.Parse(G("step", ".5")); int every = Math.Max(1, (int)MathF.Round(st / C.DT)); var us = b.Units.Where(u => u.K.Id == G("k", "wb_vic")).Take(Gi("n", 3)).ToArray(); Console.WriteLine($"{b.Units.Count} 队，跟踪 {us.Length} 队");
+        while (b.T < t1)
+        {
+            b.Step(); if (b.T >= t0) foreach (var u in us) { foreach (var e in b.Events) if (e.A == u.Id && e.T is EvT.Shot or EvT.Gun && e.A == u.Id) Console.WriteLine($"    {b.T:0.00} {u.Id} 开火 口 {e.P.X:0.0},{e.P.Y:0.0},{e.P.Z:0.0} 向 {MathF.Atan2(e.V.X, e.V.Z):0.00} 仰 {MathF.Atan2(e.V.Y, M0.Hyp(e.V.X, e.V.Z)) * 57.3f:0.0}° 发 {e.F}"); if (b.Tick % every == 0 && u.Guns != null) foreach (var g in u.Guns) Console.WriteLine($"{b.T:0.00} {u.Id} 枪 {g.X:0.0},{g.Y:0.0},{g.Z:0.0} 地 {b.L.Y(g.X, g.Z):0.0} 向 {g.Dir:0.00} 仰 {g.Pitch * 57.3f:0.0}° 上次 {b.T - g.T0:0.0} 秒前 目标 {u.Tgt?.K.Id} {u.TgtD:0} 米 人 {u.N} 压 {u.Sup:0}"); } b.Events.Clear();
+        }
+        return 0;
+    }
     static int Info()
     {
         foreach (var k in Db.Kinds.Where(k => k.Modern && k.Cls == Cls.Art)) { var f = Ph.GunOf(k); var p = Ph.Of(k); Console.WriteLine($"{k.Id,-7} {k.Gen} {k.Label} 人{k.Men} 价{k.Cost} {(k.Mg ? "机枪 " : "")}{(k.Mo ? "迫击 " : "")}{(k.Lob ? "曲 " : "")}{(k.Bl ? "bl " : "")}{(k.At ? "反坦 " : "")}{(k.Aa ? "防空 " : "")}{(k.Rl ? "无后 " : "")}{(k.Hand ? "手推 " : "")}{(k.Aag ? "高炮 " : "")}{(k.Ags ? "榴发 " : "")}{(k.Hill ? "山 " : "")}射{k.Near}-{k.Range} 隔{k.Reload} 准{k.Acc} 士{k.Mor} 弹{k.Mn} 火箭{k.Rk} 管{k.Tubes} 压{k.Su} 声{k.Ns} 牵{k.Tow} 模{k.Model} 组{k.Crew} 键{k.GunKey} 枪{k.ArmKey}/{string.Join("+", k.Arms)} 导{k.Msl} Sq{p.Squad?.Length} | " + (f == null ? "没有炮" : string.Join(" ", Enumerable.Range(0, 7).Where(i => f.By[i] != null).Select(i => $"{(Rd)i}:{f.By[i].Key}{(f.By[i] == f.Main ? "*" : "")}({f.By[i].Ammo.Key} V{f.By[i].Ammo.V0:0} 发{f.By[i].Per}×{f.By[i].MagN} 周{f.By[i].Cycle} 装{f.By[i].Reload} Sa{f.By[i].Sa * 1000:0.0} Sm{f.By[i].Sm * 1000:0.0} Er{f.By[i].Er} 高{f.By[i].High} Y{f.By[i].MuzzleY} F{f.By[i].MuzzleF} Pa{f.By[i].Pa:0.00} Su{f.By[i].Su:0.00})")))); } return 0;
@@ -43,6 +54,27 @@ public static class CrewTest
     static int MgT()
     {
         string pose = G("pose", "stand"); int runs = Gi("runs", 6); Console.WriteLine($"对面的班{pose}着。每格：每分钟几梭子、每梭子打倒几个（网页版该是几个）、每梭子的压制"); foreach (var k in Pickk(string.Join(",", Mgs))) { var line = $"{k.Id,-8}{k.Label,-12}"; foreach (string ds in Gs("d", "50,100,200,300,450,600")) { float d = float.Parse(ds); if (d > k.Range || d < k.Near) continue; int sh = 0, hit = 0; double time = 0, sup = 0; object l = new(); Parallel.For(0, runs, new ParallelOptions { MaxDegreeOfParallelism = Gi("n", 4) }, q => { var b = New(Two(k.Id, Foe0(k), d, (uint)(31 + q))); var U = b.Units; int n0 = U[1].N, s = 0; double su = 0; float s0 = 0; while (b.T < 60 && U[1].N > n0 / 2) { Meek(b, 1, pose); U[1].Sup = 0; b.Step(); foreach (var e in b.Events) if (e.T is EvT.Shot or EvT.Gun && e.A == 0) s++; b.Events.Clear(); su += U[1].Sup - s0; s0 = 0; } lock (l) { sh += s; hit += n0 - U[1].N; time += b.T; sup += su; } }); float w = k.Ags ? float.NaN : (k.Nb > 0 ? k.Nb : 5) * (.007f + .05f * k.Acc * MathF.Exp(-d / 250)) * (pose == "stand" ? 1 : pose == "crouch" ? .56f : .3f); line += $" | {d,3} 米 {sh / time * 60,3:0} {(double)hit / Math.Max(1, sh):0.000}({w:0.000}) 压{sup / Math.Max(1, sh),4:0.0}"; } Console.WriteLine(line); }
+        return 0;
+    }
+    // 射速和压制：各年代的机枪打一队线列步兵（站着不动、够不着还手）和一个现代步兵班，一分钟打多少发、放倒几个、压成什么样、多久散开或趴下、多久溃退
+    static int RateT()
+    {
+        int runs = Gi("runs", 6); float lim = Gi("t", 60); Console.WriteLine($"{lim:0} 秒，{runs} 次平均。每格：每挺每分钟几发、每挺每分钟放倒几个 | 平均压制、趴着或散开的时间、溃退的时间");
+        foreach (var k in Gs("a", "bx_gat,uz_gat,bw_mg,wb_vic,wf_hot,wd_mg8,wr_max,xb_vic,xd_mg,xu_mg,xr_max,xj_92,va_m2,vb_gpm,vr_dsk,za_m2,zr_nsv").Select(s => Db.Kind[s])) foreach (string foe in Gs("foe", "fr_line,mod"))
+        {
+            var e = Db.Kind[foe == "mod" ? Foe0(k.Modern ? k : Db.Kind["wb_vic"]) : foe]; var line = $"{k.Id,-7}×{Math.Max(1, New(Two(k.Id, e.Id, 200, 1)).Units[0].Guns?.Length ?? 1)} {e.Id,-8}"; foreach (string ds in Gs("d", "150,250,400"))
+            {
+                float d = float.Parse(ds); if (d > k.Range) continue; double sh = 0, hit = 0, time = 0, sup = 0, low = 0, brk = 0, lowT = 0; int nb = 0, nl = 0; object l = new();
+                Parallel.For(0, runs, new ParallelOptions { MaxDegreeOfParallelism = Gi("n", 6) }, q =>
+                {
+                    var b = New(Two(k.Id, e.Id, d, (uint)(31 + q))); var U = b.Units; int n0 = U[1].N, g = Math.Max(1, U[0].Guns?.Length ?? 1); double s = 0, su = 0, lo = 0, t1 = -1; var f0 = U[1].Form;
+                    while (b.T < lim && U[1].State == UState.Ok && U[1].N > 0) { U[1].Will = false; b.Step(); foreach (var v in b.Events) if (v.T is EvT.Shot or EvT.Gun && v.A == 0) s += v.F; b.Events.Clear(); su += U[1].Sup; if (U[1].Low || U[1].Pinned || U[1].Form != f0) { lo++; if (t1 < 0) t1 = b.T; } }
+                    double n = b.T / C.DT; lock (l) { sh += s / g; hit += (n0 - U[1].N) / (double)g; time += b.T; sup += su / n; low += lo / n; if (t1 >= 0) { lowT += t1; nl++; } if (U[1].State != UState.Ok) { brk += b.T; nb++; } }
+                });
+                line += $" | {d,3} 米 {sh / time * 60,4:0} 发 {hit / time * 60,5:0.0} 人 压{sup / runs,3:0} 趴{low / runs * 100,3:0}%{(nl > 0 ? $"({lowT / nl:0}秒)" : ""),-6} 溃 {(nb > 0 ? $"{nb}/{runs} {brk / nb:0} 秒" : "—"),-10}";
+            }
+            Console.WriteLine(line);
+        }
         return 0;
     }
     // 弹着区：照着空地上一点打两分钟，量子弹落地的左右、远近散布
