@@ -23,14 +23,17 @@ vec3 sway(vec3 o, float y, float id, float t) { // 树身随风弯，单位米
 	float h = max(y, 0.) / tall, w = textureLod(g_noise, o.xz / 90. + t * .03, 0.).r - .5, g = sin(t * 1.4 + id * 40. + y * .35), b = h * sqrt(h) * min(tall, 12.) * .022, k = clamp(length(g_wind.xz) / 2.3, .3, 4.); vec2 d = normalize(g_wind.xz + vec2(1e-3, 0.)); return vec3(d.x, 0., d.y) * (w * 2.2 + g * .35 + (k - 1.) * .25) * b * k;
 }
 
+// 冠自己挡自己：背着太阳的那一侧只剩几成光。远处影子图太粗，挡不出来。e 是离冠中心多远（冠的边上是 1），q 让边界参差；d 离镜头多远，远了叶片之间的小影子看不见，整体压暗补上
+float crown(vec3 e, float q, float d) { return mix(.26, 1., smoothstep(-.60, .16, dot(e, g_sun.xyz) + q)) * mix(1., .70, smoothstep(50., 200., d)); }
+
 #if !defined(IMP)
-varying float vT;
+varying float vT; varying vec3 vE;
 void vertex() {
 	vI = INSTANCE_CUSTOM; vec3 o = MODEL_MATRIX[3].xyz; float s = length(MODEL_MATRIX[1].xyz); vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz, n = normalize(mat3(MODEL_MATRIX) * NORMAL); float still = 1. - vI.w; w += sway(o, VERTEX.y, vI.x, g_time) * still;
 #ifdef LEAF
 	{ float f = COLOR.b * (.021 + .008 * length(g_wind.xz)) * min(tall * .25, 1.) * still; w += vec3(sin(g_time * 3.1 + COLOR.g * 31. + vI.x * 9.), sin(g_time * 2.7 + COLOR.g * 57.) * .7, sin(g_time * 3.7 + COLOR.g * 17.)) * f; if (vI.z != 0. && COLOR.g < abs(vI.z) * 1.3 - .15) w = o; } // 烧掉、震掉的叶片缩成一点
 #endif
-	vW = w; vT = s; VERTEX = (VIEW_MATRIX * vec4(w, 1.)).xyz; NORMAL = mat3(VIEW_MATRIX) * n;
+	vE = mat3(MODEL_MATRIX) * (VERTEX - vec3(0., bd.x, 0.)) / s / bd.yzy; vW = w; vT = s; VERTEX = (VIEW_MATRIX * vec4(w, 1.)).xyz; NORMAL = mat3(VIEW_MATRIX) * n;
 }
 #endif
 
@@ -47,7 +50,7 @@ void fragment() {
 void light() { float s = ATTENUATION; if (LIGHT_IS_DIRECTIONAL) s *= g_cloud(vW.xz); DIFFUSE_LIGHT += LIGHT_COLOR / PI * s * max(dot(NORMAL, LIGHT), 0.); }
 
 #else
-varying float vA; varying float vH; // 冠里透进来几成光；叶片厚薄
+varying float vA; varying float vH; // 直射光剩几成；叶片厚薄
 #if defined(LEAF)
 void fragment() {
 	if (vI.y < 1. && gone(FRAGCOORD.xy, vI.y)) discard;
@@ -56,17 +59,12 @@ void fragment() {
 	float k = 1. - smoothstep(60., 160., length(VERTEX)); if (k > 0.) { vec3 p1 = dFdx(VERTEX), p2 = dFdy(VERTEX); vec2 u1 = dFdx(UV), u2 = dFdy(UV); vec3 q1 = cross(p2, N), q2 = cross(N, p1), T = q1 * u1.x + q2 * u2.x, B = q1 * u1.y + q2 * u2.y; float iv = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12)); vec2 e = (m.xy * 2. - 1.) * 1.25; N = normalize(mix(N, normalize(T * iv * e.x + B * iv * e.y + N * sqrt(max(.05, 1. - dot(e, e)))), k * .9)); }
 #endif
 	vec3 al = t.rgb * tint * (.80 + .40 * COLOR.g); if (COLOR.a < .5) al = mix(al, dot(al, vec3(.33)) * vec3(2.1, 1.45, .80), .85); vec3 w0 = mat3(INV_VIEW_MATRIX) * n0; al = powder(al, vW, w0.y, COLOR.r); al = mix(al, vec3(.020, .017, .014), smoothstep(0., .8, vI.z)); al *= 1. - .22 * g_wet;
-#ifdef NEAR
-	al = max(mix(vec3(dot(al, vec3(.3, .6, .1))), al, 1.10), 0.);
-#else
-	al = max(mix(vec3(dot(al, vec3(.3, .6, .1))), al, 1.18), 0.) * .78; // 大叶片少了互相遮挡，压暗一点才和近处接得上
-#endif
-	FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = N; ROUGHNESS = .8; SPECULAR = .0; vA = COLOR.r; vH = m.z; IRRADIANCE = vec4(g_amb(mat3(INV_VIEW_MATRIX) * N) * .55 + g_amb(w0) * .45, 1.); AO = min(1., .44 + .88 * COLOR.r);
+	FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = N; ROUGHNESS = .8; SPECULAR = .0; vA = crown(vE, (COLOR.g - .5) * .5, length(VERTEX)); vH = m.z; LIGHT_VERTEX = VERTEX + n0 * .12 + mat3(VIEW_MATRIX) * g_sun.xyz * .18; IRRADIANCE = vec4(g_amb(mat3(INV_VIEW_MATRIX) * N) * .55 + g_amb(w0) * .45, 1.); AO = min(1., .30 + 1.02 * COLOR.r);
 	ALPHA = clamp((t.a - .46) / max(fwidth(t.a), .02) + .5, 0., 1.); ALPHA_SCISSOR_THRESHOLD = .04; // 边缘锐化到一个像素宽再交给多重采样，远处才不会变稀
 }
 #else
 // ---- 替身 ----
-varying vec2 vU0; varying vec2 vU1; varying vec2 vU2; varying flat vec2 f0; varying flat vec2 f1; varying flat vec2 f2; varying flat vec3 vB; varying flat vec2 p0; varying flat vec2 p1; varying flat vec2 p2; varying flat vec4 vR; varying flat vec3 vL;
+varying vec2 vU0; varying vec2 vU1; varying vec2 vU2; varying flat vec2 f0; varying flat vec2 f1; varying flat vec2 f2; varying flat vec3 vB; varying flat vec2 p0; varying flat vec2 p1; varying flat vec2 p2; varying flat vec4 vR; varying flat vec3 vL; varying flat vec3 vO;
 vec3 octD(vec2 e) { vec2 f = e * 2. - 1., t = vec2(f.x + f.y, f.x - f.y) * .5; return normalize(vec3(t.x, 1. - abs(t.x) - abs(t.y), t.y)); }
 vec2 octE(vec3 d) { vec2 t = d.xz / (abs(d.x) + abs(d.y) + abs(d.z)); return vec2(t.x + t.y, t.x - t.y) * .5 + .5; }
 void ax(vec3 d, out vec3 r, out vec3 u) { r = d.y > .9995 ? vec3(1., 0., 0.) : normalize(vec3(d.z, 0., -d.x)); u = cross(d, r); }
@@ -83,7 +81,7 @@ void vertex() {
 	w -= v * S * rad * .6; // 投影的平面往背光面退，冠上才不会横着一道笔直的明暗线
 #endif
 	vec2 e = clamp(octE(l), 0., .99999) * (bd.w - 1.), f = min(floor(e), bd.w - 2.), k = e - f; vec2 g = f; if (k.x > k.y) { g.x += 1.; vB = vec3(1. - k.x, k.x - k.y, k.y); } else { g.y += 1.; vB = vec3(1. - k.y, k.y - k.x, k.x); }
-	f0 = f; f1 = g; f2 = f + 1.; vec2 a_, b_; pj(q, l, f, a_, b_); vU0 = a_; p0 = b_; pj(q, l, g, a_, b_); vU1 = a_; p1 = b_; pj(q, l, f + 1., a_, b_); vU2 = a_; p2 = b_; vR = vec4(M[0].x, M[0].z, S * rad, 0.); vL = M * l; vW = w; VERTEX = (VIEW_MATRIX * vec4(w, 1.)).xyz; NORMAL = vec3(0., 0., 1.);
+	f0 = f; f1 = g; f2 = f + 1.; vec2 a_, b_; pj(q, l, f, a_, b_); vU0 = a_; p0 = b_; pj(q, l, g, a_, b_); vU1 = a_; p1 = b_; pj(q, l, f + 1., a_, b_); vU2 = a_; p2 = b_; vR = vec4(M[0].x, M[0].z, S * rad, 0.); vL = M * l; vO = C; vW = w; VERTEX = (VIEW_MATRIX * vec4(w, 1.)).xyz; NORMAL = vec3(0., 0., 1.);
 }
 vec4 im(sampler2D t, vec2 u, vec2 f, vec2 dx, vec2 dy) { return textureGrad(t, (f + clamp(u, .004, .996)) / bd.w, dx, dy); }
 void fragment() {
@@ -100,16 +98,16 @@ if (vI.z != 0.) a -= abs(vI.z) * (.15 + 1.1 * textureLod(g_noise, vW.xz * .13 + 
 	if (vI.y < 1. && gone(FRAGCOORD.xy, vI.y)) discard;
 	float lod = .5 * log2(max(dot(dx, dx), dot(dy, dy)) * pow(float(textureSize(imc, 0).x), 2.) + 1e-9); a *= 1. + max(lod, 0.) * .16;
 	vec4 n4 = im(imn, z0, f0, dx, dy) * vB.x + im(imn, z1, f1, dx, dy) * vB.y + im(imn, z2, f2, dx, dy) * vB.z; float ia = 1. / max(c.a, .02); vec3 al = c.rgb * ia; al *= al; n4 *= ia; vec3 n = n4.xyz * 2. - 1.; float ao = min(length(n), 1.);
-	vec3 N = normalize(vec3(vR.x * n.x - vR.y * n.z, n.y, vR.y * n.x + vR.x * n.z) + 1e-4); al = max(mix(vec3(dot(al, vec3(.3, .6, .1))), al, 1.25), 0.) * tint * (.56 + .24 * fract(vI.x * 7.13)); al = powder(al, vW, N.y, .6); al = mix(al, vec3(.020, .017, .014), smoothstep(0., .8, vI.z)); al *= 1. - .22 * g_wet;
+	vec3 N = normalize(vec3(vR.x * n.x - vR.y * n.z, n.y, vR.y * n.x + vR.x * n.z) + 1e-4); al *= tint * (.84 + .32 * fract(vI.x * 7.13)); al = powder(al, vW, N.y, .6); al = mix(al, vec3(.020, .017, .014), smoothstep(0., .8, vI.z)); al *= 1. - .22 * g_wet;
 	vec3 p = vW + vL * (clamp(n4.a, 0., 1.) * 2. - 1.) * vR.z; LIGHT_VERTEX = (VIEW_MATRIX * vec4(p + g_sun.xyz * vR.z * .22, 1.)).xyz;
-	FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = mat3(VIEW_MATRIX) * N; ROUGHNESS = .8; SPECULAR = 0.; vA = ao * .92; vH = .75; IRRADIANCE = vec4(g_amb(N), 1.); AO = min(1., .42 + .84 * ao);
+	FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = mat3(VIEW_MATRIX) * N; ROUGHNESS = .8; SPECULAR = 0.; vA = crown((p - vO) / vR.z * rad / bd.yzy, (c.g * ia - .45) * .5, length(VERTEX)); vH = .75; IRRADIANCE = vec4(g_amb(N), 1.); AO = min(1., .30 + .94 * ao);
 	ALPHA = clamp((a - .42) / max(fwidth(a), .02) + .5, 0., 1.); ALPHA_SCISSOR_THRESHOLD = .04;
 #endif
 }
 #endif
 #ifndef SHADE
 void light() {
-	float s = ATTENUATION, nl = dot(NORMAL, LIGHT); if (LIGHT_IS_DIRECTIONAL) s *= g_cloud(vW.xz); vec3 L = LIGHT_COLOR / PI * s;
+	float s = ATTENUATION, nl = dot(NORMAL, LIGHT); if (LIGHT_IS_DIRECTIONAL) s *= g_cloud(vW.xz); vec3 L = LIGHT_COLOR / PI * s * vA;
 	float b = max(dot(-VIEW, LIGHT), 0.); DIFFUSE_LIGHT += L * (max(nl * .74 + .26, 0.) * 1.062 + vec3(1.42, 1.50, .46) * vH * (max(.30 - nl * .6, 0.) * .455 + b * b * b * .67));
 #ifdef NEAR
 	float h = max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.); SPECULAR_LIGHT += L * vH * (pow(h, 20.) * .024 + pow(h, 80.) * .033);

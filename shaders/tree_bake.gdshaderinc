@@ -19,7 +19,7 @@ void main() {
 	if (u.leaf > 0.5) {
 		vec4 t = texture(leafT, vU, -0.6); a = clamp((t.a - 0.46) / max(fwidth(t.a), 0.02) + 0.5, 0.0, 1.0); if (a < 0.1) { discard; }
 		al = t.rgb * (0.80 + 0.40 * vC.g); if (vC.a < 0.5) { al = mix(al, dot(al, vec3(0.33)) * vec3(2.1, 1.45, 0.80), 0.85); }
-	} else { vec3 b = texture(barkT, vU).rgb; float l = dot(b, vec3(0.3, 0.55, 0.15)); al = mix(b * 0.8, u.tint.rgb * (0.42 + 4.0 * l), u.tint.a); }
+	} else { vec3 b = texture(barkT, vU).rgb; float l = dot(b, vec3(0.3, 0.55, 0.15)); al = mix(b * 0.8, u.tint.rgb * (0.42 + 4.0 * l), u.tint.a) * 0.55; }
 	oC = vec4(sqrt(al), 1.0) * a; oN = vec4(normalize(vN) * (0.12 + 0.88 * vC.r) * 0.5 + 0.5, vY.y) * a;
 }
 #endif
