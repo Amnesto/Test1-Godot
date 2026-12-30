@@ -11,13 +11,13 @@ using Era.Sim;
 namespace Era.Bench;
 
 // 近现代机枪组、迫击炮、步兵炮、反坦克炮、榴弹炮、导弹组的测试：crewtest info|duel|… [键=值…]
-public static class CrewTest
+public static partial class CrewTest
 {
     static Dictionary<string, string> _o; static string G(string k, string d) => _o.GetValueOrDefault(k, d); static int Gi(string k, int d) => int.Parse(G(k, d.ToString())); static string[] Gs(string k, string d) => G(k, d).Split(',', StringSplitOptions.RemoveEmptyEntries); static string P(double v) => double.IsFinite(v) ? $"{v * 100:0}%" : "—";
     static readonly GameDb Db = GameDb.Get; static readonly PhysDb Ph = PhysDb.Get;
     public static int Run(string[] a)
     {
-        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); Tune(); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "mg" => MgT(), "rate" => RateT(), "trace" => TraceT(), "zone" => Zone1(), "gun" => GunT(), "observe" => ObserveT(), "first" => FirstT(), "set" => SetT(), "tows" => Tows(), "tow" => TowT(), _ => 1 };
+        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); Tune(); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "mg" => MgT(), "rate" => RateT(), "trace" => TraceT(), "zone" => Zone1(), "gun" => GunT(), "observe" => ObserveT(), "first" => FirstT(), "set" => SetT(), "tows" => Tows(), "tow" => TowT(), "carry" => CarryT(), _ => 1 };
     }
 
     // 试校准系数：cal=迫击炮.SaK=1.5,xd_88.ReloadK=1.2（类名或者兵种号），临时乘在 phys/kinds.json 的结果上

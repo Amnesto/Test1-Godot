@@ -66,7 +66,7 @@ public sealed partial class SquadBrain
     {
         int need = A.Own == this ? N0 : A.Mg ? 2 : A.Mo || A.K.Hand ? 3 : 4; if (A.Own != this) need = Math.Min(need, Math.Max(2, U.N - 2)); int q = 0; if (_g0 >= 0 && !Up(_g0)) _g0 = -1; if (_g1 >= 0 && !Up(_g1)) _g1 = -1; foreach (var s in S) if (s.Job > 1 || A.Own == this || fresh) s.Job = -1; if (_g0 >= 0) S[_g0 - O].Job = 0; if (_g1 >= 0) S[_g1 - O].Job = 1;
         for (; q < need; q++) { if (q == 0 && _g0 >= 0 || q == 1 && _g1 >= 0) continue; int i = Spare(); if (i < 0) break; S[i - O].Job = (sbyte)q; if (q == 0) _g0 = i; else if (q == 1) _g1 = i; }
-        for (q = 0; q < N0; q++) { int i = Seat(q); if (i >= 0 && (fresh || !S[i - O].On || A.Slot < 0 && M0.Hyp(S[i - O].Gx - M.X[i], S[i - O].Gz - M.Z[i]) > .6f)) Sit(i, q); }
+        for (q = 0; q < N0; q++) { int i = Seat(q); if (i >= 0 && (fresh || !S[i - O].On || A.Slot < 0 && M0.Hyp(S[i - O].Gx - M.X[i], S[i - O].Gz - M.Z[i]) > .6f)) Sit(i, q); } Roster(A.P);
     }
     NavC Nc => !A.Heavy ? NavC.Foot : A.T != null ? NavC.Gun : NavC.Push;                            // 要拉过去的地方得让车队到得了
     int Seat(int job) { for (int j = 0; j < N0; j++) if (S[j].Job == job && Up(O + j)) return O + j; return -1; }
@@ -141,7 +141,7 @@ public sealed partial class SquadBrain
     }
 
     // ---- 丢炮、接炮 ----
-    void Abandon() { if (!Armed) return; var a = A; if (_team is { } T) Loose(T); a.User = null; a.P.Crew = 0; a.P.Moving = false; a.Bn = a.Sv = 0; a.Tgt = null; a.J = -1; a.Has = false; if (!a.P.Set) { a.Slot = -1; a.P.Y = L.Y(a.P.X, a.P.Z); } _g0 = _g1 = -1; foreach (var s in S) s.Job = -1; if (a.Own == this) return; A = null; U.Guns = null; if (a.Own.A == a) a.Own.U.Guns = [a.P]; }
+    void Abandon() { if (!Armed) return; var a = A; if (_team is { } T) Loose(T); a.User = null; a.P.Crew = 0; a.P.Hand = default; a.P.Moving = false; a.Bn = a.Sv = 0; a.Tgt = null; a.J = -1; a.Has = false; if (!a.P.Set) { a.Slot = -1; a.P.Y = L.Y(a.P.X, a.P.Z); } _g0 = _g1 = -1; foreach (var s in S) s.Job = -1; if (a.Own == this) return; A = null; U.Guns = null; if (a.Own.A == a) a.Own.U.Guns = [a.P]; }
     // 每秒看一眼（没在干别的时候）：自己的炮丢在那儿、没人占，就回去；步兵班旁边有没人管的炮，就分几个人去使
     void Salvage()
     {
@@ -161,10 +161,12 @@ public sealed partial class SquadBrain
 
     // ================ 下面是并行的，只写自己的人和炮 ================
     bool There(int i) => i >= 0 && Up(i) && S[i - O].On && !M.Stunned(i, B.T) && M.Foe[i] < 0;
+    // 谁在干哪样活，画面照着摆人
+    void Roster(GunPiece g) { Hand6 h = default; for (int j = 0; j < N0; j++) if (S[j].Job is >= 0 and < 6 and var q && Up(O + j)) h[q] = O + j + 1; g.Hand = h; }
     // 炮自己这一刻怎么动
     void Haul()
     {
-        var a = A; var g = a.P; float t = B.T; if ((B.Tick + U.Id) % 10 == 0) { int n = 0; for (int j = 0; j < N0; j++) if (S[j].Job >= 0 && Up(O + j)) n++; g.Crew = n; } g.Roll = MathF.Max(0, g.Roll - DT * .5f); if (g.Set || _team != null) { if (g.Set) g.Moving = false; return; }
+        var a = A; var g = a.P; float t = B.T; Roster(g); if ((B.Tick + U.Id) % 10 == 0) { int n = 0; for (int j = 0; j < N0; j++) if (S[j].Job >= 0 && Up(O + j)) n++; g.Crew = n; } g.Roll = MathF.Max(0, g.Roll - DT * .5f); if (g.Set || _team != null) { if (g.Set) g.Moving = false; return; }
         if (a.Heavy)
         {
             float X = a.Gx, Z = a.Gz; bool last = true; if (a.Road != null && a.Wi < a.Road.Count - 1) { X = a.Road[a.Wi].X; Z = a.Road[a.Wi].Y; last = false; } float dx = X - g.X, dz = Z - g.Z, d = MathF.Max(1e-4f, M0.Hyp(dx, dz)); if (!last && d < 1.4f) { a.Wi++; a.Best = 1e9f; return; } if (d > .12f)

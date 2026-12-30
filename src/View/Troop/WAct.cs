@@ -16,15 +16,15 @@ public sealed partial class TroopPart
         if (dead) { age = _now - _B.DeadT[i]; d += m.J2 * 1.3f * MathF.Min(1, age * 1.1f) + m.Od; x += m.Ox; z += m.Oz; DeadWw(u, i, ref m, ref p, age); Down(i, age, .95f, ref x, ref z, out hop, ref p, true); }
         else
         {
-            if (_B.Stun[i] <= _now && u.Guns && b.GunN > 0 && b.State == UState.Ok && WCrew(u, i, ref m, ref p)) own = 1;
-            if (_B.Stun[i] <= _now && (own == 1 || m.Ox != 0 || m.Oz != 0)) // 炮手的站位跟模拟里的位子不完全一样：走过去，不瞬移
+            if (_B.Stun[i] <= _now && u.Guns && b.GunN > 0 && b.State == UState.Ok) { if (Porter(u, i, ref m, ref p, x, z)) own = 3; else if (WCrew(u, i, ref m, ref p)) own = 1; else { p.N = -1; p.F = -1; p.W = 0; } } if (own != 3) m.At = 0;
+            if (own != 3 && _B.Stun[i] <= _now && (own == 1 || m.Ox != 0 || m.Oz != 0)) // 炮手的站位跟模拟里的位子不完全一样：走过去，不瞬移
             {
-                float wx = own == 1 ? p.Gx - x : 0, wz = own == 1 ? p.Gz - z : 0, ex = wx - m.Ox, ez = wz - m.Oz, q = Hyp(ex, ez), go = _snap || !m.On ? q : MathF.Min(q, _g * (own == 1 ? 1.4f : 2.4f)); if (q > .004f) { m.Ox += ex / q * go; m.Oz += ez / q * go; if (own == 1 && q > .35f) { p.N = Q.gwalk; ref readonly var K = ref u.An.By[p.N]; m.Ph = Fr(m.Ph + go / MathF.Max(.1f, K.V * K.T)); p.F = m.Ph; p.Gd = MathF.Atan2(ex, ez); } } else if (own == 0) m.Ox = m.Oz = 0;
+                float wx = own == 1 ? p.Gx - x : 0, wz = own == 1 ? p.Gz - z : 0, ex = wx - m.Ox, ez = wz - m.Oz, q = Hyp(ex, ez), go = _snap || !m.On ? q : MathF.Min(q, _g * (own == 1 ? 1.4f : 2.4f)); if (q > .004f) { m.Ox += ex / q * go; m.Oz += ez / q * go; if (own == 1 && q > .16f) { Scoot(u, ref m, ref p, go); p.W = 0; p.Gd = MathF.Atan2(ex, ez); } } else if (own == 0) m.Ox = m.Oz = 0;
             }
-            if (own == 1) { float tw = Wrap(Wrap(p.Gd - d) - m.Od); m.Od += _snap || !m.On ? tw : Cl(tw, -_g * 5, _g * 5); } else if (m.Od != 0) { m.Od *= MathF.Exp(-_g * 5); if (MathF.Abs(m.Od) < .01f) m.Od = 0; } d += m.Od; x += m.Ox; z += m.Oz; if (p.N < 0) ManWw(u, i, ref m, ref p, a);
+            if (own != 0) { float tw = Wrap(Wrap(p.Gd - d) - m.Od); m.Od += _snap || !m.On ? tw : Cl(tw, -_g * 6, _g * 6); } else if (m.Od != 0) { m.Od *= MathF.Exp(-_g * 5); if (MathF.Abs(m.Od) < .01f) m.Od = 0; } d += m.Od; x += m.Ox; z += m.Oz; if (p.N < 0) ManWw(u, i, ref m, ref p, a);
             if (prone && m.Sp > .15f && m.Mud < 7 && Fr(_now * 3.1f + m.Rnd) < _g * .3f) m.Mud++; // 爬得越久身上越脏
         }
-        Play(u.An, i, ref m, ref p); Turn(i, ref m, a, d, dead);
+        Play(u.An, i, ref m, ref p); Turn(i, ref m, a, d, dead, p.W);
         // 脚下的高度：壕壁是直的，上下都要花点时间；屋里的人踩的是楼板、楼梯
         float dx = x - _eye.X, dz = z - _eye.Z, dy = ys - _eye.Y, dd = MathF.Sqrt(dx * dx + dy * dy + dz * dz); float y = ys; if (!inside && (dead || MathF.Abs(x - x0) + MathF.Abs(z - z0) > .02f) && dd < 400 * _k) y = dead ? _s.Ground.Y(x, z) : y + _s.Ground.Y(x, z) - _s.Ground.Y(x0, z0);
         float depth = !inside && _B.T <= 0 && _s.Land.TrenchId != null ? _s.Ground.Deep(x, z) : _B.Deep[i]; // 暂停布阵时第一刻还没写 Deep
@@ -73,9 +73,9 @@ public sealed partial class TroopPart
     }
 
     // 边走边打：上半身单独转向目标，加上后坐，塞进骨骼行号的小数里（soldier.gdshaderinc 的 twist）
-    void Turn(int i, ref Mv m, ArmView a, float d, bool dead)
+    void Turn(int i, ref Mv m, ArmView a, float d, bool dead, float gun)
     {
-        bool on = !dead && _B.WalkT[i] >= 0 && Q.Twist[m.Clip]; float w = on ? Cl(Wrap(_B.WalkA[i] - d), -1.1f, 1.4f) : 0, q = m.Tws; q += Cl((w - q) * MathF.Min(1, _g * 9), -_g * 4.5f, _g * 4.5f); if (!on && MathF.Abs(q) < .02f) q = 0; m.Tws = q; if (MathF.Abs(q) > .012f) m.F0 += Cl(q / 3.4f + .5f, .02f, .98f);
+        bool on = !dead && _B.WalkT[i] >= 0 && Q.Twist[m.Clip]; float w = on ? Cl(Wrap(_B.WalkA[i] - d), -1.1f, 1.4f) : Cl(gun, -.6f, .6f), q = m.Tws; if (!on && w != 0) q += Cl(w - q, -_g * 8, _g * 8); else q += Cl((w - q) * MathF.Min(1, _g * 9), -_g * 4.5f, _g * 4.5f); if (!on && w == 0 && MathF.Abs(q) < .02f) q = 0; m.Tws = q; if (MathF.Abs(q) > .012f) m.F0 += Cl(q / 3.4f + .5f, .02f, .98f);
         float t = _now - _B.ShotT[i]; if (on && t >= 0 && t < 1.2f) { int j = Math.Min(a.Burst - 1, (int)(t / a.Gap)); float r = t - j * a.Gap, k = a.Kick * (r < .03f ? r / .03f : MathF.Exp(-(r - .03f) * (a.Burst > 1 ? 16 : 9))); if (k > .02f) m.Prev = MathF.Floor(m.Prev) + MathF.Min(k, .98f); }
     }
 
@@ -83,17 +83,18 @@ public sealed partial class TroopPart
     {
         ref var b = ref _B.U[u.I]; var S = State(i, out float t0); var C = u.An; float age = MathF.Max(0, _now - t0), v = m.Sp, rn = m.Rnd; int cur = m.Clip; p.T = age; var sta = _B.Sta[i]; char fm = a.Fam; bool pi = fm == 'p', low = sta != Pose.Stand; int P(int s, int c, int l) => sta == Pose.Prone ? l : sta == Pose.Crouch ? c : s;
         if (Stunned(u, i, ref m, ref p)) return; if (S == Do.Throw) { p.T = .48f + age; p.N = low ? Q.cthrow : Q.throw_; return; } if (S == Do.Melee) { ClashWw(u, i, ref m, ref p, a); return; }
+        if (S == Do.Push && u.Guns) { p.N = Q.gpush; ref readonly var G = ref C.By[p.N]; m.Ph = Fr(m.Ph + _g * MathF.Min(v / MathF.Max(.1f, G.V), 1.55f) / MathF.Max(.1f, G.T)); p.F = m.Ph; return; } // 推炮：只有手搭在炮上的四个人
         // 卧倒、爬起
-        float q = _now - _B.StT[i]; var was = _B.StP[i]; if (q >= 0 && !u.Guns) { if (q < .86f && sta == Pose.Prone && was != Pose.Prone) { p.T = q + .09f; p.N = Q.down; return; } if (q < .74f && low == false && was == Pose.Prone || q < .74f && sta == Pose.Crouch && was == Pose.Prone) { p.T = q * (low ? 1 : 1.35f); p.N = Q.up; return; } }
+        float q = _now - _B.StT[i]; var was = _B.StP[i]; if (q >= 0) { if (q < .86f && sta == Pose.Prone && was != Pose.Prone) { p.T = q + .09f; p.N = Q.down; return; } if (q < .74f && low == false && was == Pose.Prone || q < .74f && sta == Pose.Crouch && was == Pose.Prone) { p.T = q * (low ? 1 : 1.35f); p.N = Q.up; return; } }
         bool wf = _B.WalkT[i] >= 0 && sta == Pose.Stand && S is Do.Run or Do.March && b.State == UState.Ok; if (wf && v <= .22f) { p.N = pi ? Q.saim : fm == 'h' ? Q.haim : Q.aim; return; }
         if (v > .22f)
         {
-            int n; bool H(int c) => cur == c; if (u.Guns && b.State == UState.Ok && b.GunN > 0 && !_B.Guns[b.GunO].Set) n = u.K.Mg || u.K.Mo ? Q.carry : v > .3f && Array.IndexOf(u.Crew, i) is >= 0 and < 4 ? Q.gpush : Q.gwalk;
+            int n; bool H(int c) => cur == c; if (_rig == null && u.Guns && (u.K.Mg || u.K.Mo) && (i == u.Crew[0] || i == u.Crew[1]) && b.State == UState.Ok && b.GunN > 0 && !_B.Guns[b.GunO].Set) n = Q.carry;
             else if (sta == Pose.Prone) n = Q.crawl; else if (sta == Pose.Crouch) n = pi ? Q.scrun : v > 1.75f + (H(Q.cwalk) ? .15f : -.15f) ? Q.crun : Q.cwalk; else if (b.State == UState.Rout) n = v > 2 ? Q.flee : Q.walk;
             else if (wf) n = pi ? v > 2.3f + (H(Q.swaim) ? .15f : 0) - (H(Q.sraim) ? .15f : 0) ? Q.sraim : Q.swaim : v > 3.15f + (H(Q.jhip) ? .15f : 0) - (H(Q.rhip) ? .15f : 0) ? Q.rhip : v > 1.95f + (H(Q.waim) || H(Q.whip) ? .15f : 0) - (H(Q.jhip) ? .15f : 0) ? Q.jhip : fm == 'h' || a.Lmg || a.Rif && Fr(rn * 37) < .7f && a.D.R > 300 ? Q.whip : Q.waim; // 端着枪边走边打：短的抵肩，长的夹在腋下
             else if (b.Charge && v > 2.7f && fm == 'r') n = Q.charge; else { n = v > 3.05f + (H(Q.jog) ? .15f : 0) - (H(Q.run) ? .15f : 0) ? Q.run : v > 1.95f + (H(Q.walk) ? .15f : 0) - (H(Q.jog) ? .15f : 0) ? Q.jog : Q.walk; if (pi) n = n == Q.walk ? Q.swalk : Q.srun; }
             // 面朝敌人横着、倒着挪几步
-            if (sta == Pose.Stand && !wf && v < 1.35f && b.State == UState.Ok && !u.Guns) { float rel = Wrap(MathF.Atan2(m.Vx, m.Vz) - _B.Dir[i]), ar = MathF.Abs(rel); int sd = ar < 1 ? -1 : ar > 2.4f ? Q.back[0] : rel > 0 ? Q.sideL[0] : Q.sideR[0]; if (sd >= 0 && C.Has(sd)) n = sd; }
+            if (sta == Pose.Stand && !wf && v < 1.35f && b.State == UState.Ok) { float rel = Wrap(MathF.Atan2(m.Vx, m.Vz) - _B.Dir[i]), ar = MathF.Abs(rel); int sd = ar < 1 ? -1 : ar > 2.4f ? Q.back[0] : rel > 0 ? Q.sideL[0] : Q.sideR[0]; if (sd >= 0 && C.Has(sd)) n = sd; }
             if (!C.Has(n)) n = Q.walk; ref readonly var K = ref C.By[n]; m.Ph = Fr(m.Ph + _g * Cl(v / MathF.Max(.1f, K.V), .4f, 1.55f) / K.T); p.F = m.Ph; p.N = n; return;
         }
         // 开火：枪栓拉完才换别的动作

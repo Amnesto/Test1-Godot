@@ -34,8 +34,11 @@ public sealed class Out
 // 一门有架子的炮、机枪、迫击炮
 public sealed class GunPiece
 {
-    public float X, Y, Z, Px, Py, Pz, Dir, Pdir, Pitch, Tm, T0 = -99, Roll, Odo; public int Crew, Burst; public bool Moving, Set, Limbered, Dead; public string Model; public float HookT, TrailV; public object Team; public bool Light; public float LimX, LimZ, LimDir; public uint Nags; // Roll 退回的距离；Odo 轮子转过的路；Team 由牵引模块使用；Light 一两个人就能抬走的，不挡路。Lim 前车轴（汽车是后轴）在哪、朝哪；Nags 按位：哪几匹马还活着，最高位是汽车，0 没有车队
+    public float X, Y, Z, Px, Py, Pz, Dir, Pdir, Pitch, Tm, T0 = -99, Roll, Odo; public int Crew, Burst; public bool Moving, Set, Limbered, Dead; public string Model; public float HookT, TrailV; public object Team; public bool Light; public float LimX, LimZ, LimDir; public uint Nags; public Hand6 Hand; // Hand 见下。Roll 退回的距离；Odo 轮子转过的路；Team 由牵引模块使用；Light 一两个人就能抬走的，不挡路。Lim 前车轴（汽车是后轴）在哪、朝哪；Nags 按位：哪几匹马还活着，最高位是汽车，0 没有车队
 }
+
+// 这门炮的第 0 到 5 号活各归谁干：0 炮手 1 副炮手 2 以后是帮手，记的是兵的编号加一，0 没有人（1914 年以后的炮才写）。抬着走的家伙由 0、1 两个人抬
+[System.Runtime.CompilerServices.InlineArray(6)] public struct Hand6 { int _a; }
 
 public sealed partial class Unit
 {
