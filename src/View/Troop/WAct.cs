@@ -125,11 +125,11 @@ public sealed partial class TroopPart
         if (m.Idl >= 0 && _now < m.IdE && m.IdE - _now < 15 && (m.IdS >= 2) == low && (s < 4 || m.IdS == 4) && (box || m.Idl != Q.fkB)) return m.Idl;
         var L = s switch { 0 => Q.RestS, 1 => Q.RestSD, 2 => Q.RestK, 3 => Q.RestKD, _ => Q.RestU }; int n = L.Length, h = (int)(R(i, 11) * n), c = L[h % n]; bool Near(int j, int q) => j >= u.O && j < u.O + u.N0 && _m[j].Idl == q;
         for (int k = 0; k < n; k++) { int q = L[(h + k) % n]; if (q == m.Idl || Near(i - 1, q) || Near(i + 1, q) || Near(i - 2, q) || Near(i + 2, q)) continue; c = q; break; }
-        if (box && m.Idl != Q.fkB && R(i, 13) < .8f) c = Q.fkB; else if (s is 2 or 3 && (i - u.O) % 5 == 3 && m.Idl != Q.fkS && R(i, 14) < .5f) c = Q.fkS; m.Idl = (short)c; m.IdS = s; m.IdE = _now + (s == 4 ? 4 + 5 * R(i, 12) : 6 + 8 * R(i, 12)); return c;
+        if (box && m.Idl != Q.fkB && R(i, 13) < .8f) c = Q.fkB; m.Idl = (short)c; m.IdS = s; m.IdE = _now + (s == 4 ? 4 + 5 * R(i, 12) : 6 + 8 * R(i, 12)); return c;
     }
     // 给弹药箱找人：这个人在不在原地闲着（没趴下、没在走、没在管枪），画在哪儿、朝哪边
     public bool Idler(int i, out float x, out float z, out float d) { x = z = d = 0; if (i < 0 || i >= _m.Length) return false; ref var m = ref _m[i]; x = m.X; z = m.Z; d = m.D; return m.On && m.State == 0 && _B.Alive[i] != 0 && m.Clip >= 0 && Array.IndexOf(Resting, m.Clip) >= 0; }
-    static readonly int[] Resting = [Q.fkA, Q.fkM, Q.fkH, Q.fhM, Q.fkB, Q.fkS, Q.fdk, Q.fdM, Q.fsq, Q.fqM, Q.fst, Q.fsM, Q.fbl, Q.fhs];
+    static readonly int[] Resting = [Q.fkA, Q.fkM, Q.fkH, Q.fhM, Q.fkB, Q.fdk, Q.fdM, Q.fsq, Q.fqM, Q.fst, Q.fsM, Q.fbl];
 
     // 白刃：刺刀捅、枪托砸；拿手枪的顶着打；大刀抡过头顶往下劈
     void ClashWw(Uv u, int i, ref Mv m, ref Pick p, ArmView r)
