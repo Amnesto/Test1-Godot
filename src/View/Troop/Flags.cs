@@ -16,7 +16,7 @@ static class FlagLib
     public static bool Has(string k) => _p.Has(k);
     public static string Side(string nat, int nth) => Civil.TryGetValue(nat, out var v) ? v[nth % v.Length] : nat;
     public static Image Img(string k) { var im = new Image(); if (im.LoadPngFromBuffer(_p.Get(k)) != Error.Ok) throw new Exception("旗的图坏了 " + k); im.GenerateMipmaps(); return im; }
-    public static Vector2 Zib(string k) => _p.Json.GetProperty("zib").TryGetProperty(k, out var e) ? new Vector2(e[0].GetSingle(), e[1].GetSingle()) : Vector2.Zero;
+    public static Vector2 Zib(string k) => _p.Json.GetProperty("zib").TryGetProperty(k, out var e) ? new Vector2(e[0].GetSingle(), e[1].GetSingle()) : k == "fr" ? new Vector2(.5f, .155f) : Vector2.Zero;
 }
 
 public sealed partial class TroopPart

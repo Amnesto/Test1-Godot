@@ -171,7 +171,7 @@ void fragment() {
 		if (h2 < moust) { float ax = abs(vb.x), t = ax / mix(0.026, 0.033, h3), yc = 1.4967 - 0.08 * ax - (h1 < 0.35 ? -2.2 : 3.4) * ax * ax, hw = mix(0.0042, 0.0008, t * t) * (0.72 + 0.28 * smoothstep(0.0, 0.004, ax)) * mix(0.8, 1.2, h1), mo = smoothstep(hw + 0.0011, hw - 0.0011, abs(vb.y - yc)) * smoothstep(1.03, 0.90, t) * step(0.09, vb.z) * (0.86 + 0.14 * sin(vb.x * 5200.0 + vb.y * 1900.0)); c = mix(c, mix(vec3(0.030, 0.018, 0.011), vec3(0.13, 0.075, 0.035), h3 * h3), mo * 0.86); }
 		c *= mix(vec3(1.0), mix(vec3(0.80, 0.74, 0.69), vec3(1.14, 1.10, 1.07), h3), max(fc * smoothstep(1.60, 1.58, vb.y), sk));
 		#if NEAR > 1
-		float fs = max(smoothstep(1.40, 1.43, vb.y) * smoothstep(1.64, 1.60, vb.y) * smoothstep(0.10, 0.08, abs(vb.x)) * smoothstep(0.0, 0.04, vb.z) * (1.0 - me), sk * 0.8); BACKLIGHT = c * vec3(0.55, 0.20, 0.11) * fs;
+		float fs = max(smoothstep(1.40, 1.43, vb.y) * smoothstep(1.64, 1.60, vb.y) * smoothstep(0.10, 0.08, abs(vb.x)) * smoothstep(0.0, 0.04, vb.z) * (1.0 - me), sk * 0.45); BACKLIGHT = c * vec3(0.40, 0.15, 0.085) * fs;
 		#endif
 	}
 	#endif

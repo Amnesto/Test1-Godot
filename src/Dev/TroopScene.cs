@@ -24,7 +24,7 @@ public sealed class TroopScene : IDev
         for (int f = 0; f < 2; f++)
         {
             var list = m.Arg(f == 0 ? "a" : "b", f == 0 ? "fr_line" : "br_line"); if (list == "-") continue; float dir = f == 0 ? MathF.PI : 0, z0 = f == 0 ? gap / 2 : -gap / 2, x = 0, row = 0; var P = Skirmish.Palette[f]; FactionSetup fs = null; var us = new List<(UnitSetup u, float w)>();
-            foreach (var s in list.Split(',')) { var p = s.Split(':'); var q = p[0].Split('*'); var k = db.Kind[q[0]]; int c = q.Length > 1 ? int.Parse(q[1]) : 1, men = p.Length > 1 ? int.Parse(p[1]) : k.Men; fs ??= new FactionSetup { Nation = db.Nat.ContainsKey(k.Nat ?? "") ? k.Nat : "fr", Era = k.Eras.FirstOrDefault() ?? (k.Modern ? "ww" : "nap"), Name = f == 0 ? "甲" : "乙", R = P.r, G = P.g, B = P.b, HomeDir = dir, HomeX = at[0], HomeZ = at[1] + z0 * 6 }; for (int i = 0; i < c; i++) us.Add((new UnitSetup { Kind = k.Id, Men = men, Dir = dir, Form = k.Modern ? Form.Loose : m.Args.ContainsKey("skirm") ? Form.Skirm : k.Cls == Cls.Art ? Form.Battery : Form.Line }, Script.Width(k, men))); }
+            foreach (var s in list.Split(',')) { var p = s.Split(':'); var q = p[0].Split('*'); if (!db.Kind.TryGetValue(q[0], out var k)) { GD.PrintErr("没有这个兵种 " + q[0]); m.GetTree().Quit(2); return; } int c = q.Length > 1 ? int.Parse(q[1]) : 1, men = p.Length > 1 ? int.Parse(p[1]) : k.Men; fs ??= new FactionSetup { Nation = db.Nat.ContainsKey(k.Nat ?? "") ? k.Nat : "fr", Era = k.Eras.FirstOrDefault() ?? (k.Modern ? "ww" : "nap"), Name = f == 0 ? "甲" : "乙", R = P.r, G = P.g, B = P.b, HomeDir = dir, HomeX = at[0], HomeZ = at[1] + z0 * 6 }; for (int i = 0; i < c; i++) us.Add((new UnitSetup { Kind = k.Id, Men = men, Dir = dir, Form = k.Modern ? Form.Loose : m.Args.ContainsKey("skirm") ? Form.Skirm : k.Cls == Cls.Art ? Form.Battery : Form.Line }, Script.Width(k, men))); }
             float side = f == 0 ? 1 : -1; int per = (int)m.Num("per", 8); for (int i = 0; i < us.Count; i += per) { var g = us.Skip(i).Take(per).ToArray(); float w = g.Sum(q => q.w + 4) - 4; x = -w / 2; foreach (var (u, uw) in g) { u.X = at[0] + x + uw / 2; u.Z = at[1] + z0 + row * side; x += uw + 4; fs.Units.Add(u); } row += m.Num("rows", 14); }
             set.Factions.Add(fs);
         }
@@ -72,14 +72,14 @@ public sealed class TroopScene : IDev
         float _v;
         public override void Think()
         {
-            float t = T, v = 0; U.Tgt = Foe; U.TgtD = U.Tgt == null ? 999 : M0.Hyp(U.Tgt.X - U.X, U.Tgt.Z - U.Z); U.CanFire = false; U.Engaged = 0; U.Charge = U.Run = false; if (U.State == UState.Rout) { v = Go(-3.5f); U.Speed = 3.5f; U.Still = 0; return; }
+            float t = T, v = 0; U.Tgt = Foe; U.TgtD = U.Tgt == null ? 999 : M0.Hyp(U.Tgt.X - U.X, U.Tgt.Z - U.Z); U.CanFire = false; U.Engaged = 0; U.Charge = U.Run = false; if (U.State == UState.Rout) { _v = v = Go(-3.5f); U.Speed = 3.5f; U.Still = 0; return; }
             if (U.Guns != null) { U.CanFire = true; foreach (var g in U.Guns) { g.Tm -= C.DT; if (g.Tm <= 0) { g.T0 = T; g.Tm = MathF.Max(4, U.K.Reload); B.Say(new Ev { T = EvT.Gun, A = U.Id, B = Array.IndexOf(U.Guns, g), P = new(g.X, g.Y + 1, g.Z) }); } } }
             else switch (Play)
                 {
                     case "march": v = Go(U.Horse || U.Big != BigK.No ? MathF.Min(8.5f, t * .55f) : MathF.Min(3.6f, .6f + t * .22f)); break;
                     case "dead": if (t > .5f && Each(t, .1f)) { Kill(new[] { Cause.Bullet, Cause.Melee, Cause.Ball, Cause.Blast, Cause.Fire, Cause.Arrow }[_kill % 6], _kill % 5 == 0 ? 7 : 1.5f, Math.Max(1, U.N0 / 60)); } break;
                     case "line": Line(t, ref v); break;
-                    case "squad": if (t > 24 && t < 34 && Each(t + U.Id, 2.2f)) Kill(Cause.Bullet, 1); if (t > 40 && Each(t, 3)) Kill(Cause.Melee, 1.5f); if (t > 40) { U.Engaged = 1; if (U.Fac == 0) U.Charge = t < 44; } break;
+                    case "squad": { float sx = 0, sz = 0; int c = 0; for (int i = U.O; i < U.O + U.N0; i++) if (B.M.Alive[i] != 0) { sx += B.M.X[i]; sz += B.M.Z[i]; c++; } if (c > 0) { v = M0.Hyp(sx / c - U.X, sz / c - U.Z) / C.DT; U.X = sx / c; U.Z = sz / c; } } if (t > 24 && t < 34 && Each(t + U.Id, 2.2f)) Kill(Cause.Bullet, 1); if (t > 40 && Each(t, 3)) Kill(Cause.Melee, 1.5f); if (t > 40) { U.Engaged = 1; if (U.Fac == 0) U.Charge = t < 44; } break;
                 }
             U.Speed += (v - U.Speed) * .2f; _v = v; U.Still = U.Speed < .2f ? U.Still + C.DT : 0;
         }

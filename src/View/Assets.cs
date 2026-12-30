@@ -67,12 +67,15 @@ public static class Assets
         var b = File.ReadAllBytes(f); int n = BitConverter.ToInt32(b, 4); var js = JsonDocument.Parse(new ReadOnlyMemory<byte>(b, 8, n)).RootElement; int o = 12 + n;
         foreach (var p in js.EnumerateObject())
         {
-            var e = p.Value; int off = e.GetProperty("off").GetInt32(), fr = e.GetProperty("frames").GetInt32(), bo = e.GetProperty("bones").GetInt32(), sz = bo * 3 * fr * 8; using var im = Image.CreateFromData(bo * 3, fr, false, Image.Format.Rgbah, b.AsSpan(o + off, sz).ToArray());
+            var e = p.Value; int off = e.GetProperty("off").GetInt32(), fr = e.GetProperty("frames").GetInt32(), bo = e.GetProperty("bones").GetInt32(), sz = bo * 3 * fr * 8; if (p.Name is "elj" or "elt") Sink(b.AsSpan(o + off, sz), e.GetProperty("clips").GetProperty("die"), bo); using var im = Image.CreateFromData(bo * 3, fr, false, Image.Format.Rgbah, b.AsSpan(o + off, sz).ToArray());
             var a = new AnimSet { Name = p.Name, Frames = fr, Bones = bo, Tex = RenderingServer.Texture2DCreate(im) }; if (bo > 19) { a.Wp = new float[fr * 12]; for (int i = 0; i < fr; i++) for (int k = 0; k < 12; k++) a.Wp[i * 12 + k] = (float)BitConverter.ToHalf(b, o + off + (i * bo + 19) * 24 + k * 2); }
             foreach (var c in e.GetProperty("clips").EnumerateObject()) { var q = c.Value; a.By[An.Id(c.Name)] = a.Clips[c.Name] = new Clip(q.GetProperty("s").GetInt32(), q.GetProperty("n").GetInt32(), q.TryGetProperty("loop", out var l) && l.GetInt32() == 1, q.TryGetProperty("v", out l) ? l.GetSingle() : 0, q.TryGetProperty("T", out l) ? l.GetSingle() : 1); }
             Anims[p.Name] = a;
         }
     }
+
+    // 战象倒下的那段，身子离地还差二十来厘米（网页版靠草挡着）：把象自己的骨头（22 到 47，前面是象夫，后面是背上的人）在着地那一段压下去
+    static void Sink(Span<byte> d, JsonElement c, int bo) { int s = c.GetProperty("s").GetInt32(), n = c.GetProperty("n").GetInt32(); for (int i = 0; i < n; i++) { float k = Math.Clamp((i / (float)n - .25f) / .35f, 0, 1); k = k * k * (3 - 2 * k) * .23f; for (int j = 22; j < 48 && j < bo; j++) { var q = d.Slice(((s + i) * bo + j) * 24 + 14, 2); BitConverter.TryWriteBytes(q, (Half)((float)BitConverter.ToHalf(q) - k)); } } }
 
     // near 2 近 1 中 0 远；kind 0 人 1 马 2 炮
     static Shader Sh(int kind, int near) => Code($"soldier{kind},{near}", $"shader_type spatial;\n#define KIND {kind}\n#define NEAR {near}\n#include \"res://shaders/soldier.gdshaderinc\"\n");
