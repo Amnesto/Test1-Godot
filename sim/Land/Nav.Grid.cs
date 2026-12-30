@@ -87,7 +87,7 @@ public sealed partial class Nav
             if (w.w <= 0) continue; float hw = w.w - .8f, hl = w.l - .8f, u = p.Along(w.x, w.z), v = p.Side(w.x, w.z), eu = hw * MathF.Abs(w.c * p.Nx - w.s * p.Nz) + hl * MathF.Abs(w.s * p.Nx + w.c * p.Nz), ev = hw * MathF.Abs(w.c * p.Nz + w.s * p.Nx) + hl * MathF.Abs(w.s * p.Nz - w.c * p.Nx);
             if (u + eu < p.Lo - 1 || u - eu > p.Hi + 1 || MathF.Abs(v) - ev > p.W / 2) continue; (E ??= []).Add((v - ev, v + ev)); (p.Jam ??= []).Add((u - eu - .8f, u + eu + .8f));
         }
-        if (E == null) return; E.Sort((a, b) => a.a.CompareTo(b.a)); E.Add((p.W / 2, p.W / 2)); float at = -p.W / 2; p.Gap = 0; foreach (var (a, b) in E) { if (a - at > p.Gap) { p.Gap = a - at; p.Mid = (a + at) / 2; } at = MathF.Max(at, b); }
+        if (E == null) return; E.Sort((a, b) => a.a.CompareTo(b.a)); E.Add((p.W / 2, p.W / 2)); float at = -p.W / 2; p.Gap = 0; foreach (var (a, b) in E) { if (a - at > p.Gap) { p.Gap = a - at; p.Mid = (a + at) / 2; } at = MathF.Max(at, b); } if (p.Gap < .9f) p.Mid = 0;                                        // 挤都挤不过去：人从当中翻
     }
     static bool Jammed(NavPass p, float x, float z) { if (p.Jam == null) return false; float u = p.Along(x, z); foreach (var (a, b) in p.Jam) if (u > a && u < b) return true; return false; }
     // 这种走法过不过得了这个窄处。人能从残骸上翻过去
@@ -116,10 +116,11 @@ public sealed partial class Nav
                 if (wr > 0) c0 += Wir[k] < Inf ? wr * Wir[k] : wr >= .5f ? Inf : 20; if (tw > 0) c0 += tw <= Cross[k] ? Tre[k] : Inf; else if (dp < -.7f) c0 += dp < -1.3f && k == (int)NavC.Wheel ? 6 : Ditch[k]; if (wet is 1 or 2) c0 *= 1.35f;
             }
             float c = box == 2 || wall || yard > 0 && k > (int)NavC.Skirm ? Inf : c0 + (box == 1 ? Near[k] : 0) + yard; if (ru != 0) c += Ruin[k];
+            // 桥占的格子里，当中是深水的贵一点：路就贴着桥面走，拉直的时候也不斜着擦水角
             for (int n = _ph[q]; n >= 0; n = _pn[n].next)
             {
                 var p = Passes[_pn[n].p]; if (!p.Open || p.W < Need[k]) continue;
-                float e = p.K switch { "桥" => 1 / Sp[7 * K + k], "坝" => edge / Sp[6 * K + k], "门" => c0 * 1.2f, "缺口" => c0 * Break[k], "院门" => k <= (int)NavC.Skirm ? c0 + 4 : Inf, _ => Inf };
+                float e = p.K switch { "桥" => 1 / Sp[7 * K + k] + (g == 4 ? 1.5f : 0), "坝" => edge / Sp[6 * K + k], "门" => c0 * 1.2f, "缺口" => c0 * Break[k], "院门" => k <= (int)NavC.Skirm ? c0 + 4 : Inf, _ => Inf };
                 if (Jammed(p, x, z)) { if (p.Gap >= Need[k]) { if (wk && p.W > 12) continue; e += 1.5f; } else if (k <= (int)NavC.Skirm) e += 6; else { c = Inf; break; } } if (e < c) c = e;      // 残骸：剩下的空当够宽就挤过去（宽过 12 米的从旁边的格子绕），不够宽只有人能翻过去
             }
             _c[k][q] = c;
