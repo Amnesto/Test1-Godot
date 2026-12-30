@@ -28,7 +28,7 @@ public static class VehTest
 
     public static int Run(string[] a)
     {
-        _bad = 0; if (a.Length > 2 && a[0] == "one") return One(a[1], a[2], a.Length > 3 ? float.Parse(a[3]) : 160, a.Length > 4 ? int.Parse(a[4]) : 1020, a.Length > 5 ? float.Parse(a[5]) : 60); if (a.Length > 0 && a[0] == "list") return List(a.Length > 1 ? a[1] : null); var all = new (string, Action)[] { ("drive", Drive), ("turn", Turns), ("ground", Ground), ("path", Paths_), ("pen", Pens), ("duel", Duels), ("mg", Mgs), ("crush", Crush), ("crowd", Crowd), ("cargo", Cargo), ("mine", Mines), ("wreck", Wrecks), ("time", Times), ("same", Same) };
+        _bad = 0; if (a.Length > 2 && a[0] == "one") return One(a[1], a[2], a.Length > 3 ? float.Parse(a[3]) : 160, a.Length > 4 ? int.Parse(a[4]) : 1020, a.Length > 5 ? float.Parse(a[5]) : 60); if (a.Length > 0 && a[0] == "list") return List(a.Length > 1 ? a[1] : null); var all = new (string, Action)[] { ("drive", Drive), ("turn", Turns), ("ground", Ground), ("path", Paths_), ("pen", Pens), ("duel", Duels), ("mg", Mgs), ("foes", Foes), ("msl", Birds), ("night", Nights), ("hide", Hide), ("crush", Crush), ("crowd", Crowd), ("cargo", Cargo), ("mine", Mines), ("wreck", Wrecks), ("time", Times), ("same", Same) };
         var want = a.Length > 0 ? a[0].Split(',') : null; foreach (var (n, f) in all) if (want == null || want.Any(q => n.Contains(q))) { var sw = Stopwatch.StartNew(); Console.WriteLine($"{n}"); f(); Console.WriteLine($"  用时 {sw.Elapsed.TotalSeconds:f1} 秒"); } Console.WriteLine(_bad == 0 ? "全部通过" : $"{_bad} 项失败"); return _bad == 0 ? 0 : 1;
     }
 
@@ -141,6 +141,34 @@ public static class VehTest
         {
             var (v, e, men, d) = c[i]; if (!Have([v]).Any()) return; float kill = 0, shell = 0, ball = 0, n0 = 0; for (int s = 0; s < 4; s++) { var b = Mk(Desert, (uint)(s + 40), new Who(Of(v), 0, OX, OZ, 0), new Who(e, 1, OX, OZ + d, C.PI, men, Form.Line)); n0 = b.Units[1].N0; Steps(b, 20, () => { foreach (var q in b.Events) if (q.A == 0) { if (q.T == EvT.Gun) shell++; else if (q.T == EvT.Shot) ball++; } }); kill += b.Units[1].N0 - b.Units[1].N; } bad[i] = kill < 1; o[i] = $"{Name(v)} 打 {GameDb.Get.Kind[e].Label} {n0:0} 人（站着不动，{d:0} 米，20 秒）：放倒 {kill / 4:0.0}，用 {shell / 4:0.0} 发炮弹、{ball / 4:0} 发枪弹";
         }); for (int i = 0; i < o.Length; i++) if (o[i] != null) Ok(!bad[i], o[i]);
+    }
+
+    // ---------- 各种年代的对手：下进攻命令，看它停在多远、放倒多少 ----------
+    static void Foes()
+    {
+        var db = GameDb.Get; Kind K(Func<Kind, bool> f, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(f))] string s = null) => db.Kinds.FirstOrDefault(f) ?? throw new KeyNotFoundException("没有这样的兵种：" + s); (string n, string k, int men)[] foe = [("步兵方阵", K(k => !k.Modern && k.Cls == Cls.Inf).Id, 400), ("骑兵", K(k => !k.Modern && k.Cls == Cls.Cav && k.Big == BigK.No).Id, 120), ("象", K(k => k.Big == BigK.Elephant).Id, 0), ("战车", K(k => k.Big == BigK.Chariot).Id, 0), ("滑膛炮", K(k => !k.Modern && k.Cls == Cls.Art).Id, 0), ("机枪组", K(k => k.Modern && k.Mg).Id, 0), ("反坦克炮", K(k => k.Modern && k.Cls == Cls.Art && !k.Mg && !k.Mo).Id, 0), ("步兵班", K(k => k.Modern && k.Cls == Cls.Inf && k.Gen == Gen.Ww2 && k.Men is > 7 and < 13).Id, 0), ("坦克", Of("t26"), 0)];
+        string[] vs = [.. Have(["tig", "m1", "p178", "mk5", "m113", "su76"])]; var o = new string[vs.Length * foe.Length]; var ok = new bool[o.Length]; Parallel.For(0, o.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+        {
+            string v = vs[i / foe.Length]; var (n, e, men) = foe[i % foe.Length]; var b = Mk(Desert, 17, new Who(Of(v), 0, OX, OZ - 300, 0), new Who(e, 1, OX, OZ + 200, C.PI, men, Form.Line)); var u = b.Units[0]; var q = b.Units[1]; float d0 = -1, first = -1; int n0 = q.N0; b.Cmd(u, Order.Attack(1, false, false)); Steps(b, 150, () => { if (first < 0 && u.ShotT > 0) { first = b.T; d0 = M0.Hyp(u.X - q.X, u.Z - q.Z); } }, () => !q.Here); int lost = q.Veh != null ? q.Veh.Dead ? 1 : 0 : n0 - q.N; ok[i] = first > 0 && (lost > 0 || q.Veh != null); o[i] = $"{Name(v)} 打{n}（{db.Kind[e].Label} {n0}）：{first:0} 秒开火，相距 {d0:0} 米，{b.T:0} 秒放倒 {lost}，最后相距 {M0.Hyp(u.X - q.X, u.Z - q.Z):0} 米{(u.Here ? "" : "，自己没了")}";
+        }); for (int i = 0; i < o.Length; i++) Ok(ok[i], o[i]);
+    }
+    // 找两块互相看得见、相距 d 米的平地
+    static (float x0, float z0, float x1, float z1) Open(string map, float d, int seed, float h = 1.5f) { var b = Mk(map, 1, new Who(Of("t34"), 0, 0, 0, 0)); for (int i = 0; ; i++) { var q = new Rand(91, i, seed, Use.Misc); float x = q.R(-520, 520), z = q.R(-520, 520), a = q.R(-3.1f, 3.1f), x1 = x + MathF.Sin(a) * d, z1 = z + MathF.Cos(a) * d; if (MathF.Abs(x1) > 540 || MathF.Abs(z1) > 540 || b.L.At(x, z) is not (0 or 6) || b.L.At(x1, z1) is not (0 or 6) || !b.L.LosY(x, z, b.L.Y(x, z) + h, x1, z1, b.L.Y(x1, z1) + h * .7f)) continue; return (x, z, x1, z1); } }
+    // 车载导弹：打 900 米外的坦克，几发命中
+    static void Birds()
+    {
+        foreach (var (v, t) in new[] { ("bmp1", "m60"), ("bmp2", "m60"), ("m2b", "t72") }) { if (Have([v, t]).Count() < 2) continue; if (!VehType.Of(v).Fits.Any(f => f.Msl != null)) { Console.WriteLine($"  {Name(v)} 没有导弹"); continue; } int go = 0, hit = 0, pen = 0, dead = 0; for (int s = 0; s < 8; s++) { var g = Open(Desert, 880, s); float a = MathF.Atan2(g.x1 - g.x0, g.z1 - g.z0); var b = Mk(Desert, (uint)(70 + s), new Who(Of(v), 0, g.x0, g.z0, a), new Who(Of(t), 1, g.x1, g.z1, a + C.PI)); b.Units[1].Will = false; Steps(b, 60, () => { foreach (var e in b.Events) { if (e.T == EvT.Launch) go++; else if (e.T is EvT.HullHit or EvT.HullPen && e.A == 1 && e.F > 50) { hit++; if (e.T == EvT.HullPen) pen++; } } }, () => b.Units[1].Veh.Dead); if (b.Units[1].Veh.Dead) dead++; } Ok(go > 0 && hit > 0, $"{Name(v)} 的导弹打 880 米外停着的 {Name(t)}（8 场各一分钟）：发射 {go}，打中 {hit}，穿 {pen}，毁 {dead}"); }
+    }
+    // 夜里：有夜视仪的冷战坦克和没有的二战坦克
+    static void Nights()
+    {
+        foreach (var (v, t, d) in new[] { ("m1", "t72", 500f), ("tig", "t34", 400f), ("tig", "t34", 150f) }) for (int n = 0; n < 2; n++) { int w = 0, fire = 0; float t0 = 0; for (int s = 0; s < 8; s++) { var b = Mk(Desert, (uint)(90 + s), n == 1, [new Who(Of(v), 0, OX, OZ - d / 2, 0), new Who(Of(t), 1, OX, OZ + d / 2, C.PI)]); float f = -1; Steps(b, 90, () => { if (f < 0) foreach (var e in b.Events) if (e.T == EvT.Gun) f = b.T; }, () => !b.Units[0].Here || !b.Units[1].Here); if (f > 0) { fire++; t0 += f; } if (!b.Units[1].Here && b.Units[0].Here) w++; } Console.WriteLine($"  {(n == 1 ? "夜里" : "白天")} {d:0} 米 {Name(v)} 对 {Name(t)}：8 场里 {fire} 场开了炮{(fire > 0 ? $"，平均 {t0 / fire:0.0} 秒打第一炮" : "")}，赢 {w}"); }
+    }
+    // 起伏的地上进攻：停下来开炮的时候，车身有没有藏在坡后头
+    static void Hide()
+    {
+        int all = 0, down = 0, shot = 0; foreach (string m in new[] { "普罗霍罗夫卡", "德浪河谷", "富尔达缺口" }) for (int s = 0; s < 8; s++) { var q = new Rand(55, s, 0, Use.Misc); float x = q.R(-300, 300), z = q.R(-300, 300), a = q.R(-3, 3); float x1 = x + MathF.Sin(a) * 500, z1 = z + MathF.Cos(a) * 500; if (MathF.Abs(x1) > 560 || MathF.Abs(z1) > 560) continue; var b = Mk(m, (uint)s, new Who(Of("t34"), 0, x1, z1, a + C.PI), new Who(Of("tig"), 1, x, z, a)); var u = b.Units[0]; var e = b.Units[1]; e.Will = false; b.Cmd(u, Order.Attack(1, false, false)); int g = 0; Steps(b, 150, () => { foreach (var v in b.Events) if (v.T == EvT.Gun && v.A == 0) g++; }, () => e.Veh.Dead); all++; if (g > 0) shot++; float ey = b.L.Y(e.X, e.Z) + 1.3f, y = b.L.Y(u.X, u.Z); if (g > 0 && !b.L.LosY(u.X, u.Z, y + .75f, e.X, e.Z, ey) && b.L.LosY(u.X, u.Z, y + u.Veh.Ty.Top - .25f, e.X, e.Z, ey)) down++; }
+        Ok(shot > all * .7f, $"起伏地上进攻 {all} 回：{shot} 回开了炮，其中 {down} 回是露着炮塔、藏着车身打的");
     }
 
     // ---------- 压人 ----------
