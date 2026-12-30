@@ -60,7 +60,7 @@ public sealed partial class BigBrain
         {
             _reverse = !_reverse; u.Dir = M0.Wrap(face); Layout(files);
         }
-        else if (u.Files != Math.Min(files, u.N) || u.Ranks * u.Files < u.N) Layout(files);
+        else if (_gaps ? _through <= B.T || files < u.Files : u.Files != Math.Min(files, u.N) || u.Ranks * u.Files < u.N) Layout(files);
         if (float.IsFinite(face)) u.Dir = M0.Wrap(M0.To(u.Dir, face, C.DT * (_ele ? .62f : .72f)));
         u.Speed = speed; u.Still = speed < .15f ? u.Still + C.DT : 0;
         u.X += MathF.Sin(u.Dir) * speed * C.DT; u.Z += MathF.Cos(u.Dir) * speed * C.DT;

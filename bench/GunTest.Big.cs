@@ -83,6 +83,23 @@ public static partial class GunTest
             new VehTest.Who(a, 0, -100, 60, C.PI, Form: Form.Line),
             new VehTest.Who(b, 1, -100, -60, 0, Form: Form.Line));
 
+        {
+            // 与单挑同样的南北退路。中间撞马，两翼有空当冲过阵线。
+            var b = Pair("el_ch", "nv_lan"); var u = b.Units[0]; var e = b.Units[1]; var m = b.M;
+            b.Fac[0].HomeZ = 680; b.Fac[0].HomeDir = C.PI; b.Fac[1].HomeZ = -680; b.Fac[1].HomeDir = 0;
+            int l = u.O, r = l + u.N0 - 1, mid = l + u.N0 / 2; float xl = m.X[l], xr = m.X[r];
+            b.Cmd(u, Order.Attack(e.Id, true, true));
+            RunFor(b, 14); float approach = m.V[mid]; RunFor(b, 1); float hit = m.V[mid];
+            Check(m.Alive[mid] == 1 && approach > 6 && hit < approach / 2 && m.V[l] > hit && m.V[r] > hit,
+                $"中车撞上骑枪兵，车速从 {approach:0.0} 降到 {hit:0.0} 米每秒，两翼仍有冲势");
+            RunFor(b, 1);
+            Check(u.N < u.N0 && u.Charge && m.Z[l] < e.Z && m.Z[r] < e.Z &&
+                MathF.Abs(m.X[l] - xl) < .5f && MathF.Abs(m.X[r] - xr) < .5f, "中车折损，两翼守住自己的车道穿阵");
+            RunFor(b, 8);
+            Check(u.State == UState.Rout && m.Alive[l] == 1 && m.Alive[r] == 1 &&
+                m.Z[l] > e.Z && m.Z[r] > e.Z && m.X[l] > xl && m.X[r] < xr,
+                "战车溃退时从敌阵两侧绕回己方");
+        }
         // 来车尚在百米外时，骑射队和弓车都应该能判断出冲势。停着的车不会逼它们后撤。
         foreach (string kind in new[] { "nv_hac", "nv_ch" })
         {

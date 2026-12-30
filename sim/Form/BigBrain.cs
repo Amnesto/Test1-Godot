@@ -22,6 +22,7 @@ public sealed partial class BigBrain : Brain, ISystem
     // 网页版骑射回避用的 hs 包括马拉战车。这里的 Horse 只指骑马的人。
     internal static bool FastMount(Unit e) => (e.Horse || e.Big == BigK.Chariot) && e.Speed > 3;
     int _files, _shocked = -1;
+    bool _gaps;
     float _through, _tx, _tz, _kite, _kiteNext, _away;
     List<NavWay> _path;
     float _gx, _gz, _plan;
@@ -54,6 +55,7 @@ public sealed partial class BigBrain : Brain, ISystem
 
     void Layout(int files)
     {
+        _gaps = false;
         int f = U.Files = Math.Clamp(files, 1, Math.Max(1, U.N)), r = U.Ranks = (U.N + f - 1) / f;
         float depth = _ele ? 9 : 8.5f;
         U.Hw = f * Span / 2; U.Hd = r * depth / 2;
@@ -70,6 +72,7 @@ public sealed partial class BigBrain : Brain, ISystem
 
     void Stop()
     {
+        if (_gaps) Layout(U.Files);
         U.Order = Order.Of(Ord.Hold); U.Charge = U.Run = false; U.Want = U.Dir;
         _path = null; _through = _kite = 0; _shocked = -1;
     }

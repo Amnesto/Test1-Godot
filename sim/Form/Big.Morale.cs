@@ -4,13 +4,28 @@ namespace Era.Sim;
 
 public sealed partial class BigBrain
 {
+    // 与 Bodies.Under 的正面冲撞速度界限一致。只在部分车被挡住、其余车仍有冲势时延后补位。
+    bool SplitByImpact()
+    {
+        bool blocked = false, moving = false;
+        for (int i = U.O; i < U.O + U.N0; i++)
+        {
+            if (B.M.Alive[i] != 1) continue;
+            if (B.M.V[i] <= 2) blocked = true; else moving = true;
+            if (blocked && moving) return true;
+        }
+        return false;
+    }
+
     public override void OnLoss(in Loss l)
     {
         if (U.State == UState.Ok)
             U.Dm(l.By is Cause.Ball or Cause.Blast or Cause.Frag ? Why.Gun : l.By == Cause.Melee ? Why.Melee : Why.Cas,
                 100 * _p.CasK / U.N0 * (U.GenNear ? .72f : 1));
         U.Recent += 100f / U.N0;
-        if (U.N > 0) Layout(U.Files);
+        // 穿阵途中有车折损，邻车守住自己的通道，冲出去以后再补空位。
+        if (U.N > 0 && _through > B.T && (_gaps || SplitByImpact())) _gaps = true;
+        else if (U.N > 0) Layout(U.Files);
     }
 
     public override void OnHurt(int i, Outcome o, Cause cause)
@@ -52,7 +67,7 @@ public sealed partial class BigBrain
         foreach (var f in B.Units)
             if (f.Fights && !B.Foe(U, f) && M0.Hyp(f.X - U.X, f.Z - U.Z) < 100) f.Brain.OnBreakFriend(U);
         B.Say(new Ev { T = EvT.Break, A = U.Id, Fac = U.Fac, P = new(U.X, B.L.Y(U.X, U.Z), U.Z) });
-        var home = B.Fac[U.Fac]; _flee = B.Nav.Flee(_nav, home.HomeX, home.HomeZ);
+        if (_ele) { var home = B.Fac[U.Fac]; _flee = B.Nav.Flee(_nav, home.HomeX, home.HomeZ); }
     }
 
     float Home(int i)
@@ -69,6 +84,8 @@ public sealed partial class BigBrain
 
     void Flee()
     {
+        // 驭手也要绕开敌阵，否则已经冲出两翼的车会原路撞回去。
+        if (!_ele) _flee = B.FormF.Flee(U);
         U.RoutT += C.DT; float x = 0, z = 0; var m = B.M;
         for (int i = U.O; i < U.O + U.N0; i++)
         {
