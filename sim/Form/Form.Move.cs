@@ -17,7 +17,8 @@ public sealed partial class FormBrain
     void March(ref float gx, ref float gz, ref float gd)
     {
         var u = U; var o = u.Order; if (_pathV != B.Nav.Version && B.T - _planT > 3) { _rq = 1; _rx = o.X; _rz = o.Z; _planT = B.T; } if (_pi >= _path.Count) _pi = _path.Count - 1; var p = _path[_pi]; bool last = _pi == _path.Count - 1; gx = p.X; gz = p.Z; float d = M0.Hyp(gx - u.X, gz - u.Z);
-        if (d < (last ? .6f : p.G != null ? 2.5f : 9))
+        if (d < (last ? .6f : p.G != null || _path[_pi + 1].G != null ? 2 : 9))               // 桥头、门口要走到正中间再拐
+       
         {
             if (last) { u.X = gx; u.Z = gz; _path = null; _rq = 0; bool g = o.T == Ord.Garrison; Stop(); u.Want = o.Dir; gx = float.NaN; if (g) Arrive(o); return; }
             p = _path[++_pi]; last = _pi == _path.Count - 1; gx = p.X; gz = p.Z; d = M0.Hyp(gx - u.X, gz - u.Z);
@@ -28,7 +29,7 @@ public sealed partial class FormBrain
     bool Way(float gx, float gz, out float ax, out float az)
     {
         ax = gx; az = gz; float d = M0.Hyp(gx - U.X, gz - U.Z); if (_rq == 0 && (_ap == null || M0.Hyp(_apx - gx, _apz - gz) > MathF.Max(10, d * .18f) || B.T - _apT > 7)) { _rq = 2; _rx = gx; _rz = gz; } if (_ap == null) return false;
-        while (_ai < _ap.Count - 1 && M0.Hyp(_ap[_ai].X - U.X, _ap[_ai].Z - U.Z) < (_ap[_ai].G != null ? 2.5f : 8)) _ai++; Narrow(_ap, _ai); if (_ai >= _ap.Count - 1) return false; ax = _ap[_ai].X; az = _ap[_ai].Z; return true;
+        while (_ai < _ap.Count - 1 && M0.Hyp(_ap[_ai].X - U.X, _ap[_ai].Z - U.Z) < (_ap[_ai].G != null || _ap[_ai + 1].G != null ? 2 : 8)) _ai++; Narrow(_ap, _ai); if (_ai >= _ap.Count - 1) return false; ax = _ap[_ai].X; az = _ap[_ai].Z; return true;
     }
     float MaxV()
     {
@@ -90,13 +91,18 @@ public sealed partial class FormBrain
     }
     int _own;
     // 一个人怎么走到 (tx,tz)：直走返回 false；要绕返回 true 和下一步的地点。结果留用几刻
-    bool Via(ref Fm f, float rn, float x, float z, float tx, float tz, out float wx, out float wz)
+    bool Via(ref Fm f, float rn, float x, float z, float tx, float tz, out float wx, out float wz, float oz = float.NaN)
     {
-        wx = f.Vx; wz = f.Vz; int T = B.Tick; if (f.Vt > T) { if (f.Vk == 0) return false; if (M0.Hyp(wx - x, wz - z) > 1.1f) return true; f.Vt = 0; } float d = M0.Hyp(tx - x, tz - z), m = U.Horse ? .9f : .55f; if (d < 20 && !Q.Hz(x, z)) { f.Vt = T + 10; f.Vk = 0; return false; }
+        wx = f.Vx; wz = f.Vz; int T = B.Tick; if (f.Vt > T) { if (f.Vk == 0) return false; if (f.Vk == 2 || M0.Hyp(wx - x, wz - z) > 1.1f) return true; f.Vt = 0; } float d = M0.Hyp(tx - x, tz - z), m = U.Horse ? .9f : .55f; if (f.Own > 0) { if (_own >= 2) { f.Vt = T + 3; f.Vk = 2; return true; } _own++; f.Own--; var P = B.Nav.Route(Cl, x, z, tx, tz, 0, null, false); int k = 0; while (k < P.Count - 1 && M0.Hyp(P[k].X - x, P[k].Z - z) < 1.6f) k++; Keep(ref f, wx = P[k].X, wz = P[k].Z, 50); return true; } if (d < 20 && !Q.Hz(x, z)) { f.Vt = T + 10; f.Vk = 0; return false; }
         if (!Barred(x, z, tx, tz)) { if (Skirt(x, z, tx, tz, m, out wx, out wz)) { Keep(ref f, wx, wz, 8); return true; } f.Vt = T + 6 + (int)(rn * 8); f.Vk = 0; return false; }
+        if (!float.IsNaN(oz)) for (int n = 0; n < 16; n++) // 纵队里：沿着队伍的路线，从自己那一排往后找，第一个看得见的点
+            {
+                float s = oz - n * (n < 5 ? 2.2f : 4); At(s >= 0, MathF.Abs(s), out float bx, out float bz); float e = M0.Hyp(bx - x, bz - z); if (e < 1.6f) { if (n == 0) { f.Vt = T + 6; f.Vk = 0; return false; } s = oz - (n - 1) * (n < 6 ? 2.2f : 4); At(s >= 0, MathF.Abs(s), out wx, out wz); Keep(ref f, wx, wz, 10); return true; } if (Barred(x, z, bx, bz)) continue; if (Skirt(x, z, bx, bz, m, out wx, out wz)) Keep(ref f, wx, wz, 8); else { float a = MathF.Atan2(bx - x, bz - z), g = Math.Clamp((rn - .5f) * 3, -1.2f, 1.2f), X = bx + MathF.Cos(a) * g, Z = bz - MathF.Sin(a) * g; if (B.L.Wet(X, Z)) { X = bx; Z = bz; } Keep(ref f, wx = X, wz = Z, 10); } return true;
+            }
         for (int q = _bn - 1, n = 0; q >= 0 && q > _bn - 64 && n < 46; q -= q > _bn - 12 ? 1 : 2, n++) // 顺着队伍走过的路追上去：找最新的、看得见的脚印
         {
-            float bx = _bx[q & 63], bz = _bz[q & 63]; if (M0.Hyp(bx - x, bz - z) < 1.6f && q < _bn - 1 || Barred(x, z, bx, bz)) continue; float a = MathF.Atan2(bx - x, bz - z), e = Math.Clamp((rn - .5f) * 5, -2.2f, 2.2f), X = bx + MathF.Cos(a) * e, Z = bz - MathF.Sin(a) * e; if (B.L.Wet(X, Z)) { X = bx; Z = bz; } if (Skirt(x, z, X, Z, m, out wx, out wz)) Keep(ref f, wx, wz, 8); else Keep(ref f, wx = X, wz = Z, 12); return true;
+            float bx = _bx[q & 63], bz = _bz[q & 63]; if (M0.Hyp(bx - x, bz - z) < 2.4f) { if (q == _bn - 1) { f.Vt = T + 10; f.Vk = 2; } else Keep(ref f, wx = _bx[q + 1 & 63], wz = _bz[q + 1 & 63], 12); return true; } if (Barred(x, z, bx, bz)) continue; // 站在脚印上就去下一个脚印；已经是最新的，位置还是过不去，就等队伍再往前走
+            float a = MathF.Atan2(bx - x, bz - z), e = Math.Clamp((rn - .5f) * 5, -2.2f, 2.2f), X = bx + MathF.Cos(a) * e, Z = bz - MathF.Sin(a) * e; if (B.L.Wet(X, Z)) { X = bx; Z = bz; } if (Skirt(x, z, X, Z, m, out wx, out wz)) Keep(ref f, wx, wz, 8); else Keep(ref f, wx = X, wz = Z, 12); return true;
         }
         if (_own < 2) { _own++; var P = B.Nav.Route(Cl, x, z, tx, tz, 0, null, false); float X = P.Count > 0 ? P[0].X : tx, Z = P.Count > 0 ? P[0].Z : tz; Keep(ref f, wx = X, wz = Z, M0.Hyp(X - x, Z - z) > 14 ? 44 : 16); return true; }
         f.Vt = T + 4; f.Vk = 0; return false;
@@ -108,10 +114,10 @@ public sealed partial class FormBrain
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public override void Men()
     {
-        var u = U; if (u.N < 1) return; var M = B.M; float t = B.T, dt = C.DT; int tick = B.Tick; _own = 0; bool rout = u.State == UState.Rout; if (!rout) { if (_needForm && tick % 16 == u.Id % 16) { _needForm = false; CloseUp(); } if (u.Speed < .15f && u.Still > .4f && !Garr) Fit(); if ((_asg & 1) != 0 || (_asg & 2) != 0) Assign((_asg & 2) != 0); if ((_asg & 4) != 0) Call(); } _asg = 0; Seek();
+        var u = U; if (u.N < 1) return; var M = B.M; float t = B.T, dt = C.DT; int tick = B.Tick; _own = 0; bool rout = u.State == UState.Rout; if (!rout) { if (_needForm && tick % 16 == u.Id % 16) { _needForm = false; CloseUp(); } if (u.Speed < .15f && u.Still > .4f && !Garr) Fit(); if ((_asg & 1) != 0 || (_asg & 2) != 0) Assign((_asg & 2) != 0 || u.Horse); if ((_asg & 4) != 0) Call(); } _asg = 0; Seek();
         float wx = (u.X - (float.IsNaN(_lx) ? u.X : _lx)) / dt, wz = (u.Z - (float.IsNaN(_lx) ? u.Z : _lz)) / dt, om = M0.Wrap(u.Dir - _ld) / dt; _lx = u.X; _lz = u.Z; _ld = u.Dir; if (wx * wx + wz * wz > 200 || MathF.Abs(om) > 1.3f || rout) wx = wz = om = 0; wx = _wx += (wx - _wx) * .29289f; wz = _wz += (wz - _wz) * .29289f; float us = M0.Hyp(wx, wz); if (us > .3f) { if (!_going) { _going = true; _goT = t; } } else if (us < .12f) _going = false;
         bool cav = u.Horse, pk = u.Pike && !rout, gar = u.Form == Form.Garrison, sq = u.Form == Form.Square, sk = u.Form == Form.Skirm; bool close = false; Unit veh = null; float vd = 1e9f; foreach (var c in u.Near) { var e = c.E; if (!e.Here || e.Cls == Cls.Air) continue; float d = M0.Hyp(e.Px - u.X, e.Pz - u.Z) - u.Hw - (e.Veh != null ? e.Veh.Hl : e.Hw); if (d < 16) { if (e.Veh != null) { if (d < vd) { vd = d; veh = e; } } else close = true; } } _close = close || veh != null;
-        bool seek = (u.Charge || u.Engaged > 0) && !rout, fast = u.Run && (u.Charge || Kite > 0), ride = u.HorseArcher; float vm = (rout ? cav ? 7.5f : 3.5f : cav ? fast ? 9.6f : u.Run ? 6.6f : 3.4f : u.Run ? 4.5f : 2.7f) * (1 - .3f * u.Fat); int eng = 0, cnt = 0, mov = 0; float dis = 0;
+        bool seek = (u.Charge || u.Engaged > 0) && !rout, fast = u.Run && (u.Charge || Kite > 0), ride = u.HorseArcher; float vm = (rout ? cav ? 7.5f : 3.5f : cav ? fast ? 9.6f : u.Run ? 6.6f : 3.4f : u.Run ? 4.5f : 2.7f) * (1 - .3f * u.Fat); int eng = 0, cnt = 0, mov = 0, jam = 0; float dis = 0;
         // 站定了、附近没人：六刻里歇五刻
         if (!_close && u.Still > 4 && !rout && !_needForm && !_mov && !(_ndT > t) && House < 0 && (tick + u.Id) % 6 != 0) { _dis *= .98f; _eng = 0; return; }
         if (House >= 0) { MenHouse(ref eng, ref dis, ref cnt); goto done; }
@@ -146,18 +152,19 @@ public sealed partial class FormBrain
                     else if (seek && !sq && !gar)
                     {
                         own = true; if (e < 4) eng++; W1 = 1; hd = MathF.Atan2(ex, ez); q = MathF.Min(vm, e * 1.6f + u.Speed * .55f); float gx = M.Px[foe], gz = M.Pz[foe]; if (Q.In[foe] >= 0) { var n = B.L.Now(Q.In[foe]); var g = n == null ? null : Rooms.Entry(n, x, z, 0, 0, true, out _); if (g != null && !cav) { Rooms.Out(n.H, g, 0, out gx, out gz); hd = MathF.Atan2(gx - x, gz - z); float gd = M0.Hyp(gx - x, gz - z); q = MathF.Min(vm, gd * 1.6f + .5f); if (gd < 1.5f) { f.Hit = 3; _doors = true; if (gd < .5f) { W1 = 0; td = hd; } } } else { W1 = 0; q = 0; td = hd; } } else if (ef.Form == Form.Garrison) { if (!Storm(ef, x, z, ref gx, ref gz)) { W1 = 0; q = 0; td = hd; } else { hd = MathF.Atan2(gx - x, gz - z); q = MathF.Min(vm, M0.Hyp(gx - x, gz - z) * 1.6f + .5f); } }
-                        if (W1 == 1 && e > 2.4f && Via(ref f, rn, x, z, gx, gz, out float w1, out float w2)) { hd = MathF.Atan2(w1 - x, w2 - z); q = vm; }
+                        if (W1 == 1 && e > 2.4f && Via(ref f, rn, x, z, gx, gz, out float w1, out float w2)) { if (f.Vk == 2) q = MathF.Min(q, 1); else { hd = MathF.Atan2(w1 - x, w2 - z); q = vm; } }
                     }
                 }
                 else if (veh != null && seek && !sq && !gar && Hull(veh, x, z, out float hx, out float hz) is var hdv && hdv < 14)
                 {
                     own = true; float ex = hx - x, ez = hz - z; td = MathF.Atan2(ex, ez); if (hdv < 1.3f) { hit = true; f.Hit = 2; eng++; if (W1 == 1) W1 = 0; f.Tw = 1; } else { W1 = 1; hd = td; q = vm; } // 车：围上去撬、捅
                 }
-                if (!hit) dis += MathF.Min(8, own ? 1 : d);
+                if (!hit) dis += MathF.Min(8, own ? 1 : d); if (d > 2) jam++;
                 if (!own)
                 {
-                    bool via = false; float w1 = 0, w2 = 0; if (d > 1.1f && !(d < 6 && us > .3f && !Q.Hz(x, z))) via = Via(ref f, rn, x, z, x + dx, z + dz, out w1, out w2); float sx = vx + vo * (c * b - s * a), sz = vz - vo * (c * a + s * b), sv = M0.Hyp(sx, sz); bool busy = !ride && (cs == Do.Fire || cs == Do.Aim && us < .3f);
-                    if (via) { W1 = 1; hd = MathF.Atan2(w1 - x, w2 - z); q = vm; }
+                    bool via = false; float w1 = 0, w2 = 0; if (d > 1.1f && !(d < 6 && us > .3f && !Q.Hz(x, z))) via = Via(ref f, rn, x, z, x + dx, z + dz, out w1, out w2, RF ? p.B : float.NaN); float sx = vx + vo * (c * b - s * a), sz = vz - vo * (c * a + s * b), sv = M0.Hyp(sx, sz); bool busy = !ride && (cs == Do.Fire || cs == Do.Aim && us < .3f);
+                    if (via && f.Vk == 2) { if (W1 == 1) W1 = 0; }
+                    else if (via) { W1 = 1; hd = MathF.Atan2(w1 - x, w2 - z); q = vm; }
                     else if (busy) W1 = 0;
                     else if (hold) { if (W1 == 1 && M.V[m] > .05f) { hd = dir; q = M.V[m] * .97f; } else if (W1 == 1) W1 = 0; } // 口令还没传到：站着的接着站，走着的再走两步
                     else if (!sq && sv > .3f && (W1 == 1 || (us > .3f ? t - _goT > rn * .6f || d > .9f : d > .55f))) // 跟着队伍走：盯着自己前面的位置，走偏了就斜过去一点，走快了就慢下来等
@@ -189,15 +196,15 @@ public sealed partial class FormBrain
                 }
             }
             if (W1 != 0 || V > 0) { mov++; float mx = (cav ? 8.8f : 4.3f) * MathF.Max(.3f, tv[B.L.At(nx, nz)]); if (V > mx) V += (mx - V) * .2254f; }
-            // 迈了两三步还在原地：前头挤满了，先站住，过几秒再试
-            if (W1 == 1 && us < .2f && !rout && !hit && !seek) { if ((f.Bk += dt) > 2.2f + rn) { if (M0.Hyp(nx - f.Bx, nz - f.Bz) < .8f) { W1 = 0; V = 0; f.Ng = 3 + 6 * rn; } f.Bk = 0; f.Bx = nx; f.Bz = nz; } } else { f.Bk = 0; f.Bx = nx; f.Bz = nz; }
+            // 迈了两三步还在原地：前头挤满了，先站住，过几秒再试。卡在两座房子的夹缝里：自己单独寻一条路
+            if (W1 == 1 && !rout && !hit) { if ((f.Bk += dt) > 2.2f + rn) { if (M0.Hyp(nx - f.Bx, nz - f.Bz) < .8f) { if (f.Vk != 0) { f.Own = 3; f.Vt = 0; } else if (us < .2f && !seek) { W1 = 0; V = 0; f.Ng = 3 + 6 * rn; } } f.Bk = 0; f.Bx = nx; f.Bz = nz; } } else { f.Bk = 0; f.Bx = nx; f.Bz = nz; }
             f.Mo = (byte)W1; M.V[m] = V; M.X[m] = nx; M.Z[m] = nz; M.Dir[m] = dir;
             // 给画面看的动作、姿势、盾
             bool go = W1 == 1 && V > .3f, kn = !go && W1 == 0 && p.R == 0 && (sq || horseNear || kneelR); M.SetPose(m, low && !go ? u.Pinned ? Pose.Prone : Pose.Crouch : kn ? Pose.Crouch : Pose.Stand, t); if (M.Shield[m] > 0) M.ShAt[m] = rout ? ShieldAt.Slung : wall && !go ? ShieldAt.Locked : over && p.R > 0 && !go ? ShieldAt.Over : cs is Do.Throw or Do.Melee && t - M.HitT[m] < .35f ? ShieldAt.Away : ShieldAt.Front;
             if (cs == Do.Throw) continue; if (cs is Do.Aim or Do.Fire) { if (go && !ride) M.Set(m, Do.March, t); continue; } if (cs == Do.Melee && foe >= 0 && V < 1.2f && t - M.HitT[m] < 1.2f) continue;
             M.Set(m, go ? cav ? V > 7 ? u.Charge && !rout ? Do.Charge : Do.Gallop : V > 3.6f ? Do.Run : Do.March : V > 2.9f ? u.Charge && !rout ? Do.Charge : Do.Run : Do.March : W != null && M.Load[m] == 0 && !u.Spent && !rout && u.Engaged <= 0 && u.Speed < .3f && W1 == 0 ? Do.Reload : cav ? Do.Idle : kn ? Do.Kneel : guard ? Do.Guard : ready ? Do.Ready : Do.Idle, t);
         }
-        done: _mov = mov > 0; _dis = cnt > 0 ? dis / cnt : 0; _eng = eng > MathF.Max(2, cnt * .03f) || eng > 0 && eng >= cnt ? 1 : MathF.Max(0, _eng - dt * .7f); if (K.Sar) Mt = Math.Clamp(Mt + (_eng > 0 ? dt : -dt * .5f), 0, 30); if (rout) _eng = 0;
+        done: _mov = mov > 0; _dis = cnt > 0 ? dis / cnt : 0; _eng = eng > MathF.Max(2, cnt * .03f) || eng > 0 && eng >= cnt ? 1 : MathF.Max(0, _eng - dt * .7f); if (K.Sar) Mt = Math.Clamp(Mt + (_eng > 0 ? dt : -dt * .5f), 0, 30); if (rout) _eng = 0; else if (u.Still > 6 && _eng <= 0 && (_dis > (cav ? .8f : .5f) || jam > 0) && !gar && (tick + u.Id * 7) % 160 == 0) _asg |= 2;                               // 有人被同伴挡在外头进不来：整排挪一位，谁也不用横穿
     }
 
     // 离得最近的敌人。大象、战车从身边算起

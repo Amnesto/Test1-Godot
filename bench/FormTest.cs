@@ -11,14 +11,17 @@ namespace Era.Bench;
 // 阵列脑的测试。formtest [名字…]：shape march fire charge horse shield rout press house speed same；不写就全跑
 //   formtest kinds            每个兵种的装备和系数
 //   formtest cmp 文件.csv      calib duel 的结果按兵种大类汇总：网页版 → 新版
-public static class FormTest
+public static partial class FormTest
 {
     static string N(float v, string f = "0.##") => float.IsFinite(v) ? v.ToString(f, CultureInfo.InvariantCulture) : "—"; static string P(float v) => float.IsFinite(v) ? (v * 100).ToString("0", CultureInfo.InvariantCulture) : "—";
     public static int Run(string[] a)
     {
-        if (a.Length > 0 && a[0] == "kinds") return Kinds(); if (a.Length > 1 && a[0] == "cmp") return Cmp(a[1]); if (a[0] == "tune") return Tune(a); if (a.Length > 2 && a[0] == "duel") return Duel(a); if (a.Length > 1 && a[0] == "shots") return Shots(a[1], a.Length > 2 ? a[2].Split(',') : ["fr_line"], a.Length > 3 ? a[3].Split(',').Select(float.Parse).ToArray() : [30, 60, 90]);
-        return 0;
+        if (a.Length > 0 && a[0] == "kinds") return Kinds(); if (a.Length > 1 && a[0] == "cmp") return Cmp(a[1]); if (a[0] == "track") { _track = a; Marches(); return 0; } if (a[0] == "slots") return Slots(a); if (a[0] == "tune") return Tune(a); if (a.Length > 2 && a[0] == "duel") return Duel(a); if (a.Length > 1 && a[0] == "shots") return Shots(a[1], a.Length > 2 ? a[2].Split(',') : ["fr_line"], a.Length > 3 ? a[3].Split(',').Select(float.Parse).ToArray() : [30, 60, 90]);
+        string[] all = ["shape", "march", "fire", "charge", "horse", "rout", "press", "house", "same", "speed"]; foreach (var s in a.Length > 0 ? a : all) { Console.WriteLine("== " + s); switch (s) { case "shape": Shape(); break; case "march": Marches(); break; case "fire": Fire(); break; case "charge": Charge(); break; case "horse": Horse(); break; case "rout": Rout(); break; case "press": Press(); break; case "house": House(); break; case "same": Same(); break; case "speed": Speed(); break; default: Console.WriteLine("没有这一项"); _bad++; break; } }
+        Console.WriteLine(_bad == 0 ? "全部通过" : $"{_bad} 项没过"); return _bad;
     }
+    static int _bad; static void Ok(bool ok, string s) { Console.WriteLine((ok ? "  通过 " : "  失败 ") + s); if (!ok) _bad++; }
+
     // 平地上两队对面站着：甲朝 +z，乙朝 −z，隔 d 米（中心）
     static Battle Two(string a, string b, float d, int na = 0, int nb = 0, uint seed = 7, string map = "新奥尔良", float x = -100, float z = 0, Form fa = Form.Line, Form fb = Form.Line)
     {

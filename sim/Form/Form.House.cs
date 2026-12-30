@@ -44,7 +44,7 @@ public sealed partial class FormBrain
         var n = B.L.Now(h); if (n == null || Room(n) < U.N) return false; foreach (var e in B.Units) if (B.Foe(U, e) && e.Here && e.State == UState.Ok && B.M.In[e.O] == h) return false; var near = Nearest(); float a = near.E != null ? MathF.Atan2(near.E.X - n.H.X, near.E.Z - n.H.Z) : U.Dir; _hs ??= new byte[U.N0]; _be ??= new short[U.N0]; _rw ??= new RoomWalk[U.N0];
         Rooms.Garrison(B.L, h, MathF.Sin(a), MathF.Cos(a), U.N, i => B.Cover.S[i].Owner < 0, _bl); for (int k = 0, r = 0; _bl.Count < U.N; k++, r = (r + 1) % n.Nr) { Rooms.Spot(n, r, k / n.Nr, out float x, out float z); var q = B.Rng(U.Id, Use.House, k); x += (q.F() - .5f) * 1.2f; z += (q.F() - .5f) * 1.2f; _bl.Add(new Berth(x, z, n.P.Fl[n.P.Rm[r].F], a, r, -1)); } // 窗口不够的在屋当中等着补
         House = h; int c = 0; var M = B.M; for (int i = 0; i < U.N0; i++) { int m = U.O + i; if (M.Alive[m] != 1) continue; _be[i] = (short)c++; _hs[i] = 0; if (now) { var b = _bl[_be[i]]; M.X[m] = b.X; M.Z[m] = b.Z; M.Fl[m] = b.Fl; M.Y[m] = n.H.By + b.Fl; M.In[m] = (short)h; M.Rm[m] = (short)b.Room; M.Dir[m] = b.Dir; _hs[i] = 2; } }
-        U.Form = Form.Garrison; _sqz = null; U.X = n.H.X; U.Z = n.H.Z; U.Hw = n.H.W / 2; U.Hd = n.H.D / 2; _lx = float.NaN; _doors = true; if (!now) Msg($"{U.Name} 进了屋"); return true;
+        U.Form = Form.Garrison; _sqz = null; _thin = false; U.X = n.H.X; U.Z = n.H.Z; U.Hw = n.H.W / 2; U.Hd = n.H.D / 2; _lx = float.NaN; _doors = true; if (!now) Msg($"{U.Name} 进了屋"); return true;
     }
     void HouseOut(bool rout)
     {

@@ -37,7 +37,7 @@ sealed class FormField
 public sealed partial class FormBrain : Brain
 {
     // 每个兵的队列数据，下标是 人号 − U.O。Mo：0 站定 1 迈步走 2 小步向前 3 左侧步 4 右侧步 5 后退
-    struct Fm { public short S; public byte Mo, Vk, Hit, Chg; public float Wt, Tw, Ng, Dl, Jx, Jz, Spd, Vx, Vz, Bk, Bx, Bz; public int Vt; }
+    struct Fm { public short S; public byte Mo, Vk, Hit, Chg, Own; public float Wt, Tw, Ng, Dl, Jx, Jz, Spd, Vx, Vz, Bk, Bx, Bz; public int Vt; }
     struct Slot { public float A, B, Ang; public short R; }                              // 阵位：左 A 前 B，朝向相对全队，第几排
     readonly Fm[] F; Slot[] S = []; int SN; readonly KindPhys P; readonly Kind K; readonly WeaponDef W, Th; readonly FormField Q; readonly bool Bow, Gun, Jav;   // W 远射武器 Th 冲锋前掷的重标枪；Bow 弓弩（能抛射）Gun 火药枪 Jav 投枪
     readonly float Cas; readonly short _sab = -1;                                                       // _sab 枪骑兵贴身以后拔出来的刀
@@ -63,6 +63,12 @@ public sealed partial class FormBrain : Brain
     UnitSetup Spec() { var f = B.Fac[U.Fac].Units; for (int i = 0; i < f.Count; i++) if (f[i] == U) return B.Setup.Factions[U.Fac].Units[i]; return new UnitSetup(); }
     bool Legal(Form f) => f switch { Form.Line or Form.Column => true, Form.Square => U.Cls == Cls.Inf && !K.NoSq, Form.Skirm => U.Cls == Cls.Inf && K.Skirm > 0, _ => false };
 
+    // 每个人离自己的阵位多远（米）：平均、最大。给测试和画面用
+    public (float mean, float max) SlotErr() { float s = 0, x = 0; int n = 0; var (sn, cs) = MathF.SinCos(U.Dir); for (int i = 0; i < U.N0; i++) { int m = U.O + i, q = F[i].S; if (B.M.Alive[m] != 1 || q >= SN) continue; float d = M0.Hyp(U.X + cs * S[q].A + sn * S[q].B - B.M.X[m], U.Z - sn * S[q].A + cs * S[q].B - B.M.Z[m]); s += d; x = MathF.Max(x, d); n++; } return n > 0 ? (s / n, x) : (0, 0); }
+
+    public string Road() { if (_path == null) return "没有路线"; var s = $"第 {_pi}/{_path.Count} 段："; for (int i = _pi; i < Math.Min(_path.Count, _pi + 3); i++) s += $" ({_path[i].X:0},{_path[i].Z:0}){(_path[i].G != null ? $"[{_path[i].G.K} 宽{_path[i].G.Gap:0} 长{_path[i].G.L:0} {_path[i].End}]" : "")}"; return s + (_sqz != null ? " 收拢" : ""); }
+    public string Peek(int i) { ref var f = ref F[i]; int m = U.O + i, q = f.S; if (q >= SN) return ""; var (sn, cs) = MathF.SinCos(U.Dir); float dx = U.X + cs * S[q].A + sn * S[q].B - B.M.X[m], dz = U.Z - sn * S[q].A + cs * S[q].B - B.M.Z[m]; if (_snake && _tn > 0) { ref var k = ref _fr[Math.Min(_fr.Length - 1, q / Math.Max(1, U.Files))]; float o = S[q].B - k.Oz; dx = k.X + k.C * S[q].A + k.S * o - B.M.X[m]; dz = k.Z - k.S * S[q].A + k.C * o - B.M.Z[m]; } return $"{i} 位{q} 排{S[q].R} 位在({S[q].A:0.0},{S[q].B:0.0}) 差右{dx * cs - dz * sn:0.0} 前{dx * sn + dz * cs:0.0} 动{f.Mo} 等{f.Wt:0.0} 歇{f.Ng:0.0} 速{B.M.V[m]:0.0} 朝差{M0.Wrap(B.M.Dir[m] - U.Dir):0.0} {B.M.St[m]} 绕{f.Vk}{(f.Vk != 0 ? $"→({f.Vx - B.M.X[m]:0.0},{f.Vz - B.M.Z[m]:0.0})" : "")} 在({B.M.X[m]:0.0},{B.M.Z[m]:0.0}) 地{B.L.At(B.M.X[m], B.M.Z[m])}{(Q.Hz(B.M.X[m], B.M.Z[m]) ? " 近障碍" : "")} 位在({B.M.X[m] + dx:0},{B.M.Z[m] + dz:0})"; }
+
     // ---------- 命令 ----------
     public override bool Cmd(in Order o)
     {
@@ -79,7 +85,7 @@ public sealed partial class FormBrain : Brain
                     Leave(); var q = Order.Of(Ord.Attack); q.Target = e.Id; q.Charge = o.Charge; q.Run = o.Run; U.Order = q; U.Charge = o.Charge || U.Cls == Cls.Cav && !Shoots || U.Cls == Cls.Gen || U.Cls == Cls.Inf && !Shoots || Shoots && Useless(e); Kite = 0; U.Run = o.Run || U.Charge && U.Cls != Cls.Inf; _path = null; _ap = null; if (U.Form == Form.Square) Reform(Form.Column); return true;
                 }
             case Ord.Halt or Ord.Hold: Stop(); _path = null; U.Want = U.Dir; return true;
-            case Ord.Form: if (!Legal(o.Form) || U.Cls == Cls.Gen || Garr) { if (!(Garr && Legal(o.Form))) return false; Leave(); } if (_sqz != null) { _sqzF = o.Form; _sqzN = o.Files > 0 ? o.Files : DefFiles(o.Form); return true; } if (o.HasDir && U.Order.T == Ord.Hold) U.Want = M0.Wrap(o.Dir); Reform(o.Form, o.Files); return true;
+            case Ord.Form: if (!Legal(o.Form) || U.Cls == Cls.Gen || Garr) { if (!(Garr && Legal(o.Form))) return false; Leave(); } if (_sqz != null || _thin) { _sqzF = o.Form; _sqzN = o.Files > 0 ? o.Files : DefFiles(o.Form); return true; } if (o.HasDir && U.Order.T == Ord.Hold) U.Want = M0.Wrap(o.Dir); Reform(o.Form, o.Files); return true;
             case Ord.Garrison: return Billet(o);
             case Ord.Stance: if (o.V == (int)Pose.Prone && !U.Horse) { _down = !_down; return true; } return false;
             default: return false;
@@ -104,7 +110,7 @@ public sealed partial class FormBrain : Brain
         if (Th != null && (!u.Spent || ThT > 0)) Pilum(foe);
         float gx = float.NaN, gz = 0, gd = float.NaN, stop = 0; bool planned = false; if (o.T == Ord.Attack) Hunt(ref gx, ref gz, ref gd); else if (o.T is Ord.Move or Ord.Garrison && _path != null) { planned = true; March(ref gx, ref gz, ref gd); }
         o = u.Order; if (Garr) { u.Speed = 0; u.Still += dt; Pick(); Morale(); return; } if (HouseThink(ref gx, ref gz, ref gd)) { Pick(); Morale(); return; }
-        if (!float.IsNaN(gx)) { Crumb(); if (!planned) { if (Way(gx, gz, out float ax, out float az)) { gx = ax; gz = az; if (M0.Hyp(gx - u.X, gz - u.Z) > 3) gd = MathF.Atan2(gx - u.X, gz - u.Z); } } else Narrow(_path, _pi); } else if (_sqz != null) Narrow(null, 0);
+        if (!float.IsNaN(gx)) { Crumb(); if (!planned) { if (Way(gx, gz, out float ax, out float az)) { gx = ax; gz = az; if (M0.Hyp(gx - u.X, gz - u.Z) > 3) gd = MathF.Atan2(gx - u.X, gz - u.Z); } } else Narrow(_path, _pi); } else if (_sqz != null) Narrow(null, 0); if (u.Cls != Cls.Gen) Thin(planned && _path != null, foe.E != null ? foe.D : 999);
         if (u.Low) gx = float.NaN;                                          // 趴下了就走不动
         // 自动迎面：静止的步兵转向威胁
         if (float.IsNaN(gx) && float.IsNaN(gd))

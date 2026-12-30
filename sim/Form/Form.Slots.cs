@@ -103,11 +103,22 @@ public sealed partial class FormBrain
     void Narrow(List<NavWay> P, int i)
     {
         NavPass p = null; if (P != null && i < P.Count) { if (P[i].G != null) p = P[i].G; else if (i + 1 < P.Count && P[i + 1].G != null && P[i + 1].End == 1 && M0.Hyp(P[i].X - U.X, P[i].Z - U.Z) < 25) p = P[i + 1].G; }
-        if (p != null && _sqz == null && M0.Hyp(p.X - U.X, p.Z - U.Z) < p.L + 34 + U.Hd && U.Cls != Cls.Gen && !Garr && U.Engaged <= 0) { int F = Math.Max(3, p.Files(Sx)); if (U.Hw * 2 > MathF.Min(p.Gap, p.W) - .5f) { _sqzF = U.Form; _sqzN = U.Files; _sqz = p; U.Form = Form.Column; U.Files = U.Cls == Cls.Inf ? Math.Min(F, DefFiles(Form.Column)) : Math.Min(F, Math.Max(3, _sqzN)); U.Still = 0; Layout(); _asg |= 5; } }
+        if (p != null && _sqz == null && M0.Hyp(p.X - U.X, p.Z - U.Z) < p.L + 34 + U.Hd && U.Cls != Cls.Gen && !Garr && U.Engaged <= 0) { int F = Math.Max(3, p.Files(Sx)); if (U.Hw * 2 > MathF.Min(p.Gap, p.W) - .5f) { if (!_thin) { _sqzF = U.Form; _sqzN = U.Files; } _sqz = p; U.Form = Form.Column; U.Files = U.Cls == Cls.Inf ? Math.Min(F, DefFiles(Form.Column)) : Math.Min(F, Math.Max(3, _sqzN)); U.Still = 0; Layout(); _asg |= 5; } }
         if (_sqz != null && p != _sqz)
         {
-            var z = _sqz; float s = MathF.Abs(z.Along(U.X, U.Z)); if (p == null && (s > z.L + U.Hd + 3 || P == null && (U.Still > 3 || U.Engaged > 0) && s > z.L - 3)) { _sqz = null; U.Form = _sqzF is Form.Square or Form.Garrison ? Form.Line : _sqzF; U.Files = Math.Min(_sqzN, Math.Max(3, U.N)); Layout(); _asg |= 5; U.Dis = _dis = MathF.Max(U.Dis, 1); } else if (p != null) _sqz = p; // 一座桥接着一道门：不用展开
+            var z = _sqz; float s = MathF.Abs(z.Along(U.X, U.Z)); if (p == null && (s > z.L + U.Hd + 3 || P == null && (U.Still > 3 || U.Engaged > 0) && s > z.L - 3)) { _sqz = null; if (_thin) { U.Files = Math.Min(_thinN, DefFiles(Form.Column)); Layout(); _asg |= 5; return; } U.Form = _sqzF is Form.Square or Form.Garrison ? Form.Line : _sqzF; U.Files = Math.Min(_sqzN, Math.Max(3, U.N)); Layout(); _asg |= 5; U.Dis = _dis = MathF.Max(U.Dis, 1); } else if (p != null) _sqz = p; // 一座桥接着一道门：不用展开
         }
+    }
+
+    // 村子里、林间路上，横队两边都是墙：行军的时候先收成纵队，走到宽处再展开。眼前有敌人就不收
+    bool _thin; int _thinN;
+    void Thin(bool march, float foe)
+    {
+        if (!_thin && (!march || U.Form != Form.Line || U.Cls == Cls.Gen || _sqz != null || foe < 130 || B.Tick % 10 != U.Id % 10)) return; if (_thin && _sqz != null) return; float full = _thin ? _sqzN * Sx : U.Hw * 2, w = 99; bool open = !march || foe < 110 || U.Engaged > 0;
+        if (!open) { if (B.Tick % 10 != U.Id % 10) return; for (int i = _thin ? -2 : 1; i <= 4; i++) { At(i >= 0, MathF.Abs(i) * 9, out float x, out float z); w = MathF.Min(w, B.Nav.Width(Cl, x, z)); } open = _thin && w > MathF.Min(40, full * .8f); if (!_thin && w > full * .55f) return; }
+        if (_thin) { if (!open) return; _thin = false; U.Form = _sqzF is Form.Square or Form.Garrison ? Form.Line : _sqzF; U.Files = Math.Min(_sqzN, Math.Max(3, U.N)); }
+        else { _thin = true; _sqzF = U.Form; _sqzN = U.Files; U.Form = Form.Column; U.Files = _thinN = Math.Clamp((int)(w * .8f / Sx), 4, DefFiles(Form.Column)); }
+        U.Still = 0; Layout(); _asg |= 5; U.Dis = _dis = MathF.Max(U.Dis, 1);
     }
 
     // ---- 脚下是什么：正面五处取样 ----

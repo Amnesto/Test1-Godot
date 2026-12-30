@@ -51,7 +51,7 @@ public sealed partial class FormBrain
     void Free() { if (Fort >= 0) { if (Q.FortU[Fort] == U) Q.FortU[Fort] = null; Fort = -1; } House = -1; }
     void Break()
     {
-        var u = U; if (House >= 0) HouseOut(true); Free(); _sqz = null; _path = _ap = null; _rq = 0; _down = u.Low = u.Pinned = false; u.State = UState.Rout; u.RoutT = 0; if (u.Cls == Cls.Inf && u.Form != Form.Skirm || u.Form == Form.Garrison) u.Form = K.Skirm > 0 ? Form.Skirm : Form.Column; u.Order = Order.Of(Ord.Hold); u.Charge = false; u.Run = true; u.Tgt = null; u.CanFire = _can = false; ChT = ThT = Kite = 0; u.Morale = MathF.Max(0, u.Morale); u.Engaged = _eng = 0;
+        var u = U; if (House >= 0) HouseOut(true); Free(); _sqz = null; _thin = false; _path = _ap = null; _rq = 0; _down = u.Low = u.Pinned = false; u.State = UState.Rout; u.RoutT = 0; if (u.Cls == Cls.Inf && u.Form != Form.Skirm || u.Form == Form.Garrison) u.Form = K.Skirm > 0 ? Form.Skirm : Form.Column; u.Order = Order.Of(Ord.Hold); u.Charge = false; u.Run = true; u.Tgt = null; u.CanFire = _can = false; ChT = ThT = Kite = 0; u.Morale = MathF.Max(0, u.Morale); u.Engaged = _eng = 0;
         foreach (var f in B.Units) { if (f == u || f.State != UState.Ok || !f.Here) continue; float d = M0.Hyp(f.X - u.X, f.Z - u.Z); if (!B.Foe(u, f)) { if (d < 100) f.Brain.OnBreakFriend(u); } else if (d < 130) f.Morale = MathF.Min(f.MoraleMax, f.Morale + 4); }
         for (int i = 0; i < u.N0; i++) { var r = B.Rng(u.O + i, Use.Rout); F[i].Spd = .82f + .36f * r.F(); F[i].Mo = 1; if (B.M.St[u.O + i] is Do.Aim or Do.Fire or Do.Throw or Do.Melee) B.M.Set(u.O + i, Do.Run, B.T); } B.Say(new Ev { T = EvT.Break, P = new(u.X, B.L.Y(u.X, u.Z), u.Z), A = u.Id, Fac = u.Fac }); Msg($"{u.Name} 溃退", true);
     }
