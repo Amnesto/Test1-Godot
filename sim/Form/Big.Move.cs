@@ -101,7 +101,10 @@ public sealed partial class BigBrain
             else if (u.Speed > .25f)
             {
                 float vx = s * u.Speed + .35f * dx, vz = c * u.Speed + .35f * dz;
-                h0 = MathF.Atan2(vx, vz); q = MathF.Min(Top, M0.Hyp(vx, vz));
+                // 超前不远时收缰等车位追上。反向追车位会让退出接战的车重新驶入人群。
+                float forward = vx * s + vz * c;
+                if (!_ele && forward < .25f * u.Speed && d < 9) { h0 = u.Dir; q = MathF.Max(0, forward); }
+                else { h0 = MathF.Atan2(vx, vz); q = MathF.Min(Top, M0.Hyp(vx, vz)); }
             }
             else if (d > (m.V[i] > .25f ? 1.1f : _ele ? 2.6f : 3.2f))
             {

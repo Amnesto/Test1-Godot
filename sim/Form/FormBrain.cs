@@ -112,7 +112,7 @@ public sealed partial class FormBrain : Brain
         if (U.State == UState.Rout) { Flee(); if (U.State == UState.Rout) Morale(); return; }
         var foe = Nearest(); var u = U; var o = u.Order;
         // 骑射手站着也不会傻等：被人扑上来就自己拉开
-        if (u.HorseArcher && Shoots && o.T == Ord.Hold && u.Will && foe.E != null && foe.L && foe.E.Cls != Cls.Art && foe.E.State == UState.Ok && u.Engaged <= 0 && foe.D < (foe.E.Horse && foe.E.Speed > 3 ? 110 : 38) * (Jav ? .55f : 1)) { var q = Order.Of(Ord.Attack); q.Target = foe.E.Id; u.Order = o = q; u.Charge = false; Kite = 0; }
+        if (u.HorseArcher && Shoots && o.T == Ord.Hold && u.Will && foe.E != null && foe.L && foe.E.Cls != Cls.Art && foe.E.State == UState.Ok && u.Engaged <= 0 && foe.D < (BigBrain.FastMount(foe.E) ? 110 : 38) * (Jav ? .55f : 1)) { var q = Order.Of(Ord.Attack); q.Target = foe.E.Id; u.Order = o = q; u.Charge = false; Kite = 0; }
         if (Th != null && (!u.Spent || ThT > 0)) Pilum(foe);
         float gx = float.NaN, gz = 0, gd = float.NaN, stop = 0; bool planned = false; if (o.T == Ord.Attack) Hunt(ref gx, ref gz, ref gd); else if (o.T is Ord.Move or Ord.Garrison && _path != null) { planned = true; March(ref gx, ref gz, ref gd); }
         o = u.Order; if (Garr) { u.Speed = 0; u.Still += dt; Pick(); Morale(); return; } if (HouseThink(ref gx, ref gz, ref gd)) { Pick(); Morale(); return; }

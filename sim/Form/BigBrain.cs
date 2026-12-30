@@ -19,6 +19,8 @@ public sealed partial class BigBrain : Brain, ISystem
     Kind K => U.K;
     float Span => _ele ? 7 : 5.4f;
     bool Shoots => _weapon != null && K.Range > 0 && !U.Spent;
+    // 网页版骑射回避用的 hs 包括马拉战车。这里的 Horse 只指骑马的人。
+    internal static bool FastMount(Unit e) => (e.Horse || e.Big == BigK.Chariot) && e.Speed > 3;
     int _files, _shocked = -1;
     float _through, _tx, _tz, _kite, _kiteNext, _away;
     List<NavWay> _path;
@@ -101,7 +103,9 @@ public sealed partial class BigBrain : Brain, ISystem
         var u = U;
         u.Recent = MathF.Max(0, u.Recent - C.DT * 2); u.Sup = MathF.Max(0, u.Sup - 4 * C.DT);
         u.Shock = MathF.Max(0, u.Shock - 5 * C.DT);
-        u.Fat = M0.Clamp01(u.Fat + C.DT * (u.Speed > 4 ? .006f : u.Engaged > 0 ? .003f : u.Speed < .3f ? -.006f : -.001f));
+        // 拉开距离时按马队快步行军消耗体力，冲锋和溃逃仍用疾驰消耗。
+        float running = !_ele && u.Run && !u.Charge && u.State == UState.Ok ? .0035f : .006f;
+        u.Fat = M0.Clamp01(u.Fat + C.DT * (u.Speed > 4 ? running : u.Engaged > 0 ? .003f : u.Speed < .3f ? -.006f : -.001f));
         if (u.State == UState.Ok && u.Morale < 14) Break();
         if (u.State == UState.Rout) { Flee(); return; }
         if (u.Recent <= 0 && u.Engaged <= 0 && u.Sup < 20) u.Morale = MathF.Min(u.MoraleMax, u.Morale + C.DT * .2f);
@@ -109,7 +113,7 @@ public sealed partial class BigBrain : Brain, ISystem
             foreach (var c in u.Near)
             {
                 if (!c.L || !c.E.Fights || c.E.Cls is Cls.Art or Cls.Air || !B.Foe(u, c.E)) continue;
-                if (c.D < (c.E.Horse && c.E.Speed > 3 ? 110 : 38) * (K.Jn > 0 ? .55f : 1) * 1.3f) Cmd(Order.Attack(c.E.Id));
+                if (c.D < (FastMount(c.E) ? 110 : 38) * (K.Jn > 0 ? .55f : 1) * 1.3f) Cmd(Order.Attack(c.E.Id));
                 break;
             }
         if (u.Order.T == Ord.Attack && !B.Units[u.Order.Target].Here && _through <= 0) Stop();
@@ -163,7 +167,7 @@ public sealed partial class BigBrain : Brain, ISystem
         bool seen = (e.SeenBy & (1u << u.Fac)) != 0;
         if (u.HorseArcher && seen && e.Fights && e.Cls != Cls.Art)
         {
-            bool horse = e.Horse && e.Speed > 3;
+            bool horse = FastMount(e);
             float near = horse ? 115 * (K.Jn > 0 ? .55f : 1) : (e.Speed > 3 ? 62 : 44) * 1.35f * (K.Jn > 0 ? .45f : 1);
             if (B.T >= _kite && d < near + e.Hd && (horse || B.T >= _kiteNext))
             {
@@ -198,6 +202,8 @@ public sealed partial class BigBrain : Brain, ISystem
         if (e.Pike && side < 1.05f) p *= _ele ? .75f : .3f;
         else if (FormBrain.SWall(e) && side < 1.05f) p *= .4f;
         if (!_ele && e.K.Acav && side < 1.05f) p *= .6f;
+        // 骑射手或弓车已经主动拉开距离，受冲锋的威慑较小。
+        if (!_ele && (e.Brain is BigBrain b && b._kite > B.T || e.Brain is FormBrain fb && fb.Kite > 0)) p *= .2f;
         if (!_ele && e.Brain is FormBrain f) f.Scare = 3;
         e.Dm(Why.Charge, p); e.Shock += p;
         B.Say(new Ev { T = EvT.Charge, P = new(U.X, B.L.Y(U.X, U.Z), U.Z), A = U.Id, B = e.Id, F = p, Fac = U.Fac });

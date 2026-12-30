@@ -30,7 +30,7 @@ public sealed partial class FormBrain
         float k = Jav ? .45f : 1; bool ha = u.HorseArcher, sk = u.Form == Form.Skirm;
         if (ha || sk)
         {   // 骑射：贴到射程里绕着射，对方扑上来就拉开，边跑边回身射。散兵：对方步兵冲过来就往后跑一段，转身再打
-            bool foot = e.State == UState.Ok && e.Cls != Cls.Art && e.Veh == null, chase = foot && e.Horse && e.Speed > 3; if (Kite > 0) Kite -= dt;
+            bool foot = e.State == UState.Ok && e.Cls != Cls.Art && e.Veh == null, chase = foot && BigBrain.FastMount(e); if (Kite > 0) Kite -= dt;
             else if (ha ? d < (chase ? 115 * (Jav ? .55f : 1) : foot ? (e.Speed > 3 ? 62 : 44) * k : 0) + e.Hd && (chase || t > _kT) : foot && !e.Horse && e.Speed > 1.2f && d < 26 + e.Hd && t > _kT && MathF.Abs(M0.Wrap(gd + C.PI - e.Dir)) < .9f) { Kite = ha ? 5.5f : 4.5f; _kT = t + (ha ? 9 : 14); _kd = MathF.Atan2(u.X - ex, u.Z - ez) + (B.Rng(u.Id, Use.Think, 3).F() - .5f) * .7f; }
             if (Kite > 0) { gx = Math.Clamp(u.X + MathF.Sin(_kd) * 40, -585, 585); gz = Math.Clamp(u.Z + MathF.Cos(_kd) * 40, -590, 590); gd = _kd; u.Run = true; return; }
             if (ha) { if (!los || d > K.Range * .72f + (u.Still > 1 ? 16 : 0)) { gx = ex; gz = ez; u.Run = true; } else u.Run = false; return; } u.Run = u.Order.Run;

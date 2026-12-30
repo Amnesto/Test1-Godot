@@ -83,6 +83,49 @@ public static partial class GunTest
             new VehTest.Who(a, 0, -100, 60, C.PI, Form: Form.Line),
             new VehTest.Who(b, 1, -100, -60, 0, Form: Form.Line));
 
+        // 来车尚在百米外时，骑射队和弓车都应该能判断出冲势。停着的车不会逼它们后撤。
+        foreach (string kind in new[] { "nv_hac", "nv_ch" })
+        {
+            var b = Pair("el_ch", kind); var u = b.Units[0]; var e = b.Units[1];
+            RunFor(b, 1); bool held = e.Order.T == Ord.Hold;
+            b.Cmd(u, Order.Attack(e.Id, true, true)); float gap = 0;
+            RunFor(b, 8, () =>
+            {
+                if (gap == 0 && e.Order.T == Ord.Attack && e.Run) gap = M0.Hyp(u.X - e.X, u.Z - e.Z);
+            });
+            Check(held && gap > 80 && e.Z < -70 && !e.Charge, $"{kind} 在相距 {gap:0} 米时开始躲开疾驰的战车，未被静止车逼退");
+        }
+        {
+            // 两队都背对冲锋来向，排除侧后受袭的额外威慑差异。
+            static float Scare(bool evade)
+            {
+                var b = VehTest.Mk("新奥尔良", 1020, new VehTest.Who("nv_hac", 0, -100, 15, 0, Form: Form.Line),
+                    new VehTest.Who("el_ch", 1, -100, -15, 0, Form: Form.Line));
+                var e = b.Units[0]; e.Will = evade;
+                if (evade) b.Cmd(e, Order.Attack(1));
+                b.Cmd(b.Units[1], Order.Attack(e.Id, true, true)); b.Step();
+                return b.Events.FirstOrDefault(v => v.T == EvT.Charge && v.A == 1).F;
+            }
+            float waiting = Scare(false), evading = Scare(true);
+            Check(waiting > 0 && MathF.Abs(evading / waiting - .2f) < .001f,
+                $"战车冲锋对原地等待和主动回避的骑射手分别造成 {waiting:0.00} / {evading:0.00} 点威慑");
+        }
+        {
+            // 行军中车位落在身后。车应稍等，不该转过头去追自己的队伍。
+            var b = Pair("el_ch", "nv_spr"); var u = b.Units[0]; u.Will = false;
+            b.M.Z[u.O] -= 8; b.Cmd(u, Order.Move(u.X, u.Z - 90)); RunFor(b, 1);
+            Check(MathF.Abs(M0.Wrap(b.M.Dir[u.O] - u.Dir)) < .1f && b.M.V[u.O] < .5f,
+                "领先队列的战车收步等候，车头仍朝向行军方向");
+        }
+        {
+            var b = Pair("el_ch", "nv_spr"); var u = b.Units[0];
+            b.Cmd(u, Order.Move(u.X, u.Z - 90, true)); RunFor(b, 1);
+            float f = u.Fat; RunFor(b, 1); float run = u.Fat - f;
+            b.Cmd(u, Order.Attack(1, true, true)); RunFor(b, 1);
+            f = u.Fat; RunFor(b, 1); float charge = u.Fat - f;
+            Check(MathF.Abs(run - .0035f) < .00001f && charge > run,
+                $"战车每秒体耗，快步行军 {run:0.0000}，冲锋 {charge:0.0000}");
+        }
         // 步兵来追。看每辆车有没有真正驶离，不能只看编队中心是否后撤。
         {
             var b = Pair("ht_mes", "eg_ch"); var e = b.Units[0]; var u = b.Units[1];
