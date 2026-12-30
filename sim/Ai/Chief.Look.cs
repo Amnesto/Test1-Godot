@@ -72,7 +72,7 @@ public sealed partial class Chief
 
     // ---- 正面 ----
     float _zf, _mx, _cx, _gap = 9e9f, _close = 9e9f, _eA, _eL, _eW = 120, _eX, _eZ, _lead;                 // 前沿纵深、横向中心、一开始的横向中心；离正面敌人多远；任意两支之间最近多远；对手重心（纵、横、半宽、地图坐标）；比对手强多少
-    readonly List<float> _srt = [];
+    readonly List<float> _srt = []; readonly List<Unit> _able = [];                                       // 还走得动的步兵：吓瘫了的不算在前沿里，不然全队都等着他们
     float Mid(List<Unit> l, float q, Q f = Q.None) { _srt.Clear(); foreach (var u in l) if (Is(u, f)) _srt.Add(-Al(u)); if (_srt.Count == 0) return 0; _srt.Sort(); return -_srt[Math.Min(_srt.Count - 1, (int)(_srt.Count * q))]; }
     void Front()
     {
@@ -98,7 +98,7 @@ public sealed partial class Chief
     void Lines()
     {
         if (_old) { int F0 = 0; foreach (var u in I) if (u.Form != Form.Garrison && _a[u.Id].J is Job.Line or Job.Skirm) F0++; _zf = F0 > 0 ? MidOf(1) : MidOf(I.Count > 0 ? 2 : 3); }
-        else { _zf = Mid(I.Count > 0 ? I : M, .3f); _zm = Mid(I.Count > 0 ? I : M, .5f); }
+        else { _able.Clear(); foreach (var u in I) if (u.Morale >= 36 && !u.K.Snp && !u.K.FoeV) _able.Add(u); if (_able.Count == 0) foreach (var u in I.Count > 0 ? I : M) if (I.Count > 0 || u.K.Mg || u.Cls == Cls.Veh) _able.Add(u); var l = _able.Count > 0 ? _able : M; _zf = Mid(l, .3f); _zm = Mid(l, .5f); }
     }
     // 前沿：正在前头的步兵的中位数；同时算横向的平均。how 1 前线和散兵 2 全部步兵 3 全部
     float MidOf(int how) { _srt.Clear(); float s = 0; foreach (var u in how == 3 ? M : I) { if (u.Form == Form.Garrison && how != 3 || how == 1 && _a[u.Id].J is not (Job.Line or Job.Skirm)) continue; _srt.Add(-Al(u)); s += La(u); } if (_srt.Count == 0) return _zf; _mx = s / _srt.Count; _srt.Sort(); return -_srt[_srt.Count >> 1]; }
@@ -118,7 +118,9 @@ public sealed partial class Chief
     // u 站在 (x,z)，_hot 里的敌人每秒能放倒它几成。看不见的只算一点点；林子里打个对折
     float Heat(Unit u, float x, float z, float tall = 1.4f)
     {
-        float s = 0, y = L.D.Bare(x, z) + tall; foreach (var e in _hot) { float d = MathF.Max(12, D(e, x, z)), r = Lo.Rate(e, u, d); if (r < 1e-5f) continue; if (d > 40 && !L.LosY(e.X, e.Z, L.D.Bare(e.X, e.Z) + (e.Cls == Cls.Veh ? 2.2f : 1.4f), x, z, y)) r *= .05f; s += r; } int c = L.At(x, z); return c == 1 ? s * .4f : c is 2 or 11 or 15 ? s * .7f : s;
+        // 还没看见敌人：估计他们就在自己的阵地上，望得见那一带的地方不保险
+        float s = 0, y = L.D.Bare(x, z) + tall; if (!_seen) for (int i = -1; i <= 1; i++) { float gx = _eX + Rx * _eW * .7f * i, gz = _eZ + Rz * _eW * .7f * i; if (M0.Hyp(gx - x, gz - z) < 700 && L.LosY(gx, gz, L.D.Bare(gx, gz) + 1.6f, x, z, y)) s += 5e-4f; }
+        foreach (var e in _hot) { float d = MathF.Max(12, D(e, x, z)), r = Lo.Rate(e, u, d); if (r < 1e-5f) continue; if (d > 40 && !L.LosY(e.X, e.Z, L.D.Bare(e.X, e.Z) + (e.Cls == Cls.Veh ? 2.2f : 1.4f), x, z, y)) r *= .05f; s += r; } int c = L.At(x, z); return c == 1 ? s * .4f : c is 2 or 11 or 15 ? s * .7f : s;
     }
     NavC Nc(Unit u) => u.Cls == Cls.Veh ? u.K.Vh != null && B.Db.Veh.TryGetValue(u.K.Vh, out var v) ? v.Whl ? NavC.Wheel : v.Tr > 2.6f ? NavC.TankBig : NavC.Tank : NavC.Tank : u.Big == BigK.Elephant ? NavC.Elephant : u.Big == BigK.Chariot ? NavC.Chariot : u.Horse ? NavC.Horse : u.Cls == Cls.Art && !(u.K.Mg || u.K.Mo) ? u.K.Modern ? NavC.Push : NavC.Gun : u.Form is Form.Skirm or Form.Loose ? NavC.Skirm : NavC.Foot;
     // 自己人挡着枪口：从 (x,z) 打 e，中间有没有自己这一队的人

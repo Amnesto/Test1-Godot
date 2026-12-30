@@ -27,7 +27,7 @@ public sealed partial class Chief
     {
         float mine = 0, gun = 0, egun = 0, sh = 0, esh = 0, fp = 0, efp = 0, all = 0, ha = 0; bool art = false; foreach (var u in M) { float w = Lore.Worth(u); if (u.Cls == Cls.Gen) continue; mine += w; if (u.Cls == Cls.Art) { gun += w; art = true; } if (Foot(u) && u.K.Proj != null) sh += w * Sq(u.K.Range / 125); if (u.K.Range > 0) fp += w; if (u.HorseArcher) ha += w; }
         foreach (var e in E) { float w = Lore.Worth(e); if (e.Cls == Cls.Gen || _foe >= 0 && e.Fac != _foe) continue; all += w; if (e.Cls == Cls.Art) egun += w; if (Foot(e) && e.K.Proj != null) esh += w * Sq(e.K.Range / 125); if (e.K.Range > 0) efp += w; } float un = mine > 0 ? M0.Clamp01(1 - all / mine) : 0; egun += un * gun; esh += un * sh; efp += un * fp; float tot = all + un * mine;
-        float d = gun - egun; _wait = art && d > 350 ? 130 : art && d >= 0 ? 55 : 18; if (sh > 1500 && sh > esh * 1.5f) _wait = MathF.Max(_wait, 150); if (fp > .35f * mine && efp < .08f * tot) _wait = MathF.Max(_wait, 420); _har = ha > .22f * mine && esh < ha * .62f; if (_har) _wait = MathF.Max(_wait, 190); Weigh();
+        float d = gun - egun; _wait = art && d > 350 ? 130 : art && d >= 0 ? 55 : 18; if (Hard && X('p') && d >= -150) _wait += 45; if (Easy) _wait = 12; if (sh > 1500 && sh > esh * 1.5f) _wait = MathF.Max(_wait, 150); if (fp > .35f * mine && efp < .08f * tot) _wait = MathF.Max(_wait, 420); _har = ha > .22f * mine && esh < ha * .62f; if (_har) _wait = MathF.Max(_wait, 190); Weigh();
     }
     static float Sq(float v) => v * v;
 
@@ -38,12 +38,12 @@ public sealed partial class Chief
         else if (_role == Role.Meet)
         {
             if (_mode == Mode.Hold) { if ((T > _wait && (_close > 170 || T > _wait + 70 || _lead < -.05f) || _bored || Late > .3f) && !Patient()) _mode = Mode.Adv; }
-            else if (_seen && _lead > .12f && _close < 150 && T < 600 && Late <= 0 && !_bored && Comes()) { _mode = Mode.Hold; _wait = T + 60; }                                              // 占着上风，对方又自己送上来：站住打
+            else if (!Easy && _seen && _lead > (Hard ? -.05f : .12f) && _close < (Hard ? 220 : 150) && T < 600 && Late <= 0 && !_bored && Comes()) { _mode = Mode.Hold; _wait = T + 60; }                                              // 占着上风，对方又自己送上来：站住打
             else if (Patient()) { _mode = Mode.Hold; _wait = T + 5; foreach (var u in M) if (!(u.Near.Count > 0 && u.Near[0].D < 250)) { var a = _a[u.Id]; a.Hx = u.X; a.Hz = u.Z; a.Set = true; } }
         }
         else { if (_close < 118) _cmT = T + 22; _mode = T < _cmT ? Mode.Adv : Mode.Hold; }                    // 守方：站住等，敌人贴上来就反击一阵
         _lost = _pt != null && _role == Role.Def && (!B.Same(_pt.Owner, F.I) || _pt.Cap > .2f); if (_dash) { Dash(); return; }
-        foreach (var u in M) { if (_lazy > 0 && u.Engaged <= 0 && R01() < _lazy) continue; if (Foot(u)) Inf(u); else if (u.Cls == Cls.Cav) Cav(u); else if (u.Cls == Cls.Art) Art(u); else Boss(u); }
+        foreach (var u in M) { if (Dull(u)) continue; if (Foot(u)) Inf(u); else if (u.Cls == Cls.Cav) Cav(u); else if (u.Cls == Cls.Art) Art(u); else Boss(u); }
     }
     bool Comes() { foreach (var e in E) if (Is(e, Q.Body | Q.Foot) && e.Speed > .5f) return true; return false; }
 
@@ -83,7 +83,7 @@ public sealed partial class Chief
             bool slow = c.Big == BigK.Elephant ? cd < 16 + c.Hd : c.Speed < 2.6f && cd < 34; if (slow && a.Cd <= 0 && u.Morale > 30) { Hit(u, c); a.Cd = 24; return; }
             if (cd < 95) { if (u.Form == Form.Column) Shape(u, Form.Line); if (u.Order.T != Ord.Hold && !(u.Charge && u.Order.Target >= 0 && D(B.Units[u.Order.Target], u) < 40)) Halt(u); u.Want = To(u, c); return; }
         }
-        if (u.Engaged > 0 && u.Charge) return; var n = Foe1(u, Q.Fight, out float nd); var v = See(u, false, out float vd); float hard = u.K.NoSq ? -14 : u.K.Atk > 1.3f ? 14 : 0;
+        if (u.Engaged > 0 && u.Charge || Save(u)) return; var n = Foe1(u, Q.Fight, out float nd); var v = See(u, false, out float vd); float hard = u.K.NoSq ? -14 : u.K.Atk > 1.3f ? 14 : 0;
         // 白刃：对方动摇就上；高地兵、老近卫更敢上
         if (!mel && n != null && nd < 78 && Foot(n) && n.Form != Form.Garrison && u.Fat < .6f && a.Cd <= 0 && n.Morale < 44 + hard && u.Morale > n.Morale + 12 - hard * .7f) { Hit(u, n); a.Cd = 25; return; }
         if (n != null && nd < 62 && n.Cls == Cls.Art && a.Cd <= 0) { Hit(u, n); a.Cd = 20; return; } if (u.Charge && a.Cd < 8) Halt(u); if (u.Charge) return;
@@ -116,7 +116,7 @@ public sealed partial class Chief
     // 没有枪的步兵：长枪慢慢推过去，刀盾手跑着扑过去
     bool Fray(Unit u)
     {
-        var a = _a[u.Id]; bool pk = u.Pike || u.Spear, hot = u.Recent > 6, hold = _mode == Mode.Hold; Unit e = null; float bs = 1e9f, d = 0; foreach (var q in E) { if (!Is(q, Q.Body)) continue; float w = D(q, u); if (w > 400) continue; float s = w + Claims(q, u) * 30; if (s < bs) { bs = s; e = q; d = w; } } if (e == null) { a.Hold = 0; return false; }
+        var a = _a[u.Id]; bool pk = u.Pike || u.Spear, hot = u.Recent > 6, hold = _mode == Mode.Hold; Unit e = null; float bs = 1e9f, d = 0; foreach (var q in E) { if (!Is(q, Q.Body)) continue; float w = D(q, u); if (w > 400) continue; float s = w + Claims(q, u) * 30 - (Hard ? 45 * Cl(Edge(u, q) - 1, -1, 1) : 0); if (s < bs) { bs = s; e = q; d = w; } } if (e == null) { a.Hold = 0; return false; }
         float R = a.Horn != 0 || !pk && Far(e.K) ? MathF.Max(112, e.K.Range * .8f) : hold ? pk ? 50 : 78 : pk ? 92 : 112; if (e.K.Modern) R = MathF.Max(R, 130); if (hold && u.Spear && Walled(u) && !(e.K.Range > 0)) { a.Hold = 0; return false; } if (d > R && !(hot && d < 135)) { a.Hold = 0; return false; } a.Hold++;
         bool alone = true; foreach (var m in _ln) if (m.K.Range > 0 && _a[m.Id].J == Job.Line) alone = false; bool go = !pk || hold || d < 58 || hot || a.Hold > 14 || e.Morale < 66 || e.Cls == Cls.Art || alone;
         if (go && a.Cd <= 0 && u.Morale > 26 && (!pk || e.Pike || u.Fat < .85f)) { if (u.Form == Form.Column) Shape(u, Form.Line); Hit(u, e, !pk || d < 42); a.Cd = pk ? 46 : 40; a.Hold = 0; return true; } if (!hold && u.Order.T == Ord.Move) Halt(u); return !hold;
@@ -128,7 +128,7 @@ public sealed partial class Chief
         var a = _a[u.Id]; if (a.J == Job.Reserve && Gap(out var g, true)) { a.J = Job.Line; a.Hx = g.Hx; a.Hz = g.Hz; } if (_role == Role.Meet && !a.Set) { a.Set = true; a.Hx = u.X; a.Hz = u.Z; a.Hd = _fd; }
         if (v != null && vd < (Far(u.K) ? u.K.Range * .92f : MathF.Max(92, u.K.Proj != null ? u.K.Range * .85f : 0)))
         {
-            if (u.Form != Form.Line) Shape(u, Form.Line); if (u.Order.T == Ord.Move) Halt(u);
+            if (u.Form != Form.Line) Shape(u, Form.Line); if (u.Order.T == Ord.Move) Halt(u); Focus(u);
             if (_role == Role.Def && vd < 80 && Foot(v) && v.Form != Form.Garrison && a.Cd <= 0 && u.Morale > 58 && u.Fat < .5f && ++a.Hold > 30 && v.Morale < 58 && u.Morale > v.Morale + 8) { Hit(u, v); a.Cd = 30; a.Hold = 0; } return;    // 守方对射占了上风，也敢反冲
         }
         // 自己面前没人，友邻在挨打：靠过去打侧射
@@ -138,21 +138,21 @@ public sealed partial class Chief
     // 攻：纵队推进，进入射程展开成横队，对射一阵再冲
     void Push(Unit u, Unit n, float nd, Unit v, float vd)
     {
-        var a = _a[u.Id]; a.Set = false; bool late = Late > .5f || _bored; if (a.J == Job.Reserve) { bool line = false; foreach (var m in _ln) line |= _a[m.Id].J == Job.Line; if (Gap(out _, false) || _close < 110 && T > _wait + (_k > 1 ? 70 : 120) || !line || late) a.J = Job.Line; else { float z = _zf - 85; if (z - Al(u) > 12) Go(u, Px(z, a.Lane), Pz(z, a.Lane), _fd, false); return; } }
+        var a = _a[u.Id]; a.Set = false; bool late = Late > .5f || _bored; if (Easy && T < _wait + a.Late && _role != Role.Def) return; if (a.J == Job.Reserve) { bool line = false; foreach (var m in _ln) line |= _a[m.Id].J == Job.Line; if (Gap(out _, false) || _close < 110 && T > _wait + (_k > 1 ? 70 : 120) || !line || late) a.J = Job.Line; else { float z = _zf - 85; if (z - Al(u) > 12) Go(u, Px(z, a.Lane), Pz(z, a.Lane), _fd, false); return; } }
         if (_role == Role.Att && _pt?.Fort >= 0 && _pt.Unit >= 0 && B.Units[_pt.Unit] is var g && B.Foe(F.I, g.Fac) && a.J == Job.Line && Rank(u, _pt.X, _pt.Z, true) < 3 && !(v != null && vd < 80)) { Storm(u, g, _pt.Fort); return; }
         bool far = Far(u.K); float fr = far ? u.K.Range * .86f : 118; if (v != null && vd < fr)
         {
             if (u.Form != Form.Line && vd < fr - 6) { Halt(u); Shape(u, Form.Line); u.Want = To(u, v); a.Hold = 0; return; }
             if (u.Form == Form.Line)
             {
-                a.Hold++; if (u.Order.T == Ord.Move) Halt(u); if (vd > (far ? u.K.Range * .64f : 90) && a.Hold > 8 && u.Order.T == Ord.Hold && u.Dis < 1.2f) Shoot(u, v); int q = u.K.Atk > 1.3f ? 26 : late ? 40 : 75;
+                a.Hold++; if (u.Order.T == Ord.Move) Halt(u); Focus(u); if (!u.K.NoSq && Foot(v) && vd < 95 && a.Cd <= 0 && u.Fat < .6f && u.Morale > 45 && (Hard && X('e') ? a.Hold > 4 && Edge(u, v) > 1.5f : Easy && R01() < .02f)) { Hit(u, v); a.Cd = 30; return; } if (vd > (far ? u.K.Range * .64f : 90) && a.Hold > 8 && u.Order.T == Ord.Hold && u.Dis < 1.2f) Shoot(u, v); int q = u.K.Atk > 1.3f ? 26 : late ? 40 : 75;
                 if (!u.K.NoSq && Foot(v) && a.Hold > q && u.Morale > 50 && v.Morale < (q < 50 ? 84 : 62) && vd < 150 && a.Cd <= 0) { Hit(u, v); a.Cd = 30; a.Hold = q >> 1; }
             }
             return;
         }
-        a.Hold = 0; if (u.Order.T == Ord.Attack) return; if (u.Form == Form.Line && !_deep && !(n != null && nd < 150)) Shape(u, Form.Column); if (Al(u) > _zf + 45 && _gap > 60 && u.Order.T == Ord.Move && (n == null || nd > 150)) { Halt(u); return; }  // 别一个营单独冲在前面
+        a.Hold = 0; if (u.Order.T == Ord.Attack) return; if (u.Form == Form.Line && !_deep && !(n != null && nd < 150)) Shape(u, Form.Column); if (!Easy && Al(u) > _zf + (Hard ? 28 : 45) && _gap > 60 && u.Order.T == Ord.Move && (n == null || nd > 150)) { Halt(u); return; }  // 别一个营单独冲在前面
         if (a.Horn != 0 && E.Count > 0) { float x = _eL + a.Horn * (_eW + 95), up = _eA - Al(u); if (MathF.Abs(La(u) - x) > 40 && up > -20) { float z = _eA - 20; Go(u, Px(z, x), Pz(z, x), MathF.Atan2(Px(z, x) - u.X, Pz(z, x) - u.Z), up < 330); return; } }
-        Goal P = _role == Role.Att || B.Brawl && Need() ? _pt : null; float lane = _eL + Cl(a.Lane - _cx, -_eW - 50, _eW + 50) + Side(), lu = La(u), tl = lu + Cl(lane - lu, -70, 70), ta = _eA; var c = Foe1(u, Q.Body, out float cd); bool mine = P != null && B.Same(P.Owner, F.I);
+        Goal P = _role == Role.Att || B.Brawl && Need() ? _pt : null; float lane = _eL + Cl(a.Lane - _cx, -_eW - 50, _eW + 50) * (Hard ? .82f : 1) + Side(), lu = La(u), tl = lu + Cl(lane - lu, -70, 70), ta = _eA; var c = Foe1(u, Q.Body, out float cd); bool mine = P != null && B.Same(P.Owner, F.I);
         if (c != null && cd < 260) { tl = _deep ? lu + Cl(La(c) - lu, -30, 30) : La(c); ta = Al(c); } else if (P != null && !mine && (_gap > 120 || E.Count == 0)) { tl = La(P.X, P.Z) + Cl(a.Lane - _cx, -90, 90); ta = Al(P.X, P.Z); } else if (c == null && !_seen && _sweep < 0) ta = Al(u) + 180;
         if (mine && c == null) { float z = Al(P.X, P.Z) + 22, l = La(P.X, P.Z) + Cl(a.Lane - _cx, -80, 80); Go(u, Px(z, l), Pz(z, l), _fd, false); return; } if (_deep) tl += Room(u); float tx = Px(ta, tl), tz = Pz(ta, tl); Go(u, tx, tz, MathF.Atan2(tx - u.X, tz - u.Z), late && u.Fat < .5f && cd < 300);
     }
@@ -204,7 +204,7 @@ public sealed partial class Chief
             float s = (e.Cls == Cls.Cav ? 70 : e.Cls == Cls.Art ? 86 : 30) + (100 - e.Morale) * .75f + fl * (big ? 21 : 16) - d * .22f + (e.Form == Form.Column ? 14 : 0) + (sk && ft ? 34 : 0) + (e.State == UState.Rout ? big ? 4 : -14 : 0) + (e.Engaged > 0 ? 18 : 0) + e.Fat * 20;
             if (ft && ok && (e.Pike || e.Spear && e.Morale > 40 || Staked(e)) && e.Dis < 2) { if (fl < 1.1f) continue; s -= 14; } if (ft && e.K.NoSq && !e.Spear && ok) s += e.K.Acav ? 6 : 22; if (ft && ok && Far(e.K) && fl < 1.2f && e.Morale > 40 && !sk) s -= 42; if (e.HorseArcher) s -= 26;
             if (ft && ok) { if (!hot && _mode == Mode.Adv && !sk) continue; if (e.Morale > 62 && fl < 1.2f) s -= big ? 40 : 26; } if (_mode == Mode.Hold && Al(e) - _zf > 210 && e.Cls != Cls.Cav) continue; if (e.Cls == Cls.Art) { s -= Count(E, e.X, e.Z, 75, Q.Fight | Q.NoArt, e) * 24; if (!hot && T < 60) s -= 40; } if (_lost && D(e, _pt.X, _pt.Z) < 130) s += 40;
-            if (e.Cls == Cls.Cav && u.K.Atk * u.K.Def * u.N * (1 - .4f * u.Fat) < e.K.Atk * e.K.Def * e.N * .62f) s -= 45; foreach (var m in M) if (m != u && m.Cls == Cls.Cav && m.Order.T == Ord.Attack && m.Order.Target == e.Id) s -= 22; s = Off(s); if (s > bs) { bs = s; best = e; }
+            if (e.Cls == Cls.Cav && u.K.Atk * u.K.Def * u.N * (1 - .4f * u.Fat) < e.K.Atk * e.K.Def * e.N * .62f) s -= 45; foreach (var m in M) if (m != u && m.Cls == Cls.Cav && m.Order.T == Ord.Attack && m.Order.Target == e.Id) s -= 22; if (Hard) s += 25 * Cl(Edge(u, e) - 1.2f, -1, 1); s = Off(s); if (s > bs) { bs = s; best = e; }
         }
         if (best != null) { Hit(u, best); return; }
         if (_mode == Mode.Adv) { float w = 0; foreach (var m in _ln) w = MathF.Max(w, (La(m) - _mx) * sd); float l = _mx + sd * (90 + w), z = _zf - 58; if (D(u, Px(z, l), Pz(z, l)) > 28) Go(u, Px(z, l), Pz(z, l), _fd, false); } else if (_role == Role.Def && D(u, a.Hx, a.Hz) > 15 && u.Order.T == Ord.Hold) Go(u, a.Hx, a.Hz, a.Hd, false);

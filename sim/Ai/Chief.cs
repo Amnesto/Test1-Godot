@@ -15,7 +15,7 @@ public sealed partial class Chief : Commander
     // 每支队伍记着的事。数字都是“想了几次”，也就是秒
     sealed class Note
     {
-        public float Hx, Hz, Hd, Lane; public Job J; public int Cd, Ct, Back, Hold, Fs, Blk, Sq, Hide, Idle, St, Horn, Hw, Sit, Wave, NOrd; public bool Set, Rel, Gone, Gather; // Hx Hz Hd 自己的位置；Lane 自己那一路的横坐标；Cd 几秒内不再下新命令
+        public float Hx, Hz, Hd, Lane; public Job J; public int Cd, Ct, Back, Hold, Fs, Blk, Sq, Hide, Idle, St, Horn, Hw, Sit, Wave, NOrd, Rest, Deaf; public float Late; public bool Set, Rel, Gone, Bare; // Hx Hz Hd 自己的位置；Lane 自己那一路的横坐标；Cd 几秒内不再下新命令
         public int House = -1; public float Dt, Till, Lift = -1, SkX, SkZ, SkT = -1, Bomb, LastT = -99; public Order Last = Order.Of(Ord.Hold); public int N0; public float Hurt = -99;
     }
     public bool Auto;                                                       // 归不归电脑管。人控制的阵营默认不管，玩家打开“副官代管”就管
@@ -24,13 +24,13 @@ public sealed partial class Chief : Commander
     public string Mood => $"{_role} {_mode}{(_dash ? _go ? " 齐冲" : " 摸近" : "")}{(_mow ? " 远远打" : "")} 对手 {(_foe >= 0 ? B.Fac[_foe].Name : "—")}"; // 测试和调试时看它在想什么
     public int Foe => _foe;
 
-    readonly Lore Lo; readonly LandState L; readonly Note[] _a; readonly float _k, _lag, _lazy, _err; readonly bool _old; int _rn, _st; float _t0 = -1, _t; Role _role; Mode _mode = Mode.Hold; float _wait = 18; Goal _pt;
+    readonly Lore Lo; readonly LandState L; readonly Note[] _a; readonly float _k, _lag, _err; readonly bool _old; int _rn, _st; float _t0 = -1, _t; Role _role; Mode _mode = Mode.Hold; float _wait = 18; Goal _pt;
     readonly List<Unit> M = [], I = [], E = [], Steel = [], Pals = [], Planes = [], _tmp = []; readonly float[] _first;   // M 自己能指挥的；I 其中的步兵；E 知道的敌人；Steel 自己打不动的铁皮车；Pals 全队在地上的；Planes 看得见的敌机
 
     public Chief(Battle b, Faction f) : base(b, f)
     {
         Skill = b.Setup.Factions[f.I].Skill; Auto = !f.Human; Lo = Lore.Of(b); L = b.L; _k = Skill; _old = !f.Era.Modern; _a = new Note[b.Units.Count]; Hands = new bool[b.Units.Count]; _first = new float[b.Units.Count]; Array.Fill(_first, -1); _hs = new int[b.Units.Count]; _hsT = new int[b.Units.Count]; Array.Fill(_hsT, -1);
-        _lag = _k < .8f ? 4 : _k < 1.2f ? 1.2f : .4f; _lazy = _k < .8f ? .4f : 0; _err = _k < .8f ? .4f : _k < 1.2f ? .1f : 0; _free = i => B.Cover.Free(i, _fu.O, _fu.N0); float d = f.HomeDir; Turn(MathF.Sin(d), MathF.Cos(d));
+        _lag = _k < .8f ? 4 : _k < 1.2f ? 1.2f : .4f; _err = _k < .8f ? .4f : _k < 1.2f ? .1f : 0; _free = i => B.Cover.Free(i, _fu.O, _fu.N0); float d = f.HomeDir; Turn(MathF.Sin(d), MathF.Cos(d));
     }
     // 玩家打开、关掉副官代管。中途接手从现在的位置重新算起
     public void Take(bool on) { if (on == Auto) return; Auto = on; if (on) { _t0 = -1; Array.Clear(_a); } }
@@ -70,7 +70,7 @@ public sealed partial class Chief : Commander
     public override void Step() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), g0 = GC.GetAllocatedBytesForCurrentThread(); Do1(); Garbage += GC.GetAllocatedBytesForCurrentThread() - g0; Spent += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; }
     void Do1()
     {
-        if (!Auto || B.Over) return; _t = B.T; _rn = 0; _st++; Look(); if (_t0 < 0) { _t0 = _t; Begin(); } if (M.Count == 0 && !HasAir) return; Rivals(); Front(); Lead();
+        if (!Auto || B.Over) return; _t = B.T; _rn = 0; _st++; Look(); if (_t0 < 0) { _t0 = _t; Begin(); } if (M.Count == 0 && !HasAir) return; Rivals(); Front(); Lead(); Share(); Oblique();
         foreach (var u in M) { var a = _a[u.Id]; if (a.Cd > 0) a.Cd--; if (u.N < a.N0) { a.N0 = u.N; a.Hurt = _t; } }
         if (_old) Old(); else New();
     }
@@ -80,6 +80,6 @@ public sealed partial class Chief : Commander
     void Begin()
     {
         _pt = B.Goals.Count > 0 && B.Goals[0].K == GoalK.Point ? B.Goals[0] : null; _role = B.DefTeam < 0 ? Role.Meet : B.Defends(F) ? Role.Def : Role.Att; Rivals(); if (_foe < 0) return;
-        Front(); if (_old) BeginOld(); else BeginNew();
+        Front(); if (_old) BeginOld(); else BeginNew(); Green();
     }
 }
