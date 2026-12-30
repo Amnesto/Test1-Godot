@@ -16,7 +16,7 @@ public static class SquadTest
     static Dictionary<string, string> _o; static string G(string k, string d) => _o.GetValueOrDefault(k, d); static int Gi(string k, int d) => int.Parse(G(k, d.ToString())); static string[] Gs(string k, string d) => G(k, d).Split(',', StringSplitOptions.RemoveEmptyEntries); static string P(double v) => double.IsFinite(v) ? $"{v * 100:0}%" : "—";
     public static int Run(string[] a)
     {
-        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "trace" => Trace(), "fire" => Fire(), _ => 1 };
+        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "trace" => Trace(), "fire" => Fire(), "cover" => Hide(), "trench" => TrenchT(), "storm" => StormT(), "charge" => ChargeT(), "tank" => TankT(), "speed" => Speed(), _ => 1 };
     }
 
     // ---- 摆场子 ----
@@ -66,6 +66,117 @@ public static class SquadTest
         var web = new Dictionary<string, (float[] d, float[] p)> { ["rif"] = ([10, 25, 50, 100, 200, 300], [.173f, .111f, .056f, .019f, .0063f, .0034f]) }; string ka = G("a", "wb_rif"), kb = G("b", "wd_rif"); int runs = Gi("runs", 6); var db = GameDb.Get; if (G("nade", "0") == "0") { db.Kind[ka].Gr = 0; db.Kind[ka].Rg = 0; } Console.WriteLine($"{ka} → {kb}，每格：每分钟扣几次扳机、每次打倒几成、每分钟打倒几个、每次扣扳机的压制");
         foreach (string pose in Gs("pose", "stand,crouch,prone")) { string line = $"{pose,-7}"; foreach (string ds in Gs("d", "25,50,100,200,300")) { float d = float.Parse(ds); long shots = 0, hits = 0; double time = 0, sup = 0; int sn = 0; object l = new(); Parallel.For(0, runs, new ParallelOptions { MaxDegreeOfParallelism = Gi("n", 4) }, k => { var b = New(Two(ka, kb, d, (uint)(77 + k))); var U = b.Units; U[1].Will = false; int sh = 0, n0 = U[1].N; double su = 0; int c = 0; float s0 = 0; if (U[1].Brain is SquadBrain q) q.Mode = pose == "stand" ? 1 : pose == "crouch" ? 2 : 3; if (U[0].Brain is SquadBrain qa) qa.Mode = 1; U[1].Morale = U[1].MoraleMax = 900; while (b.T < 60 && U[1].N > n0 / 3) { b.Step(); foreach (var e in b.Events) if (e.T == EvT.Shot && e.A == 0) sh++; b.Events.Clear(); U[1].Shock = 0; if (U[1].Sup > 0) su += MathF.Max(0, U[1].Sup - s0 + .18f); if (U[1].Sup > 60) U[1].Sup = 0; s0 = U[1].Sup; c++; U[1].Will = false; } lock (l) { shots += sh; hits += n0 - U[1].N; time += b.T; sup += su; sn++; } }); line += $" | {d,3} 米 {shots / time * 60,4:0} {(double)hits / Math.Max(1, shots):0.0000} {hits / time * 60,5:0.0} 压{sup / Math.Max(1, shots),4:0.0}"; } Console.WriteLine(line); }
         return 0;
+    }
+
+    static BattleSetup Many(string map, uint seed, params (string kind, int fac, float x, float z, float dir, int house)[] L)
+    {
+        var db = GameDb.Get; var s = new BattleSetup { MapFile = Skirmish.Map(map).Path, Seed = seed, TimeLimit = 3600 }; int nf = L.Max(q => q.fac) + 1; for (int i = 0; i < nf; i++) { var k = db.Kind[L.First(q => q.fac == i).kind]; var f = new FactionSetup { Nation = k.Nat, Era = db.Eras.First(e => e.Gen == k.Gen).Key, Team = i, HomeZ = i == 0 ? 680 : -680, HomeDir = i == 0 ? MathF.PI : 0 }; foreach (var q in L) if (q.fac == i) f.Units.Add(new UnitSetup { Kind = q.kind, X = q.x, Z = q.z, Dir = q.dir, House = q.house, Form = db.Kind[q.kind].Modern ? Form.Loose : Form.Line }); s.Factions.Add(f); } return s;
+    }
+    static IEnumerable<MapInfo> Modern(int step) => Skirmish.Maps.Where(m => m.Ww).Where((_, i) => i % step == 0); static double Med(List<double> l) { l.Sort(); return l.Count == 0 ? double.NaN : l[l.Count / 2]; }
+    static int Alive(Battle b, int f) => b.Units.Where(u => u.Fac == f).Sum(u => u.N); static int Total(Battle b, int f) => b.Units.Where(u => u.Fac == f).Sum(u => u.N0);
+    // 每个活着的人都该在能站的地方：不在墙里，坐标正常
+    static string Sane(Battle b) { var M = b.M; int nan = 0, wall = 0, inn = 0; for (int i = 0; i < M.N; i++) { if (!M.Here(i) || b.Units[M.Un[i]].Brain is not SquadBrain) continue; if (!float.IsFinite(M.X[i] + M.Z[i] + M.Y[i] + M.Dir[i])) nan++; else if (M.In[i] < 0 && !b.Nav.Stand(M.X[i], M.Z[i], .1f)) wall++; else if (M.In[i] >= 0) { var h = b.L.D.Houses[M.In[i]]; h.Local(M.X[i], M.Z[i], out float x, out float z); if (MathF.Abs(x) > h.W / 2 + 1.4f || MathF.Abs(z) > h.D / 2 + 1.4f) inn++; } } return nan + wall + inn == 0 ? "" : $" 坏坐标{nan} 在墙里{wall} 屋号不对{inn}"; }
+
+    // ---- 走 40 米去新位置，路上挨着机枪打：多久都躲好，多少人有掩体 ----
+    static int Hide()
+    {
+        string ka = G("a", "xb_rif"), kb = G("b", "xd_mg"); var db = GameDb.Get; if (!db.Kind.ContainsKey(ka)) ka = db.Kinds.First(k => k.Modern && k.Cls == Cls.Inf && !k.Sto && k.Men >= 9 && k.Gen == Gen.Ww2).Id; if (!db.Kind.ContainsKey(kb)) kb = db.Kinds.First(k => k.Modern && k.Cls == Cls.Inf && k.Gen == Gen.Ww2 && k.Arms.Any(a => db.Arm[a].T == "lmg")).Id; var ms = Modern(Gi("step", 4)).ToList(); var tm = new List<double>(); double cov = 0, avail = 0, loss = 0; int n = 0; var bad = new List<string>(); object l = new();
+        Parallel.ForEach(ms, new ParallelOptions { MaxDegreeOfParallelism = Gi("n", 4) }, m =>
+        {
+            var L = new LandState(LandData.Load(m.Path)); var nav = new Nav(L); var r = new Rand(7, 0, m.I, Use.Setup); int done = 0; for (int q = 0; q < 400 && done < Gi("k", 3); q++)
+            {
+                float x = r.R(-400, 400), z = r.R(-400, 400), a = r.R(0, C.TAU), gx = x + MathF.Sin(a) * 40, gz = z + MathF.Cos(a) * 40, ex = gx + MathF.Sin(a) * 170, ez = gz + MathF.Cos(a) * 170; if (nav.Cost(NavC.Foot, x, z) > 3 || nav.Cost(NavC.Foot, gx, gz) > 3 || nav.Cost(NavC.Foot, ex, ez) > 3 || L.InBox(x, z) >= 0 || L.InBox(gx, gz) >= 0 || L.InBox(ex, ez) >= 0 || !L.LosY(x, z, L.Y(x, z) + 1.5f, ex, ez, L.Y(ex, ez) + 1.4f) || !L.LosY(gx, gz, L.Y(gx, gz) + 1.5f, ex, ez, L.Y(ex, ez) + 1.4f)) continue; done++;
+                var b = New(Many(m.File, (uint)q, (ka, 0, x, z, a, -1), (kb, 1, ex, ez, a + C.PI, -1))); var U = b.Units[0]; var o = new List<System.Numerics.Vector2>(); int have = ((SquadBrain)U.Brain).Preview(gx, gz, o); b.Cmd(U, Order.Move(gx, gz, false)); double got = double.NaN; while (b.T < 90 && U.N > 0 && U.State == UState.Ok) { b.Step(); b.Events.Clear(); if (double.IsNaN(got) && !((SquadBrain)U.Brain).Moving && b.T > 1) got = b.T; if (got > 0 && b.T > got + 6) break; }
+                lock (l) { n++; loss += U.Loss; if (!double.IsNaN(got) && U.State == UState.Ok && U.N > 0) { tm.Add(got); cov += U.Cover; avail += Math.Min(1, have / (double)U.N0); } else if (U.State == UState.Ok && U.N > 0) bad.Add($"{m.Id} ({x:0},{z:0})→({gx:0},{gz:0}) 90 秒还没到位{Sane(b)}"); }
+            }
+        });
+        Console.WriteLine($"{ka} 走 40 米，{kb} 在 170 米外打：{n} 次，{tm.Count} 次到位；到位用时中位 {Med(tm):0.0} 秒，到位后在掩体里 {P(cov / tm.Count)}（附近的掩体够 {P(avail / tm.Count)} 的人用），损失 {P(loss / n)}"); foreach (var s in bad.Take(8)) Console.WriteLine("  " + s); return 0;
+    }
+
+    // ---- 冲战壕：一个班守一段壕，三个班攻 ----
+    static int TrenchT()
+    {
+        var db = GameDb.Get; string ka = G("a", "wb_raid"), kb = G("b", "wd_rif"); int runs = 0, won = 0, fell = 0; double la = 0, lb = 0, cov = 0, tt = 0; object l = new(); var bad = new List<string>(); var ms = Modern(1).Where(m => LandData.Load(m.Path).Trenches.Length > 2).Where((_, i) => i % Gi("step", 3) == 0).ToList(); Parallel.ForEach(ms, new ParallelOptions { MaxDegreeOfParallelism = Gi("n", 4) }, m =>
+        {
+            var L = new LandState(LandData.Load(m.Path)); var nav = new Nav(L); int c = 0; foreach (var tr in L.D.Trenches)
+            {
+                var (x, z, dx, dz) = tr.L.Pt(tr.L.Len / 2); if (MathF.Abs(x) > 420 || MathF.Abs(z) > 420 || L.Deep(x, z) < 1.2f || c >= Gi("k", 2)) continue; float q = M0.Hyp(dx, dz); if (q < .1f) continue; float nx = dz / q, nz = -dx / q; if (nz < 0) { nx = -nx; nz = -nz; } float ax = x + nx * 110, az = z + nz * 110; if (nav.Cost(NavC.Foot, ax, az) > 3 || L.InBox(ax, az) >= 0) continue; c++; float a = MathF.Atan2(-nx, -nz);
+                var b = New(Many(m.File, (uint)(5 + c), (ka, 0, ax, az, a, -1), (ka, 0, ax + nz * 22, az - nx * 22, a, -1), (ka, 0, ax - nz * 22, az + nx * 22, a, -1), (kb, 1, x, z, a + C.PI, -1))); var D = b.Units[3]; for (int s = 0; s < 40; s++) b.Step(); float c0 = D.Cover; for (int i = 0; i < 3; i++) b.Cmd(b.Units[i], Order.Attack(3, true, true)); while (b.T < 150 && D.Fights && b.Units.Take(3).Any(u => u.Fights)) { b.Step(); b.Events.Clear(); if (b.Tick % 40 == 0) for (int i = 0; i < 3; i++) if (b.Units[i].Fights && b.Units[i].Order.T == Ord.Hold) b.Cmd(b.Units[i], Order.Attack(3, true, true)); }
+                lock (l) { runs++; cov += c0; la += 1 - (double)Alive(b, 0) / Total(b, 0); lb += D.Loss; if (!D.Fights) { won++; tt += b.T; } else if (!b.Units.Take(3).Any(u => u.Fights)) fell++; string s = Sane(b); if (s != "" || D.Fights && b.T >= 150) bad.Add($"{m.Id} ({x:0},{z:0}){s} {b.T:0} 秒 守 {D.N}/{D.N0} 攻 {string.Join(" ", b.Units.Take(3).Select(u => $"{u.N}/{u.N0}{u.State}{u.Order.T} 距{M0.Hyp(u.X - D.X, u.Z - D.Z):0}"))}"); }
+            }
+        });
+        Console.WriteLine($"{ka} ×3 冲 {kb} 守的战壕：{runs} 次，夺下 {won}（平均 {tt / Math.Max(1, won):0} 秒），全被打退 {fell}；守方开打前在掩体里 {P(cov / runs)}；损失 攻 {P(la / runs)} 守 {P(lb / runs)}"); foreach (var s in bad.Take(10)) Console.WriteLine("  " + s); return 0;
+    }
+
+    // ---- 夺房子 ----
+    static int StormT()
+    {
+        string ka = G("a", "xd_rif"), kb = G("b", "xb_rif"); var db = GameDb.Get; foreach (string fs in Gs("floors", "1,3"))
+        {
+            int fl = int.Parse(fs), runs = 0, won = 0, lost = 0; double la = 0, lb = 0, tt = 0, inn = 0; var by = new int[13]; int nade = 0; var bad = new List<string>(); object l = new(); var ms = Modern(1).Where(m => G("map", "") == "" || m.Id == G("map", "")).ToList(); int hsel = Gi("h", -1), per = Gi("k", 2), want = Gi("runs", 16), got = 0; Parallel.ForEach(ms, new ParallelOptions { MaxDegreeOfParallelism = Gi("n", 4) }, m =>
+            {
+                if (Volatile.Read(ref got) >= want) return; var D = LandData.Load(m.Path); int c = 0; foreach (var h in D.Houses)
+                {
+                    if (hsel >= 0 && h.I != hsel || h.Rooms == null || h.Ruined || h.Rooms.Fl.Length != fl || h.Rooms.Hall || h.Rooms.Rm.Length < 2 || MathF.Abs(h.X) > 450 || MathF.Abs(h.Z) > 450 || c >= per || Volatile.Read(ref got) >= want) continue; var L = new LandState(D); var nav = new Nav(L); float X = float.NaN, Z = 0, a = 0; for (int q = 0; q < 12 && float.IsNaN(X); q++) { a = q * C.TAU / 12; float x = h.X + MathF.Sin(a) * (h.R + 45), z = h.Z + MathF.Cos(a) * (h.R + 45); if (nav.Cost(NavC.Foot, x, z) < 3 && L.InBox(x, z) < 0) { X = x; Z = z; } } if (float.IsNaN(X)) continue; c++; Interlocked.Increment(ref got); float d = a + C.PI, ox = MathF.Cos(a) * 14, oz = -MathF.Sin(a) * 14;
+                    var b = New(Many(m.File, (uint)(9 + c), (ka, 0, X, Z, d, -1), (ka, 0, X + ox, Z + oz, d, -1), (ka, 0, X - ox, Z - oz, d, -1), (kb, 1, h.X, h.Z, a, h.I))); var E = b.Units[3]; int e0 = Enumerable.Range(E.O, E.N0).Count(i => b.M.In[i] == h.I); for (int s = 0; s < 30; s++) b.Step(); for (int i = 0; i < 3; i++) b.Cmd(b.Units[i], Order.Attack(3, true, true)); bool tr = G("v", "") != ""; int th = 0; var cs = new int[13]; while (b.T < 200 && E.Fights && b.Units.Take(3).Any(u => u.Fights)) { b.Step(); foreach (var e in b.Events) { if (e.T == EvT.Fall) cs[e.C]++; if (e.T == EvT.Throw) th++; if (tr && e.T == EvT.Msg) Console.WriteLine($"  {m.Id} {b.T:0.0} {e.S}"); } b.Events.Clear(); if (b.Tick % 100 == 0) { for (int i = 0; i < 3; i++) if (b.Units[i].Fights && b.Units[i].Order.T == Ord.Hold && !((SquadBrain)b.Units[i].Brain).Moving) b.Cmd(b.Units[i], Order.Attack(3, true, true)); if (tr) Console.WriteLine($"  {m.Id} {b.T,4:0} " + string.Join(" | ", b.Units.Select(u => $"{u.N}/{u.N0} {u.State} 士{u.Morale:0} 压{u.Sup:0} 屋里{Enumerable.Range(u.O, u.N0).Count(i => b.M.Alive[i] == 1 && b.M.In[i] == h.I)} {((SquadBrain)u.Brain).Status}"))); if (tr && b.T > Gi("from", 999)) for (int i = E.O; i < E.O + E.N0; i++) if (b.M.Alive[i] == 1) Console.WriteLine($"      {i} " + ((SquadBrain)E.Brain).Man(i)); } }
+                    lock (l) { runs++; inn += (double)e0 / E.N0; nade += th; for (int i = 0; i < 13; i++) by[i] += cs[i]; la += 1 - (double)Alive(b, 0) / Total(b, 0); lb += E.Loss; if (!E.Fights) { won++; tt += b.T; } else if (!b.Units.Take(3).Any(u => u.Fights)) lost++; string s = Sane(b); if (s != "" || E.Fights && b.T >= 200) bad.Add($"{m.Id} 房{h.I} {h.K} ({h.X:0},{h.Z:0}){s} {b.T:0} 秒 守 {E.N}/{E.N0} 攻 {string.Join(" ", b.Units.Take(3).Select(u => $"{u.N}/{u.N0}{u.State}{u.Order.T}"))} 屋里 {Enumerable.Range(0, b.M.N).Count(i => b.M.Alive[i] == 1 && b.M.In[i] == h.I && b.Units[b.M.Un[i]].Fac == 0)}"); }
+                }
+            });
+            Console.WriteLine($"{ka} ×3 夺 {kb} 守的 {fl} 层房子：{runs} 次，夺下 {won}（平均 {tt / Math.Max(1, won):0} 秒），全被打退 {lost}；开打前 {P(inn / runs)} 守方在屋里；损失 攻 {P(la / runs)} 守 {P(lb / runs)}；每场投弹 {(double)nade / Math.Max(1, runs):0.0}；死因 {string.Join(" ", Enumerable.Range(0, 13).Where(i => by[i] > 0).Select(i => $"{(Cause)i} {by[i]}"))}"); foreach (var s in bad.Take(10)) Console.WriteLine("  " + s);
+        }
+        return 0;
+    }
+
+    // ---- 古代方阵朝班冲过来（测试用的假脑子：排成一块一直往前跑，碰上就砍）----
+    sealed class Mob(Battle b, Unit u) : Brain(b, u)
+    {
+        public override void Deploy() { U.Files = (int)MathF.Ceiling(MathF.Sqrt(U.N0 * 4)); U.Hw = U.Files * .4f; U.Hd = U.N0 / U.Files * .5f; for (int i = 0; i < U.N0; i++) U.Spot((i % U.Files - U.Files / 2f) * .8f, -(i / U.Files) * 1f, out B.M.X[U.O + i], out B.M.Z[U.O + i]); } public override bool Cmd(in Order o) => false; Unit E => B.Units[0];
+        public override void Think() { var M = B.M; float x = 0, z = 0; int n = 0; for (int i = U.O; i < U.O + U.N0; i++) if (M.Alive[i] == 1) { x += M.X[i]; z += M.Z[i]; n++; } if (n > 0) { U.X = x / n; U.Z = z / n; } U.Speed = 3.4f; U.Charge = true; U.Morale -= U.Sup * .002f; U.Sup *= .98f; if (U.State == UState.Ok && U.Morale < 20) U.State = UState.Rout; }
+        public override void Men() { var M = B.M; bool r = U.State == UState.Rout; for (int i = U.O; i < U.O + U.N0; i++) { if (M.Alive[i] != 1 || M.Stunned(i, B.T)) continue; float bx = E.X, bz = E.Z, bd = 1e9f; for (int j = E.O; j < E.O + E.N0; j++) if (M.Alive[j] == 1) { float q = M0.Hyp(M.Px[j] - M.X[i], M.Pz[j] - M.Z[i]); if (q < bd) { bd = q; bx = M.Px[j]; bz = M.Pz[j]; } } float dx = (bx - M.X[i]) * (r ? -1 : 1), dz = (bz - M.Z[i]) * (r ? -1 : 1), d = MathF.Max(.01f, M0.Hyp(dx, dz)); M.Dir[i] = MathF.Atan2(dx, dz); if (!r && bd < 1.2f) { M.V[i] = 0; continue; } M.X[i] += dx / d * 3.4f * C.DT; M.Z[i] += dz / d * 3.4f * C.DT; M.V[i] = 3.4f; } }
+        public override void Act() { if (U.State == UState.Rout) return; var M = B.M; for (int i = U.O; i < U.O + U.N0; i++) { if (M.Alive[i] != 1 || M.Stunned(i, B.T) || M.Mel[i] < 0) continue; M.Sw[i] -= C.DT; if (M.Sw[i] > 0) continue; int b = -1; float bd = 1.8f; for (int j = E.O; j < E.O + E.N0; j++) if (M.Alive[j] == 1) { float d = M0.Hyp(M.X[j] - M.X[i], M.Z[j] - M.Z[i]); if (d < bd) { bd = d; b = j; } } if (b < 0) continue; M.Sw[i] = PhysDb.Get.Melees[M.Mel[i]].Cycle; U.Out.Blows.Add(new Blow { Man = i, Foe = b, Mel = M.Mel[i], VClose = M.V[i], Skill = 1, FoeUnit = 0 }); } }
+        public override void OnLoss(in Loss l) => U.Morale -= 60f / U.N0; public override void OnPress(float v, bool h, float x, float z, int by) => U.Sup = MathF.Min(100, U.Sup + v);
+    }
+    static int ChargeT()
+    {
+        Registry.Init(); Battle.Brains.Insert(0, (b, u) => u.K.Modern ? null : new Mob(b, u)); var db = GameDb.Get; string foe = G("b", db.Kinds.First(k => !k.Modern && k.Cls == Cls.Inf && k.Men >= 100 && k.Range <= 0).Id); int men = Gi("men", 0); foreach (string ka in Gs("a", "wb_rif,wb_vic,xd_rif,va_rif,zr_rif"))
+        {
+            if (!db.Kind.ContainsKey(ka)) { Console.WriteLine($"没有 {ka}"); continue; } int runs = Gi("runs", 6), hold = 0, brk = 0; double kill = 0, loss = 0, near = 0, stand = 0, sn = 0, tend = 0; object l = new(); Parallel.For(0, runs, new ParallelOptions { MaxDegreeOfParallelism = Gi("n", 4) }, k => { var b = New(Two(ka, foe, Gi("d", 220), (uint)(3 + k), 0, men)); var A = b.Units[0]; var D = b.Units[1]; float touch = -1; int at = 0; double st = 0, c = 0; while (b.T < 120 && A.Fights && D.Fights) { b.Step(); b.Events.Clear(); float d = 1e9f; for (int i = D.O; i < D.O + D.N0; i++) if (b.M.Alive[i] == 1) d = MathF.Min(d, M0.Hyp(b.M.X[i] - A.X, b.M.Z[i] - A.Z)); if (d < 40) { for (int i = A.O; i < A.O + A.N0; i++) if (b.M.Alive[i] == 1) { c++; if (b.M.Sta[i] != Pose.Prone) st++; } } if (touch < 0 && d < 8) { touch = b.T; at = D.N0 - D.N; } } lock (l) { kill += D.N0 - D.N; loss += A.Loss; near += touch < 0 ? D.N0 - D.N : at; stand += st; sn += c; tend += b.T; if (!D.Fights) hold++; else if (!A.Fights) brk++; } });
+            Console.WriteLine($"{ka,-7} {db.Kind[ka].Label} 对 {db.Kind[foe].Label}{(men > 0 ? men : db.Kind[foe].Men)} 人冲锋：打退 {hold}/{runs}，自己垮 {brk}；碰上之前打倒 {near / runs:0}，一共 {kill / runs:0}；自己损失 {P(loss / runs)}；近到 40 米以后没趴着的 {P(stand / Math.Max(1, sn))}；{tend / runs:0} 秒");
+        }
+        return 0;
+    }
+
+    // ---- 战车开过来（假想的铁盒子）----
+    sealed class Box(Unit u, float mm) : IHulls
+    {
+        public int Hits, Pens, Near, Burns; VehRec V => u.Veh; public bool Ray(System.Numerics.Vector3 a, System.Numerics.Vector3 b, int skip, out HullHit h) { h = default; if (skip == u.Id) return false; var d = b - a; float t0 = 0, t1 = 1; int f = -1; System.Numerics.Vector3 lo = new(V.X - 1.5f, V.Y, V.Z - 3.3f), hi = new(V.X + 1.5f, V.Y + 2.4f, V.Z + 3.3f); for (int k = 0; k < 3; k++) { float o = a[k], v = d[k]; if (MathF.Abs(v) < 1e-9f) { if (o < lo[k] || o > hi[k]) return false; continue; } float p = (lo[k] - o) / v, q = (hi[k] - o) / v; if (p > q) (p, q) = (q, p); if (p > t0) { t0 = p; f = k; } t1 = MathF.Min(t1, q); if (t0 > t1) return false; } if (f < 0) return false; var n = System.Numerics.Vector3.Zero; n[f] = -MathF.Sign(d[f]); h = new HullHit { Un = u.Id, T = t0, P = a + d * t0, N = n, Cos = MathF.Abs(d[f]) / d.Length() }; return true; }
+        public void Hit(in HullHit h, ref Threat t, in Shot s, ref Rand r) { Hits++; if (Terminal.Plate(ref t, mm, 1, h.Cos, false, ref r) == Layer.Through) { Pens++; } t.E = 0; } public void Blast(System.Numerics.Vector3 p, float w, float nf, int by, byte f, ref Rand r) { if (w > .1f && M0.Hyp(p.X - V.X, p.Z - V.Z) < 4) Near++; } public void Burn(System.Numerics.Vector3 p, float r, float kw, float dt, int by, byte f, ref Rand q) { if (M0.Hyp(p.X - V.X, p.Z - V.Z) < 4) Burns++; }
+        public float Effect(AmmoDef a, Unit t, float d, float b) => t != u ? 0 : a.Kind == Contact2.Jet ? PhysDb.Pierce(a, d) > mm ? .5f : 0 : Terminal.QOf(a) > 0 && a.Kind == Contact2.Shot && Terminal.Thick(.5f * a.M * a.V0 * a.V0, Terminal.QOf(a), a.Dc, 1) > mm ? .3f : 0;
+    }
+    static int TankT()
+    {
+        var db = GameDb.Get; float mm = Gi("mm", 50); foreach (string ka in Gs("a", "wb_rif,xd_rif,xb_piat,xd_pzs,va_rif,va_law,vr_rif,zr_rif,zc_rpg"))
+        {
+            if (!db.Kind.TryGetValue(ka, out var k0)) { Console.WriteLine($"没有 {ka}"); continue; } var veh = db.Kinds.First(k => k.Cls == Cls.Veh && k.Gen == k0.Gen).Id; int runs = Gi("runs", 6), pens = 0, hits = 0, shots = 0, thr = 0, near = 0, dead = 0; double first = 0; object l = new(); Parallel.For(0, runs, new ParallelOptions { MaxDegreeOfParallelism = Gi("n", 4) }, k =>
+            {
+                var b = New(Two(ka, veh, Gi("d", 260), (uint)(3 + k))); var V = b.Units[1]; V.Veh = new VehRec { X = V.X, Z = V.Z, Hw = 1.5f, Hl = 3.3f, Hh = 1.2f }; var h = new Box(V, mm); b.Hulls.Add(h); float pen = -1; int s = 0, th = 0; while (b.T < 90 && b.Units[0].Fights) { V.Veh.Px = V.Veh.X; V.Veh.Pz = V.Veh.Z; if (V.Z < b.Units[0].Z - 6) V.Veh.Z += 3.5f * C.DT; V.Z = V.Veh.Z; V.Veh.Y = b.L.Y(V.X, V.Z); for (int i = V.O; i < V.O + V.N0; i++) { b.M.X[i] = V.X; b.M.Z[i] = V.Z; b.M.Mnt[i] = Mount.Riding; } b.Step(); foreach (var e in b.Events) if (e.A == 0) { if (e.T == EvT.Launch) s++; else if (e.T == EvT.Throw) th++; } b.Events.Clear(); if (pen < 0 && h.Pens > 0) { pen = b.T; break; } }
+                lock (l) { shots += s; thr += th; pens += h.Pens > 0 ? 1 : 0; hits += h.Hits; near += h.Near; if (pen > 0) first += pen; dead += b.Units[0].N0 - b.Units[0].N; }
+            }); Console.WriteLine($"{ka,-8} {k0.Label,-8} 对 {mm} 毫米厚的战车：击穿 {pens}/{runs}（平均第 {first / Math.Max(1, pens):0} 秒）；火箭 {shots} 发、投弹 {thr} 颗，打中车体 {hits}，近旁爆炸 {near}");
+        }
+        return 0;
+    }
+
+    // ---- 600 人每刻多久；单线程和多线程一样不一样 ----
+    static ulong Sum(Battle b) { ulong h = 1469598103934665603; void A(float v) { h = (h ^ (uint)BitConverter.SingleToInt32Bits(v)) * 1099511628211; } var M = b.M; for (int i = 0; i < M.N; i++) { A(M.X[i]); A(M.Z[i]); A(M.Dir[i]); A(M.Tm[i]); A(M.Alive[i]); A((int)M.Sta[i]); A(M.In[i]); A(M.Rm[i]); } foreach (var u in b.Units) { A(u.Morale); A(u.Sup); A(u.X); } return h; }
+    static int Speed()
+    {
+        var db = GameDb.Get; var ks = db.Kinds.Where(k => k.Modern && k.Cls == Cls.Inf && k.Gen == Gen.Ww2 && k.Arms.Length > 0 && k.Men >= 5).Select(k => k.Id).ToArray(); int rc = 0; foreach (string map in Gs("map", "阿拉曼,m070,m095"))
+        {
+            var m = Skirmish.Maps.FirstOrDefault(q => q.Id == map || q.File == map); if (m == null || !m.Ww) m = Skirmish.Maps.Where(q => q.Ww).ElementAt(Math.Abs(map.GetHashCode(StringComparison.Ordinal) % 5) * 7 % Skirmish.Maps.Count(q => q.Ww)); var L = new LandState(LandData.Load(m.Path)); var nav = new Nav(L); var r = new Rand(11, 0, 1, Use.Setup); var l = new List<(string, int, float, float, float, int)>(); int men = 0; for (int q = 0; q < 4000 && men < Gi("men", 600); q++) { int f = l.Count % 2; float x = r.R(-150, 150), z = (f == 0 ? 1 : -1) * r.R(40, 160); if (nav.Cost(NavC.Foot, x, z) > 6 || L.InBox(x, z) >= 0) continue; string k = ks[l.Count * 7 % ks.Length]; men += db.Kind[k].Men; l.Add((k, f, x, z, f == 0 ? C.PI : 0, -1)); }
+            Battle Go(bool serial, out double ms, out double max, out double brain) { var b = New(Many(m.File, 5, l.ToArray()), serial); var sw = new Stopwatch(); double tot = 0, mx = 0; int n = 0; for (int i = 0; i < Gi("t", 60) * 20; i++) { if (b.Tick % 200 == 20) foreach (var u in b.Units) if (u.Fights && u.Order.T == Ord.Hold && u.Near.Count > 0 && (u.Id + b.Tick / 200) % 3 != 0) b.Cmd(u, Order.Attack(u.Near[0].E.Id, (u.Id + b.Tick) % 4 == 0, false)); sw.Restart(); b.Step(); sw.Stop(); b.Events.Clear(); if (i > 40) { double q = sw.Elapsed.TotalMilliseconds; tot += q; mx = Math.Max(mx, q); n++; } } ms = tot / n; max = mx; brain = 0; return b; }
+            Go(true, out _, out _, out _); var a = Go(true, out double m1, out double x1, out _); var c = Go(false, out double m2, out double x2, out _); bool same = Sum(a) == Sum(c); if (!same) rc = 1; Console.WriteLine($"{m.Id}：{l.Count} 个班 {men} 人，60 秒打完剩 {Alive(a, 0)}/{Alive(a, 1)}；整局每刻 单线程 {m1:0.00} 毫秒（最多 {x1:0.0}），多线程 {m2:0.00}（最多 {x2:0.0}）；两种结果{(same ? "一样" : "不一样")}{Sane(a)}");
+        }
+        return rc;
     }
 
     static int Info()
