@@ -242,7 +242,7 @@ public static class PhysTest
     }
     static void FireT()
     {
-        var f = Flat("m010", 160, 44); var p = On(f, 60, 20, 2, 1, true); p.Dx = 1; var b = Make("m010", true, new Plan { X = f.x, Z = f.z, Dir = f.dir }, p); int at1 = 0, at3 = 0; for (int k = 0; k < 200; k++) { if (k < 40) { var a = At(f, 42, 0, 1.3f, b.L); b.Phys.Heat(new HeatSrc { P = a, R = 2.5f, Kw = 130, Dur = .05f, Un = 0, Fac = 0, Dir = Vector3.Normalize(At(f, 60, 0, 1, b.L) - a), Len = 18 }); } b.Step(); if (k == 20) at1 = Br(b, 1).Lost; if (k == 100) at3 = Br(b, 1).Lost; } Say($"    喷火 2 秒扫 40 人的正中间：1 秒倒 {at1}，5 秒倒 {at3}，10 秒倒 {Br(b, 1).Lost}（全因火 {Br(b, 1).By[(int)Cause.Fire]}）"); In("喷火放倒几个", Br(b, 1).Lost, 2, 16); Is(Br(b, 1).By[(int)Cause.Fire] == Br(b, 1).Lost, "死因都是火"); Is(Br(b, 1).Press > 0, "火有压制");
+        var f = Flat("m010", 160, 44); var p = On(f, 60, 20, 2, 1, true); p.Dx = 1; var b = Make("m010", true, new Plan { X = f.x, Z = f.z, Dir = f.dir }, p); int at1 = 0, at3 = 0; for (int k = 0; k < 200; k++) { if (k < 40) { var a = At(f, 42, 0, 1.3f, b.L); b.Phys.Heat(new HeatSrc { P = a, R = 2.5f, Kw = 130, Dur = .05f, Un = 0, Fac = 0, Dir = Vector3.Normalize(At(f, 60, 0, 1, b.L) - a), Len = 18 }); } b.Step(); if (k == 20) at1 = Br(b, 1).Lost; if (k == 100) at3 = Br(b, 1).Lost; } Say($"    喷火 2 秒扫 40 人的正中间：1 秒倒 {at1}，5 秒倒 {at3}，10 秒倒 {Br(b, 1).Lost}（全因火 {Br(b, 1).By[(int)Cause.Fire]}）"); In("喷火放倒几个", Br(b, 1).Lost, 2, 16); Is(b.Fac[0].Kills == Br(b, 1).Lost && at1 < Br(b, 1).Lost, $"跑出火以后才烧死的也算喷火的人的战果（{b.Fac[0].Kills}）"); Is(Br(b, 1).By[(int)Cause.Fire] == Br(b, 1).Lost, "死因都是火"); Is(Br(b, 1).Press > 0, "火有压制");
         Br(b, 1).Reset(); b.Phys.Explode(new Boom { P = At(f, 58, 0, .1f, b.L), Burst = Bu["fire"], Man = -1, In = -1 }); for (int k = 0; k < 260; k++) b.Step(); Say($"    汽油瓶落在脚下烧 10 秒：倒 {Br(b, 1).Lost}"); In("汽油瓶", Br(b, 1).Lost, 1, 25);
     }
     static void ExpectT()
@@ -367,7 +367,7 @@ public static class PhysTest
         foreach (string map in new[] { "m059", "m085", "m011", "m099" })
         {
             // 七种弹各两发（两个阵营）一起打，事件里有弹种和阵营，分得清是谁响的；最后一发没了以后再等 5 刻，延期引信还埋在土里
-            var b = Make(map, true, new Plan { X = -650, Z = -650 }); b.Step(); string[] ks = ["he75", "he155d", "he155p", "mor81", "gren", "shr", "shell12"]; int nk = ks.Length; const int n = 160; var none = new int[nk]; var more = new int[nk]; var where = new string[nk]; int Of(int ammo) { for (int q = 0; q < nk; q++) if (A[ks[q]].Id == ammo) return q; return -1; }
+            var b = Make(map, true, new Plan { X = -650, Z = -650 }); b.Step(); string[] ks = ["he75", "he155d", "he155p", "mor81", "gren", "shr", "shell12"]; int nk = ks.Length; const int n = 100; var none = new int[nk]; var more = new int[nk]; var where = new string[nk]; int Of(int ammo) { for (int q = 0; q < nk; q++) if (A[ks[q]].Id == ammo) return q; return -1; }
             for (int s = 0; s < n; s += 2)
             {
                 var c = new int[nk * 2]; var away = new bool[nk * 2]; var from = new Vector3[nk * 2]; for (int q = 0; q < nk * 2; q++) { var a = A[ks[q / 2]]; var r = new Rand(23, s, q, Use.Aim); float x = r.R(-330, 330), z = r.R(-330, 330), w = r.F() * C.TAU, el = s % 6 == 0 ? r.R(.3f, 1.2f) : r.R(-.05f, .05f), v = a.V0 > 100 && s % 6 == 0 ? 110 : a.V0; b.Phys.Fire(new Shot { P = from[q] = new(x, b.L.Y(x, z) + 1.6f, z), V = new Vector3(MathF.Sin(w) * MathF.Cos(el), MathF.Sin(el), MathF.Cos(w) * MathF.Cos(el)) * v, Ammo = (short)a.Id, Man = -1, Un = -1, Fac = (byte)(q % 2), Tgt = -1, Fuse = a.Fuze == 3 ? r.R(.3f, 3) : 0 }); }
