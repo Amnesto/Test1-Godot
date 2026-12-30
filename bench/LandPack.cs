@@ -50,7 +50,7 @@ static class LandPack
 
     public static int Run(string src, string dst, int quality, string only)
     {
-        Directory.CreateDirectory(Path.Combine(dst, "land")); var files = Directory.GetFiles(Path.Combine(src, "land"), "m*.bin").Order().ToArray(); if (only != null) files = files.Where(f => Path.GetFileName(f).StartsWith("m" + only)).ToArray(); var sw = Stopwatch.StartNew(); long sim = 0, vis = 0, bld = 0; long t0 = 0, t1 = 0, vtx = 0; var index = new JsonArray(); var rows = new JsonNode[files.Length]; int fail = 0;
+        Directory.CreateDirectory(Path.Combine(dst, "land")); var files = Directory.GetFiles(Path.Combine(src, "land"), "m*.bin").Order().ToArray(); if (only != null) files = files.Where(f => Path.GetFileName(f).StartsWith("m" + only)).ToArray(); var sw = Stopwatch.StartNew(); long sim = 0, vis = 0; long t0 = 0, t1 = 0, vtx = 0; var index = new JsonArray(); var rows = new JsonNode[files.Length]; int fail = 0;
         Parallel.For(0, files.Length, new ParallelOptions { MaxDegreeOfParallelism = 12 }, fi =>
         {
             try

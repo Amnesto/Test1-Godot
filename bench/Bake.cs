@@ -15,11 +15,10 @@ namespace Era.Bench;
 public sealed class Baked
 {
     public string K; public JsonElement H; public byte[] B; public int O;
-    JsonDocument _d;
     public static Baked Load(string f)
     {
-        var b = File.ReadAllBytes(f); int n = BitConverter.ToInt32(b, 0); var d = JsonDocument.Parse(new ReadOnlyMemory<byte>(b, 4, n));
-        return new Baked { K = Path.GetFileNameWithoutExtension(f), H = d.RootElement, B = b, O = 4 + n, _d = d };
+        var b = File.ReadAllBytes(f); int n = BitConverter.ToInt32(b, 0); using var d = JsonDocument.Parse(new ReadOnlyMemory<byte>(b, 4, n));
+        return new Baked { K = Path.GetFileNameWithoutExtension(f), H = d.RootElement.Clone(), B = b, O = 4 + n };
     }
     public ReadOnlySpan<byte> Raw(JsonElement e)
     {

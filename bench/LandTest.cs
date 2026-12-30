@@ -16,7 +16,7 @@ static class LandTest
 {
     public static int Run(string data)
     {
-        var files = Directory.GetFiles(Path.Combine(data, "land"), "m*.land").Order().ToArray(); var sw = Stopwatch.StartNew(); long np = 0, by = 0, ys = 0, yw = 0, codes = 0, lv = 0, wet = 0, nq = 0, los = 0, wwq = 0, wwl = 0; var worst = new ConcurrentBag<(float, string)>();
+        var files = Directory.GetFiles(Path.Combine(data, "land"), "m*.land").Order().ToArray(); var sw = Stopwatch.StartNew(); long np = 0, by = 0, ys = 0, codes = 0, lv = 0, wet = 0, nq = 0, los = 0, wwq = 0, wwl = 0; var worst = new ConcurrentBag<(float, string)>();
         Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = 10 }, f =>
         {
             var d = LandData.Load(f); var s = new LandState(d); var pr = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(data, "local", "probe", Path.GetFileNameWithoutExtension(f) + ".json"))).RootElement;

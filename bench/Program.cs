@@ -11,7 +11,7 @@ return args[0] switch
     "land" => LandPack.Run(args[1], args[2], int.Parse(A(3, "9")), A(4)),
     "proc" => ProcPack.Run(args[1], args[2], int.Parse(A(3, "9"))),
     "peek" => Peek.Run(args[1], int.Parse(A(2, "2")), A(3)),
-    "landtest" => LandTest.Run(args[1]),
+    "landtest" => LandTest.Run(A(1) ?? Era.Sim.Paths.Data),
     _ => Other(args)
 };
 // 其余命令按类名找：Era.Bench.<名字>.Run(string[])，不分大小写
