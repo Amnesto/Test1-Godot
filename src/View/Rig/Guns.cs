@@ -95,7 +95,7 @@ public sealed partial class RigPart
         float mv = (T.X - ox) * MathF.Sin(T.D) + (T.Z - oz) * MathF.Cos(T.D); T.Odo += mv; if (dt > 0) T.V += (MathF.Min(8, MathF.Abs(mv) / dt) - T.V) * MathF.Min(1, dt * 5); float far = new Vector3(T.X, _s.Eye.Y, T.Z).DistanceTo(_s.Eye); if (far > 1500 * _s.Fovk) return; bool see = _s.Sees(new Vector3(T.X + MathF.Sin(T.D) * 6, Y(T.X, T.Z) + 1, T.Z + MathF.Cos(T.D) * 6), 13); if (!see && far > 90) return;
         // 沿着弧线往前数：每一排在哪、朝哪
         int n = tw.Pairs, f = tw.Abreast; float first = tw.Nag == 'n' ? 3.3f : 3.1f; Span<Vector3> P = stackalloc Vector3[n]; { float x = T.X, z = T.Z, h = T.D, k = T.Curve, s = 0; for (int i = 0; i < n; i++) { float to = first + i * 2.75f; while (s < to) { float q = MathF.Min(.5f, to - s); h += k * q * MathF.Exp(-s * .08f); x += MathF.Sin(h) * q; z += MathF.Cos(h) * q; s += q; } P[n - 1 - i] = new Vector3(x, z, h); } } // 第 0 排是领头的
-        string clip = T.V < .15f ? "idle" : T.V > 4.6f ? "canter" : T.V > 2.45f ? "trot" : "walk"; var C = Assets.Anims.TryGetValue("drv", out var an) ? an.Clips : null; float wr = st.Tow.Limber is { } lk && View("o/" + lk) is { } lv ? lv.M.Bones[1].R : .56f; bool near = far < 150 * _s.Fovk, big = wr > .6f, mil = tw.Nag == 'n'; string man = _s.Units[b.Un].K.Model;
+        string clip = T.V < .15f ? "idle" : T.V > 4.6f ? "canter" : T.V > 2.45f ? "trot" : "walk"; var C = Assets.Anims.TryGetValue("drv", out var an) ? an.Clips : null; float wr = st.Tow.Limber is { } lk && View("o/" + lk) is { } lv ? lv.M.Bones[1].R : .56f; bool near = far < 150 * _s.Fovk, mil = tw.Nag == 'n'; string man = _s.Units[b.Un].K.Model;
         var wh = P[n - 1]; float yl = Y(T.X, T.Z), sl = (Y(wh.X, wh.Y) - yl) / MathF.Max(1, MathF.Sqrt((wh.X - T.X) * (wh.X - T.X) + (wh.Y - T.Z) * (wh.Y - T.Z))); var lm = M34.Pose(T.X, yl, T.Z, T.D, MathF.Atan(sl), 0); if (View("o/" + tw.Limber) is { } L && Put(L, lm, 0, .5f, st.Seed, 0, 0, 0, out var bo)) { bo[0] = M34.Id; bo[1] = L.M.Bones[1].Rest * M34.Pose(0, 0, 0, 0, -T.Odo / wr); }
         if (far > 900 * _s.Fovk) return; Span<M34> hm = stackalloc M34[tw.Horses]; float seed = b.Un * 13.7f + st.Seed * 31;
         for (int i = 0; i < tw.Horses; i++)
@@ -107,11 +107,11 @@ public sealed partial class RigPart
         if (!mil) for (int k = 0; k < n; k += f == 1 ? 2 : 1) { var r = P[k]; float q = seed + k * 2.3f + 50, x0 = (f == 2 ? .56f : 0) + .80f + .1f * H1(q), x = r.X + MathF.Cos(r.Z) * x0 + MathF.Sin(r.Z) * .55f, z = r.Y - MathF.Sin(r.Z) * x0 + MathF.Cos(r.Z) * .55f; bool go = T.V > .15f; Seats.Add(new Seat { M = M34.Pose(x, Y(x, z), z, r.Z - (go ? 0 : .5f * (H1(q + 1) - .3f))), Kind = man, Set = _s.Units[b.Un].K.Set, Clip = go ? "gwalk" : "gidle", T = go ? T.Odo / 1.3f + H1(q) * 9 : _now + H1(q) * 9, Look = H1(q + 8), Scale = .96f + .08f * H1(q + 3), Un = b.Un }); } // 赶车的走在左边
         if (!near) return;
         // 套绳：从前一匹的胸套到后一匹的胸套，最后一排接到前车的横木
-        float sg = T.V > .1f ? .03f : .09f, yb = big ? .74f : .56f, th = mil ? .012f : .016f, st_ = mil ? 0 : 1; for (int i = 0; i < tw.Horses; i++)
+        float sg = T.V > .1f ? .03f : .09f, yb = wr + .065f, th = mil ? .012f : .016f, st_ = mil ? 0 : 1; for (int i = 0; i < tw.Horses; i++)
         {
             int k = i / f, j = i % f; float c = f == 2 ? j != 0 ? -.56f : .56f : 0; for (int e = 1; e >= -1; e -= 2)
             {
-                var a = hm[i].Pt(e * .345f, 1.125f, -.60f); int nx = i + f; if (nx < tw.Horses) _ro.Put(a, hm[nx].Pt(e * .375f, 1.16f, .36f), sg, th, st_); else if (f == 2) _ro.Put(a, lm.Pt(c * .72f + e * .27f, yb + .10f, 1.20f), sg, th, st_); else if (k < n - 1) _ro.Put(a, lm.Pt(e * .35f, 1.12f, 2.62f), sg, .016f, st_);
+                var a = hm[i].Pt(e * .345f, 1.125f, -.60f); int nx = i + f; if (nx < tw.Horses) _ro.Put(a, hm[nx].Pt(e * .375f, 1.16f, .36f), sg, th, st_); else if (f == 2) _ro.Put(a, lm.Pt(c * .72f + e * .27f, yb, 1.09f), sg, th, st_); else if (k < n - 1) _ro.Put(a, lm.Pt(e * .35f, 1.12f, 2.62f), sg, .016f, st_);
             }
             if (mil && f == 2 && j == 0 && i + 1 < tw.Horses) _ro.Put(hm[i].Pt(-.10f, 1.95f, .30f), hm[i + 1].Pt(.07f, 1.55f, 1.18f), .10f, .007f, 0, false); // 驭手牵着外侧那匹
         }

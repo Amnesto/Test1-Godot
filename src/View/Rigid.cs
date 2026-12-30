@@ -96,6 +96,25 @@ public static class RigMesh
     // w = −9 只是说这块没有板缝；又带贴花的才是单独贴上去的字
     public static bool Loose(in RV v) => H(v.U, 2) < -8 && H(v.D, 3) > .5f && Mat(v.C) != 2; public static bool IsBlend(in RV v) => Mat(v.C) == 21 || Loose(v);
 
+    // 单独贴的字是平板，机身一斜一圆就被吞掉大半（原版就缺字）：每块切成 36 片，顶点顺着法线挪到外皮上面 6 毫米
+    public static void Stick(Soup s)
+    {
+        const int K = 6; const float far = .16f; var I = new List<int>(s.I.Count); var L = new List<int>(); for (int t = 0; t < s.I.Count; t += 3) if (Loose(s.V[s.I[t]])) L.Add(t); else { I.Add(s.I[t]); I.Add(s.I[t + 1]); I.Add(s.I[t + 2]); } if (L.Count == 0) return;
+        int solid = I.Count; var near = new List<int>(); var ix = new int[(K + 1) * (K + 2) / 2]; foreach (int t in L)
+        {
+            var a = s.V[s.I[t]]; var b = s.V[s.I[t + 1]]; var c = s.V[s.I[t + 2]]; var n = a.N; uint bone = a.B & 255; var lo = a.P.Min(b.P).Min(c.P) - Vector3.One * far; var hi = a.P.Max(b.P).Max(c.P) + Vector3.One * far; near.Clear();
+            for (int q = 0; q < solid; q += 3) { var A = s.V[I[q]]; if ((A.B & 255) != bone) continue; var B = s.V[I[q + 1]].P; var C = s.V[I[q + 2]].P; var l = A.P.Min(B).Min(C); var h = A.P.Max(B).Max(C); if (h.X < lo.X || h.Y < lo.Y || h.Z < lo.Z || l.X > hi.X || l.Y > hi.Y || l.Z > hi.Z || (B - A.P).Cross(C - A.P).Normalized().Dot(n) > -.35f || Mat(A.C) == 21) continue; near.Add(q); }
+            ulong Mix(ulong x, ulong y, ulong z, float u, float v) { ulong o = 0; for (int k = 0; k < 4; k++) o |= (ulong)BitConverter.HalfToUInt16Bits((Half)(H(x, k) * (1 - u - v) + H(y, k) * u + H(z, k) * v)) << (k * 16); return o; }
+            int m = 0; for (int i = 0; i <= K; i++) for (int j = 0; j <= K - i; j++)
+                {
+                    float u = i / (float)K, v = j / (float)K; var p = a.P * (1 - u - v) + b.P * u + c.P * v; float top = -9; foreach (int q in near) { var A = s.V[I[q]].P; var e1 = s.V[I[q + 1]].P - A; var e2 = s.V[I[q + 2]].P - A; var h = n.Cross(e2); float d = e1.Dot(h); if (MathF.Abs(d) < 1e-9f) continue; var w = p - A; float x = w.Dot(h) / d; if (x < -.001f || x > 1.001f) continue; var g = w.Cross(e1); float y = n.Dot(g) / d; if (y < -.001f || x + y > 1.001f) continue; float z = e2.Dot(g) / d; if (z > top && MathF.Abs(z) < far) top = z; }
+                    ix[m++] = s.V.Count; s.V.Add(a with { P = top > -9 ? p + n * (top + .006f) : p, U = Mix(a.U, b.U, c.U, u, v), D = Mix(a.D, b.D, c.D, u, v) });
+                }
+            int At(int i, int j) => ix[i * (K + 1) - i * (i - 1) / 2 + j]; for (int i = 0; i < K; i++) for (int j = 0; j < K - i; j++) { I.Add(At(i, j)); I.Add(At(i + 1, j)); I.Add(At(i, j + 1)); if (j < K - i - 1) { I.Add(At(i + 1, j)); I.Add(At(i + 1, j + 1)); I.Add(At(i, j + 1)); } }
+        }
+        s.I.Clear(); s.I.AddRange(I);
+    }
+
     // 上传。far 档把玻璃当深色实面，单独贴的字也不要了
     public static (Rid mesh, Rid blend, int tris) Upload(Soup s, bool far)
     {

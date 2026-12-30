@@ -53,7 +53,7 @@ public static class RigLib
     }
     static void Build(RigModel m, Parts P, List<(string part, Func<Vector3, int> pick, Color? camo, byte mud)> L, int first = 0)
     {
-        for (int l = 0; l < RigModel.NL; l++) { var o = m.Cpu[l] = new RigMesh.Soup(); foreach (var (p, pick, c, mud) in L) RigMesh.Append(o, P.Get(p, Math.Max(l, first)), pick, c, mud); }
+        for (int l = 0; l < RigModel.NL; l++) { var o = m.Cpu[l] = new RigMesh.Soup(); foreach (var (p, pick, c, mud) in L) RigMesh.Append(o, P.Get(p, Math.Max(l, first)), pick, c, mud); if (l < 2) RigMesh.Stick(o); }
     }
     static Color Hex(string s) => new Color(s).SrgbToLinear();
     static Color? CamoA(JsonElement c) => c.ValueKind == JsonValueKind.Object && c.TryGetProperty("a", out var a) && c.TryGetProperty("k", out var k) && k.GetSingle() < 1.5f && k.GetSingle() > 0 ? Hex(a.GetString()) : null;
@@ -125,6 +125,8 @@ public static class RigLib
     static RigModel Air(string key, bool cut)
     {
         var pk = Pk("air_" + key); var js = pk.Json; var m = new RigModel { Json = js, Cloth = true }; float span = GameDb.Get.Air.TryGetValue(key, out var d) ? MathF.Max(d.Span, d.Len) : 12; var P = new Parts(pk, Math.Clamp(span / 12, .7f, 3), true); var B = new List<RBone>(); var L = new List<(string, Func<Vector3, int>, Color?, byte)>(); var cj = js.GetProperty("camo"); var ca = CamoA(cj); if (cj.TryGetProperty("k", out _)) m.Camo = cj;
+        // 原版把 F-4 的发动机舱整个涂成肚皮的白色；真机只有朝下的一面是浅色
+        if (key == "f4" && ca is { } top) for (int l = 0; l < 2; l++) { uint q = 0; for (int k = 0; k < 3; k++) q |= (uint)MathF.Round(MathF.Sqrt(top[k]) * 255) << (k * 8); foreach (ref var v in CollectionsMarshal.AsSpan(P.Get(cut ? "core" : "body", l).V)) if (RigMesh.Mat(v.C) == 0 && (v.C & 255) > 180 && MathF.Abs(v.P.X) is > .45f and < 1.4f && v.P.Z is > -4.9f and < 1.5f && v.P.Y > -.75f && v.N.Y > -.45f) v.C = q; }
         void Add(string p, Bone k, M34 r, int i = 0, float R = 0, int side = 0, Color? c = null) { int b = B.Count; B.Add(new RBone { K = k, I = (byte)i, Side = (sbyte)side, Rest = r, Loc = r, R = R }); L.Add((p, To(b), c, 0)); }
         if (cut) { if (!P.Has("core")) throw new Exception(key + " 没有断开的模型"); Add("core", Bone.Body, M34.Id, c: ca); foreach (var (p, k) in new[] { ("cut1", Bone.WingL), ("cut2", Bone.WingR), ("cut4", Bone.Tail) }) if (P.Has(p)) Add(p, k, M34.Id, c: ca); }
         else Add("body", Bone.Body, M34.Id, c: ca);
