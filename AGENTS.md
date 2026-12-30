@@ -1,0 +1,37 @@
+# 千年战阵 Godot 版：给接手的人
+
+用 Godot 4.8 + C#（.NET 10）重做网页版游戏“千年战阵”（18 个年代的即时大规模战斗）。和用户说中文，用平实的话。
+
+**先读**：`docs/handoff/HANDOFF.md`（现在做到哪、按什么顺序做、每条线的细节），再读 `docs/ARCHITECTURE.md`（坐标、阶段、线程、确定性、命令行、大乱斗规则、写法）。
+
+## 用户定下的要求
+
+- 全年代共用一套真实物理。真实的物理数值不许为了平衡去改，只能调人的因素（瞄准误差、技巧、装填、士气），写在 `phys/kinds.json`。
+- 同年代的平衡和网页版差不多（基准在 `docs/spec/baseline.md`）；跨年代不管平衡。
+- 大乱斗：2 到 8 方可选，**默认 1v1**，能分队，每方是任何年代的任何国家。细则在 ARCHITECTURE 第 7 节。
+- 先做陆战 18 个年代，海战以后再做。
+- 画面至少和网页版一样好，最好更真实：高精度模型、看得远、帧数高（目标机器 RTX 5070 Ti，2560×1440，144 Hz）。
+- 最后推送到公开仓库 `Amnesto/Test1-Godot`（远端已配好）。
+
+## 不能做的事
+
+- `data` 是目录联接，指向共用的真实数据（1.7 GB）。**不许**在工作目录里递归删除或 `git clean -x`；拆工作目录前先 `cmd /c rmdir <目录>\data` 拆掉联接，再 `git worktree remove`。
+- 下载、安装任何东西之前先问用户（名字、来源、大小）。不强推，不跳过钩子。
+- 提交时用 noreply 身份，不要把用户的名字、邮箱、用户目录写进文件或提交。推送前搜一遍。
+- 网页版在 `D:\Claude\Test1-main`，已经上线，只许看，不许改，也不许推送。
+- 完成以前不要报“做完了”：说清楚哪些测过、哪些没测。
+
+## 命令（Windows PowerShell 5.1，没有 Node 和 Python）
+
+```powershell
+. D:\Claude\tools\env.ps1          # 每个命令开头都要：设好 dotnet、Godot 的路径
+dotnet build D:\Claude\Test1-Godot\bench\Bench.csproj -c Release -v q --nologo
+dotnet D:\Claude\Test1-Godot\bench\bin\Release\net10.0\Bench.dll calib battle era=nap seed=1 n=4 max=3
+dotnet build D:\Claude\Test1-Godot\Game.csproj -c Debug -v q --nologo
+& D:\Claude\tools\g.ps1 -Dir D:\Claude\Test1-Godot -Res 1600x900 map=奥斯特里茨 'side=fr:nap,ru:nap' 'cam=-20,40,160' 'look=0,3,0' t=60 "shot=D:\Claude\Test1-Godot\shots\a.png"
+& D:\Claude\tools\cmp.ps1 -Dir D:\Claude\Test1-Godot -Era nap     # 和网页版同机位并排对照，出图在 shots\cmp
+```
+
+- 不带参数启动就是正常的游戏界面。游戏先编译成功再启动。
+- 量帧数用 `g.ps1 -Solo … bench=5`，否则别的程序会影响结果。
+- 测试命令：`physdbtest phystest ruintest presstest ruinphys navtest covertest roomtest sighttest setuptest aitest landtest datatest`，各有返回值，非 0 就是没过。`phystest` 要一分多钟，可以加组名分开跑。
