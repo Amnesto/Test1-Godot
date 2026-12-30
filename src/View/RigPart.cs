@@ -41,6 +41,13 @@ public sealed partial class RigPart : IPart
         if (k.GunKey != null && GunKey(k.GunKey) is { } g) { yield return g; if (g[0] == 'g') yield return "g/crate"; if (TowOf(k) is { } t) yield return "o/" + t.Limber; }
     }
 
+    // 这个兵种会在 Seats 里出现的人和马，士兵部件可以先读好（坐在直升机里的步兵是那支步兵自己的包，不在这里）
+    public static IEnumerable<string> Men(Kind k)
+    {
+        if (k.Vh != null && k.Crew != null) yield return k.Crew; if (k.Ac != null && (k.Pilot ?? k.Crew) is { } p) yield return p;
+        if (k.GunKey != null && TowOf(k) is { } t) { foreach (var h in Enumerable.Range(0, t.Horses).Select(t.Horse).Distinct()) yield return h; yield return t.Nag == 'n' ? k.Model + "@drv" : k.Model; }
+    }
+
     public void Prepare(Stage s)
     {
         var need = new HashSet<string>(); foreach (var u in s.Units) foreach (var k in Needs(u.K)) need.Add(k);

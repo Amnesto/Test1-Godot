@@ -44,9 +44,9 @@ public static class RigLib
             else
             {
                 // 误差（米）：中远 1.2 厘米、远 4 厘米、很远 13 厘米；大飞机按个头放大
-                bool trk = p.Contains("/trk"), gun = p.EndsWith("/gun") || p.Contains("/gun/") || p == "tube"; var b = Get(p, l - 1);
+                bool trk = p.Contains("/trk"), gun = p.EndsWith("/gun") || p.Contains("/gun/") || p == "tube", whl = p.Contains("/whl") || p.StartsWith("w1") || p.StartsWith("w2"); var b = Get(p, l - 1);
                 if (trk && l > 2) { s = Decim.Band(Get(p, 1), l == 3 ? 14 : 8); if (s.Tris == 0) s = b; }
-                else { float e = l switch { 2 => .012f, 3 => .040f, _ => air ? .06f : .13f } * k; if (gun) e *= .4f; s = Decim.Run(b, e, trk || p.Contains("/tb") ? 0 : gun ? e * 2 : e * 3.2f, Math.Max(l == 4 ? air ? 260 : 60 : air ? 600 : 200, b.Tris * (l == 2 ? 40 : 30) / 100)); }
+                else { float e = l switch { 2 => .012f, 3 => .040f, _ => air ? .06f : .13f } * k; if (gun || whl) e *= .4f; s = Decim.Run(b, e, trk || p.Contains("/tb") ? 0 : gun || whl ? e * 2 : e * 3.2f, Math.Max(l == 4 ? air ? 260 : 60 : air ? 600 : 200, b.Tris * (l == 2 ? 40 : 30) / 100)); }
             }
             return _s[(p, l)] = s;
         }

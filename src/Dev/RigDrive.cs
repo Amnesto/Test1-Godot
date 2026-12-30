@@ -19,7 +19,7 @@ namespace Era.Dev;
 public sealed class RigDrive : IDev, IPart
 {
     sealed class Act { public int Un, Pax = -1; public char T; public Kind K; public string Key, Mode; public float X, Z, H, R, V, Ph; public VehDef D; public AirDef P; public AmmoDef Am; public Tow Tow; }
-    Main _m; Stage _s; RigPart _r; readonly List<Act> _a = []; readonly List<Unit> _u = []; readonly Snap _q0 = new(), _q1 = new(); float _t, _step, _px, _pz, _last = -1; int _fr; Troops _men; readonly Dictionary<string, (KindView v, AnimSet a)> _kv = []; readonly Dictionary<string, Task<KindAsset>> _kw = []; int _flat;
+    Main _m; Stage _s; RigPart _r; readonly List<Act> _a = []; readonly List<Unit> _u = []; readonly Snap _q0 = new(), _q1 = new(); float _t, _step, _px, _pz, _last = -1; int _fr; Troops _men; readonly Dictionary<string, (KindView v, AnimSet a)> _kv = []; readonly Dictionary<string, Task<KindAsset>> _kw = []; int _flat; HashSet<string> _know;
 
     static readonly Dictionary<string, string> Scenes = new()
     {
@@ -153,10 +153,11 @@ public sealed class RigDrive : IDev, IPart
     sealed class After : IPart { public RigDrive D; public void Prepare(Stage s) { } public void Load(Stage s) { } public void Frame(Stage s) => D.People(); public void Unload(Stage s) { } }
     void People()
     {
-        _men.Begin(); foreach (var q in _r.Seats)
+        _men.Begin(); _know ??= _u.SelectMany(q => RigPart.Men(q.K)).Concat(_u.Where(q => q.RideIn >= 0).Select(q => q.K.Model)).ToHashSet(); foreach (var q in _r.Seats)
         {
             var key = q.Kind; if (!_kv.TryGetValue(key, out var kv))
             {
+                if (_know.Add(key)) GD.PrintErr($"座位上的 {key} 不在 RigPart.Men 里");
                 bool drv = key.EndsWith("@drv"); var name = drv ? key[..^4] : key; if (!_kw.TryGetValue(name, out var t)) _kw[name] = t = Assets.Kind(name); if (!t.IsCompletedSuccessfully) { if (t.IsFaulted && _flat++ < 5) GD.PrintErr($"座位上的人 {key}: {t.Exception.InnerException.Message}"); continue; }
                 var set = drv ? Assets.Anims["drv"] : Assets.Anims[t.Result.U.Set]; if (drv) foreach (var mt in new[] { t.Result.MatNear, t.Result.MatMid, t.Result.MatFar }) RenderingServer.MaterialSetParam(mt, "bn", set.Tex); _kv[key] = kv = (_men.Add(t.Result), set);
             }
