@@ -39,7 +39,7 @@ public sealed partial class SquadBrain
         if (P != null && w < P.Count - 1 && !(dg < 7 && !_trp && !B.Nav.Wall(x, z, X, Z)))
         {
             var a = P[w]; var b = P[w + 1]; float cx = w > 0 ? P[w - 1].X : U.X, cz = w > 0 ? P[w - 1].Y : U.Z, ex = b.X - cx, ez = b.Y - cz, l = MathF.Max(.01f, M0.Hyp(ex, ez)), lo = mp != null ? 0 : s.Lo; if (_pw != null && mp == null && w < _pw.Count) { float m = MathF.Max(0, _pw[w] * .5f - .6f); lo = Math.Clamp(lo, -m, m); }
-            X = a.X + ez / l * lo; Z = a.Y - ex / l * lo; if (lo != 0 && (B.Nav.Cost(NavC.Foot, X, Z) >= 1e8f || !B.Nav.Stand(X, Z))) { X = a.X; Z = a.Y; } last = false; float e = M0.Hyp(X - x, Z - z), f = (x - a.X) * (b.X - a.X) + (z - a.Y) * (b.Y - a.Y); if (e < (_trp || mp != null ? 1 : 2.6f) || f > 0 && e < 9) { if (mp != null) s.Mi++; else s.Wi++; s.Best = 1e9f; } // 已经越过这个拐点就看下一个
+            X = a.X + ez / l * lo; Z = a.Y - ex / l * lo; if (lo != 0 && (B.Nav.Cost(NavC.Foot, X, Z) >= 1e8f || !B.Nav.Stand(X, Z))) { X = a.X; Z = a.Y; } last = false; float e = M0.Hyp(X - x, Z - z), f = (x - a.X) * (b.X - a.X) + (z - a.Y) * (b.Y - a.Y); if (e < (_trp || mp != null ? 1 : 2.6f) || f > 0 && e < (_trp ? 2.5f : 9)) { if (mp != null) s.Mi++; else s.Wi++; s.Best = 1e9f; } // 已经越过这个拐点就看下一个
         }
         float dx = X - x, dz = Z - z, d = MathF.Max(1e-5f, M0.Hyp(dx, dz)); if (last && g != null && d < 4.5f)                                                            // 到门口了：前头有人就等着，一个一个进
         {

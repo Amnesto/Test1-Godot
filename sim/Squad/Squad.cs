@@ -88,7 +88,7 @@ public sealed partial class SquadBrain : Brain
 
     // ---- 别人问的 ----
     public (int hand, int rifle, int tube, int at, int rocket) Stock() { int h = 0, g = 0; for (int j = 0; j < N0; j++) if (Up(O + j)) { h += S[j].Gr; g += S[j].Rg; } return (h, g, _fst, _vt, _at < 99 ? _at : -1); } // 界面：手榴弹、枪榴弹、火箭筒、反坦克手雷、火箭弹还剩几发（−1 不限）
-    public bool Moving => _mv > 0; public int Storming => _as?.H ?? -1; public int Lodged => HomeOf(U);     // 正在强攻、正待着的房子
+    public bool Moving => _mv > 0; public bool Trenching => _trp; public int Storming => _as?.H ?? -1; public int Lodged => HomeOf(U);     // 正在强攻、正待着的房子
     public IReadOnlyList<Vector2> Route => _path;                                                // 界面画路线用
     // 点在 (x,z) 上下令以后大家会站到哪儿：界面预览用，不占位置
     public int Preview(float x, float z, List<Vector2> o) { Threat(x, z, float.NaN, out float tx, out float tz); Plan(x, z, tx, tz, U.N, -1, true, out _); o.Clear(); foreach (int c in _pick) { Cv.Pos(c, tx, tz, out float X, out float Z, out _, out _); o.Add(new(X, Z)); } return o.Count; }

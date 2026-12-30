@@ -16,7 +16,7 @@ public static class SquadTest
     static Dictionary<string, string> _o; static string G(string k, string d) => _o.GetValueOrDefault(k, d); static int Gi(string k, int d) => int.Parse(G(k, d.ToString())); static string[] Gs(string k, string d) => G(k, d).Split(',', StringSplitOptions.RemoveEmptyEntries); static string P(double v) => double.IsFinite(v) ? $"{v * 100:0}%" : "—";
     public static int Run(string[] a)
     {
-        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "trace" => Trace(), "fire" => Fire(), "cover" => Hide(), "trench" => TrenchT(), "storm" => StormT(), "charge" => ChargeT(), "tank" => TankT(), "speed" => Speed(), "orders" => Orders(), "soak" => Soak(), "air" => AirT(), "dug" => Dug(), _ => 1 };
+        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "trace" => Trace(), "fire" => Fire(), "cover" => Hide(), "trench" => TrenchT(), "storm" => StormT(), "charge" => ChargeT(), "tank" => TankT(), "speed" => Speed(), "orders" => Orders(), "soak" => Soak(), "air" => AirT(), "dug" => Dug(), "walk" => WalkT(), "flame" => FlameT(), _ => 1 };
     }
 
     // ---- 摆场子 ----
@@ -243,6 +243,30 @@ public static class SquadTest
                     }
                 }); Console.WriteLine($"{ka} 打{where}里的 {kb}，{d} 米，{n} 处：探身的 每次打倒 {(double)hits[0] / Math.Max(1, shots[0]):0.0000}（{shots[0]} 枪）压 {sup[0] / Math.Max(1, shots[0]):0.0}；缩着的 {(double)hits[1] / Math.Max(1, shots[1]):0.0000}（{shots[1]} 枪）压 {sup[1] / Math.Max(1, shots[1]):0.0}");
             }
+        return 0;
+    }
+
+    // ---- 沿着战壕走；过铁丝网、蹚水 ----
+    static int WalkT()
+    {
+        int n = 0, came = 0, nt = 0; double deep = 0, sp = 0; var bad = new List<string>(); object l = new(); Parallel.ForEach(Modern(1).Where(m => LandData.Load(m.Path).Trenches.Length > 1), new ParallelOptions { MaxDegreeOfParallelism = Gi("n", 4) }, m =>
+        {
+            var D = LandData.Load(m.Path); int c = 0; foreach (var tr in D.Trenches)
+            {
+                if (tr.L.Len < 60 || c >= 1) continue; float s0 = MathF.Max(6, tr.L.Len / 2 - 60), s1 = MathF.Min(tr.L.Len - 6, tr.L.Len / 2 + 60); var a = tr.L.Pt(s0); var z = tr.L.Pt(s1); var L = new LandState(D); if (L.Deep(a.x, a.z) < 1.2f || L.Deep(z.x, z.z) < 1.2f) continue; c++; float nx = a.dz, nz = -a.dx; var b = New(Many(m.File, 5, ("wb_rif", 0, a.x, a.z, 0, -1), ("wd_rif", 1, Math.Clamp(a.x + nx * 220, -560, 560), Math.Clamp(a.z + nz * 220, -560, 560), 0, -1))); b.Units[1].Will = false; var U = b.Units[0]; b.Step(); b.Cmd(U, Order.Move(z.x, z.z, false)); string how = $"{((SquadBrain)U.Brain).Route?.Count} 点 {(((SquadBrain)U.Brain).Trenching ? "壕" : "地面")} 看见敌人 {U.Near.Count} 中心离壕 {tr.L.At(U.X, U.Z).D:0.0} 深 {L.Deep(U.X, U.Z):0.0}"; bool trp = ((SquadBrain)U.Brain).Trenching; int dn = 0, k = 0; while (b.T < 150 && ((SquadBrain)U.Brain).Moving | b.T < 1) { b.Units[1].Will = false; b.Step(); b.Events.Clear(); for (int i = U.O; i < U.O + U.N0; i++) if (b.M.Alive[i] == 1 && b.M.V[i] > .1f) { k++; if (b.M.Deep[i] > 1) dn++; } } float d = M0.Hyp(U.X - z.x, U.Z - z.z); lock (l) { n++; if (d < 15) came++; else bad.Add($"{m.Id} 离目的地还有 {d:0} 米，{b.T:0} 秒 {U.State}"); if (trp && dn < k * .6) bad.Add($"{m.Id} 壕 {tr.K} 长 {tr.L.Len:0} 半宽 {tr.Hw} 只有 {P(dn / (double)Math.Max(1, k))} 在壕里，{b.T:0} 秒，路 {how}"); if (trp) { nt++; deep += dn / (double)Math.Max(1, k); } sp += b.T; }
+            }
+        });
+        Console.WriteLine($"沿战壕挪 120 米：{n} 条，到了 {came}，走战壕的 {nt} 个班（其余没看见敌人、壕又绕远，走地面），走着的时候在壕里 {P(deep / Math.Max(1, nt))}，平均 {sp / n:0} 秒"); foreach (var s in bad.Take(6)) Console.WriteLine("  " + s);
+        n = 0; int over = 0; double tw = 0, cr = 0; bad.Clear(); foreach (var m in Modern(1))
+        {
+            var D = LandData.Load(m.Path); var L = new LandState(D); if (L.Wire == null || n >= Gi("runs", 12)) continue; var nav = new Nav(L); for (int j = 100; j < 500 && n < 40; j += 7) { bool got = false; for (int i = 100; i < 500; i += 7) if (L.Wire[j * 600 + i] == 3) { float x = i * 2 - 600, z = j * 2 - 600; if (nav.Cost(NavC.Foot, x, z - 20) > 3 || nav.Cost(NavC.Foot, x, z + 20) > 3 || L.InBox(x, z - 20) >= 0 || L.InBox(x, z + 20) >= 0) continue; var b = New(Many(m.File, 5, ("wb_rif", 0, x, z - 20, 0, -1), ("wd_rif", 1, -560, -560, 0, -1))); var U = b.Units[0]; b.Cmd(U, Order.Move(x, z + 20, false)); int wm = 0; while (b.T < 150 && ((SquadBrain)U.Brain).Moving | b.T < 1) { b.Step(); b.Events.Clear(); for (int q = U.O; q < U.O + U.N0; q++) { int a = (int)((b.M.X[q] + 600) / 2), c = (int)((b.M.Z[q] + 600) / 2); if (a >= 0 && c >= 0 && a < 600 && c < 600 && L.Wire[c * 600 + a] == 3) wm++; } } n++; got = true; float d = M0.Hyp(U.X - x, U.Z - z - 20); if (d < 22) over++; else bad.Add($"{m.Id} ({x:0},{z:0}) 离目的地还有 {d:0} 米，{b.T:0} 秒"); tw += b.T; cr += wm / 20.0 / U.N; break; } if (got) break; }
+        }
+        Console.WriteLine($"过铁丝网走 40 米：{n} 处，过去了 {over}，平均 {tw / n:0} 秒，每人在网里 {cr / n:0} 秒"); foreach (var s in bad.Take(6)) Console.WriteLine("  " + s); return 0;
+    }
+    // ---- 喷火：打空地上的、战壕里的、屋里的 ----
+    static int FlameT()
+    {
+        string ka = G("a", "wd_flm"), kb = G("b", "wb_rif"); foreach (string where in Gs("in", "地,壕,屋")) { int n = 0, won = 0, puff = 0, burnt = 0, fire = 0; double la = 0, lb = 0, tt = 0; foreach (var m in Modern(1)) { if (n >= Gi("runs", 8)) break; var D = LandData.Load(m.Path); var L = new LandState(D); var nav = new Nav(L); float x = 40, z = 40, nx = 0, nz = 1; int h = -1; if (where == "壕") { var tr = D.Trenches.FirstOrDefault(t => t.L.Len > 40 && L.Deep(t.L.Pt(t.L.Len / 2).x, t.L.Pt(t.L.Len / 2).z) > 1.2f); if (tr == null) continue; var p = tr.L.Pt(tr.L.Len / 2); x = p.x; z = p.z; nx = p.dz; nz = -p.dx; } else if (where == "屋") { var q = D.Houses.FirstOrDefault(q => q.Rooms != null && !q.Ruined && q.Rooms.Fl.Length == 1 && q.Rooms.Wins.Length > 3); if (q == null) continue; h = q.I; x = q.X; z = q.Z; } float ax = x + nx * 45, az = z + nz * 45; if (nav.Cost(NavC.Foot, ax, az) > 3 || L.InBox(ax, az) >= 0 || h < 0 && where != "壕" && nav.Cost(NavC.Foot, x, z) > 3) continue; n++; float a = MathF.Atan2(-nx, -nz); var b = New(Many(m.File, (uint)n, (ka, 0, ax, az, a, -1), (ka, 0, ax + nz * 12, az - nx * 12, a, -1), (kb, 1, x, z, a + C.PI, h))); var E = b.Units[2]; for (int i = 0; i < 2; i++) b.Cmd(b.Units[i], Order.Attack(2, false, true)); while (b.T < 90 && E.Fights && (b.Units[0].Fights || b.Units[1].Fights)) { b.Step(); for (int i = 0; i < 2; i++) foreach (var q in b.Units[i].Out.Heats) if (q.Len > 0) puff++; foreach (var e in b.Events) if (e.T == EvT.Fall && e.C == (int)Cause.Fire) { if (e.Fac == 1) burnt++; else fire++; } b.Events.Clear(); } if (!E.Fights) won++; tt += b.T; la += 1 - (double)Alive(b, 0) / Total(b, 0); lb += E.Loss; } Console.WriteLine($"{ka} ×2 攻{where}里的 {kb}：{n} 次赢 {won}，{tt / Math.Max(1, n):0} 秒，喷 {(double)puff / Math.Max(1, n):0.0} 次，烧倒 {burnt}，烧着自己人 {fire}；损失 {P(la / n)} / {P(lb / n)}"); }
         return 0;
     }
 

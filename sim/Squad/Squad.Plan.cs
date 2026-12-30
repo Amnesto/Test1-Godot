@@ -64,7 +64,8 @@ public sealed partial class SquadBrain
         if (!charge && _hin >= 0) { if (HomeOf(U) == _hin) _path = [new(U.X, U.Z)]; else if (Gate(_hin)) { Rooms.Out(L.D.Houses[_hin], _gate, 1.4f, out x, out z); } }
         float d = M0.Hyp(x - U.X, z - U.Z); if (_path == null && !charge && nav.Trench(U.X, U.Z, x, z, 5, out float len) is { } t && len < d * 2.4f + 12 && (U.Near.Count > 0 || len < d * 1.35f)) { _path = t; _trp = true; }
         if (_path == null) { var w = nav.Route(NavC.Foot, U.X, U.Z, x, z, 0, charge || run ? null : Hot()); _path = new(w.Count); _pw = new(w.Count); foreach (var q in w) { _path.Add(new(q.X, q.Z)); _pw.Add(q.W); } if (_path.Count == 0) { _path.Add(new(x, z)); _pw.Add(9); } }
-        Lanes(_trp ? 0 : 16, 1.75f, run); if (charge) { float l = MathF.Max(.01f, d), ex = (x - U.X) / l, ez = (z - U.Z) / l; foreach (var s in S) { s.Gx = x + ez * s.Lo * .5f; s.Gz = z - ex * s.Lo * .5f; s.On = false; } } _bdT = B.T + 2.5f;
+        Lanes(_trp ? 0 : 16, 1.75f, run); if (_trp) for (int i = O; i < O + N0; i++) if (Up(i) && M.In[i] < 0) { var s = S[i - O]; s.Mp = nav.Trench(M.X[i], M.Z[i], s.Gx, s.Gz, 5, out _); s.Mi = 0; }        // 各走各的，从自己站的地方一直走到自己的位置，都在壕里
+        if (charge) { float l = MathF.Max(.01f, d), ex = (x - U.X) / l, ez = (z - U.Z) / l; foreach (var s in S) { s.Gx = x + ez * s.Lo * .5f; s.Gz = z - ex * s.Lo * .5f; s.On = false; } } _bdT = B.T + 2.5f;
     }
     // 每个人走自己的那一溜：按现在的左右顺序排开
     void Lanes(float most, float each, bool run)
