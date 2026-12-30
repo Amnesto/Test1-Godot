@@ -18,8 +18,6 @@ public sealed partial class HousePart : IPart
     public Smoke[] Smokes = [];
     public struct Puff { public Vector3 P, V; public float Life, S0, S1, A; public byte K; }              // 一团：出生位置、速度、活几秒、大小从 S0 长到 S1（米）、不透明度。K 0 灰白烟 3 尘土 4 黑烟 7 火苗
     public readonly List<Puff> Puffs = [];                                                               // 每帧开头清空，本帧新出的放进来；特效部件排在后面，当帧取走
-    public struct FireAt { public Vector3 P; public float R, K; public int House; }                      // 正在烧的房子：中心、半径、火势 0..1
-    public readonly List<FireAt> Fires = [];
 
     readonly Skin _skin = new(); readonly Town _town = new(); Wrecks _wrecks; Field _field; Mills _mills; Rooms _rooms; Stage _s; Rand _rnd = new(77);
 
@@ -45,7 +43,7 @@ public sealed partial class HousePart : IPart
 
     public void Frame(Stage s)
     {
-        Puffs.Clear(); Fires.Clear(); if (_snow < 0) _snow = MapSnow(s.Land); _skin.Weather(MathF.Max(_snow, s.Snow), s.Rain, s.Night);
+        Puffs.Clear(); if (_snow < 0) _snow = MapSnow(s.Land); _skin.Weather(MathF.Max(_snow, s.Snow), s.Rain, s.Night);
         _town.Frame(s); _field.Frame(s); _mills.Frame(s); _wrecks.Frame(s); _rooms.Frame(s);
     }
 
