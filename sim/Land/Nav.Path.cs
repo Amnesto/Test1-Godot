@@ -54,9 +54,9 @@ public sealed partial class Nav
         // 出发点离得远（在屋里、墙根）：先走到能走的地方
         var from = new Vector2(x0, z0); if (M0.Hyp(ax - x0, az - z0) > 1.5f && (Wall(x0, z0, P[0].X, P[0].Y) || Wet(x0, z0, P[0].X, P[0].Y))) { R.Add(new(ax, az, 99, null, 0)); from = new(ax, az); }
         if (R.Count == 0) { var f = from; if (Lane(k, ref f.X, ref f.Y) && Vector2.Distance(f, from) > 1.2f) { R.Add(new(f.X, f.Y, 99, null, 0)); from = f; } } NavPass via = null; for (int i = 0; i < P.Count; i++) { var p = P[i]; var g = i < P.Count - 1 ? Within(k, p.X, p.Y) : null; Lane(k, ref p.X, ref p.Y); Through(k, R, from, p, via, g); if (g == null) R.Add(new(p.X, p.Y, 99, null, 0)); from = p; via = g; } // 折点正好在桥上、门洞里的不写出来，换成入口和出口
-        Mend(k, R, x0, z0, clr, hw, T);
-        // 去掉离得太近的折点；最后一点尽量落在点的地方
-        for (int i = R.Count - 2; i >= 0; i--) if (R[i].G == null && (i > 0 ? M0.Hyp(R[i].X - R[i - 1].X, R[i].Z - R[i - 1].Z) < 3 : M0.Hyp(R[i].X - x0, R[i].Z - z0) < 1) && C[Idx(R[i].X, R[i].Z)] < Inf && !Blocked(k, i > 0 ? R[i - 1].X : x0, i > 0 ? R[i - 1].Z : z0, R[i + 1].X, R[i + 1].Z)) R.RemoveAt(i);
+        Mend(k, R, x0, z0, clr, hw, T); Fold(k, R);
+        // 去掉离得太近的折点，桥头门口 8 米以内的也去掉，免得进出的时候横着扭一下；最后一点尽量落在点的地方
+        for (int i = R.Count - 2; i >= 0; i--) if (R[i].G == null && ((i > 0 ? M0.Hyp(R[i].X - R[i - 1].X, R[i].Z - R[i - 1].Z) < (R[i - 1].End == 2 ? 8 : 3) : M0.Hyp(R[i].X - x0, R[i].Z - z0) < 1) || R[i + 1].End == 1 && M0.Hyp(R[i + 1].X - R[i].X, R[i + 1].Z - R[i].Z) < 8) && C[Idx(R[i].X, R[i].Z)] < Inf && !Blocked(k, i > 0 ? R[i - 1].X : x0, i > 0 ? R[i - 1].Z : z0, R[i + 1].X, R[i + 1].Z)) R.RemoveAt(i);
         var z = R[^1]; if (la == lb && z.G == null && (gx != z.X || gz != z.Z)) { if (k <= (int)NavC.Skirm && M0.Hyp(gx - z.X, gz - z.Z) < 12 && Stand(gx, gz) && !Wall(z.X, z.Z, gx, gz)) R[^1] = new(gx, gz, 99, null, 0); }
         Shore(k, R, x0, z0);
         if (widths) { float px = x0, pz = z0; for (int i = 0; i < R.Count; i++) { var w = R[i]; R[i] = w with { W = MathF.Min(w.G != null && w.End == 2 ? w.G.Gap : 99, Width(clr, px, pz, w.X, w.Z, w.End == 2 ? 99 : 0)) }; px = w.X; pz = w.Z; } }
@@ -152,6 +152,16 @@ public sealed partial class Nav
         var C = _c[k]; for (int i = 0; i < R.Count; i++)
         {
             var w = R[i]; int s = Idx(x, z), e = Idx(w.X, w.Z); if (s != e && C[s] < Inf && C[e] < Inf && !(Seg(C, null, 0, null, x, z, w.X, w.Z) < Inf) && _lab[k][s] == _lab[k][e]) { T.Open(); T.P.Clear(); Search(C, clr, hw, T, k, s, e); Pull(C, clr, hw, T, x, z, w.X, w.Z, Inf); for (int j = 0; j < T.P.Count - 1; j++) R.Insert(i++, new(T.P[j].X, T.P[j].Y, 99, null, 0)); } x = w.X; z = w.Z;
+        }
+    }
+    // 门口正对着房子的，重新找的路会绕进门里再退回门口：已经站在门里的，就从脚下进、从脚下出
+    void Fold(int k, List<NavWay> R)
+    {
+        for (int i = 0; i < R.Count; i++)
+        {
+            var w = R[i]; var p = w.G; if (p == null || p.Jam != null) continue; bool In(int j) => R[j].G == null && On(p, p.Along(R[j].X, R[j].Z), p.Side(R[j].X, R[j].Z), p.W / 2); int e = i;
+            if (w.End == 1) { while (e > 0 && In(e - 1)) e--; if (e == i || i + 1 >= R.Count || Blocked(k, R[e].X, R[e].Z, R[i + 1].X, R[i + 1].Z)) continue; R[e] = w with { X = R[e].X, Z = R[e].Z }; R.RemoveRange(e + 1, i - e); i = e; }
+            else { while (e + 2 < R.Count && In(e + 1)) e++; if (e == i || i == 0 || Blocked(k, R[i - 1].X, R[i - 1].Z, R[e].X, R[e].Z)) continue; R[e] = w with { X = R[e].X, Z = R[e].Z }; R.RemoveRange(i, e - i); }
         }
     }
     // 桥占的格子有一部分在水上，拉直的路会斜着擦过桥头的水角：擦到的那一段改从桥口当中过，挑一条不沾水又最短的；要多绕 25 米以上就算了
