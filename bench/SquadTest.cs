@@ -16,7 +16,7 @@ public static class SquadTest
     static Dictionary<string, string> _o; static string G(string k, string d) => _o.GetValueOrDefault(k, d); static int Gi(string k, int d) => int.Parse(G(k, d.ToString())); static string[] Gs(string k, string d) => G(k, d).Split(',', StringSplitOptions.RemoveEmptyEntries); static string P(double v) => double.IsFinite(v) ? $"{v * 100:0}%" : "—";
     public static int Run(string[] a)
     {
-        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "trace" => Trace(), "fire" => Fire(), "cover" => Hide(), "trench" => TrenchT(), "storm" => StormT(), "charge" => ChargeT(), "tank" => TankT(), "speed" => Speed(), "orders" => Orders(), "soak" => Soak(), "air" => AirT(), "dug" => Dug(), "walk" => WalkT(), "flame" => FlameT(), "pill" => PillT(), _ => 1 };
+        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "trace" => Trace(), "fire" => Fire(), "cover" => Hide(), "trench" => TrenchT(), "storm" => StormT(), "charge" => ChargeT(), "tank" => TankT(), "speed" => Speed(), "orders" => Orders(), "soak" => Soak(), "air" => AirT(), "dug" => Dug(), "walk" => WalkT(), "flame" => FlameT(), "pill" => PillT(), "rout" => RoutT(), _ => 1 };
     }
 
     // ---- 摆场子 ----
@@ -266,6 +266,27 @@ public static class SquadTest
         Console.WriteLine($"过铁丝网走 40 米：{n} 处，过去了 {over}，平均 {tw / n:0} 秒，每人在网里 {cr / n:0} 秒"); foreach (var s in bad.Take(6)) Console.WriteLine("  " + s); return 0;
     }
     // ---- 喷火：打空地上的、战壕里的、屋里的 ----
+    // ---- 溃退：三方里有两方是敌人，一方在自己和家之间。往哪儿跑、收不收得拢 ----
+    static int RoutT()
+    {
+        foreach (bool shoot in new[] { false, true })
+        {
+            int n = 0, rally = 0, off = 0, dead = 0, still = 0, near = 0; double d0 = 0, d1 = 0, tr = 0, left = 0; var bad = new List<string>(); object l = new(); Parallel.ForEach(Modern(Gi("step", 2)), new ParallelOptions { MaxDegreeOfParallelism = Gi("n", 4) }, m =>
+            {
+                var D = LandData.Load(m.Path); var L = new LandState(D); var nav = new Nav(L); var r = new Rand(7, 0, m.I, Use.Setup); for (int q = 0; q < 300; q++)
+                {
+                    float x = r.R(-250, 250), z = r.R(-250, 250); var st = Many(m.File, 5, ("xb_rif", 0, x, z, 0, -1), ("xd_rif", 1, x, z, 0, -1), ("va_rif", 2, x, z, 0, -1)); var F = st.Factions; float hx = F[0].HomeX - x, hz = F[0].HomeZ - z, h = MathF.Max(1, M0.Hyp(hx, hz)); hx /= h; hz /= h; float x1 = x + hx * 110, z1 = z + hz * 110, x2 = x + hz * 110, z2 = z - hx * 110;     // 甲在回家的路上，乙在侧面
+                    if (nav.Cost(NavC.Foot, x, z) > 3 || nav.Cost(NavC.Foot, x1, z1) > 3 || nav.Cost(NavC.Foot, x2, z2) > 3 || L.InBox(x, z) >= 0 || L.InBox(x1, z1) >= 0 || L.InBox(x2, z2) >= 0) continue;
+                    var b = New(Many(m.File, 5, ("xb_rif", 0, x, z, MathF.Atan2(hx, hz), -1), ("xd_rif", 1, x1, z1, MathF.Atan2(-hx, -hz), -1), ("va_rif", 2, x2, z2, MathF.Atan2(-hz, hx), -1))); var U = b.Units[0]; float Dist() => MathF.Min(M0.Hyp(U.X - b.Units[1].X, U.Z - b.Units[1].Z), M0.Hyp(U.X - b.Units[2].X, U.Z - b.Units[2].Z)); void Calm() { b.Units[1].Will = b.Units[2].Will = shoot; b.Units[1].Sup = b.Units[2].Sup = 0; b.Units[1].Morale = b.Units[2].Morale = 90; } while (b.T < 3) { Calm(); b.Step(); b.Events.Clear(); }
+                    U.Morale = 0; float a = Dist(), t0 = b.T, e = a, tb = -1; bool broke = false; while (b.T < t0 + 120) { Calm(); b.Step(); b.Events.Clear(); if (U.State == UState.Rout && !broke) { broke = true; tb = b.T; } if (G("v", "") != "" && b.Tick % 60 == 0) Console.WriteLine($"  {m.Id} {b.T:0} 秒 {U.State} 剩{U.N} 在{S(U)} 甲{S(b.Units[1])} 乙{S(b.Units[2])} 知道 {string.Join(",", U.Near.Select(q => $"{q.E.Id}:{q.D:0}{q.E.State}"))} 去 {(((SquadBrain)U.Brain).Route is { Count: > 0 } R ? $"{R[^1]} 共{R.Count}点" : "无")}"); if (broke && U.State != UState.Rout) break; if (b.T - t0 < 30 && U.N > 0) e = Dist(); }
+                    lock (l) { n++; d0 += a; d1 += e; if (!broke) { bad.Add($"{m.Id} 没溃：{U.State} 剩 {U.N} 士 {U.Morale:0}"); continue; } if (U.State == UState.Ok) { rally++; tr += b.T - tb; left += U.N / (double)U.N0; } else if (U.State == UState.Rout) { still++; bad.Add($"{m.Id} 120 秒还在溃 剩 {U.N} 士 {U.Morale:0} 离敌 {Dist():0} {S(U)}"); } else if (Enumerable.Range(U.O, U.N0).Any(i => b.M.St[i] == Do.Off)) off++; else dead++; if (e < a - 15) { near++; bad.Add($"{m.Id} 往敌人那边跑了：{a:0} → {e:0} 米"); } } break;
+                }
+            }); static string S(Unit u) => $"({u.X:0},{u.Z:0})";
+            Console.WriteLine($"溃退（敌人{(shoot ? "照打" : "不开火")}，一个敌班挡在回家路上、一个在侧面）：{n} 次，离最近的敌人 {d0 / n:0} → 30 秒后 {d1 / n:0} 米，越跑越近的 {near}；重新集结 {rally}（平均 {tr / Math.Max(1, rally):0} 秒，剩 {P(left / Math.Max(1, rally))} 的人），跑出地图 {off}，跑的路上打光 {dead}，两分钟还在跑 {still}"); foreach (var s in bad.Take(Gi("show", 5))) Console.WriteLine("  " + s);
+        }
+        return 0;
+    }
+
     static int PillT()
     {
         int n = 0, outs = 0, ins = 0, all = 0; double t0 = 0, t1 = 0; var bad = new List<string>(); object l = new(); Parallel.ForEach(Modern(1), new ParallelOptions { MaxDegreeOfParallelism = Gi("n", 4) }, m =>
