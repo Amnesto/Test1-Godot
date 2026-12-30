@@ -102,9 +102,9 @@ public static class Est
     }
 
     // 命中率，physics.md 12.1：pa 的人真瞄着某个人（误差 sa），其余只把枪放平（误差 su，平均高 .05 弧度）
-    // 靶子：正面 width 米、纵深 deep 米、左右有 fill 成被别的人填满；man 一个人多宽，H 多高。skip 是打在前面地上弹起来再打中的
-    public readonly record struct Mark(float H, float Man, float Width, float Deep, float Fill);
-    public static readonly Mark Line3 = new(1.72f, .42f, 31.2f, 3.15f, .80f), One = new(1.72f, .42f, .8f, 1, 0), Squad = new(1.72f, .42f, 30, 1, .11f);   // 三排横队，肩并肩 .78 米、前后 1.05 米；空地上站着的一个人；一班人，9 个散在 30 米宽里，瞄的是其中一个，打偏了可能碰上别人
+    // 靶子：正面 width 米、纵深 deep 米、左右有 fill 成被别的人填满；man 一个人多宽，H 多高，more 是打中第一个以后同一条线上后面平均还有几个人。skip 是打在前面地上弹起来再打中的
+    public readonly record struct Mark(float H, float Man, float Width, float Deep, float Fill, float More);
+    public static readonly Mark Line3 = new(1.72f, .42f, 31.2f, 3.15f, .80f, 1.10f), One = new(1.72f, .42f, .8f, 1, 0, 0), Squad = new(1.72f, .42f, 30, 1, .11f, 0);   // 三排横队，肩并肩 .78 米、前后 1.05 米，每个人都站歪一二十厘米，所以后排正好补上前排的空（和引擎真的开火对过）；空地上站着的一个人；一班人，9 个散在 30 米宽里，瞄的是其中一个，打偏了可能碰上别人
     static float Phi(float x) { float s = x < 0 ? -1 : 1, a = MathF.Abs(x) * .70710678f, t = 1 / (1 + .3275911f * a), e = 1 - ((((1.061405429f * t - 1.453152027f) * t + 1.421413741f) * t - .284496736f) * t + .254829592f) * t * MathF.Exp(-a * a); return .5f * (1 + s * e); }
     static float In(float a, float b, float s) => Phi(b / s) - Phi(a / s);
     public static float Part(WeaponDef w, float s, float up, float d, float slope, in Mark m, out float skip)
@@ -114,6 +114,14 @@ public static class Est
     }
     public static float Hit(WeaponDef w, float d, float slope, in Mark m, out float skip) { float pa = Math.Clamp(w.Pa, 0, 1), a = Part(w, w.Sa, 0, d, slope, m, out float s1), b = Part(w, MathF.Max(w.Su, w.Sa), .05f, d, slope, m, out float s2); skip = pa * s1 + (1 - pa) * s2; return pa * a + (1 - pa) * b; }
     public static Threat Slow(Threat t, float k) { t.V *= k; t.E *= k * k; return t; }
+
+    // 打中第一个人以后接着往后穿，一共平均放倒几个：后面还有 more 个人排在这条线上，每穿一个人少一截速度。箭、矛、射流、会炸的弹到第一个为止。和引擎 Phys.Line 一样
+    public static float Line(Threat t, ArmourSet a, float more)
+    {
+        float r = Mean(t, a); if (t.Kind is Contact2.Point or Contact2.Edge or Contact2.Jet || t.Ammo?.Burst >= 0 || t.M <= 0) return r;
+        for (int k = 0; k < 24 && more > .02f; k++) { float f = t.Dc < .06f ? MathF.Pow(.06f / t.Dc, .6f) : 1, b = FB / f, v2 = ((1 + b * t.V * t.V) * MathF.Exp(-2 * t.AFlesh * FA * FB / t.M * Thick24) - 1) / b; if (v2 < 625) break; t.V = MathF.Sqrt(v2); t.E = .5f * t.M * v2; r += MathF.Min(1, more) * Mean(t, a); more -= 1; }
+        return r;
+    }
 
     // 破片，physics.md 8.2：g 克、初速 v0，飞 r 米以后
     public static Threat Frag(float g, float v0, float r) { float c = MathF.Cbrt(g), v = v0 * MathF.Exp(-r / (42 * c)), d = .0051f * c; return new Threat { Kind = Contact2.Fragment, M = g * .001f, V = v, E = .0005f * g * v * v, Dc = d, Q = 3, CosT = 1, TBreak = 99, AFlesh = 1.5f * Area(d), Cut = 1 }; }

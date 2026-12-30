@@ -220,10 +220,10 @@ public sealed partial class PhysDb
         foreach (var p in Each(t)) if (!_db.Air.ContainsKey(p.Name)) Bad($"guns.json 的飞机 {p.Name} 在 game.json 里没有");
     }
 
-    // 人的因素：fit.json 里 [瞄准的比例, 瞄准误差毫弧度]
+    // 人的因素：fit.json 里 [瞄准的比例, 瞄准误差毫弧度, 没瞄准的散布弧度（可以不写）]
     void LoadFit()
     {
         string f = Path.Combine(Paths.Data, "phys", "fit.json"); if (NoFit && !File.Exists(f)) return; var t = J.E(Doc("fit.json"), "rows");
-        foreach (var j in Jobs) if (J.Fs(t, j.Key) is { Length: 2 } v) { j.W.Pa = v[0]; j.W.Sa = v[1] * .001f; } else if (!NoFit) Bad($"fit.json 里没有 {j.Key}，要重新跑 bench physdbtest fit"); foreach (var w in _lw) if (w.Key.EndsWith("_ap") && WeaponBy.TryGetValue(w.Key[..^3], out var b)) { w.Pa = b.Pa; w.Sa = b.Sa; }
+        foreach (var j in Jobs) if (J.Fs(t, j.Key) is { Length: 2 or 3 } v) { j.W.Pa = v[0]; j.W.Sa = v[1] * .001f; if (v.Length > 2) j.W.Su = v[2]; } else if (!NoFit) Bad($"fit.json 里没有 {j.Key}，要重新跑 bench physdbtest fit"); foreach (var w in _lw) if (w.Key.EndsWith("_ap") && WeaponBy.TryGetValue(w.Key[..^3], out var b)) { w.Pa = b.Pa; w.Sa = b.Sa; w.Su = b.Su; }
     }
 }
