@@ -44,6 +44,20 @@ public sealed class KindAsset
 
 public static class Assets
 {
+    // 兵种、树种在后台并行解包。Godot 数组和网格上传共用一把锁，避免多线程同时进入原生上传接口。
+    internal static readonly object MeshUpload = new();
+    // 所有加载线程共用一个上传入口。底层函数只借用这三个容器的指针，
+    // 包括空的变形数组和 LOD 字典，在原生调用返回前都必须存活。
+    internal static void UploadTriangles(Rid mesh, Godot.Collections.Array arrays, RenderingServer.ArrayFormat flags = 0)
+    {
+        lock (MeshUpload)
+        {
+            using var shapes = new Godot.Collections.Array();
+            using var lods = new Godot.Collections.Dictionary();
+            RenderingServer.MeshAddSurfaceFromArrays(mesh, RenderingServer.PrimitiveType.Triangles, arrays, shapes, lods, flags);
+            GC.KeepAlive(arrays);
+        }
+    }
     public static readonly Dictionary<string, AnimSet> Anims = []; static readonly ConcurrentDictionary<string, Task<KindAsset>> _kinds = new(); static readonly Dictionary<string, Shader> _sh = []; static readonly object _lk = new(); static ImageTexture _noise; static int _fine; internal static ImageTexture Noise => _noise;
     static readonly Regex Bare = new("^(rw|eg|ht|my|el|az|zu|gk|mk|pe|ro|ca|se|ga|ri|de)_|_(maa|tlax|nnc)$"), Med = new("^(rw|eg|ht|my|yi|zw|nv|el|ji|cu|jn|bk_kab|gk|mk|pe|qn|zo|ro|ca|se|ga|ri|pa|de|ha|xn|mf|um|vk|ag|nm|tg|cr|ay|mo|sg|en|fq|ot|mg)_");
     static readonly Dictionary<string, float> Mus = new() { ["xb"] = .10f, ["xf"] = .22f, ["xd"] = .05f, ["xu"] = .03f, ["xi"] = .16f, ["xr"] = .14f, ["xj"] = .20f, ["xc"] = .05f, ["va"] = .04f, ["vb"] = .09f, ["vr"] = .05f, ["vc"] = .02f, ["vn"] = .02f, ["za"] = .05f, ["zb"] = .07f, ["zr"] = .08f, ["zc"] = .02f };
@@ -138,7 +152,7 @@ public static class Assets
         var u = a.U; var m = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(m, Sh(kind, near).GetRid()); void P(string n, Variant v) => RenderingServer.MaterialSetParam(m, n, v);
         P("bn", a.Anim.Tex); P("bones", kind == 0 && a.Base != null ? 22 : a.Anim.Bones); if (a.TA != null) { P("ta", a.TA.GetRid()); P("tb", a.TB.GetRid()); }
         if (kind == 0 && u.Skin != null) P("skin", new Vector3(u.Skin[0], u.Skin[1], u.Skin[2])); if (u.Plate != null) P("plate", new Vector4(u.Plate[0], u.Plate[1], u.Plate[2], u.Plate[3]));
-        P("moust", Bare.IsMatch(u.K) ? 0f : Mus.GetValueOrDefault(u.K[..2], .46f)); P("iron", Med.IsMatch(u.K) ? 1f : 0f); P("strap", stk ? 1f : 0f); P("trou", u.K == "fr_line" ? 1f : .45f);
+        P("moust", Bare.IsMatch(u.K) ? 0f : Mus.GetValueOrDefault(u.K[..2], .46f)); P("iron", Med.IsMatch(u.K) ? 1f : 0f); P("strap", stk ? 1f : 0f); P("trou", u.K == "fr_line" ? 1f : .45f); if (u.K == "xb_des") P("drill", true); if (u.Cav && !u.Big) P("horse", true);
         if (u.Meta.TryGetProperty("dye", out var d))
         {
             static Vector3[] Seven(JsonElement e) { int n = e.GetArrayLength(); var o = new Vector3[7]; for (int i = 0; i < 7; i++) { var c = Hex(e[i % n].GetString()); o[i] = new Vector3(c.R, c.G, c.B); } return o; }
@@ -151,8 +165,12 @@ public static class Assets
     {
         int n = t.Verts; var P = new Vector3[n]; var N = new Vector3[n]; var U = new Vector2[n]; float kx = t.Ext[0] / 65535, ky = t.Ext[1] / 65535, kz = t.Ext[2] / 65535;
         for (int i = 0; i < n; i++) { P[i] = new Vector3(t.Min[0] + t.P[i * 3] * kx, t.Min[1] + t.P[i * 3 + 1] * ky, t.Min[2] + t.P[i * 3 + 2] * kz); var (x, y, z) = MeshTier.UnOct(t.N[i * 2], t.N[i * 2 + 1], MeshCodec.NB); N[i] = new Vector3(x, y, z); U[i] = new Vector2(t.U[i * 2] / 65535f, t.U[i * 2 + 1] / 65535f); }
-        using var a = new Godot.Collections.Array(); a.Resize((int)Godot.Mesh.ArrayType.Max); a[(int)Godot.Mesh.ArrayType.Vertex] = P; a[(int)Godot.Mesh.ArrayType.Normal] = N; a[(int)Godot.Mesh.ArrayType.TexUV] = U; a[(int)Godot.Mesh.ArrayType.Custom0] = t.J; a[(int)Godot.Mesh.ArrayType.Custom1] = t.W; a[(int)Godot.Mesh.ArrayType.Custom2] = t.C; a[(int)Godot.Mesh.ArrayType.Custom3] = t.M; a[(int)Godot.Mesh.ArrayType.Index] = Flip(t.I);
-        var m = RenderingServer.MeshCreate(); RenderingServer.MeshAddSurfaceFromArrays(m, RenderingServer.PrimitiveType.Triangles, a); return m;
+        var indices = Flip(t.I);
+        lock (MeshUpload)
+        {
+            using var a = new Godot.Collections.Array(); a.Resize((int)Godot.Mesh.ArrayType.Max); a[(int)Godot.Mesh.ArrayType.Vertex] = P; a[(int)Godot.Mesh.ArrayType.Normal] = N; a[(int)Godot.Mesh.ArrayType.TexUV] = U; a[(int)Godot.Mesh.ArrayType.Custom0] = t.J; a[(int)Godot.Mesh.ArrayType.Custom1] = t.W; a[(int)Godot.Mesh.ArrayType.Custom2] = t.C; a[(int)Godot.Mesh.ArrayType.Custom3] = t.M; a[(int)Godot.Mesh.ArrayType.Index] = indices;
+            var m = RenderingServer.MeshCreate(); Era.View.Assets.UploadTriangles(m, a); return m;
+        }
     }
     internal static int[] Flip(int[] s) { var I = new int[s.Length]; for (int i = 0; i < I.Length; i += 3) { I[i] = s[i]; I[i + 1] = s[i + 2]; I[i + 2] = s[i + 1]; } return I; } // Godot 的正面是顺时针
 
@@ -173,7 +191,9 @@ public static class Assets
     internal static void DropFine(KindAsset a) { if (a.FineState is 2 or 3) { F(ref a.FineMesh); a.Mesh[0] = default; a.Tris[0] = 0; a.FineState = 0; } }
     static void Drop(KindAsset a)
     {
-        while (Volatile.Read(ref a.FineState) == 1 && a.HasFine) Thread.Sleep(1); F(ref a.MatNear); F(ref a.MatMid); F(ref a.MatFar);
+        // 精细网格上传依赖主线程消费渲染队列，退出和切画质时不能只休眠。
+        while (Volatile.Read(ref a.FineState) == 1 && a.HasFine) { RenderingServer.ForceSync(); Thread.Sleep(1); }
+        F(ref a.MatNear); F(ref a.MatMid); F(ref a.MatFar);
         if (a.Base == null) { DropFine(a); for (int i = 1; i < 6; i++) F(ref a.Mesh[i]); a.TA?.Dispose(); a.TB?.Dispose(); } else a.Base.Refs--; a.TA = a.TB = null; a.Ready = false;
     }
     // 把没人用的兵种从显存里清掉。Troops.Add 记一次使用，Troops.Free 减掉

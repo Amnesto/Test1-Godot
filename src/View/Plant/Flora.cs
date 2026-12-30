@@ -28,20 +28,63 @@ sealed class Species
         for (int i = 0; i < v.Length; i++) { m.Pos(i, out float x, out float y, out float z); var (nx, ny, nz) = MeshTier.UnOct(m.N[i * 2], m.N[i * 2 + 1], 10); v[i] = new V { X = x, Y = y, Z = z, Nx = S(nx), Ny = S(ny), Nz = S(nz), U = (float)BitConverter.UInt16BitsToHalf(m.X[i * 2]), W = (float)BitConverter.UInt16BitsToHalf(m.X[i * 2 + 1]), R = m.B[i * 4], G = m.B[i * 4 + 1], B = m.B[i * 4 + 2], A = m.B[i * 4 + 3] }; }
         return (v, m.I);
     }
+    // tree3.js 的每段木管从 UV.y=0 的一圈开始，索引按相邻两圈间的四边形排列。
+    // 将枝根沿枝轴退入母枝半径左右。按索引走，顶点打包重排后也适用。
+    static void SeatBranches(V[] v, int[] ix)
+    {
+        Vector3 P(int i) => new(v[i].X, v[i].Y, v[i].Z);
+        for (int a = 0; a + 5 < ix.Length; a += 6)
+        {
+            if (v[ix[a]].W != 0 || v[ix[a]].U != 0 || v[ix[a + 2]].W <= 0) continue;
+            int end = a;
+            Vector3 p = Vector3.Zero, q = Vector3.Zero;
+            while (end + 5 < ix.Length && v[ix[end]].W == 0 && (end == a || ix[end] == ix[end - 5]))
+            {
+                p += P(ix[end]); q += P(ix[end + 2]); end += 6;
+            }
+            int n = (end - a) / 6;
+            if (n < 3) continue;
+            p /= n; q /= n;
+            float r = P(ix[a]).DistanceTo(p);
+            if (p.Y > .25f && r > .012f)
+            {
+                var shift = (p - q).Normalized() * MathF.Min(r * 1.3f, .18f);
+                for (int k = a; k <= end; k += 6)
+                {
+                    ref var b = ref v[ix[k == end ? k - 5 : k]];
+                    b.X += shift.X; b.Y += shift.Y; b.Z += shift.Z;
+                }
+            }
+            a = end - 6;
+        }
+    }
+
     static void Surf(Rid mesh, V[] v, int[] ix)
     {
         if (ix.Length == 0) return; var map = new int[v.Length]; Array.Fill(map, -1); int n = 0; var I = new int[ix.Length]; foreach (int q in ix) if (map[q] < 0) map[q] = n++; for (int i = 0; i < ix.Length; i += 3) { I[i] = map[ix[i]]; I[i + 1] = map[ix[i + 2]]; I[i + 2] = map[ix[i + 1]]; }
         var P = new Vector3[n]; var N = new Vector3[n]; var U = new Vector2[n]; var C = new Color[n]; for (int i = 0; i < v.Length; i++) { int o = map[i]; if (o < 0) continue; ref var q = ref v[i]; P[o] = new(q.X, q.Y, q.Z); N[o] = new Vector3(q.Nx, q.Ny, q.Nz).Normalized(); U[o] = new(q.U, q.W); C[o] = new(q.R / 255f, q.G / 255f, q.B / 255f, q.A / 255f); }
-        var a = new Godot.Collections.Array(); a.Resize((int)Godot.Mesh.ArrayType.Max); a[(int)Godot.Mesh.ArrayType.Vertex] = P; a[(int)Godot.Mesh.ArrayType.Normal] = N; a[(int)Godot.Mesh.ArrayType.TexUV] = U; a[(int)Godot.Mesh.ArrayType.Color] = C; a[(int)Godot.Mesh.ArrayType.Index] = I; RenderingServer.MeshAddSurfaceFromArrays(mesh, RenderingServer.PrimitiveType.Triangles, a);
+        lock (Assets.MeshUpload)
+        {
+            using var a = new Godot.Collections.Array(); a.Resize((int)Godot.Mesh.ArrayType.Max); a[(int)Godot.Mesh.ArrayType.Vertex] = P; a[(int)Godot.Mesh.ArrayType.Normal] = N; a[(int)Godot.Mesh.ArrayType.TexUV] = U; a[(int)Godot.Mesh.ArrayType.Color] = C; a[(int)Godot.Mesh.ArrayType.Index] = I; Era.View.Assets.UploadTriangles(mesh, a);
+        }
     }
 
     // 后台线程：读网格、叶子贴图
     public Species(string k)
     {
-        K = k; var p = Pak.Read(File.ReadAllBytes(Assets.D($"proc/tree_{k}.prc"))); var L = RMesh.Split(p.Get("M")); var j = p.Json; float F(string s) => j.GetProperty(s).GetSingle(); H = F("h"); Cy = F("cy"); Sx = F("sx"); Sy = F("sy"); Rad = MathF.Max(Sx, Sy);
+        K = k; var p = Pak.Read(File.ReadAllBytes(Assets.D($"proc/tree_{k}.prc"))); var L = RMesh.Split(p.Get("M")); var j = p.Json; float F(string s) => j.GetProperty(s).GetSingle(); H = F("h"); Cy = F("cy"); Sx = F("sx"); Sy = F("sy");
         var wood = new (V[] v, int[] i)[4]; var leaf = new (V[] v, int[] i)[4]; for (int i = 0; i < 4; i++) wood[i] = leaf[i] = ([], []); var done = new Dictionary<int, (V[], int[])>();
-        foreach (var e in j.GetProperty("parts").EnumerateArray()) { int m = e.GetProperty("m").GetInt32(), l = e.GetProperty("l").GetInt32(); if (!done.TryGetValue(m, out var q)) done[m] = q = Read(L[m]); (e.GetProperty("leaf").GetInt32() == 1 ? leaf : wood)[l] = q; }
+        foreach (var e in j.GetProperty("parts").EnumerateArray()) { int m = e.GetProperty("m").GetInt32(), l = e.GetProperty("l").GetInt32(); if (!done.TryGetValue(m, out var q)) { done[m] = q = Read(L[m]); if (e.GetProperty("leaf").GetInt32() == 0) SeatBranches(q.Item1, q.Item2); } (e.GetProperty("leaf").GetInt32() == 1 ? leaf : wood)[l] = q; }
         (_vb, _wi) = wood[0]; (_lb, _li) = leaf[0]; Leafy = _li.Length > 0; { float cx = 0, cz = 0, r = 0; int n = 0; foreach (ref readonly var q in _vb.AsSpan()) if (q.Y is > .3f and < .9f && q.X * q.X + q.Z * q.Z < 2) { cx += q.X; cz += q.Z; n++; } if (n > 0) { cx /= n; cz /= n; foreach (ref readonly var q in _vb.AsSpan()) if (q.Y is > .3f and < .9f && q.X * q.X + q.Z * q.Z < 2) r += MathF.Sqrt((q.X - cx) * (q.X - cx) + (q.Z - cz) * (q.Z - cz)); Foot = r / n; } }
+        // 保证每格替身容得下伸出树冠的细枝，边缘留出缩小时的滤波余量。
+        foreach (var part in new[] { _vb, _lb })
+            foreach (ref readonly var point in part.AsSpan())
+            {
+                float xz2 = point.X * point.X + point.Z * point.Z;
+                Sx = MathF.Max(Sx, MathF.Sqrt(xz2));
+                Sy = MathF.Max(Sy, MathF.Sqrt(xz2 + (point.Y - Cy) * (point.Y - Cy)));
+            }
+        Sx *= 1.035f; Sy *= 1.035f; Rad = MathF.Max(Sx, Sy);
         // 拍平档：一张叶片原来 3×3 个点 8 个三角，只留四角。带状的叶子（棕榈、蕨）不是这种排法，用原样
         var flat = _li; if (k is not ("palm" or "fern" or "agave" or "cact") && _li.Length % 24 == 0) { flat = new int[_li.Length / 4]; for (int c = 0, o = 0; c < _li.Length; c += 24) { int a = _li[c], b = _li[c + 7], d = _li[c + 14], e = _li[c + 23]; flat[o++] = a; flat[o++] = b; flat[o++] = d; flat[o++] = d; flat[o++] = b; flat[o++] = e; } }
         for (int i = 0; i < 4; i++)
@@ -89,7 +132,7 @@ sealed class Species
     // 主线程：材质、替身
     public void Upload(Texture2D bark, Vector3 tint, float snow)
     {
-        Rid M(string def) { var m = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(m, Sh(def)); void P(string n, Variant v) => RenderingServer.MaterialSetParam(m, n, v); P("tall", H); P("tint", tint); P("snow", snow); P("bark", bark.GetRid()); P("bkc", _bark); P("ring", _ring); if (Leafy) { P("leaf", _tc.GetRid()); P("leafn", _tn.GetRid()); } P("bd", new Vector4(Cy, Sx, Sy, N)); P("rad", Rad); return m; }
+        Rid M(string def) { var m = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(m, Sh(def)); void P(string n, Variant v) => RenderingServer.MaterialSetParam(m, n, v); P("tall", H); P("pine", K == "pine"); P("tint", tint); P("snow", snow); P("bark", bark.GetRid()); P("bkc", _bark); P("ring", _ring); if (Leafy) { P("leaf", _tc.GetRid()); P("leafn", _tn.GetRid()); } P("bd", new Vector4(Cy, Sx, Sy, N)); P("rad", Rad); return m; }
         Mat[0] = M("WOOD"); if (Leafy) { Mat[1] = M("LEAF NEAR"); Mat[2] = M("LEAF"); }
         for (int i = 0; i < 4; i++) { int s = 0; if (_wood[i]) RenderingServer.MeshSurfaceSetMaterial(Mesh[i], s++, Mat[0]); if (Leafy) RenderingServer.MeshSurfaceSetMaterial(Mesh[i], s, Mat[i < 2 ? 1 : 2]); }
         Bake(bark); ImpMat = M("IMP"); ShMat = M("IMP SHADE"); foreach (var m in (Rid[])[ImpMat, ShMat]) { RenderingServer.MaterialSetParam(m, "imc", ImC); RenderingServer.MaterialSetParam(m, "imn", ImN); }

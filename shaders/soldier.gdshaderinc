@@ -7,6 +7,7 @@ uniform sampler2D bn : filter_nearest, repeat_disable, hint_default_black;
 uniform sampler2D ta : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D tb : filter_linear_mipmap_anisotropic, repeat_disable, hint_default_black;
 uniform vec3 skin = vec3(0.0);
+uniform bool drill = false; uniform bool horse = false;
 uniform vec4 plate = vec4(0.0);
 uniform vec3 dc[7]; uniform vec3 dt[7]; uniform vec4 db = vec4(0.0);
 uniform float moust = 0.0; uniform float iron = 0.0; uniform float strap = 0.0; uniform float trou = 0.45; uniform float bones = 99.0; // trou 白裤子按人变旧变色的程度；bones 动作里有几根骨头，多出来的（通条）归到武器那根
@@ -42,6 +43,21 @@ void vertex() {
 	{ float q = (1.0 - mx) * (1.0 - pw); if (q > 0.01) { A /= q; B /= q; C /= q; } else { A = vec4(0.0); B = vec4(0.0); C = vec4(0.0); pose(pw > 0.5 ? int(COLOR.x) : int(INSTANCE_CUSTOM.y), j, w, A, B, C); } }
 	#endif
 	vec4 v = vec4(VERTEX, 1.0); vec3 n0 = NORMAL; vb = VERTEX; vnb = n0;
+	#if KIND == 0 && NEAR > 0
+	if (drill && CUSTOM3.w > 0.9) { // 短袖卡其衫留出肩、腋下和袖筒的余量，腰带、手和吊带不动
+		float sleeve = smoothstep(.15, .24, abs(v.x)) * (1. - smoothstep(.34, .38, abs(v.x)));
+		float torso_k = smoothstep(1.06, 1.20, v.y) * (1. - smoothstep(1.31, 1.40, v.y));
+		float loose = max(torso_k * (1. - smoothstep(.14, .19, abs(v.x))), sleeve * smoothstep(1.03, 1.15, v.y));
+		if (jf.x < 12.5 && jf.x != 8.0) { v.xyz += n0 * loose * mix(.005, .012, sleeve); }
+		// 裤腿收去鼓起的外缘，在腰带和膝盖前渐隐。
+		float shorts = smoothstep(.51, .61, vb.y) * (1. - smoothstep(.80, .95, vb.y));
+		if (jf.x == 0. || jf.x == 13. || jf.x == 16.) { v.xz -= vec2(v.x - .096 * sign(v.x), v.z) * (.10 * shorts); }
+	}
+	// 嘴角的唇片很窄，收边时法线几乎翻转。顺着脸的曲面过渡，保留唇缝。
+	if (abs(CUSTOM3.w * 255. - 36.) < .5 && abs(vb.y - 1.482) < .014 && vb.z > .10 && abs(vb.x) < .04) {
+		n0 = normalize(mix(n0, normalize(vec3(vb.x * 7., -.06, 1.)), .88 * smoothstep(.010, .023, abs(vb.x))));
+	}
+	#endif
 	vec3 p = vec3(dot(A, v), dot(B, v), dot(C, v)); vec3 n = vec3(dot(A.xyz, n0), dot(B.xyz, n0), dot(C.xyz, n0));
 	#if KIND == 0
 	float ft = fract(INSTANCE_CUSTOM.x), fk = fract(COLOR.x);
@@ -148,6 +164,20 @@ void fragment() {
 	}
 	ao *= 1.0 - 0.80 * vm.x; c *= 1.0 - 0.45 * vm.x;
 	#endif
+	#if KIND == 1
+	if (horse && UV.x > .5 && UV.y < .62 && od > .5 && me < .5 && vc.a > .5) {
+		// 毛色按坐骑固定，保留原来的斑纹与明暗，马具和骑手另有贴图区。
+		float r = fract(vi.y * 47.17);
+		vec3 hue = r < .17 ? vec3(.48,.53,.62) : r < .48 ? vec3(1.) : r < .74 ? vec3(2.1,1.4,1.05) : vec3(3.4,1.86,1.21);
+		float l = lum(c); c = mix(c * hue, c, smoothstep(.14, .4, l));
+		if (r > .91) { c = mix(c, vec3(.97,.93,.88) * l * 6., .88 * (1. - smoothstep(.10, .20, l))); }
+		if (fract(vi.y * 63.79) < .27 && vb.z > 1.2) {
+			float y = vb.y - 1.78, width = .011 + .023 * exp(-95. * y * y);
+			float blaze = 1. - smoothstep(width - .005, width + .005, abs(vb.x + .004 * sin(31. * y + r)));
+			c = mix(c, vec3(.33,.31,.285), blaze * smoothstep(1.49, 1.61, vb.y) * (1. - smoothstep(1.79, 1.90, vb.y)));
+		}
+	}
+	#endif
 	c = tint(c, vi);
 	if (!FRONT_FACING) { ro = max(ro, 0.72); ao *= 0.86;
 		#if KIND < 2
@@ -193,9 +223,35 @@ void fragment() {
 	if (vk.z > 0.5) { // 倒下的人：脸上没了血色，衣服沾上土；着过火的一身焦黑
 		c = mix(c, vec3(lum(c)) * vec3(0.98, 1.0, 0.97), max(sk, 0.18) * 0.55); c = mix(c, mix(g_soil.rgb * 0.36, g_dust.rgb * 0.42, 0.35), 0.16 * (1.0 - me)); if (vk.z > 1.5) { c = vec3(0.014, 0.012, 0.010) + c * 0.09; ro = 0.95; me *= 0.3; }
 	}
+	#if KIND == 0 && NEAR > 0
+	if (drill && vb.y > 1.04 && vb.y < 1.40 && abs(vb.x) < .37) {
+		float neck = .023 + .062 * smoothstep(1.16, 1.37, vb.y);
+		float front = (1. - smoothstep(neck, neck + .013, abs(vb.x))) * smoothstep(.03, .065, vb.z) * (1. - smoothstep(1.36, 1.39, vb.y)) * smoothstep(1.04, 1.08, vb.y);
+		// 沿原衣领留一道短 V 口，盖住旧贴图一直开到腰带的裸胸。衣襟保留布纹和暗色扣子。
+		float collar = vb.y - 1.365 - abs(vb.x) * .58;
+		front *= 1. - smoothstep(.0, .008, collar);
+		float seam = 1. - .19 * (1. - smoothstep(.001, .003, abs(abs(vb.x) - .015)));
+		float stud = length(vec2(vb.x, (fract((vb.y - 1.115) * 14. + .5) - .5) / 14.));
+		seam *= .78 + .22 * smoothstep(.0035, .005, stud);
+		vec3 khaki = vec3(.268,.196,.113) * (.90 + .18 * texture(g_noise, vb.xy * 5.1).g);
+		if (od > .5) { float k = smoothstep(1.04, 1.09, vb.y) * (1. - smoothstep(1.32, 1.40, vb.y)) * (1. - smoothstep(.32, .37, abs(vb.x))); N = normalize(mix(N, N0, .76 * k)); c = mix(c, khaki * (.62 + .93 * lum(c)), .52 * k); ro = max(ro, .79 * k); }
+		c = mix(c, khaki * seam, front); me *= 1. - front; ro = mix(ro, .84, front);
+	}
+	#endif
 	c = mix(vec3(lum(c)), c, 0.88) * mix(0.70, 1.0, me);
 	if (wet > 0.0) { float k = wet * (1.0 - me); c *= 1.0 - 0.32 * k * (1.0 - sk); ro = mix(ro, max(ro * 0.52, 0.16), k * 0.75); }
 	if (snow > 0.0) { float up = (INV_VIEW_MATRIX * vec4(N0, 0.0)).y, q = smoothstep(0.42, 0.80, up + (texture(g_noise, vb.xz * 5.0 + vi.y).g - 0.5) * 0.5) * snow * (vk.z > 0.5 ? 0.95 : 0.62) * (1.0 - sk); c = mix(c, vec3(0.70, 0.73, 0.78), q); ro = mix(ro, 0.9, q); me *= 1.0 - q; }
 	c *= 1.0 + 0.55 * pow(1.0 - clamp(dot(N, VIEW), 0.0, 1.0), 3.5) * (1.0 - me); // 毛呢和皮毛边缘的一圈柔光
-	ALBEDO = clamp(c, 0.0, 1.0); METALLIC = me; ROUGHNESS = clamp(ro, 0.08, 1.0); SPECULAR = 0.45; AO = ao; AO_LIGHT_AFFECT = 0.35; NORMAL = N; SHADE
+	float sp = .45;
+	#if KIND == 0 && NEAR > 1
+	// 唇片边缘的小三角形不该像金属一样亮，湿天也别把嘴角擦成一串白点。
+	if (abs(vm.w * 255. - 36.) < .5 && abs(vb.y - 1.482) < .012 && abs(vb.x) < .037 && vb.z > .10) { sp = .19; ro = max(ro, .56); }
+	#endif
+	// 只替换金属反射中的蓝天，太阳高光和物体本来的颜色保留。
+	#if NEAR > 0
+	vec3 r = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, N);
+	vec3 sky = mix(g_gnd.rgb * 1.2, mix(g_hor.rgb, g_zen.rgb, max(r.y, 0.)), smoothstep(-.12, .2 + ro * .3, r.y));
+	RADIANCE = vec4(vec3(lum(sky)) * vec3(1.10,1.05,.99), smoothstep(.45, .9, me) * mix(.62, .65, iron));
+	#endif
+	ALBEDO = clamp(c, 0.0, 1.0); METALLIC = me; ROUGHNESS = clamp(ro, 0.08, 1.0); SPECULAR = sp; AO = ao; AO_LIGHT_AFFECT = 0.35; NORMAL = N; SHADE
 }

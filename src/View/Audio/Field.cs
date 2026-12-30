@@ -64,6 +64,7 @@ public sealed partial class AudioPart
             case EvT.Charge: if (un) Call(u); break;
             case EvT.General: if (un) { Play("cry", P == Vector3.Zero ? At(u, 1.5f) : P, .4f, 18, .9f, bus: Bus.Vox, un: u); Play("neigh", P == Vector3.Zero ? At(u, 1.5f) : P, _u[u].Horse ? .34f : 0, 16, t: .2f, un: u); } break;
             case EvT.Capture: if (e.Fac < 8) Play(Yell(Nat(e.Fac)), P == Vector3.Zero ? _eye : P, .4f, 30, 1, .06f, .2f, bus: Bus.Vox, pri: true); break;
+            case EvT.SideOut: Play("whst", _eye, .23f, 24, .72f, bus: Bus.Mus, pri: true); break;
             case EvT.Over: Victory(); break;
             case EvT.Horn: if (un) Horn(u); break;
             case EvT.Cheer: if (un) foreach (float t in Cheers) Play(Yell(_u[u].K.Nat), At(u, 1.5f), .5f, 28, 1, .06f, t + R() * .35f, bus: Bus.Vox, un: u); break;

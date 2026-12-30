@@ -35,7 +35,7 @@ sealed class Snags
     public void Load(Stage s, Texture2D bark, float snow)
     {
         _mat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_mat, Species.Sh("WOOD")); void M(string k, Variant v) => RenderingServer.MaterialSetParam(_mat, k, v); M("tall", 60f); M("bark", bark.GetRid()); M("bkc", new Vector4(.072f, .062f, .050f, .72f)); M("snow", snow > .9f ? .8f : snow * .5f); _v = new PBatch[8]; _sd = new PBatch[8];
-        for (int i = 0; i < 8; i++) { var (p, n, u, c, ix) = _g[i]; var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = p; a[(int)Mesh.ArrayType.Normal] = n; a[(int)Mesh.ArrayType.TexUV] = u; a[(int)Mesh.ArrayType.Color] = c; a[(int)Mesh.ArrayType.Index] = ix; _m[i] = RenderingServer.MeshCreate(); RenderingServer.MeshAddSurfaceFromArrays(_m[i], RenderingServer.PrimitiveType.Triangles, a); RenderingServer.MeshSurfaceSetMaterial(_m[i], 0, _mat); _v[i] = new PBatch(_m[i], s.Scenario, false, 9); _sd[i] = new PBatch(_m[i], s.Scenario, true, 9); }
+        for (int i = 0; i < 8; i++) { var (p, n, u, c, ix) = _g[i]; var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = p; a[(int)Mesh.ArrayType.Normal] = n; a[(int)Mesh.ArrayType.TexUV] = u; a[(int)Mesh.ArrayType.Color] = c; a[(int)Mesh.ArrayType.Index] = ix; _m[i] = RenderingServer.MeshCreate(); Era.View.Assets.UploadTriangles(_m[i], a); RenderingServer.MeshSurfaceSetMaterial(_m[i], 0, _mat); _v[i] = new PBatch(_m[i], s.Scenario, false, 9); _sd[i] = new PBatch(_m[i], s.Scenario, true, 9); }
     }
     public void Frame(Stage s)
     {

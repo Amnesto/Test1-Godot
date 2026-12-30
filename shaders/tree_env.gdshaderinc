@@ -2,7 +2,7 @@
 global uniform sampler2D g_noise : filter_linear_mipmap, repeat_enable;
 #define g_time TIME
 const vec4 g_wind = vec4(2.2, 0., .8, .3); const vec4 g_sun = vec4(-.576, .628, .523, 39.); const vec4 g_suncol = vec4(3.05, 2.78, 2.35, 0.);
-const float g_wet = 0.; const float g_snow = 0.; const vec4 g_zen = vec4(.34, .45, .68, 0.); const vec4 g_hor = vec4(.52, .56, .62, 0.); const vec4 g_gnd = vec4(.17, .155, .115, 0.);
+const float g_night = 0.; const float g_wet = 0.; const float g_snow = 0.; const vec4 g_zen = vec4(.34, .45, .68, 0.); const vec4 g_hor = vec4(.52, .56, .62, 0.); const vec4 g_gnd = vec4(.17, .155, .115, 0.);
 
 vec3 g_amb(vec3 n) {
 	vec3 c = n.y > 0. ? mix(g_hor.rgb, g_zen.rgb, n.y * .62) : mix(g_hor.rgb, g_gnd.rgb, -n.y); return c + g_hor.rgb * .10 * max(dot(n, normalize(vec3(g_sun.x, 0., g_sun.z))), 0.);

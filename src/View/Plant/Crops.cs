@@ -39,7 +39,7 @@ sealed class CropMesh
     // 种类号就是地块贴图里记的：6 土豆 10 高粱 11 玉米 14 葡萄 16 龙舌兰 17 豆 100 芦苇
     public static (Rid Mesh, int Tris) Get(int kind, bool far)
     {
-        if (_made.TryGetValue((kind, far), out var v)) return v; var m = new CropMesh(kind, far); m.Build(kind); var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = m._p.ToArray(); a[(int)Mesh.ArrayType.Normal] = m._n.ToArray(); a[(int)Mesh.ArrayType.TexUV] = m._u.ToArray(); a[(int)Mesh.ArrayType.Color] = m._c.ToArray(); a[(int)Mesh.ArrayType.Index] = m._i.ToArray(); var r = RenderingServer.MeshCreate(); RenderingServer.MeshAddSurfaceFromArrays(r, RenderingServer.PrimitiveType.Triangles, a); return _made[(kind, far)] = (r, m._i.Count / 3);
+        if (_made.TryGetValue((kind, far), out var v)) return v; var m = new CropMesh(kind, far); m.Build(kind); var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = m._p.ToArray(); a[(int)Mesh.ArrayType.Normal] = m._n.ToArray(); a[(int)Mesh.ArrayType.TexUV] = m._u.ToArray(); a[(int)Mesh.ArrayType.Color] = m._c.ToArray(); a[(int)Mesh.ArrayType.Index] = m._i.ToArray(); var r = RenderingServer.MeshCreate(); Era.View.Assets.UploadTriangles(r, a); return _made[(kind, far)] = (r, m._i.Count / 3);
     }
     public static void Clear() { foreach (var v in _made.Values) RenderingServer.FreeRid(v.Mesh); _made.Clear(); }
 
@@ -60,13 +60,13 @@ sealed class CropMesh
             }
             case 100: // 芦苇：一丛几根细秆，灰褐的芦花
             {
-                int n = _far ? 4 : 7; for (int i = 0; i < n; i++) { float a = i * gold, r = .10f * MathF.Sqrt(i + .3f); var (s, c) = MathF.SinCos(a); var o = new Vector3(c * r, 0, s * r); float h = .72f + .30f * R(); var b = o + new Vector3((R() - .5f) * .12f, h, (R() - .5f) * .12f); Stalk(o, b, .0042f, .0022f, C(.17f, .155f, .06f, false), 3); int m = _far ? 2 : 4; for (int k = 0; k < m; k++) { float t = (k + .8f) / (m + .6f); Leaf(o.Lerp(b, t), a + k * 2.6f, 1.2f, 1.1f + .6f * R(), .26f, .0085f, C(1f, 1f, .75f, true), 4, .2f, .25f); } if (i % 3 != 2) Leaf(b - Vector3.Up * .02f, a, 1.35f, .9f, .15f, .014f, C(1.9f, 1.35f, 1.5f, true), 3, .5f, .4f); }
+                int n = _far ? 4 : 7; for (int i = 0; i < n; i++) { float a = i * gold, r = .10f * MathF.Sqrt(i + .3f); var (s, c) = MathF.SinCos(a); var o = new Vector3(c * r, 0, s * r); float h = .72f + .30f * R(); var b = o + new Vector3((R() - .5f) * .12f, h, (R() - .5f) * .12f); Stalk(o, b, .0042f, .0022f, C(.17f, .155f, .06f, false), 3); int m = _far ? 2 : 4; for (int k = 0; k < m; k++) { float t = (k + .8f) / (m + .6f); Leaf(o.Lerp(b, t), a + k * 2.6f, 1.2f, 1.1f + .6f * R(), .26f, .0085f, C(1f, 1f, .75f, true), 4, .2f, .25f); } if (i % 3 != 2) Leaf(b - Vector3.Up * .02f, a, 1.35f, .9f, .17f, .020f, C(.64f, .47f, .36f, false), 3, .5f, .4f); }
                 break;
             }
             case 14: // 葡萄：木桩、老藤、一蓬大叶
             {
                 Stalk(new(.03f, 0, 0), new(.03f, 1.06f, 0), .026f, .022f, C(.13f, .098f, .066f, false), 4); Tube([new(-.04f, 0, .02f), new(-.02f, .22f, .03f), new(.02f, .45f, -.02f), new(0, .62f, .02f)], [.032f, .026f, .022f, .012f], C(.085f, .062f, .042f, false), 5);
-                int n = _far ? 14 : 40; for (int i = 0; i < n; i++) { float a = i * gold, t = (i + .5f) / n, r = .30f * MathF.Sin(MathF.PI * (.15f + .75f * t)) * (.7f + .5f * R()); var (s, c) = MathF.SinCos(a); Leaf(new(c * r * .6f, .30f + .74f * t, s * r * .6f), a + (R() - .5f), .5f + .5f * R(), 1.1f, _far ? .30f : .20f, _far ? .12f : .085f, C(.72f + .5f * R(), .98f + .25f * R(), .60f, true), 2, .15f, .5f); } if (!_far) for (int i = 0; i < 4; i++) { var (s, c) = MathF.SinCos(i * 1.7f); Ear(new(c * .16f, .52f + .05f * i, s * .16f), Vector3.Down, .13f, .035f, C(.045f, .022f, .06f, false), 6); }
+                int n = _far ? 20 : 54; for (int i = 0; i < n; i++) { float a = i * gold, t = (i + .5f) / n, r = .30f * MathF.Sin(MathF.PI * (.15f + .75f * t)) * (.7f + .5f * R()); var (s, c) = MathF.SinCos(a); Leaf(new(c * r * .6f, .30f + .74f * t, s * r * .6f), a + (R() - .5f), .5f + .5f * R(), 1.1f, _far ? .30f : .23f, _far ? .12f : .096f, C(.72f + .5f * R(), .98f + .25f * R(), .60f, true), 2, .15f, .5f); } if (!_far) for (int i = 0; i < 4; i++) { var (s, c) = MathF.SinCos(i * 1.7f); Ear(new(c * .16f, .52f + .05f * i, s * .16f), Vector3.Down, .13f, .035f, C(.045f, .022f, .06f, false), 6); }
                 break;
             }
             case 16: // 龙舌兰：一圈肥厚的尖叶

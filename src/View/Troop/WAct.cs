@@ -13,11 +13,11 @@ public sealed partial class TroopPart
     {
         if (m.State == 2) return; var st = _B.St[i]; bool dead = _B.Alive[i] == 0; if (st == Do.Off || _B.Mnt[i] == Mount.Riding || dead && _B.DeadT[i] < 0) { m.On = false; m.Clip = -1; m.Yv = float.NaN; return; } if (dead && _B.DeadT[i] > _now) dead = false; if (!dead && !u.Shown || Above(i)) { m.On = false; m.Clip = -1; m.Ox = m.Oz = 0; m.Yv = float.NaN; return; }
         ArmFor(u, i, ref m); Speed(i, ref m, out float x, out float ys, out float z, out float d); float x0 = x, z0 = z; Pick p = default; p.F = -1; p.N = -1; ref var b = ref _B.U[u.I]; bool inside = _B.In[i] >= 0; int own = 0; float s = .955f + .085f * m.Rnd, lean = 0, hop = 0, age = 0; var a = m.Arm >= 0 ? _arms[m.Arm] : NoArm; bool prone = _B.Sta[i] == Pose.Prone;
-        if (dead) { age = _now - _B.DeadT[i]; Down(ref m, i, age, .95f, ref x, ref z, out hop); d += m.J2 * 1.3f * MathF.Min(1, age * 1.1f) + m.Od; x += m.Ox; z += m.Oz; DeadWw(u, i, ref m, ref p, age); }
+        if (dead) { age = _now - _B.DeadT[i]; d += m.J2 * 1.3f * MathF.Min(1, age * 1.1f) + m.Od; x += m.Ox; z += m.Oz; DeadWw(u, i, ref m, ref p, age); Down(i, age, .95f, ref x, ref z, out hop, ref p, true); }
         else
         {
-            if (u.Guns && b.GunN > 0 && b.State == UState.Ok && WCrew(u, i, ref m, ref p)) own = 1;
-            if (own == 1 || m.Ox != 0 || m.Oz != 0) // 炮手的站位跟模拟里的位子不完全一样：走过去，不瞬移
+            if (_B.Stun[i] <= _now && u.Guns && b.GunN > 0 && b.State == UState.Ok && WCrew(u, i, ref m, ref p)) own = 1;
+            if (_B.Stun[i] <= _now && (own == 1 || m.Ox != 0 || m.Oz != 0)) // 炮手的站位跟模拟里的位子不完全一样：走过去，不瞬移
             {
                 float wx = own == 1 ? p.Gx - x : 0, wz = own == 1 ? p.Gz - z : 0, ex = wx - m.Ox, ez = wz - m.Oz, q = Hyp(ex, ez), go = _snap || !m.On ? q : MathF.Min(q, _g * (own == 1 ? 1.4f : 2.4f)); if (q > .004f) { m.Ox += ex / q * go; m.Oz += ez / q * go; if (own == 1 && q > .35f) { p.N = Q.gwalk; ref readonly var K = ref u.An.By[p.N]; m.Ph = Fr(m.Ph + go / MathF.Max(.1f, K.V * K.T)); p.F = m.Ph; p.Gd = MathF.Atan2(ex, ez); } } else if (own == 0) m.Ox = m.Oz = 0;
             }
@@ -27,9 +27,44 @@ public sealed partial class TroopPart
         Play(u.An, i, ref m, ref p); Turn(i, ref m, a, d, dead);
         // 脚下的高度：壕壁是直的，上下都要花点时间；屋里的人踩的是楼板、楼梯
         float dx = x - _eye.X, dz = z - _eye.Z, dy = ys - _eye.Y, dd = MathF.Sqrt(dx * dx + dy * dy + dz * dz); float y = ys; if (!inside && (dead || MathF.Abs(x - x0) + MathF.Abs(z - z0) > .02f) && dd < 400 * _k) y = dead ? _s.Ground.Y(x, z) : y + _s.Ground.Y(x, z) - _s.Ground.Y(x0, z0);
+        float depth = !inside && _B.T <= 0 && _s.Land.TrenchId != null ? _s.Ground.Deep(x, z) : _B.Deep[i]; // 暂停布阵时第一刻还没写 Deep
+        if (!inside && !dead && dd < 180 * _k && depth > .4f)
+        {
+            TrenchFeet(ref x, ref z, ref y);
+            if (_g <= 0) m.Yv = y; // 暂停时也能把镜头从远处拉到壕内，不能沿用远景的插值高度
+        }
         float yv = m.Yv; if (!(MathF.Abs(y - yv) < 3.6f) || _g <= 0) yv = float.IsNaN(yv) || MathF.Abs(y - yv) >= 3.6f ? y : yv; else { float q = y - yv; yv += inside ? Cl(q, -_g * 3.4f, _g * 3.0f) : Cl(q, -_g * 4.2f, _g * (q > .5f ? 2.0f : 3.4f)); if (MathF.Abs(q) < .02f) yv = y; } m.Yv = yv; y = yv + hop;
-        if (!inside && hop <= 0 && dd < 90 * _k && (dead || _B.Deep[i] < .4f)) { float h = dead || prone ? .8f : .45f; var (sn, cs) = MathF.SinCos(d); float f = _s.Ground.Y(x + sn * h, z + cs * h), r = _s.Ground.Y(x - sn * h, z - cs * h); lean = Cl((f - r) / (2 * h), -.6f, .6f); if (dead || prone) y = MathF.Max(y, (f + r) * .5f - .05f); }
+        if (!inside && hop <= 0 && dd < 90 * _k && (dead || depth < .4f)) { float h = dead || prone ? .8f : .45f; var (sn, cs) = MathF.SinCos(d); float f = _s.Ground.Y(x + sn * h, z + cs * h), r = _s.Ground.Y(x - sn * h, z - cs * h); lean = Cl((f - r) / (2 * h), -.6f, .6f); if (dead || prone) y = MathF.Max(y, (f + r) * .5f - .05f); }
         m.X = x; m.Y = y; m.Z = z; m.D = d; m.S = s; m.Lean = lean; Emit(u, i, ref m, dead); if (dead) Settle(u, i, ref m, age);
+    }
+
+    // 高度图把壕壁插值成坡，画出来却有垂直的板墙。照 House/Field 的壕底和两级踏板落脚，脚尖给板墙让一让。
+    void TrenchFeet(ref float x, ref float z, ref float y)
+    {
+        var land = _s.Land; var ids = land.TrenchId; if (ids == null) return;
+        const int n = LandData.TN; int a = (int)((x + 600) / 4), b = (int)((z + 600) / 4), last = -1; Trench t = null; Polyline.Near hit = default;
+        for (int j = b - 1; j <= b + 1; j++) for (int i = a - 1; i <= a + 1; i++)
+        {
+            if ((uint)i >= n || (uint)j >= n) continue; int k = ids[j * n + i]; if (k < 0 || k == last) continue; last = k;
+            var l = land.Trenches[k]; var p = l.L.At(x, z); if (l.Dug < .5f || p.D > l.Hw || t != null && hit.D <= p.D) continue; t = l; hit = p;
+        }
+        if (t == null) return;
+        var line = t.L; int seg = hit.I; float len = line.S[seg + 1] - line.S[seg]; if (len < .001f) return;
+        float dx = (line.X[seg + 1] - line.X[seg]) / len, dz = (line.Z[seg + 1] - line.Z[seg]) / len;
+        // Field 每 75 厘米装一截板。按这截的中点检查土桥与战后弹坑，浅壕也有完整的踏板。
+        int count = Math.Max(1, (int)MathF.Round(len / .75f)); float s = (Math.Min(count - 1, (int)(hit.T * count)) + .5f) * len / count;
+        float cx = line.X[seg] + s * dx, cz = line.Z[seg] + s * dz; var g = _s.Ground;
+        foreach (var c in land.Causeways) { float u = cx - c.x, v = cz - c.z; if (MathF.Abs(u * c.dx + v * c.dz) < 9 && MathF.Abs(u * c.dz - v * c.dx) < 3.15f) return; }
+        const int dn = LandData.DN;
+        int cell = Math.Clamp((int)MathF.Round((cz + 600) * 2), 0, dn - 1) * dn + Math.Clamp((int)MathF.Round((cx + 600) * 2), 0, dn - 1);
+        if (Math.Abs(g.Det[cell] - land.Det[cell]) > 22) return;
+        float side = dx * t.To < 0 ? -1 : 1, nx = -dz * side, nz = dx * side, w = t.Hw, dep = t.K == "c" ? 1.8f : 1.95f;
+        float h = MathF.Max(-dep + .055f, -dep * t.Dug), o = (x - cx) * nx + (z - cz) * nz;
+        bool step = t.K != "c" && MathF.Abs(dx * t.To) > .45f;
+        if (step && o > w - .66f) h = -.99f;
+        else if (step && o < .50f - w) h = -1.09f;
+        float shift = Cl(o, .31f - w, w - .35f) - o;
+        x += nx * shift; z += nz * shift; y = g.Bare(x, z) + h;
     }
 
     void DeadWw(Uv u, int i, ref Mv m, ref Pick p, float age)
@@ -47,7 +82,7 @@ public sealed partial class TroopPart
     void ManWw(Uv u, int i, ref Mv m, ref Pick p, ArmView a)
     {
         ref var b = ref _B.U[u.I]; var S = State(i, out float t0); var C = u.An; float age = MathF.Max(0, _now - t0), v = m.Sp, rn = m.Rnd; int cur = m.Clip; p.T = age; var sta = _B.Sta[i]; char fm = a.Fam; bool pi = fm == 'p', low = sta != Pose.Stand; int P(int s, int c, int l) => sta == Pose.Prone ? l : sta == Pose.Crouch ? c : s;
-        if (sta != Pose.Prone && Stunned(u, i, ref m, ref p)) return; if (S == Do.Throw) { p.T = .48f + age; p.N = low ? Q.cthrow : Q.throw_; return; } if (S == Do.Melee) { ClashWw(u, i, ref m, ref p, a); return; }
+        if (Stunned(u, i, ref m, ref p)) return; if (S == Do.Throw) { p.T = .48f + age; p.N = low ? Q.cthrow : Q.throw_; return; } if (S == Do.Melee) { ClashWw(u, i, ref m, ref p, a); return; }
         // 卧倒、爬起
         float q = _now - _B.StT[i]; var was = _B.StP[i]; if (q >= 0 && !u.Guns) { if (q < .86f && sta == Pose.Prone && was != Pose.Prone) { p.T = q + .09f; p.N = Q.down; return; } if (q < .74f && low == false && was == Pose.Prone || q < .74f && sta == Pose.Crouch && was == Pose.Prone) { p.T = q * (low ? 1 : 1.35f); p.N = Q.up; return; } }
         bool wf = _B.WalkT[i] >= 0 && sta == Pose.Stand && S is Do.Run or Do.March && b.State == UState.Ok; if (wf && v <= .22f) { p.N = pi ? Q.saim : fm == 'h' ? Q.haim : Q.aim; return; }

@@ -19,7 +19,7 @@ public sealed partial class HousePart
         const float CS = 64; const int CN = 24;
         public sealed class Rec { public char K; public float X, Z; public int I; public List<int> P0 = [], P1 = []; public byte Hide, Soot, Dark; public bool Heap; public int House = -1, Fort = -1; }
         sealed class Chunk { public Rid Near, Far, IN, IF, Deb, ID; public Vector3 Lo = new(1e9f, 1e9f, 1e9f), Hi = new(-1e9f, -1e9f, -1e9f); public int Mode = -1; public readonly List<(bool far, bool wide, int part, int off, int[] tri)> Fr = []; public readonly List<(int part, int[] tri)> A = [], B = []; } // tri 为 null 表示整件
-        readonly struct Row(JsonElement e) { public readonly int Rec = e[0].GetInt32(); public readonly float U = F(e[2]), V = F(e[3]), Du = F(e[4]), Dv = F(e[5]); static float F(JsonElement q) => q.ValueKind == JsonValueKind.Number ? q.GetSingle() : 0; }
+        sealed class Row(JsonElement e) { public Vector2[] Fixed; public readonly int Rec = e[0].GetInt32(); public readonly float U = F(e[2]), V = F(e[3]), Du = F(e[4]), Dv = F(e[5]); static float F(JsonElement q) => q.ValueKind == JsonValueKind.Number ? q.GetSingle() : 0; }
 
         public RMesh[] M0, M1; Row[] _r0, _r1; public Rec[] Recs = []; public string[] Keys = []; readonly Dictionary<int, Chunk> _c = []; byte[] _st; Rid _sx, _sxr, _mat; int _sw, _sh; bool _dirty; Rid _sc; public long Tris0, Tris1, Verts; public JsonElement Js;
         public Aabb Box(Rec r) { var lo = V3(1e9f, 1e9f, 1e9f); var hi = -lo; foreach (int p in r.P0) { var m = M0[p]; lo = lo.Min(V3(m.Min[0], m.Min[1], m.Min[2])); hi = hi.Max(V3(m.Min[0] + m.Ext[0], m.Min[1] + m.Ext[1], m.Min[2] + m.Ext[2])); } return new Aabb(lo, hi - lo); }
@@ -30,11 +30,164 @@ public sealed partial class HousePart
         {
             Js = p.Json; Keys = Js.GetProperty("keys").EnumerateArray().Select(e => e.GetString()).ToArray(); _r0 = Js.GetProperty("parts0").EnumerateArray().Select(e => new Row(e)).ToArray(); _r1 = Js.GetProperty("parts1").EnumerateArray().Select(e => new Row(e)).ToArray();
             Parallel.Invoke(() => M0 = RMesh.Split(p.Get("H0")), () => M1 = RMesh.Split(p.Get("H1")));
+            Parallel.Invoke(() => Repair(M0, _r0), () => Repair(M1, _r1));
             Recs = Js.GetProperty("recs").EnumerateArray().Select((e, i) => new Rec { I = i, K = e[0].GetString()[0], X = e[1].GetSingle(), Z = e[2].GetSingle() }).ToArray();
             for (int i = 0; i < _r0.Length; i++) if (_r0[i].Rec >= 0) Recs[_r0[i].Rec].P0.Add(i); for (int i = 0; i < _r1.Length; i++) if (_r1[i].Rec >= 0) Recs[_r1[i].Rec].P1.Add(i);
             foreach (var h in land.Houses) if (h.Rec >= 0 && h.Rec < Recs.Length) { Recs[h.Rec].House = h.I; Recs[h.Rec].Heap = h.K is "pile" or "shell" || h.Ruined; } foreach (var f in land.Forts) { var r = Array.Find(Recs, q => q.K == 'f' && MathF.Abs(q.X - f.X) < .6f && MathF.Abs(q.Z - f.Z) < .6f); if (r != null) r.Fort = f.I; }
             foreach (var h in land.Houses) if (h.K == "windmill" && h.Rec >= 0 && h.Rec < Recs.Length) { foreach (int i in Recs[h.Rec].P0) Bald(M0[i], h); foreach (int i in Recs[h.Rec].P1) Bald(M1[i], h); }
         }
+        // 网页的圆柱偶尔把退化面省了，却留下该面的 UV。后续坐标会错位三到四个点。
+        // 每面检查边长比例与面积，仅重投影变形的平面。沿用原材质米数，保留圆柱自己的绕圈 UV。
+        // 静态格、开窗和破坏切片共用同一份校正值，不改导出文件。
+        static void Repair(RMesh[] parts, Row[] rows)
+        {
+            for (int pi = 0; pi < parts.Length; pi++)
+            {
+                var m = parts[pi]; var row = rows[pi];
+                if (row.Rec >= 0) Eaves(m);
+                int[] ix = m.I;
+                Vector3 P(int i) { m.Pos(i, out float x, out float y, out float z); return V3(x, y, z); }
+                Vector2 UV(int i) => new(row.U + m.X[i * 2] * (row.Du / 65535), row.V + m.X[i * 2 + 1] * (row.Dv / 65535));
+                for (int start = 0; start < ix.Length;)
+                {
+                    int a = ix[start], b = ix[start + 1], c = ix[start + 2], layer = m.B[a * 8 + 4];
+                    int end = start + 3;
+                    while (end < ix.Length && ix[end] == a && ix[end + 1] == ix[end - 1]) end += 3;
+                    int first = start; start = end;
+                    if (layer >= Skin.Sc.Length) continue;
+                    var ab = P(b) - P(a); var ac = P(c) - P(a); var normal = ab.Cross(ac);
+                    float area = normal.Length(), scale = Skin.Sc[layer];
+                    if (area < .012f) continue;
+                    var u = (UV(b) - UV(a)) * scale; var v = (UV(c) - UV(a)) * scale;
+                    float ratio = MathF.Abs(u.Cross(v)) / area;
+                    if (ratio > .8f && ratio < 1.22f &&
+                        MathF.Abs(u.Length() - ab.Length()) < .045f + ab.Length() * .12f &&
+                        MathF.Abs(v.Length() - ac.Length()) < .045f + ac.Length() * .12f) continue;
+                    // 圆台与圆锥的顶点有平滑法线，不能当作墙面投影。
+                    if (m.N[2*a] != m.N[2*b] || m.N[2*a+1] != m.N[2*b+1] ||
+                        m.N[2*a] != m.N[2*c] || m.N[2*a+1] != m.N[2*c+1]) continue;
+                    if (row.Fixed == null)
+                    {
+                        row.Fixed = new Vector2[m.Verts];
+                        for (int i = 0; i < m.Verts; i++) row.Fixed[i] = UV(i);
+                    }
+                    var n = normal / area;
+                    var tangent = MathF.Abs(n.Y) > .97f ? Vector3.Right : V3(n.Z, 0, -n.X).Normalized();
+                    var down = tangent.Cross(n);
+                    for (int i = first; i < end; i++)
+                    {
+                        int id = ix[i]; var p = P(id);
+                        row.Fixed[id] = new Vector2(tangent.Dot(p), down.Dot(p)) / scale;
+                    }
+                }
+            }
+        }
+
+        // house.js 的北式钟楼和正面角塔。按连续圆台四边形认出尖顶，连院落中的塔也能处理。
+        // 只改显示网格。钟楼下缘嵌入方塔，角塔则删去被锥顶穿过的那一圈垛口。
+        static void Eaves(RMesh m)
+        {
+            var ix = m.I;
+            Vector3 P(int i) { m.Pos(i, out float x, out float y, out float z); return V3(x, y, z); }
+            void SetY(int i, float y) => m.P[i * 3 + 1] = (ushort)Math.Clamp((int)MathF.Round((y - m.Min[1]) * 65535 / m.Ext[1]), 0, 65535);
+            bool Cone(int t)
+            {
+                if (t + 5 >= ix.Length || ix[t] != ix[t + 3] || ix[t + 2] != ix[t + 4] || m.B[8 * ix[t] + 4] != 15) return false;
+                var a = P(ix[t]); var b = P(ix[t + 1]); var top = P(ix[t + 2]);
+                return MathF.Abs(a.Y - b.Y) < .01f && top.Y - a.Y > 3 && top.DistanceTo(P(ix[t + 5])) < .16f;
+            }
+            List<Vector3> towers = null;
+            List<int[]> caps = null;
+            List<(Vector3 a, Vector3 b, Vector3 c)> straw = null;
+            for (int t = 0; t < ix.Length; t += 3)
+            {
+                if (m.B[8 * ix[t] + 4] == 10)
+                {
+                    var a = P(ix[t]); var b = P(ix[t + 1]); var c = P(ix[t + 2]);
+                    if ((b-a).Cross(c-a).Y > .65f) (straw ??= []).Add((a,b,c));
+                }
+                if (!Cone(t)) continue;
+                int last = t; Vector3 sum = Vector3.Zero;
+                do { sum += P(ix[last]); last += 6; } while (Cone(last) && P(ix[last]).DistanceTo(P(ix[last - 5])) < .025f);
+                int n = (last - t) / 6;
+                if (n >= 8 && P(ix[last - 5]).DistanceTo(P(ix[t])) < .025f)
+                {
+                    var center = sum / n;
+                    if (MathF.Abs(center.DistanceTo(P(ix[t])) - 2.2f) < .03f && MathF.Abs(P(ix[t+2]).Y - center.Y - 3.2f) < .03f)
+                        (towers ??= []).Add(center);
+                    else if (center.DistanceTo(P(ix[t])) > 1.8f && P(ix[t+2]).Y - center.Y > 4f)
+                    {
+                        var ring = new int[n];
+                        for (int j = t; j < last; j += 6)
+                        {
+                            SetY(ix[j], center.Y - .12f); SetY(ix[j+1], center.Y - .12f);
+                            ring[(j-t)/6] = ix[j];
+                        }
+                        (caps ??= []).Add(ring);
+                    }
+                }
+                t = last - 3;
+            }
+            if (towers != null)
+            {
+                var keep = new List<int>(ix.Length);
+                for (int t = 0; t < ix.Length; t += 3)
+                {
+                    bool drop = false;
+                    if (m.B[8 * ix[t] + 4] == 0)
+                        foreach (var p in towers)
+                        {
+                            var a = P(ix[t]) - p; var b = P(ix[t+1]) - p; var c = P(ix[t+2]) - p;
+                            if (MathF.Min(a.Y, MathF.Min(b.Y, c.Y)) >= -.01f && MathF.Max(a.Y, MathF.Max(b.Y, c.Y)) is > .02f and < .79f &&
+                                MathF.Max(a.LengthSquared(), MathF.Max(b.LengthSquared(), c.LengthSquared())) < 4.4f) { drop = true; break; }
+                        }
+                    if (!drop) { keep.Add(ix[t]); keep.Add(ix[t+1]); keep.Add(ix[t+2]); }
+                }
+                m.I = [.. keep];
+            }
+            // 仰看时塔檐会露底。封底向下，单独一圈顶点，避免改动侧面的法线、颜色和 UV。
+            if (caps != null)
+            {
+                int total = caps.Sum(ring => ring.Length), prev = m.Verts;
+                m.Verts += total;
+                Array.Resize(ref m.P, m.Verts * 3); Array.Resize(ref m.N, m.Verts * 2);
+                Array.Resize(ref m.B, m.Verts * 8); Array.Resize(ref m.X, m.Verts * 2);
+                var (nx,nz) = MeshTier.Oct(0,-1,0,10);
+                int dst = m.I.Length;
+                Array.Resize(ref m.I, dst + 3 * (total - 2 * caps.Count));
+                foreach (var ring in caps)
+                {
+                    int first = prev;
+                    foreach (int id in ring)
+                    {
+                        int j = prev++;
+                        Array.Copy(m.P, 3*id, m.P, 3*j, 3);
+                        m.N[2*j] = nx; m.N[2*j+1] = nz;
+                        Array.Copy(m.B, 8*id, m.B, 8*j, 8);
+                        m.B[8*j+4] = 255; m.B[8*j+7] = 0;
+                        if (j < first + 2) continue;
+                        m.I[dst++] = first; m.I[dst++] = j; m.I[dst++] = j-1;
+                    }
+                }
+            }
+            if (straw == null) return;
+            // 草顶内侧的梁头贴到下方。只收进投影落在屋面三角形内、露出不足三十厘米的端点。
+            for (int i = 0; i < m.Verts; i++)
+            {
+                if (m.B[8*i+4] is not (8 or 9)) continue;
+                var p = P(i);
+                foreach (var (a,b,c) in straw)
+                {
+                    var u = new Vector2(b.X-a.X, b.Z-a.Z); var v = new Vector2(c.X-a.X, c.Z-a.Z);
+                    var q = new Vector2(p.X-a.X, p.Z-a.Z);
+                    float det = u.Cross(v), s = q.Cross(v) / det, f = u.Cross(q) / det;
+                    if (s < -.005f || f < -.005f || s + f > 1.005f) continue;
+                    float y = a.Y + s * (b.Y-a.Y) + f * (c.Y-a.Y);
+                    if (p.Y - y is > -.015f and < .30f) { SetY(i, y - .04f); break; }
+                }
+            }
+        }
+
         // 风车的网格里自带一副不会转的翼和轴，和 Mills 转着的那副叠成八片：去掉。翼都在正面墙外（欧式 2.95 米、地中海式 3.4 米以外），轴在八米多高
         static void Bald(RMesh m, House h)
         {
@@ -81,7 +234,8 @@ public sealed partial class HousePart
                 {
                     int o = map == null ? ov + v : map[v]; if (o < 0) continue; m.Pos(v, out float x, out float y, out float z); Pp[o * 4] = (ushort)Math.Clamp((x - lo.X) * K.X + .5f, 0, 65535); Pp[o * 4 + 1] = (ushort)Math.Clamp((y - lo.Y) * K.Y + .5f, 0, 65535); Pp[o * 4 + 2] = (ushort)Math.Clamp((z - lo.Z) * K.Z + .5f, 0, 65535);
                     var (nx, ny, nz) = MeshTier.UnOct(m.N[v * 2], m.N[v * 2 + 1], 10); int b = v * 8; byte lay = m.B[b + 4] < Skin.Keys.Length ? skin.Layer[heap != null && heap[v] ? Stony : m.B[b + 4]] : Skin.None;
-                    A[o] = new Att { C = BitConverter.ToUInt32(m.B, b), L = (byte)(lay | (m.B[b + 7] > 0 ? 32 : 0)), R = m.B[b + 5], I0 = (byte)id, I1 = (byte)(id >> 8), U = r.U + m.X[v * 2] * su, V = r.V + m.X[v * 2 + 1] * sv, Nx = Sn(nx), Ny = Sn(ny), Nz = Sn(nz), Tag = gl == null ? (sbyte)0 : gl[v] };
+                    var uv = r.Fixed != null ? r.Fixed[v] : new Vector2(r.U + m.X[v * 2] * su, r.V + m.X[v * 2 + 1] * sv);
+                    A[o] = new Att { C = BitConverter.ToUInt32(m.B, b), L = (byte)(lay | (m.B[b + 7] > 0 ? 32 : 0)), R = m.B[b + 5], I0 = (byte)id, I1 = (byte)(id >> 8), U = uv.X, V = uv.Y, Nx = Sn(nx), Ny = Sn(ny), Nz = Sn(nz), Tag = gl == null ? (sbyte)0 : gl[v] };
                 }
                 if (map == null) { for (int i = 0; i < m.I.Length; i++) I[oi++] = ov + m.I[i]; } else { lock (c) c.Fr.Add((far, nv > 65536, pi, oi, tri)); foreach (int t in tri) { I[oi++] = map[m.I[t]]; I[oi++] = map[m.I[t + 1]]; I[oi++] = map[m.I[t + 2]]; } }
             }
@@ -174,7 +328,7 @@ public sealed partial class HousePart
         static IEnumerable<Poly> Polys(RMesh m, Row r)
         {
             float su = r.Du / 65535, sv = r.Dv / 65535; var L = new List<int>(16);
-            PV G(int v) { m.Pos(v, out float x, out float y, out float z); return new PV { P = V3(x, y, z), U = new Vector2(r.U + m.X[v * 2] * su, r.V + m.X[v * 2 + 1] * sv), C = new Vector4(m.B[v * 8], m.B[v * 8 + 1], m.B[v * 8 + 2], m.B[v * 8 + 3]) }; }
+            PV G(int v) { m.Pos(v, out float x, out float y, out float z); return new PV { P = V3(x, y, z), U = r.Fixed != null ? r.Fixed[v] : new Vector2(r.U + m.X[v * 2] * su, r.V + m.X[v * 2 + 1] * sv), C = new Vector4(m.B[v * 8], m.B[v * 8 + 1], m.B[v * 8 + 2], m.B[v * 8 + 3]) }; }
             Vector3 Nr(int v) { var (x, y, z) = MeshTier.UnOct(m.N[v * 2], m.N[v * 2 + 1], 10); return V3(x, y, z); }
             for (int t = 0; t < m.I.Length;)
             {

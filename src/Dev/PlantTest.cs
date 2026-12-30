@@ -55,7 +55,7 @@ public sealed class PlantTest : IDev
     {
         const int N = LandData.HN; var D = _s.Land; var P = new Vector3[N * N]; var Q = new Vector3[N * N]; var A = LandData.Axis; for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { int k = j * N + i; P[k] = new(A[i], D.Hgt[k], A[j]); int i0 = Math.Max(0, i - 1), i1 = Math.Min(N - 1, i + 1), j0 = Math.Max(0, j - 1), j1 = Math.Min(N - 1, j + 1); Q[k] = new Vector3(-(D.Hgt[j * N + i1] - D.Hgt[j * N + i0]) / (A[i1] - A[i0]), 1, -(D.Hgt[j1 * N + i] - D.Hgt[j0 * N + i]) / (A[j1] - A[j0])).Normalized(); }
         var I = new int[(N - 1) * (N - 1) * 6]; int o = 0; for (int j = 0; j < N - 1; j++) for (int i = 0; i < N - 1; i++) { int a = j * N + i; I[o++] = a; I[o++] = a + 1; I[o++] = a + N; I[o++] = a + 1; I[o++] = a + N + 1; I[o++] = a + N; }
-        var q = new Godot.Collections.Array(); q.Resize((int)Mesh.ArrayType.Max); q[(int)Mesh.ArrayType.Vertex] = P; q[(int)Mesh.ArrayType.Normal] = Q; q[(int)Mesh.ArrayType.Index] = I; _gm = RenderingServer.MeshCreate(); RenderingServer.MeshAddSurfaceFromArrays(_gm, RenderingServer.PrimitiveType.Triangles, q); _gi = RenderingServer.InstanceCreate2(_gm, _s.Scenario);
+        var q = new Godot.Collections.Array(); q.Resize((int)Mesh.ArrayType.Max); q[(int)Mesh.ArrayType.Vertex] = P; q[(int)Mesh.ArrayType.Normal] = Q; q[(int)Mesh.ArrayType.Index] = I; _gm = RenderingServer.MeshCreate(); Era.View.Assets.UploadTriangles(_gm, q); _gi = RenderingServer.InstanceCreate2(_gm, _s.Scenario);
         var g = Trees.Pal(_s).GetProperty("g"); var c = (g[0], g[1]); _gs = new ShaderMaterial { Shader = new Shader { Code = "shader_type spatial;\n" + Species.Env + @"
 #ifdef ENVG
 #include ""res://shaders/globals.gdshaderinc""

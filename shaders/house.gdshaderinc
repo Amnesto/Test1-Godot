@@ -13,7 +13,7 @@ uniform sampler2DArray na : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 mean[32];                                                                     // 每层平均色的倒数
 uniform vec4 env = vec4(0.0);                                                              // 雪、湿、夜、亮灯的窗户占几成
 uniform float litw = 0.3;
-uniform float dim = 0.30;                                                                  // 屋里的面只吃到三成天光；屋顶没了就亮了
+uniform float dim = 0.47;                                                                  // 屋里的面吃到部分天光；屋顶没了就亮了
 #include "res://shaders/shade.gdshaderinc"
 #ifdef PIECE
 uniform sampler2D pt : filter_nearest, repeat_disable, hint_default_black;                 // 一行 64 块，每块三格：原位+焦黑、现位+状态（0 没了 1 立着 2 动过）、朝向
@@ -69,13 +69,14 @@ void fragment() {
 	}
 	#endif
 	if (l < 21) {
-		vec4 t = texture(ca, vec3(vu, float(l))); t.rgb *= mean[l].rgb; t.rgb /= mix(vec3(1.0), max(textureLod(ca, vec3(vu, float(l)), 6.3).rgb * mean[l].rgb, vec3(0.25)), 0.92); float u = dot(t.rgb, vec3(0.3333)); a *= mix(vec3(u), t.rgb, 0.55);
+		vec4 t = texture(ca, vec3(vu, float(l))); t.rgb *= mean[l].rgb; // 整层均色保留瓦垄和灰泥起伏
+		 float u = dot(t.rgb, vec3(0.3333)); a *= mix(vec3(u), t.rgb, 0.55);
 		float bs = 1.25 * (1.0 - smoothstep(120.0, 420.0, D)); if (bs > 0.01) { vec2 q = texture(na, vec3(vu, float(l))).xy * 2.0 - 1.0; N = bump(N, VERTEX, vu, q, bs); }
 		ro = clamp(t.a * 0.55 + 0.42, 0.4, 1.0); a *= 0.80 + 0.40 * n; float n2 = texture(g_noise, vec2(vo.x + vo.z, vo.y * 1.7) / 31.0).r;
 		a *= mix(1.0, (0.76 + 0.34 * n2) * (0.90 + 0.18 * texture(g_noise, vec2((vo.x + vo.z) * 0.55, vo.y * 0.045)).r), wall); // 墙上的大块深浅和雨水淌下来的道子
 		if (wn.y > 0.35) { a = mix(a, a * vec3(0.72, 0.86, 0.62), smoothstep(0.55, 0.8, n2) * 0.5); }
 	} else if (l == 22) { // 麻袋布：经纬线和一圈缝口
-		vec2 w = vu * 130.0; float f = clamp(1.6 - max(length(dFdx(w)), length(dFdy(w))) * 0.5, 0.0, 1.0), k = sin(w.x) * sin(w.y); a *= (1.0 + 0.16 * k * f) * (0.72 + 0.5 * n); ro = 0.95; sp = 0.2;
+		vec2 w = vu * 1300.0; float f = clamp(1.6 - max(length(dFdx(w)), length(dFdy(w))) * 0.5, 0.0, 1.0), k = sin(w.x) * sin(w.y); a *= (1.0 + 0.13 * k * f * (1.0 - smoothstep(.75, 2., D))) * (0.72 + 0.5 * n) * (.88 + .22 * texture(g_noise, vu * .38).r); ro = 0.95; sp = 0.2;
 	} else if (l == 23) { // 波纹铁：七厘米半一道
 		float x = vu.x * 83.8, f = clamp(1.5 - max(length(dFdx(vu * 83.8)), length(dFdy(vu * 83.8))) * 0.45, 0.0, 1.0), rust = smoothstep(0.42, 0.72, texture(g_noise, vu * vec2(0.22, 0.5)).r + 0.25 * n - 0.1); a = mix(a, vec3(0.17, 0.075, 0.032) * (0.6 + 0.8 * n), rust);
 		N = bump(N, VERTEX, vu, vec2(cos(x) * 0.62 * f, 0.0), 1.0); a *= 1.0 - 0.28 * f * (0.5 - 0.5 * sin(x)); ro = mix(0.48, 0.9, rust); sp = 0.5;
@@ -83,7 +84,8 @@ void fragment() {
 		vec2 w = vu * vec2(4.2, 14.0); float r = floor(w.y), z = sin((w.x + r) * 3.14159), y = fract(w.y) - 0.5, f = clamp(1.4 - max(length(dFdx(w)), length(dFdy(w))), 0.0, 1.0); a *= mix(0.75, (0.45 + 0.75 * sqrt(max(0.0, 1.0 - 4.0 * y * y))) * (0.8 + 0.25 * z), f) * (0.7 + 0.6 * h11(r * 7.3 + floor(w.x * 0.5)));
 		N = bump(N, VERTEX, vu, vec2(cos((w.x + r) * 3.14159) * 0.3, y * 1.3) * f, 1.0); ro = 0.9; sp = 0.25;
 	} else if (l == 26) { // 沙袋垒的护壁：五十六厘米一个，上下压缝
-		float r = floor(vu.y / 0.165), q = vu.x / 0.56 + h11(r * 3.1 + 7.0) * 0.9, s = h11(r * 7.7 + floor(q) * 3.3), f = clamp(1.4 - length(fwidth(vu)) * 7.0, 0.0, 1.0); vec2 e = vec2(fract(q) - 0.5, fract(vu.y / 0.165) - 0.5) * 2.0; float b = 1.0 - sqrt(pow(abs(e.x), 5.0) + pow(abs(e.y), 2.6));
+		vec2 dent = (texture(g_noise, vu * .18).rg - vec2(.5)) * .055;
+		float r = floor((vu.y+dent.y) / 0.165), q = (vu.x+dent.x) / 0.56 + h11(r * 3.1 + 7.0) * 0.9, s = h11(r * 7.7 + floor(q) * 3.3), f = clamp(1.4 - length(fwidth(vu)) * 7.0, 0.0, 1.0); vec2 e = vec2(fract(q) - 0.5, fract((vu.y+dent.y) / 0.165) - 0.5) * 2.0; float b = 1.0 - sqrt(pow(abs(e.x), 5.0) + pow(abs(e.y), 2.6));
 		a *= mix(0.78, 1.12, s) * (0.68 + 0.6 * n) * mix(0.72, 0.22 + 0.78 * smoothstep(-0.02, 0.42, b), f); N = bump(N, VERTEX, vu, vec2(sign(e.x) * pow(abs(e.x), 4.0), sign(e.y) * pow(abs(e.y), 1.6)) * 0.75 * f, 1.0); ro = 0.95; sp = 0.2;
 	} else if (l == 27) { // 垫板：十五厘米一条，中间漏出泥水
 		float r = vu.x / 0.155, y = fract(r), f = clamp(1.5 - fwidth(r) * 1.3, 0.0, 1.0), sl = smoothstep(0.0, 0.06, y - 0.10) * smoothstep(0.0, 0.06, 0.94 - y); a *= mix(0.72, mix(0.14, 1.0, sl), f) * (0.65 + 0.5 * h11(floor(r))) * (0.6 + 0.8 * texture(g_noise, vec2(vu.x * 6.0, vu.y * 0.7)).g); ro = mix(0.35, 0.9, mix(1.0, sl, f));
@@ -94,12 +96,29 @@ void fragment() {
 		if (id >= 0.0) { em = vec3(1.0, 0.56, 0.22) * (0.5 + 0.9 * h11(id * 53.0)) * env.z * step(h11(id * 77.7 + 1.0), litw) * (0.75 + 0.25 * sin(dot(vo.xz, vec2(9.0, 11.0)))); }
 	}
 	a *= mix(0.62, 1.0, smoothstep(0.45, 0.95, ao)); float soot = clamp(sv * 1.5 - 0.35 * n - 0.15 + sc * (0.4 + 1.1 * n), 0.0, 1.0); a = mix(a, vec3(0.020, 0.017, 0.015) * (0.6 + 0.8 * n), soot); ro = mix(ro, 0.95, soot);
-	if (vl.z > 0.5 && env.x > 0.0) { float s = env.x * smoothstep(0.46, 0.70, wn.y + (n - 0.5) * 0.22) * (1.0 - soot * 0.8); a = mix(a, vec3(0.70, 0.73, 0.79) * (0.8 + 0.3 * n), s); ro = mix(ro, 0.75, s); }
-	if (abs(vl.y * 255.0 - 236.0) < 0.5 && vs < 1.5) { ao *= dim; sp = 0.12; a *= vec3(1.14, 1.0, 0.80); }
+	if (env.x > 0.) {
+		float material_id = mean[min(l, 31)].w;
+		bool tile = l < 21 && material_id >= 12. && material_id <= 16.;
+		if (vl.z > .5 || tile) {
+			vec2 snow_uv = vo.xz * .018 + vec2(vo.y * .009, -vo.y * .014);
+			float flakes = texture(g_noise, snow_uv).r * .68 + texture(g_noise, snow_uv.yx * 3.7).g * .32;
+			float cover = smoothstep(.33, .67, flakes + (env.x - .5) * .85);
+			// 筒瓦、压顶和四坡脊有竖直的窄立面，让积雪略包过顶边。草顶与苇墙仍只积在上面。
+			float slope = tile ? smoothstep(-.34, .20, wn.y) : smoothstep(.36, .68, wn.y);
+			float s = min(1.,env.x * 1.55) * cover * slope * (1. - soot * .8);
+			a = mix(a, vec3(.70,.73,.79) * (.84 + .24 * flakes), s); ro = mix(ro, .75, s);
+			N = normalize(mix(N, mat3(VIEW_MATRIX) * wn, .80 * s));
+		}
+	}
+	if (abs(vl.y * 255.0 - 236.0) < 0.5 && vs < 1.5) { ao *= dim; sp = 0.12; a = mix(a, vec3(dot(a,vec3(.30,.59,.11))), .23); }
 	if (env.y > 0.0) { float w = env.y * (l < 31 ? 1.0 : 0.4); a *= 1.0 - 0.30 * w; ro = mix(ro, ro * 0.45, w * (0.45 + 0.55 * smoothstep(0.2, 0.9, wn.y))); }
+	IRRADIANCE = vec4(g_amb(mat3(INV_VIEW_MATRIX) * N), 1.);
 	ALBEDO = a; ROUGHNESS = ro; SPECULAR = sp; NORMAL = N; AO = ao; EMISSION = em * (1.0 - soot);
 	#ifdef GLASS
-	ALPHA = mix(0.30, 0.92, pow(1.0 - abs(dot(N, normalize(VIEW))), 3.0)); ALBEDO = vec3(0.05, 0.06, 0.06); ROUGHNESS = 0.05; EMISSION = vec3(0.0); // 门窗真挖了洞的房子：玻璃透明
+	float fresnel = pow(max(0., 1. - abs(dot(N, VIEW))), 3.);
+	ALPHA = mix(.59, .94, fresnel); ALBEDO = vec3(.025,.031,.038); ROUGHNESS = .08;
+	vec3 reflected = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, N);
+	EMISSION = mix(g_gnd.rgb, g_hor.rgb, smoothstep(-.25,.3,reflected.y)) * (.055 + .17*fresnel); // 门窗真挖了洞的房子：玻璃透明
 	#endif
 	SHADE
 }

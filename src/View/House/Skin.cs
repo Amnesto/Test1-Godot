@@ -23,7 +23,8 @@ public sealed partial class HousePart
         public void Load(IEnumerable<string> want)
         {
             var L = new List<int>(); foreach (var k in want) { int i = K(k); if (i >= 0 && !L.Contains(i)) L.Add(i); } L.Sort(); Array.Fill(Layer, None); for (int i = 0; i < L.Count; i++) Layer[L[i]] = (byte)i;
-            var mj = JsonDocument.Parse(File.ReadAllBytes(Assets.D("tex/ground/mean.json"))).RootElement; Array.Fill(_mean, Vector4.One); for (int i = 0; i < L.Count; i++) { var m = mj.GetProperty(Keys[L[i]]); _mean[i] = new Vector4(1 / m[0].GetSingle(), 1 / m[1].GetSingle(), 1 / m[2].GetSingle(), 1); }
+            var mj = JsonDocument.Parse(File.ReadAllBytes(Assets.D("tex/ground/mean.json"))).RootElement; Array.Fill(_mean, Vector4.One); for (int i = 0; i < L.Count; i++) { var m = mj.GetProperty(Keys[L[i]]); _mean[i] = new Vector4(1 / m[0].GetSingle(), 1 / m[1].GetSingle(), 1 / m[2].GetSingle(), L[i]); // w 仍用原材质号，贴图层号只对这张地图有效
+            }
             var C = new Image[L.Count]; var N = new Image[L.Count]; Parallel.For(0, L.Count, i => { var c = Px($"tex/ground/{Keys[L[i]]}_c.webp", out int w); var n = Px($"tex/ground/{Keys[L[i]]}_n.webp", out int v); if (w != v) throw new Exception("颜色和法线贴图大小不一 " + Keys[L[i]]); for (int k = 0; k < c.Length; k += 4) c[k + 3] = n[k + 2]; C[i] = Pack(c, w, false); N[i] = Pack(n, w, true); });
             _c = RenderingServer.Texture2DLayeredCreate(new Godot.Collections.Array<Image>(C), RenderingServer.TextureLayeredType.Layered2DArray); _n = RenderingServer.Texture2DLayeredCreate(new Godot.Collections.Array<Image>(N), RenderingServer.TextureLayeredType.Layered2DArray);
         }

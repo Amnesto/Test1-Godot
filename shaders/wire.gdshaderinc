@@ -2,9 +2,8 @@
 //   变换三列 = 长向（整截）、竖直、横向（乘好了宽），原点在起头；COLOR.rgb 起中末三处的横坡，a 剪断没有；INSTANCE_CUSTOM 中、末比起头高多少，随机数
 #ifdef LINE
 render_mode blend_mix, depth_draw_never, cull_disabled, shadows_disabled, specular_disabled;
-uniform float fd = 1.0;
+uniform float wire_fade = 1.0;
 varying float va;
-#define SHADE_FOG_ONLY
 #else
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 varying vec3 vb;
@@ -26,7 +25,7 @@ void vertex() {
 	#ifdef LINE
 	vec3 e = CUSTOM0.xyz; float kind = floor(e.z / 10.0 + 0.001); e.z -= kind * 10.0; vec3 a = place(VERTEX, MODEL_MATRIX, COLOR, INSTANCE_CUSTOM), b = place(e, MODEL_MATRIX, COLOR, INSTANCE_CUSTOM); vec3 C = CAMERA_POSITION_WORLD; float D = distance(C, a);
 	vec3 p = mix(a, b, UV.x), t = normalize(b - a), s = normalize(cross(t, p - C)); float px = 2.0 * D / (VIEWPORT_SIZE.y * abs(PROJECTION_MATRIX[1][1])), w = max(0.0052, px * 0.62); p += s * UV.y * w * 0.5;
-	va = clamp(0.0052 / w, 0.0, 1.0) * (kind > 1.5 ? 0.85 : 1.0) * (1.0 - smoothstep(380.0 * fd, 520.0 * fd, D)) * mix(1.0, 3.4, smoothstep(22.0, 110.0, D)); if (kind > 1.5) { va *= 1.0 - smoothstep(220.0 * fd, 300.0 * fd, D); } // 远了线太细，按密度补成一条暗带
+	va = clamp(0.0052 / w, 0.0, 1.0) * (kind > 1.5 ? 0.85 : 1.0) * (1.0 - smoothstep(380.0 * wire_fade, 520.0 * wire_fade, D)) * mix(1.0, 3.4, smoothstep(22.0, 110.0, D)); if (kind > 1.5) { va *= 1.0 - smoothstep(220.0 * wire_fade, 300.0 * wire_fade, D); } // 远了线太细，按密度补成一条暗带
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(p, 1.0); VERTEX = (inverse(MODEL_MATRIX) * vec4(p, 1.0)).xyz; NORMAL = vec3(0.0, 1.0, 0.0);
 	#else
 	vec3 q = place(vec3(UV.x, UV.y, 0.0), MODEL_MATRIX, COLOR, INSTANCE_CUSTOM); float r = hh(UV.x * 9.0 + UV.y * 17.0, INSTANCE_CUSTOM.z), rd = r < 0.55 ? 0.018 : 0.045; bool cut = COLOR.a > 0.5; vec2 tl = (vec2(hh(UV.y * 5.0, INSTANCE_CUSTOM.z), hh(UV.x * 4.0 + UV.y, INSTANCE_CUSTOM.z)) - 0.5) * (cut ? 1.8 : 0.22); float y = VERTEX.y * (0.85 + 0.3 * r); if (cut && r > 0.45) { y *= 0.35; } // 螺旋铁桩和木桩
@@ -40,5 +39,6 @@ void fragment() {
 	#else
 	ALBEDO = vec3(0.095, 0.070, 0.050) * (0.6 + 0.8 * texture(g_noise, vb.xz * 3.0 + vb.y).g); ROUGHNESS = 0.85;
 	#endif
+	IRRADIANCE = vec4(g_amb(mat3(INV_VIEW_MATRIX) * NORMAL), 1.);
 	SHADE
 }

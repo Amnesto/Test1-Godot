@@ -164,7 +164,7 @@ public sealed class RigDrive : IDev, IPart
             if (q.Set != kv.a.Name || !kv.a.Clips.TryGetValue(q.Clip, out var c)) { if (_flat++ < 12) GD.PrintErr($"座位 {key}：动作组 {q.Set}（包里是 {kv.a.Name}）没有动作 {q.Clip}"); continue; }
             float fr = q.T / MathF.Max(.01f, c.T) * c.N; fr = c.Loop ? fr - MathF.Floor(fr / c.N) * c.N : Math.Clamp(fr, 0, c.N - 1); int f0 = Math.Min((int)fr, c.N - 1), f1 = c.Loop ? (f0 + 1) % c.N : Math.Min(f0 + 1, c.N - 1); float d = q.M.O.DistanceTo(_s.Eye); int l = d < 14 ? 0 : d < 30 ? 1 : d < 60 ? 2 : d < 140 ? 3 : d < 340 ? 4 : 5; var m = q.M.Scaled(q.Scale == 0 ? 1 : q.Scale);
             void Put(Batch b) { b.Reserve(b.N + 1); ref var i = ref b.Add(); i = default; i.Xx = m.Xx; i.Yx = m.Yx; i.Zx = m.Zx; i.Ox = m.Ox; i.Xy = m.Xy; i.Yy = m.Yy; i.Zy = m.Zy; i.Oy = m.Oy; i.Xz = m.Xz; i.Yz = m.Yz; i.Zz = m.Zz; i.Oz = m.Oz; i.F0 = c.S + f0; i.F1 = c.S + f1; i.Mix = fr - f0; i.Tag = q.Look; i.Cut = q.Cut; }
-            Put(kv.v.View[kv.v.A.Pick(l)]); if (d < 200 && kv.v.Shade[Math.Max(3, kv.v.A.Pick(Math.Min(5, l + 1)))] is { } sh) Put(sh);
+            Put(kv.v.View[kv.v.A.Pick(l)]); if (d < 200 && kv.v.Shade[d < 28 ? 0 : d < 85 ? 1 : d < 230 ? 2 : 3] is { } sh) Put(sh);
         }
         _men.Flush();
     }

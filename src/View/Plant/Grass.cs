@@ -34,7 +34,7 @@ sealed class Grass
     static Rid Clump(int blades, int seg)
     {
         var p = new Vector3[blades * (seg * 2 + 1)]; var x = new int[blades * (seg * 2 - 1) * 3]; int o = 0, i = 0; for (int b = 0; b < blades; b++) { int a = o; for (int s = 0; s < seg; s++) { p[o++] = new(-1, (float)s / seg, b); p[o++] = new(1, (float)s / seg, b); } p[o++] = new(0, 1, b); for (int s = 0; s < seg - 1; s++, a += 2) { x[i++] = a; x[i++] = a + 1; x[i++] = a + 3; x[i++] = a; x[i++] = a + 3; x[i++] = a + 2; } x[i++] = a; x[i++] = a + 1; x[i++] = a + 2; }
-        var q = new Godot.Collections.Array(); q.Resize((int)Mesh.ArrayType.Max); q[(int)Mesh.ArrayType.Vertex] = p; q[(int)Mesh.ArrayType.Index] = x; var m = RenderingServer.MeshCreate(); RenderingServer.MeshAddSurfaceFromArrays(m, RenderingServer.PrimitiveType.Triangles, q); return m;
+        var q = new Godot.Collections.Array(); q.Resize((int)Mesh.ArrayType.Max); q[(int)Mesh.ArrayType.Vertex] = p; q[(int)Mesh.ArrayType.Index] = x; var m = RenderingServer.MeshCreate(); Era.View.Assets.UploadTriangles(m, q); return m;
     }
     Rid Mat(string file, string def) { var m = new ShaderMaterial { Shader = Assets.Code("shader_type spatial;\n" + Species.Env + def + $"#include \"res://shaders/{file}\"\n") }; _mat.Add(m); return m.GetRid(); }
 

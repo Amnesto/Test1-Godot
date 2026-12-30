@@ -127,7 +127,7 @@ public static class RigMesh
         var P = new Vector3[n]; var N = new Vector3[n]; var c0 = new byte[n * 4]; var c1 = new byte[n * 8]; var c2 = new byte[n * 8]; var c3 = new byte[n * 4]; for (int i = 0; i < V.Length; i++) { int o = map[i]; if (o < 0) continue; ref var v = ref V[i]; P[o] = v.P; N[o] = v.N; BitConverter.TryWriteBytes(c0.AsSpan(o * 4), v.C); BitConverter.TryWriteBytes(c1.AsSpan(o * 8), v.U); BitConverter.TryWriteBytes(c2.AsSpan(o * 8), v.D); BitConverter.TryWriteBytes(c3.AsSpan(o * 4), v.B); }
         var a = new Godot.Collections.Array(); a.Resize((int)Godot.Mesh.ArrayType.Max); a[(int)Godot.Mesh.ArrayType.Vertex] = P; a[(int)Godot.Mesh.ArrayType.Normal] = N; a[(int)Godot.Mesh.ArrayType.Custom0] = c0; a[(int)Godot.Mesh.ArrayType.Custom1] = c1; a[(int)Godot.Mesh.ArrayType.Custom2] = c2; a[(int)Godot.Mesh.ArrayType.Custom3] = c3; a[(int)Godot.Mesh.ArrayType.Index] = idx;
         const long half = (long)RenderingServer.ArrayCustomFormat.RgbaHalf; long f = half << (int)RenderingServer.ArrayFormat.FormatCustom1Shift | half << (int)RenderingServer.ArrayFormat.FormatCustom2Shift;
-        var mesh = RenderingServer.MeshCreate(); RenderingServer.MeshAddSurfaceFromArrays(mesh, RenderingServer.PrimitiveType.Triangles, a, null, null, (RenderingServer.ArrayFormat)f); return mesh;
+        var mesh = RenderingServer.MeshCreate(); Era.View.Assets.UploadTriangles(mesh, a, (RenderingServer.ArrayFormat)f); return mesh;
     }
     public static (Vector3 lo, Vector3 hi) Bound(Soup s, RBone[] B) { var lo = Vector3.One * 1e9f; var hi = -lo; foreach (var v in s.V) { var b = B[v.B & 255]; if (b.K is Bone.BrokenL or Bone.BrokenR or Bone.Closed or Bone.Bog) continue; var p = b.Rest.Pt(v.P); lo = lo.Min(p); hi = hi.Max(p); } return (lo, hi); }
 }

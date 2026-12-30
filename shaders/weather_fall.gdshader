@@ -15,7 +15,10 @@ void vertex() {
 	if (snow > .5) {
 		float r = (.0075 + .0125 * h2.z * h2.z) * (1. + far * 1.3), w = max(r, px * .9); vec3 rt = normalize(cross(v, vec3(0., 1., 0.))), up = normalize(cross(rt, v)); p += (rt * q.x + up * q.y) * w; va = .95 * min(1., 1.6 * r * r / (w * w)); vc = l * 1.75;
 	} else {
-		vec3 dir = normalize(vel), side = normalize(cross(v, dir)); float r = .0016 * (1. + far), w = max(r, px * .55), len = .16 + .16 * h2.z; p += side * q.x * w - dir * q.y * len; va = .50 * r / w; vc = l * 1.5 + g_suncol.rgb * .1;
+		// 用相机深度把近处雨丝限制在两像素内，控制条长，压窄后不再补亮。
+		px = max(.00001, -2. * (VIEW_MATRIX * vec4(v, 0.)).z / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y));
+		vec3 dir = normalize(vel), side = normalize(cross(v, dir)); float r = .0016 * (1. + far), w = clamp(r, px * .55, px * .95), len = min(.16 + .16 * h2.z, px * 32.);
+		p += side * q.x * w - dir * q.y * len; va = .50 * min(1., r / w) * smoothstep(2., 4., d); vc = l * 1.5 + g_suncol.rgb * .1;
 	}
 	va *= smoothstep(.35, 1.4, d) * (1. - smoothstep(box.x * .36, box.x * .5, max(abs(v.x), abs(v.z)))); vu = q; VERTEX = (VIEW_MATRIX * vec4(p, 1.)).xyz;
 }

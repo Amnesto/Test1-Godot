@@ -10,7 +10,7 @@ using Godot;
 namespace Era;
 
 // 开发用的小场景：命令行 dev=类名 时由 Main 建出来，类放在 Era.Dev 里
-public interface IDev { void Start(Main m); void Frame(double dt); }
+public interface IDev { void Start(Main m); void Frame(double dt); void Close() { } }
 
 // 程序入口。
 //   不带参数：主菜单（src/Ui）
@@ -26,7 +26,16 @@ public partial class Main : Node3D
 
     public override void _Ready()
     {
+        if (!OS.HasFeature("editor") && string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("ERA_DATA")))
+            Paths.Data = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(OS.GetExecutablePath()), "data");
         foreach (var s in OS.GetCmdlineUserArgs()) { int i = s.IndexOf('='); if (i > 0) Args[s[..i]] = s[(i + 1)..]; else Args[s] = "1"; }
+        if (Args.ContainsKey("bench") && Args.TryGetValue("viewport", out var requested))
+        {
+            var size = requested.Split('x');
+            GetWindow().Borderless = true;
+            GetWindow().Size = new Vector2I(int.Parse(size[0]), int.Parse(size[1]));
+            GetWindow().Position = DisplayServer.ScreenGetPosition(GetWindow().CurrentScreen);
+        }
         DisplayServer.WindowSetVsyncMode(Args.ContainsKey("shot") || Args.ContainsKey("bench") || Args.ContainsKey("tour") ? DisplayServer.VSyncMode.Disabled : DisplayServer.VSyncMode.Enabled); Engine.MaxFps = 0; GetViewport().Msaa3D = Viewport.Msaa.Msaa4X; GetViewport().ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Smaa;
         Cam = new Camera3D { Fov = 40, Far = 14000, Near = .1f }; AddChild(Cam); if (Args.TryGetValue("cam", out var c)) Cam.LookAtFromPosition(Vec(c), Vec(Arg("look", "0,1,0"))); Cam.MakeCurrent(); RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true); Assets.Init();
         try { Open(); } catch (Exception e) when (Args.ContainsKey("dev") || Args.ContainsKey("map")) { GD.PushError("开场失败：" + e); _dead = true; GetTree().Quit(1); } // 命令行模式打不开就退出，不留一个空窗口
@@ -61,13 +70,38 @@ public partial class Main : Node3D
         _n++; ulong c0 = Time.GetTicksUsec(); _dev?.Frame(dt); if (Stage != null) Stage.Frame(dt); double mine = (Time.GetTicksUsec() - c0) / 1000.0; int first = (int)Num("wait", 45); var vp = GetViewport().GetViewportRid();
         if (_n == first) { _t0 = Time.GetTicksUsec(); _worst = 0; } if (_n > first) { _tm[0] += mine; _tm[1] += RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp); _tm[2] += RenderingServer.ViewportGetMeasuredRenderTimeCpu(vp); _worst = Math.Max(_worst, dt * 1000); }
         if (!_busy && _n >= first && Args.TryGetValue("shot", out var s)) { _busy = true; GetViewport().GetTexture().GetImage().SavePng(s); if (!Args.ContainsKey("bench")) GetTree().Quit(); }
-        if (_n >= first && Args.TryGetValue("tour", out var tf)) Tour(tf, first);
-        if (_n > first && Args.TryGetValue("bench", out var bs) && Time.GetTicksUsec() - _t0 > double.Parse(bs, CultureInfo.InvariantCulture) * 1e6)
+        // PlantTest 自己读取逐行的场景参数，不要再把同一文件交给 JSON 机位解析器。
+        if (_dev is not Dev.PlantTest && _n >= first && Args.TryGetValue("tour", out var tf)) Tour(tf, first);
+        if (_n > first && Args.TryGetValue("bench", out var bs) && Measured(bs))
         {
             double el = (Time.GetTicksUsec() - _t0) / 1000.0; int fn = _n - first; double I(RenderingServer.RenderingInfo q) => RenderingServer.GetRenderingInfo(q);
             GD.Print($"每帧 {el / fn:F2} ms ({fn * 1000 / el:F0} fps) 最慢 {_worst:F1} ms  显卡 {_tm[1] / fn:F2}  引擎处理器 {_tm[2] / fn:F2}  C# {_tm[0] / fn:F2}  模拟每刻 {Stage?.Host.StepMs:F1} ms  三角 {I(RenderingServer.RenderingInfo.TotalPrimitivesInFrame) / 1e6:F1} M  绘制 {I(RenderingServer.RenderingInfo.TotalDrawCallsInFrame):F0}  显存 {I(RenderingServer.RenderingInfo.VideoMemUsed) / 1e6:F0} MB"); GetTree().Quit();
         }
     }
+    readonly List<ulong> _frames = [];
+    ulong _last;
+    bool Measured(string bench)
+    {
+        ulong now = Time.GetTicksUsec();
+        _frames.Add(now - (_last == 0 ? _t0 : _last));
+        _last = now;
+        if (bench == "full")
+        {
+            if (Stage?.Host == null || Stage.Host.Paused || Stage.Host.Speed <= 0 || Stage.Host.Fault != null)
+            {
+                GD.PushError("整场测量需要正在运行的战斗。" + Stage?.Host?.Fault);
+                _dead = true; GetTree().Quit(1); return false;
+            }
+            if (!Stage.B.Over) return false;
+            GD.Print($"整场结算 {Stage.B.T:0.0} 秒  胜方 {Stage.B.Winner}");
+        }
+        else if (now - _t0 <= double.Parse(bench, CultureInfo.InvariantCulture) * 1e6) return false;
+        _frames.Sort();
+        double Ms(double p) => _frames[(int)Math.Ceiling(p * _frames.Count) - 1] / 1000.0;
+        GD.Print($"画面 {GetViewport().GetVisibleRect().Size}  画质 {Stage?.Q.Level}  共 {_frames.Count} 帧  帧时中位 {Ms(.5):F2} ms  P95 {Ms(.95):F2} ms  P99 {Ms(.99):F2} ms");
+        return true;
+    }
+
     // tour=清单.json out=目录：开一仗，按清单 [{n,cam:[x,y,z],look:[x,y,z],fov}] 连拍，每个机位等 gap 帧
     (string n, Vector3 cam, Vector3 look, float fov)[] _tour; int _stop, _due;
     void Tour(string file, int first)
@@ -76,5 +110,5 @@ public partial class Main : Node3D
         if (_n < _due) return; GetViewport().GetTexture().GetImage().SaveJpg(System.IO.Path.Combine(Arg("out", "shots"), _tour[_stop].n + ".jpg"), .92f); if (++_stop >= _tour.Length) { GetTree().Quit(); return; } Aim(_stop);
     }
     void Aim(int i) { var q = _tour[i]; Cam.Fov = q.fov; Cam.LookAtFromPosition(q.cam, q.look); _due = _n + (int)Num("gap", 24); }
-    public override void _ExitTree() { Stage?.Close(); }
+    public override void _ExitTree() { _dev?.Close(); Stage?.Close(); }
 }

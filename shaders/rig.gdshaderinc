@@ -127,6 +127,11 @@ void fragment() {
 	case 5: ro = .92; c *= .8 + .5 * fin; mud = 1.3; sp = .3; break;
 	case 6: ro = .10; break;
 	case 7: ro = .38 + .2 * fin; me = .8; c *= .7 + .6 * mid; break;
+	case 23: { // 老式青铜炮，铸纹里的暗锈与擦亮的凸面
+		float stain = smoothstep(.57, .76, .7 * mid + .3 * fin);
+		c = mix(c * vec3(1.12, 1.18, 1.08), vec3(.075, .066, .038), stain * .45);
+		me = .91 - .17 * stain; ro = .25 + .09 * fin + .16 * stain; break;
+	}
 	case 8: ro = .80; c *= .75 + .5 * fin; h += fin * .0008; break;
 	case 9: { vec2 q = vL.xz * 90. + vL.y * 70.; c *= .72 + .5 * mid + .22 * sin(q.x) * sin(q.y) * k2; ro = .95; h += fin * .004; mud = .6; sp = .2; break; }
 	case 10: ro = 1.; sp = .1; break;

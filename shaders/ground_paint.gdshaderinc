@@ -23,7 +23,11 @@ void main() {
 #ifdef STAMP
 	float r = dot(vU, vU); if (r >= 1.) discard; o = vA * (1. - r) * (1. - r) * 1.6;
 #elif defined(LINE)
-	float e = abs(vA.x); bool k = vA.w > 0.; o = vec4(k ? 0. : clamp(1. - (e - vA.y) / 8., 0., 1.), k ? 0. : clamp(1. - e / 4., 0., 1.), k ? clamp(1. - e / 8., 0., 1.) * vA.w : 0., !k && vA.z > .5 ? clamp(1. - (e - vA.y) / 3., 0., 1.) : 0.); // 离中线、半宽、石板、种类
+	float e = abs(vA.x); bool k = vA.w > 0.;
+	// 蓝通道前 3/4 留给翻土强度，只有湿渠中心三米使用余下范围。
+	float soil = .75 * clamp(1. - e / 8., 0., 1.) * vA.w;
+	if (k && vA.z > .5 && e < 1.5) soil = .75 + .25 * (1. - e / 1.5);
+	o = vec4(k ? 0. : clamp(1. - (e - vA.y) / 8., 0., 1.), k ? 0. : clamp(1. - e / 4., 0., 1.), soil, !k && vA.z > .5 ? clamp(1. - (e - vA.y) / 3., 0., 1.) : 0.);
 #else
 	o = vA;
 #endif

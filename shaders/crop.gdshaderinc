@@ -17,12 +17,16 @@ void vertex() {
 	vW = W; vC = c; vP = vec4(lf, d, y, mix(.35, 1., up)); VERTEX = (VIEW_MATRIX * vec4(W, 1.)).xyz; NORMAL = mat3(VIEW_MATRIX) * n;
 }
 varying vec3 vF;
+vec3 crop_unit(vec3 v, vec3 backup) {
+	float d = dot(v, v);
+	return d > 1e-10 && d < 1e10 ? v * inversesqrt(d) : backup;
+}
 void fragment() {
-	vec3 F = normalize(NORMAL); if (dot(F, VIEW) < 0.) F = -F; vF = F; vec3 up = (VIEW_MATRIX * vec4(0., 1., 0., 0.)).xyz; float k = 1. - smoothstep(8., 40., vP.y); vec3 al = vC; if (vP.x > .5) { al *= 1. + k * (.28 * (1. - smoothstep(0., .12, abs(UV.x))) - .10 * sin(UV.x * 34.)); al *= mix(1., mix(1.12, .82, smoothstep(.2, 1., UV.y)), k); }
+	vec3 F = crop_unit(NORMAL, VIEW); if (dot(F, VIEW) < 0.) F = -F; vF = F; vec3 up = (VIEW_MATRIX * vec4(0., 1., 0., 0.)).xyz; float k = 1. - smoothstep(8., 40., vP.y); vec3 al = vC; if (vP.x > .5) { al *= 1. + k * (.28 * (1. - smoothstep(0., .12, abs(UV.x))) - .10 * sin(UV.x * 34.)); al *= mix(1., mix(1.12, .82, smoothstep(.2, 1., UV.y)), k); }
 	else if (vP.x > .1) { vec2 g = vec2(UV.x * 9., UV.y * 27.); g.x += .5 * mod(floor(g.y), 2.) + UV.y * 1.7; vec2 i = floor(g); g = fract(g) - .5 - (vec2(fract(sin(dot(i, vec2(12.99, 78.2))) * 437.5), fract(sin(dot(i, vec2(39.3, 11.1))) * 437.5)) - .5) * .35; al *= mix(.62, .22 + 1.0 * (1. - smoothstep(.18, .62, length(g))) * (.7 + .6 * fract(sin(dot(i, vec2(7.7, 31.))) * 437.5)), k); } // 穗上一粒粒的
-	vec3 N = normalize(F + up * (vP.x > .5 ? .55 : .15)), wn = mat3(INV_VIEW_MATRIX) * N; al = mix(vec3(dot(al, vec3(.3, .55, .15))), al, .92) * .84; FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = N; ROUGHNESS = .7; SPECULAR = .0; IRRADIANCE = vec4(g_amb(wn) * vP.w, 1.); LIGHT_VERTEX = VERTEX + (VIEW_MATRIX * vec4(g_sun.xyz, 0.)).xyz * .10;
+	vec3 N = crop_unit(F + up * (vP.x > .5 ? .55 : .15), F), wn = mat3(INV_VIEW_MATRIX) * N; al = mix(vec3(dot(al, vec3(.3, .55, .15))), al, .92) * .84; FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = N; ROUGHNESS = .7; SPECULAR = .0; IRRADIANCE = vec4(g_amb(wn) * vP.w, 1.); LIGHT_VERTEX = VERTEX + (VIEW_MATRIX * vec4(g_sun.xyz, 0.)).xyz * .10;
 }
 void light() {
 	float s = ATTENUATION, nl = dot(vF, LIGHT); if (LIGHT_IS_DIRECTIONAL) s *= g_cloud(vW.xz); vec3 L = LIGHT_COLOR / PI * s; float b = max(dot(-VIEW, LIGHT), 0.);
-	DIFFUSE_LIGHT += L * (max(dot(NORMAL, LIGHT), 0.) * .85 + .10 + vP.x * vec3(1.30, 1.40, .50) * (max(-nl, 0.) * .45 + b * b * b * .35)) * mix(.55, 1., vP.w); float h = max(dot(vF, normalize(VIEW + LIGHT)), 0.); SPECULAR_LIGHT += L * vP.x * pow(h, 24.) * .05;
+	DIFFUSE_LIGHT += L * (max(dot(NORMAL, LIGHT), 0.) * .85 + .10 + vP.x * vec3(1.30, 1.40, .50) * (max(-nl, 0.) * .45 + b * b * b * .35)) * mix(.55, 1., vP.w); float h = max(dot(vF, crop_unit(VIEW + LIGHT, vec3(0.))), 0.); SPECULAR_LIGHT += L * vP.x * pow(h, 24.) * .05;
 }

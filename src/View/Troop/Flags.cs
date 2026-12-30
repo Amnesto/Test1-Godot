@@ -16,7 +16,8 @@ static class FlagLib
     public static bool Has(string k) => _p.Has(k);
     public static string Side(string nat, int nth) => Civil.TryGetValue(nat, out var v) ? v[nth % v.Length] : nat;
     public static Image Img(string k) { var im = new Image(); if (im.LoadPngFromBuffer(_p.Get(k)) != Error.Ok) throw new Exception("旗的图坏了 " + k); im.GenerateMipmaps(); return im; }
-    public static Vector2 Zib(string k) => _p.Json.GetProperty("zib").TryGetProperty(k, out var e) ? new Vector2(e[0].GetSingle(), e[1].GetSingle()) : k == "fr" ? new Vector2(.5f, .155f) : Vector2.Zero;
+    // 前两项是中央字区的中线与半宽，后两项是两侧徽字的位置。只翻字，保留旗杆一侧的颜色。
+    public static Vector4 Zib(string k) => _p.Json.GetProperty("zib").TryGetProperty(k, out var e) ? new Vector4(e[0].GetSingle(), e[1].GetSingle(), 0, 0) : k switch { "fr" => new(.5f, .155f, .125f, .073f), "ri" => new(.5f, .49f, 0, 0), _ => default };
 }
 
 public sealed partial class TroopPart
@@ -32,7 +33,7 @@ public sealed partial class TroopPart
         for (int i = 0; i < 3; i++) { _fs[i] = Assets.Gd(new[] { "flag", "flag_pole", "flag_stake" }[i]); _fm[i] = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_fm[i], _fs[i].GetRid()); }
         if (_fk.Count > 0)
         {
-            var im = new Godot.Collections.Array<Image>(); foreach (var k in _fk) im.Add(FlagLib.Img(k)); _ftex = new Texture2DArray(); _ftex.CreateFromImages(im); foreach (var i in im) i.Dispose(); RenderingServer.MaterialSetParam(_fm[0], "tex", _ftex.GetRid()); var z = new Vector2[24]; for (int i = 0; i < _fk.Count && i < 24; i++) z[i] = FlagLib.Zib(_fk[i]); RenderingServer.MaterialSetParam(_fm[0], "zib", z);
+            var im = new Godot.Collections.Array<Image>(); foreach (var k in _fk) im.Add(FlagLib.Img(k)); _ftex = new Texture2DArray(); _ftex.CreateFromImages(im); foreach (var i in im) i.Dispose(); RenderingServer.MaterialSetParam(_fm[0], "tex", _ftex.GetRid()); var z = new Vector4[24]; for (int i = 0; i < _fk.Count && i < 24; i++) z[i] = FlagLib.Zib(_fk[i]); RenderingServer.MaterialSetParam(_fm[0], "zib", z);
             const int nx = 18, ny = 10; var P = new List<Vector3>(); var N = new List<Vector3>(); var U = new List<Vector2>(); var I = new List<int>(); for (int j = 0; j <= ny; j++) for (int i = 0; i <= nx; i++) { P.Add(new Vector3((float)i / nx, (float)j / ny, 0)); N.Add(Vector3.Back); U.Add(new Vector2((float)i / nx, (float)j / ny)); } for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) { int a = j * (nx + 1) + i; I.AddRange([a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2]); } _clothMesh = Surf(P, N, U, I);
             P.Clear(); N.Clear(); U.Clear(); I.Clear(); Tube(P, N, U, I, [(-1, .021f), (1.955f, .017f), (1.955f, .026f), (1.985f, .026f), (1.99f, .012f), (2.03f, .030f), (2.17f, .002f)]); _poleMesh = Surf(P, N, U, I); _cloth = new Batch(_clothMesh, _fm[0], _s.Scenario, false, 3, true); _pole = new Batch(_poleMesh, _fm[1], _s.Scenario, false, 3, true);
         }
@@ -40,7 +41,7 @@ public sealed partial class TroopPart
     }
     // 一根竖着的六棱杆子，(高, 半径) 一圈圈接起来
     static void Tube(List<Vector3> P, List<Vector3> N, List<Vector2> U, List<int> I, (float y, float r)[] s) { float y0 = s[0].y, y1 = s[^1].y; for (int k = 0; k + 1 < s.Length; k++) { var (a, ra) = s[k]; var (b, rb) = s[k + 1]; int o = P.Count; float ny = b - a > .0001f ? (ra - rb) / (b - a) : MathF.Sign(ra - rb) * 9; for (int i = 0; i <= 6; i++) { var (sn, cs) = MathF.SinCos(i * MathF.Tau / 6); var n = new Vector3(cs, ny, sn).Normalized(); P.Add(new Vector3(cs * ra, a, sn * ra)); P.Add(new Vector3(cs * rb, b, sn * rb)); N.Add(n); N.Add(n); U.Add(new Vector2(i / 6f, (a - y0) / (y1 - y0))); U.Add(new Vector2(i / 6f, (b - y0) / (y1 - y0))); } for (int i = 0; i < 6; i++) { int q = o + i * 2; I.AddRange([q, q + 2, q + 1, q + 1, q + 2, q + 3]); } } }
-    static Rid Surf(List<Vector3> P, List<Vector3> N, List<Vector2> U, List<int> I) { using var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = P.ToArray(); a[(int)Mesh.ArrayType.Normal] = N.ToArray(); a[(int)Mesh.ArrayType.TexUV] = U.ToArray(); a[(int)Mesh.ArrayType.Index] = I.ToArray(); var m = RenderingServer.MeshCreate(); RenderingServer.MeshAddSurfaceFromArrays(m, RenderingServer.PrimitiveType.Triangles, a); return m; }
+    static Rid Surf(List<Vector3> P, List<Vector3> N, List<Vector2> U, List<int> I) { using var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = P.ToArray(); a[(int)Mesh.ArrayType.Normal] = N.ToArray(); a[(int)Mesh.ArrayType.TexUV] = U.ToArray(); a[(int)Mesh.ArrayType.Index] = I.ToArray(); var m = RenderingServer.MeshCreate(); Era.View.Assets.UploadTriangles(m, a); return m; }
 
     void Flags()
     {

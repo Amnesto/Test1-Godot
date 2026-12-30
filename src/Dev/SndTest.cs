@@ -27,8 +27,9 @@ public sealed class SndTest : IDev
     FxTest _live; double _lt; double _cpu; int _fn;
     public void Frame(double dt)
     {
-        if (_live == null) return; _live.Frame(dt); _lt += dt; if (_lt > 1) { _cpu += _m.Stage.Part<AudioPart>().Ms; _fn++; } if (_lt < _m.Num("live", 5)) return; var x = _m.Stage.Part<AudioPart>().Mix; GD.Print($"实放 {_lt:F1} 秒 {_fn} 帧：混音一块 {x.Ms:F3} ms，正在响 {x.Live}，放了 {x.Started}，挤掉 {x.Dropped}，断流 {x.Skips}，峰 {x.Peak:F2}；主线程每帧 {_cpu / _fn:F3} ms，占整帧 {x.Ms / 11.61f * 100:F1}% 个核心"); Ok(x.Skips == 0, "断流"); _live = null; _m.GetTree().Quit(_bad.Count);
+        if (_live == null) return; _live.Frame(dt); _lt += dt; if (_lt > 1) { _cpu += _m.Stage.Part<AudioPart>().Ms; _fn++; } if (_lt < _m.Num("live", 5)) return; var x = _m.Stage.Part<AudioPart>().Mix; GD.Print($"实放 {_lt:F1} 秒 {_fn} 帧：混音一块 {x.Ms:F3} ms，正在响 {x.Live}，放了 {x.Started}，挤掉 {x.Dropped}，断流 {x.Skips}，峰 {x.Peak:F2}；主线程每帧 {_cpu / _fn:F3} ms，占整帧 {x.Ms / 11.61f * 100:F1}% 个核心"); Ok(x.Skips == 0, "断流"); Close(); _m.GetTree().Quit(_bad.Count);
     }
+    public void Close() { _live?.Close(); _live = null; }
 
     // ---- 量 ----
     static float Db(float x) => 20 * MathF.Log10(MathF.Max(1e-9f, x));
@@ -89,11 +90,25 @@ public sealed class SndTest : IDev
     void Events()
     {
         AudioPart.Offline = true; string sc0 = _m.Arg("scene", "muskets"); _m.Args["parts"] = "Audio"; _m.Args["scene"] = "quiet"; _m.Args["t0"] = "0"; _m.Args["noland"] = "1"; new FxTest().Start(_m); var s = _m.Stage; var a = s.Part<AudioPart>(); var db = PhysDb.Get; var L = new float[Mixer.BL]; var R = new float[Mixer.BL]; var quiet = new HashSet<EvT> { EvT.None, EvT.Msg, EvT.Chip, EvT.Crater, EvT.FireOut, EvT.Fire, EvT.Over }; var sb = new List<string>(); void Bare(int n) { for (int i = 0; i < n; i++) s.Frame(1 / 60.0); }
-        Bare(30); var p = Stage.N(s.Eye) + new System.Numerics.Vector3(3, -1, -20); int Am(string k) => db.AmmoBy.TryGetValue(k, out var q) ? q.Id : 0; (int st, float top) Fire(params Ev[] E) { for (int i = 0; i < 260; i++) a.Mix.Block(L, R); int c0 = a.Mix.Started; s.Events.Clear(); foreach (var e in E) a.On(e); s.Frame(1e-6); float m = 0; for (int i = 0; i < 90; i++) { a.Mix.Block(L, R); m = MathF.Max(m, MathF.Max(Top(L), Top(R))); } return (a.Mix.Started - c0, m); }
+        Bare(30); var p = Stage.N(s.Eye) + new System.Numerics.Vector3(3, -1, -20); int Am(string k) => db.AmmoBy.TryGetValue(k, out var q) ? q.Id : 0;
+        (int st, float top) Fire(params Ev[] E)
+        {
+            for (int i = 0; i < 260; i++) a.Mix.Block(L, R); int c0 = a.Mix.Started; s.Events.Clear(); int blocks = 90;
+            foreach (var e in E) a.On(e);
+            if (E.Length == 1 && E[0].T == EvT.Break)
+            {
+                // 溃退的四声喊从队伍周围发出，最晚等 1.4 秒才喊，另算声速。只交这四声，免把环境声算进去。
+                int u = E[0].A; float x = Mathf.Lerp(s.A.U[u].X, s.B.U[u].X, s.Al), z = Mathf.Lerp(s.A.U[u].Z, s.B.U[u].Z, s.Al);
+                float far = s.Eye.DistanceTo(new Vector3(x, s.Ground.Y(x, z) + 1.5f, z)) + 12;   // 横纵各偏最多 8 米
+                blocks = 1 + (int)((1.4f + far / 340) * Mixer.SR / Mixer.BL); a.Mix.Flush(false);
+            }
+            else s.Frame(1e-6);
+            float m = 0; for (int i = 0; i < blocks; i++) { a.Mix.Block(L, R); m = MathF.Max(m, MathF.Max(Top(L), Top(R))); } return (a.Mix.Started - c0, m);
+        }
         Fire(); Fire(); var idle = Fire(); foreach (EvT t in Enum.GetValues<EvT>())
         {
             var e = new Ev { T = t, P = p, V = new System.Numerics.Vector3(0, -30, -300), A = 0, B = s.Units[0].O, C = Am("r98"), F = 1, G = 0 }; switch (t) { case EvT.Gun: e.B = 0; e.C = Am("g75"); break; case EvT.Launch: e.C = Am("rpg7"); break; case EvT.Arrow: e.C = Am("arrow"); break; case EvT.Throw: e.C = Am("gren"); break; case EvT.Boom: e.A = Am("h155"); e.B = -1; e.F = 7; e.C = 0; break; case EvT.Impact: e.A = 1; e.C = Am("g6"); break; case EvT.Splash: e.A = 2; e.C = Am("g6"); break; case EvT.Airburst: e.C = Am("shr75"); break; case EvT.HullHit: case EvT.HullPen: case EvT.HullDead: e.F = 88; break; case EvT.Capture: e.Fac = 0; break; case EvT.Ricochet: e.C = Am("g6"); break; case EvT.Clash: e.C = -1; break; }
-            Bare(20); var (n, top) = Fire(e); sb.Add($"{t} {n - idle.st}/{top:F2}"); if (!quiet.Contains(t)) Ok(n > idle.st, "事件没有声音：" + t);
+            Bare(20); var (n, top) = Fire(e); sb.Add($"{t} {n - idle.st}/{top:F2}"); if (!quiet.Contains(t)) Ok(n > idle.st, "事件没有声音：" + t); if (t == EvT.Break) Ok(n == 4, $"溃退应喊四声，实放 {n} 声");
         }
         GD.Print("事件 声数/峰值： " + string.Join("  ", sb));
         // 弹药表里每一种都打一发，确认没有落空的

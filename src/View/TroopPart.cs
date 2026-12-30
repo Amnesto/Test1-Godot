@@ -153,10 +153,10 @@ public sealed partial class TroopPart : IPart
         Speed(i, ref m, out float x, out float ys, out float z, out float d); float x0 = x, z0 = z; Pick p = default; p.F = -1; p.N = -1; ref var b = ref _B.U[u.I]; bool inside = _B.In[i] >= 0, bear = i == u.Bear && u.HasB; int own = 0; float s = u.Big ? .955f + .09f * m.Rnd : u.Cav ? .97f + .06f * m.Rnd : .955f + .085f * m.Rnd, lean = 0;
         if (dead)
         {
-            float age = _now - _B.DeadT[i]; Down(ref m, i, age, u.Cav ? .55f : 1, ref x, ref z, out float hop); DeadPre(u, i, ref m, ref p, age); d += m.J2 * (u.Big ? .2f : u.Cav ? m.Horse == 0 ? 1.7f : .5f : 1.5f) * MathF.Min(1, age * 1.1f); x += m.J1 * u.Jit; z += m.J2 * u.Jit; Play(u.An, i, ref m, ref p); if (!inside) ys = _s.Ground.Y(x, z); m.Y = ys + hop; if (!inside) lean = Slope(x, z, d, u.Big ? 2 : u.Cav ? 1 : .8f, ref m.Y, u.Cav || u.Big); if (hop > 0) lean = 0; m.X = x; m.Z = z; m.D = d; m.S = s; m.Lean = lean; Emit(u, i, ref m, true); Settle(u, i, ref m, age); return;
+            float age = _now - _B.DeadT[i]; DeadPre(u, i, ref m, ref p, age); Down(i, age, u.Cav ? .55f : 1, ref x, ref z, out float hop, ref p, !u.Cav && !u.Big); d += m.J2 * (u.Big ? .2f : u.Cav ? m.Horse == 0 ? 1.7f : .5f : 1.5f) * MathF.Min(1, age * 1.1f); x += m.J1 * u.Jit + (u.Guns ? m.Ox : 0); z += m.J2 * u.Jit + (u.Guns ? m.Oz : 0); Play(u.An, i, ref m, ref p); if (!inside) ys = _s.Ground.Y(x, z); m.Y = ys + hop; if (!inside) lean = Slope(x, z, d, u.Big ? 2 : u.Cav ? 1 : .8f, ref m.Y, u.Cav || u.Big); if (hop > 0) lean = 0; m.X = x; m.Z = z; m.D = d; m.S = s; m.Lean = lean; Emit(u, i, ref m, true); Settle(u, i, ref m, age); return;
         }
-        if (u.Guns && b.GunN > 0 && b.State == UState.Ok && b.Speed < .15f && !b.Engaged && Gunner(u, i, ref m, ref p)) own = 1; else if (u.Cav && m.Ov == 3 && _now >= m.OvT && _now - m.OvT < 2) { m.Ox = m.Hx - x; m.Oz = m.Hz - z; own = 2; }
-        if (own != 2 && (own == 1 || m.Ox != 0 || m.Oz != 0)) // 炮手走到自己的站位，惊马停步以后追上来：走过去，不瞬移
+        if (_B.Stun[i] <= _now && u.Guns && b.GunN > 0 && b.State == UState.Ok && b.Speed < .15f && !b.Engaged && Gunner(u, i, ref m, ref p)) own = 1; else if (u.Cav && m.Ov == 3 && _now >= m.OvT && _now - m.OvT < 2) { m.Ox = m.Hx - x; m.Oz = m.Hz - z; own = 2; }
+        if (own != 2 && _B.Stun[i] <= _now && (own == 1 || m.Ox != 0 || m.Oz != 0)) // 炮手走到自己的站位，惊马停步以后追上来：走过去，不瞬移
         {
             float wx = own == 1 ? p.Gx - x : 0, wz = own == 1 ? p.Gz - z : 0, ex = wx - m.Ox, ez = wz - m.Oz, q = Hyp(ex, ez); if (q > .004f) { float go = _snap || !m.On ? q : MathF.Min(q, _g * (u.Cav ? MathF.Min(5, 1 + q * 1.6f) : own == 1 ? MathF.Min(1.5f, .35f + q * 2.2f) : 2.4f)); m.Ox += ex / q * go; m.Oz += ez / q * go; if (u.Cav) p.Lag = _g > 0 ? go / _g * .8f : 0; if (own == 1 && q > .28f) { p.N = (i - u.O) % 6 == 0 && !u.K.Bl ? Q.step : Q.gwalk; ref readonly var K = ref u.An.By[p.N]; m.Ph = Fr(m.Ph + go / MathF.Max(.1f, K.V * K.T)); p.F = m.Ph; p.Gd = MathF.Atan2(ex, ez); } } else if (own == 0) m.Ox = m.Oz = 0;
         }
@@ -171,9 +171,28 @@ public sealed partial class TroopPart : IPart
     float Slope(float x, float z, float d, float h, ref float y, bool four) { var (sn, cs) = MathF.SinCos(d); float a = _s.Ground.Y(x - sn * h, z - cs * h), b = _s.Ground.Y(x + sn * h, z + cs * h); if (four) y = (a + b) * .5f; return Cl((b - a) / (2 * h), -.6f, .6f); }
 
     // 倒下时被推出去：速度按 e^(−3.4t) 衰减；被炮弹、爆炸掀起来的先飞一段
-    void Down(ref Mv m, int i, float age, float k, ref float x, ref float z, out float hop)
+    // 抛飞只用于已经失去战斗能力的人。用同一个滞空时长控制位移和姿势，
+    // 避免落地后一边滑行一边继续原来两秒多的站立、跪倒动作。
+    void Down(int i, float age, float k, ref float x, ref float z, out float hop, ref Pick p, bool onFoot)
     {
-        float kx = _B.Kx[i], kz = _B.Kz[i], v = Hyp(kx, kz); hop = 0; if (v < .05f) return; float q = MathF.Min(v, 9) / v; float t = age; if (v > 3.5f) { float vy = MathF.Min(4.5f, v * .55f) * k, air = 2 * vy / 9.8f; if (t < air) hop = vy * t - 4.9f * t * t; float run = t < air ? t : air + (1 - MathF.Exp(-(t - air) * 5)) / 5; x += kx * q * run * k; z += kz * q * run * k; } else { float run = (1 - MathF.Exp(-t * 3.4f)) / 3.4f; x += kx * run * k; z += kz * run * k; }
+        float kx = _B.Kx[i], kz = _B.Kz[i], v = Hyp(kx, kz);
+        float run = FallMotion(v, age, k, out hop, out float phase);
+        x += kx * run;
+        z += kz * run;
+        if (onFoot && phase >= 0) p.F = phase;
+    }
+
+    internal static float FallMotion(float v, float age, float k, out float hop, out float phase)
+    {
+        hop = 0;
+        phase = -1;
+        if (v < .05f) return 0;
+        if (v <= 3.5f) return (1 - MathF.Exp(-age * 3.4f)) / 3.4f;
+        float vy = MathF.Min(4.5f, v * .55f) * k, air = 2 * vy / 9.8f;
+        if (age < air) hop = MathF.Max(0, vy * age - 4.9f * age * age);
+        phase = MathF.Min(1, age / air);
+        float run = age < air ? age : air + (1 - MathF.Exp(-(age - air) * 5)) / 5;
+        return MathF.Min(v, 9) / v * run * k;
     }
 
     // ---- 挑档位、写实例 ----

@@ -36,16 +36,18 @@ vec3 burn(vec3 mc, float k) { return mix(mc, vec3(.030, .026, .022), k * .92); }
 void main() {
 	vec2 cell = vec2(g.xy + ivec2(gl_GlobalInvocationID.xy)); float cc = eye.w; vec2 r = h22(cell + 31.7), p = (cell + .5 + (r - .5) * 1.1) * cc; if (max(abs(p.x), abs(p.y)) > 598.) return; vec3 H = hgt(p); float d = length(vec3(p.x, H.x, p.y) - eye.xyz); if (d > R.w || d < R.x || !sees(vec3(p.x, H.x + .4, p.y), .9 + cc)) return;
 	vec2 gu = (p + 700.) / 1400.; vec4 m = textureLod(uM, gu, 0.); int t = int(texelFetch(uT, ivec2(gu * 2048.), 0).r * 255. + .5); float h = m.x * 1.8, dt = m.y; vec4 q = wear(p); if (h < .03 || m.z > .3 || q.y > .5) return; vec2 r2 = h22(cell * 1.7 + 5.3); if (q.y > 0. && r2.x < q.y * 2.) return;
-	bool row = t == 6 || t == 10 || t == 11 || t == 14 || t == 16 || t == 17 || t == 100, wh = !row && h > .36; int cls = 0; float L, fo = 1. - ss(R.z, R.w, d), fi = R.y > 0. ? ss(R.x, R.y, d) : 1., n1 = nz(p / 27.).g, n2 = nz(p / 6.7 + .3).r; bool snow = (g.w & 2) != 0;
+	bool row = t == 6 || t == 10 || t == 11 || t == 14 || t == 16 || t == 17 || t == 100, wh = !row && t != 0 && h > .36; int cls = 0; float L, fo = 1. - ss(R.z, R.w, d), fi = R.y > 0. ? ss(R.x, R.y, d) : 1., n1 = nz(p / 27.).g, n2 = nz(p / 6.7 + .3).r; bool snow = (g.w & 2) != 0;
 	if (t == 8) { cls = 3; L = h * 1.5 * (.7 + .6 * r2.x); if (dt > .6 && r2.y > .6) return; }
+	else if (t == 14 && d < k.x * .86) { if ((g.w & 1) != 0 || r2.y > .44) return; L = .11 + .16 * r2.x; }
 	else if (row) { // 远处才用叶片代替成行的植株，近处交给网格
-		fi = min(fi, ss(k.x * .86, k.x, d)); if (fi <= 0.) return; cls = t == 10 || t == 11 || t == 100 ? 6 : 7; L = h * (.74 + .46 * r2.x); }
+		fi = min(fi, ss(k.x * .86, k.x, d)); if (fi <= 0.) return; cls = t == 100 ? 8 : t == 10 || t == 11 ? 6 : 7; L = h * (.74 + .46 * r2.x); }
 	else if (wh) { if (dt > .6) return; cls = t == 9 ? 2 : t == 13 ? 4 : t == 12 ? 5 : 1; float rw = m.w * 2. - 1.; if (abs(rw) > .1 && cc < .8) { vec2 u = fuv(p); float s = sin((rw > 0. ? u.y : u.x) * 4.6 + nz(p / 14.).r * 1.6); h *= 1. - .22 * smoothstep(-.5, -.95, s) * min(1., abs(rw) * 2.); } L = h * (.76 + .40 * r2.x) * mix(.93, 1.07, n2); }
-	else { if (t == 12) cls = 5; else { if ((g.w & 1) != 0 || dt > .6 || r2.y > .82 + h * 1.2 || r2.y * .9 < dt * .8) return; if (snow && r.x > .10) return; }
+	else { if (t == 12) cls = 5; else { if ((g.w & 1) != 0 || dt > .6 || r2.y > .82 + h * 1.2 || r2.y * .9 < dt * .8) return; if (snow && r.x > .24) return; }
 		L = (.13 + h * .75) * (.55 + .9 * r2.x) * mix(1.65, 1.05, ss(.03, .34, h)) * mix(.55, 1.45, ss(.2, .8, n2)) * mix(.8, 1.2, n1); }
 	float fd = min(fo, fi); if (fd <= 0.) return;
-	vec4 gc = textureLod(uC, gu, 0.); vec3 mc = gc.rgb * gc.rgb; if ((g.w & 4) != 0) { float lu = dot(mc, vec3(.3, .6, .1)); mc = mix(mc, lu * vec3(.84, 1.06, .44), .62) * mix(1., .72, ss(.10, .30, lu)); }
-	if (wh || row) mc *= mix(.86, 1.12, n1); else { if (snow) mc = mix(mc, vec3(.23, .18, .10), .75); mc *= mix(.74, 1.18, n1) * mix(.84, 1.14, n2) * vec3(.95, .98, .88); mc = mix(mc, dot(mc, vec3(.3, .6, .1)) * vec3(1.45, 1.14, .50), ss(.52, .78, n1) * .26); }
+	vec4 gc = textureLod(uC, gu, wh || row ? 0. : 3.); vec3 mc = gc.rgb * gc.rgb; if ((g.w & 4) != 0) { float lu = dot(mc, vec3(.3, .6, .1)); mc = mix(mc, lu * vec3(.84, 1.06, .44), .62) * mix(1., .72, ss(.10, .30, lu)); }
+	if (wh || row) mc *= mix(.86, 1.12, n1); else { if (snow || gc.a > .18) mc = mix(mc, vec3(.45, .42, .36), .60); mc *= mix(.74, 1.18, n1) * mix(.84, 1.14, n2) * vec3(.95, .98, .88); mc = mix(mc, dot(mc, vec3(.3, .6, .1)) * vec3(1.45, 1.14, .50), ss(.52, .78, n1) * .26); }
+	if (gc.a > .1) mc = mix(mc,vec3(.57,.58,.58),.55 * gc.a);
 	L *= 1. - .72 * q.z; mc = burn(mc, q.z); if (abs(q.w) > .7) return;
 	uint i = atomicAdd(c[1], 1u); if (i >= uint(g.z)) { atomicMin(c[1], uint(g.z)); return; } PUT(o, i, mc, p.x, vec3(L, H.yz), H.x + q.w, vec3(float(cls * 16) + floor(q.x * 15.), fd, r.x * .5 + r2.y * .5), p.y)
 }
@@ -58,7 +60,7 @@ void main() {
 	vec2 q0 = ln ? vec2((cell.x + .5 + (r.x - .5) * .5) * k.z, (cell.y + .5) * k.y) : (cell + r) * vec2(k.z, k.y), p = inv(A_ ? q0.yx : q0); if (ln) { q0.y += (1.5708 - nz(p / 14.).r * 1.6) / 4.6 + (r.y - .5) * .10; p = inv(A_ ? q0.yx : q0); }
 	if (max(abs(p.x), abs(p.y)) > 598.) return; vec3 H = hgt(p); float d = length(vec3(p.x, H.x, p.y) - eye.xyz); if (d > R.w || !sees(vec3(p.x, H.x + .8, p.y), 1.6)) return; vec2 gu = (p + 700.) / 1400.; if (int(texelFetch(uT, ivec2(gu * 2048.), 0).r * 255. + .5) != int(abs(k.x))) return;
 	vec4 m = textureLod(uM, gu, 0.); if (ln && A_ == (m.w >= .5)) return; vec4 q = wear(p); float h = m.x * 1.8; if (h < .12 || q.y > .3 || r2.y > .94 && k.y < 2. || abs(q.w) > .7) return; if (r2.x > 1.02 - ss(R.z, R.w, d)) return; if (abs(k.x) == 16.) h = max(h * 2.4, .85); // 龙舌兰比地块记的高
-	vec4 gc = textureLod(uC, gu, 0.); vec3 mc = burn(gc.rgb * gc.rgb * mix(.86, 1.12, nz(p / 27.).g) * (.84 + .32 * r.y), q.z), A = vec3(h * (.80 + .36 * r2.x) * (1. - .6 * q.z), H.yz), D = vec3(floor(q.x * 15.) + (A_ ? 16. : 0.), d, r.x * .5 + r2.y * .5);
+	vec4 gc = textureLod(uC, gu, 0.); vec3 mc = burn(gc.rgb * gc.rgb * mix(.86, 1.12, nz(p / 27.).g) * (.84 + .32 * r.y), q.z), A = vec3(h * (abs(k.x) == 14. ? .90 + .18 * r2.x : .80 + .36 * r2.x) * (1. - .6 * q.z), H.yz), D = vec3(floor(q.x * 15.) + (A_ ? 16. : 0.), d, r.x * .5 + r2.y * .5);
 	if (d + r.y * 4. < k.w) { uint i = atomicAdd(c[1], 1u); if (i >= uint(g.z)) { atomicMin(c[1], uint(g.z)); return; } PUT(o, i, mc, p.x, A, H.x + q.w, D, p.y) }
 	else { uint i = atomicAdd(c2[1], 1u); if (i >= uint(g.w)) { atomicMin(c2[1], uint(g.w)); return; } PUT(o2, i, mc, p.x, A, H.x + q.w, D, p.y) }
 }

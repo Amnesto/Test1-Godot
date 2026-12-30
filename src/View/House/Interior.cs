@@ -72,6 +72,7 @@ public sealed partial class HousePart
     // 镜头凑近时，把最近的几座房子换成“开了洞”的：门窗是真的洞、墙有厚度、玻璃透明，看得见屋里
     sealed class Rooms(HousePart h)
     {
+        readonly HashSet<int> _occupied = [];
         sealed class Open { public Rid M, I, Gm, Gi; public Town.Rec R; public int F = -1; } readonly Dictionary<int, Open> _o = []; (int id, int f, Task<(Geo a, Geo g)> t)? _job; Rid _glass, _lit; float _t; readonly HashSet<int> _cut = []; // F 剖到第几层，−1 没剖开；_cut 剖开的碎房子
 
         public void Frame(Stage s)
@@ -85,8 +86,13 @@ public sealed partial class HousePart
                     if (_o.Remove(j.id, out var was)) Free(was); var o = new Open { F = j.f, R = Array.Find(h._town.Recs, r => r.House == j.id) }; o.M = j.t.Result.a.Mesh(); o.I = RenderingServer.InstanceCreate2(o.M, s.Scenario); RenderingServer.InstanceGeometrySetMaterialOverride(o.I, j.f >= 0 ? _lit : h._wrecks.Plain); if (!j.t.Result.g.Empty) { if (!_glass.IsValid) _glass = h._skin.Mat("GLASS"); o.Gm = j.t.Result.g.Mesh(); o.Gi = RenderingServer.InstanceCreate2(o.Gm, s.Scenario); RenderingServer.InstanceGeometrySetMaterialOverride(o.Gi, _glass); RenderingServer.InstanceGeometrySetCastShadowsSetting(o.Gi, RenderingServer.ShadowCastingSetting.Off); } _o[j.id] = o; h._town.Set(o.R, true, 0, false); }
             }
             Peeled(s); if ((_t -= (float)Math.Min(s.Dt + .016, .1)) > 0) return; _t = .15f; float rng = 26 * s.Q.Detail * s.Fovk; int cap = s.Q.Level switch { 0 => 0, 1 => 3, 2 => 7, _ => 14 };
-            foreach (var (id, o) in _o) if (o.F < 0 && Dist(s, id) > rng * 1.35f || h._wrecks.Of(id) != null) { Close(id); break; } if (_job != null || _o.Count >= cap) return;
-            int best = -1; float bd = rng; var H = s.Land.Houses; for (int i = 0; i < H.Length; i++) { if (H[i].Rooms is not { Hull: false } || H[i].Ruined || H[i].Ops.Length == 0 || H[i].Rec < 0 || _o.ContainsKey(i) || h._wrecks.Of(i) != null || s.Ground.Houses[i] is { Razed: true }) continue; float d = Dist(s, i); if (d < bd) { bd = d; best = i; } } if (best < 0) return;
+            // 只有驻军、毁损和剖面需要真实开口。空屋保留完整门扇和窗框。
+            _occupied.Clear();
+            if (s.B?.In is { } inside)
+                for (int i = 0; i < inside.Length; i++)
+                    if (inside[i] >= 0 && s.B.Alive[i] != 0) _occupied.Add(inside[i]);
+            foreach (var (id, o) in _o) if (o.F < 0 && (!_occupied.Contains(id) || Dist(s, id) > rng * 1.35f) || h._wrecks.Of(id) != null) { Close(id); break; } if (_job != null || _o.Count >= cap) return;
+            int best = -1; float bd = rng; var H = s.Land.Houses; for (int i = 0; i < H.Length; i++) { if (!_occupied.Contains(i) || H[i].Rooms is not { Hull: false } || H[i].Ruined || H[i].Ops.Length == 0 || H[i].Rec < 0 || _o.ContainsKey(i) || h._wrecks.Of(i) != null || s.Ground.Houses[i] is { Razed: true }) continue; float d = Dist(s, i); if (d < bd) { bd = d; best = i; } } if (best < 0) return;
             var hs = H[best]; var rc = h._town.Recs[hs.Rec]; var tw = h._town; var sk = h._skin; _job = (best, -1, Task.Run(() => Make(hs, tw.Polys(rc), tw.Keys, sk, float.PositiveInfinity)));
         }
         // 要剖开的、要换一层看的、要合上的。碎房子不重建网格，让着色器把高处的碎块略过

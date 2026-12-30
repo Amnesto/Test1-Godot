@@ -37,7 +37,7 @@ public sealed class FxTest : IDev
             {
                 if (M.St[i] == Do.Off) continue; var p = _s.Man(i); if (!_s.Sees(p, 2)) continue; bool dead = M.Alive[i] == 0; string cl = dead ? "die" : M.V[i] > 4 ? "run" : M.V[i] > .5f ? "march" : M.St[i] is Do.Aim or Do.Fire ? "aim" : M.St[i] == Do.Reload ? "reload" : "idle"; if (!C.TryGetValue(cl, out var c)) c = C.FirstOrDefault(q => q.Key.StartsWith(cl)).Value; if (c.N == 0) c = C.Values.First();
                 float d = p.DistanceTo(cp), ph = i * .618f % 1; int l = d < 9 ? 0 : d < 24 ? 1 : d < 60 ? 2 : d < 140 ? 3 : d < 340 ? 4 : 5; float f = dead ? Math.Min((_s.T - M.DeadT[i]) * 24, c.N - 1.01f) : c.Loop ? (_s.T * 21 + ph * c.N) % c.N : c.N * .5f; int f0 = Math.Clamp((int)f, 0, c.N - 1), f1 = Math.Min(f0 + 1, c.N - 1);
-                void Put(Batch b) { if (b == null) return; ref var q = ref b.Add(); q.Place(p.X, p.Y, p.Z, _s.ManDir(i), 1); q.Prev = q.PrevW = q.Cut = q.Spare = 0; q.F0 = c.S + f0; q.F1 = c.S + f1; q.Mix = f - f0; q.Tag = ph; } Put(v.View[v.A.Pick(l)]); if (d < 300) Put(v.Shade[Math.Max(3, v.A.Pick(Math.Min(5, l + 1)))]);
+                void Put(Batch b) { if (b == null) return; ref var q = ref b.Add(); q.Place(p.X, p.Y, p.Z, _s.ManDir(i), 1); q.Prev = q.PrevW = q.Cut = q.Spare = 0; q.F0 = c.S + f0; q.F1 = c.S + f1; q.Mix = f - f0; q.Tag = ph; } Put(v.View[v.A.Pick(l)]); if (d < 300) Put(v.Shade[d < 28 ? 0 : d < 85 ? 1 : d < 230 ? 2 : 3]);
             }
         }
         _t.Flush(); Boxes();

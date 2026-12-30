@@ -77,7 +77,7 @@ public static class Txt
         if (K.Cls == Cls.Air)
         {
             var A = Db.Air[K.Ac]; string B2(string k, string n) => J.Fs(A.Raw, k) is { Length: > 1 } q ? $"{q[0]:0} 公斤{n} {q[1]:0} 枚" : ""; var w = Join([B2("bomb", "炸弹"), B2("b2", "炸弹"), J.Fs(A.Raw, "rk") is { Length: > 1 } r ? $"火箭弹 {r[1]:0} 枚" : "", A.Nap ? "凝固汽油弹" : ""]);
-            b.Append($"{K.Men} 架{A.Name}，{(K.Hel ? "一直留在战场上，跟地面部队一样下令" : "场外待命，用的时候叫它来")}。{(w != "" ? "每架带" + w : K.Hel ? "" : "不带炸弹")}"); if (A.Cap > 0) b.Append($"。能载 {A.Cap} 人"); if (!K.Hel && !A.Bm) b.Append("。能对地攻击，也能空优巡逻、拦截敌机"); return b.ToString();
+            b.Append($"{K.Men} 架{A.Name}，{(K.Hel ? "一直留在战场上，跟地面部队一样下令" : "场外待命，用的时候叫它来")}"); if (w != "") b.Append("。每架带" + w); else if (!K.Hel) b.Append("。不带炸弹"); if (A.Cap > 0) b.Append($"。能载 {A.Cap} 人"); if (!K.Hel && !A.Bm) b.Append("。能对地攻击，也能空优巡逻、拦截敌机"); return b.ToString();
         }
         if (K.Msl != null && Db.Msl.TryGetValue(K.Msl, out var M)) return $"{K.Men} 人，{M.Name}反坦克导弹 {K.Mn} 枚，{M.R0:0} 到 {M.R1:0} 米，破甲 {M.Pen:0} 毫米。扛得动，能坐车、坐直升机";
         if (K.Modern && K.Cls == Cls.Art) { b.Append($"一{(K.Mo ? "门迫击炮" : K.Mg ? "挺机枪" : "门炮")}，{K.Men} 人，射程 {K.Range:0} 米"); if (K.Near > 0) b.Append($"，{K.Near:0} 米内打不了"); if (K.Kg > 0 && !K.Mg) b.Append($"，弹重 {K.Kg:0.#} 公斤"); return b.ToString(); }
@@ -122,6 +122,8 @@ public static class Txt
         {
             string Air(string nm, int c, string u, AmmoDef a) => Line(P, c > 1 ? $"{nm}（{c} {u}）" : nm, a, 0, true); foreach (var (ap, he, c) in af.Guns) if ((he ?? ap)?.Ammo is { } a) yield return a.DRef is > 0 and < .019f ? Air("机枪", c, "挺", a) : Air("机炮", c, "门", a);
             if ((af.Nose ?? af.Door)?.Ammo is { } nd) yield return Air(af.Nose != null ? "炮塔枪" : "舱门机枪", 1, "挺", nd); foreach (var (b, c) in new[] { (af.Bomb, af.NBomb), (af.Bomb2, af.NBomb2) }) if (b != null && c > 0) yield return $"炸弹（{c} 枚）：{Join(["每枚 " + Weight(b.M), P.Tnt(b) > 0 ? "装药相当于 " + Weight(P.Tnt(b)) + " TNT" : ""])}"; if (af.Rocket is { } rk && af.NRocket > 0) yield return Air("火箭弹", af.NRocket, "枚", rk); foreach (var (m, a, c) in af.Miss) yield return Air(m.Name ?? a.Name, c, "枚", a);
+            if (K.Hel && Db.Air[K.Ac] is { Cap: > 0 } h && af.Guns.Length == 0 && af.Door == null && af.Nose == null && af.NBomb + af.NBomb2 + af.NRocket == 0 && af.Miss.Length == 0 && af.Napalm == null)
+                yield return $"无武装运输直升机：机身长 {h.Len:0.#} 米，飞行时速 {h.V * 3.6f:0} 公里";
         }
         if (K.Cls == Cls.Veh || K.Hel) foreach (var g in P.VehGuns(K.Vh)) if (n < 4 && Wd(g?.Main) is { } s) yield return s; if (K.Cls == Cls.Veh && P.VehAa(K.Vh)?.Main is { } va && n < 4 && Wd(va) is { } vs) yield return vs;
         // 掷弹筒、小迫击炮、榴弹发射器：兵器表里 kn 一类的弹药是射手防身的手枪，筒子打出去的是这个国家的枪榴弹

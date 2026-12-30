@@ -10,7 +10,7 @@ using Godot;
 
 namespace Era.View;
 
-// 一张地图上的树和灌木。每棵有自己的档；换档时新旧两档各画一部分像素，三分之一秒换完，看不出跳
+// 一张地图上的树和灌木。每棵有自己的档；换档时新旧两档各画一部分像素，短暂过渡。跳镜头直接到新档
 sealed class Trees
 {
     struct T { public float X, Y, Z, S, Yaw, Rnd, Fade, Cut; public int Seen; public byte Sp, Lod, Old, State; } // Cut 掉了几成叶子（负数是炸掉的）；State 0 站着 1 倒了 2 只剩残桩
@@ -18,7 +18,7 @@ sealed class Trees
     sealed class Fall { public int I; public float T0, Ax, Az, End; }
     public int Force = -1;                                                       // 开发用：全部强制用某一档
 
-    readonly List<Species> _sp = []; readonly Dictionary<string, int> _ix = []; T[] _t = []; Chunk[] _c = []; PBatch[][] _v, _sd; readonly List<Fall> _fall = []; int[] _trunk = []; Snags _snag; int _frame; float _thin = 1; Vector3 _tint = Vector3.One; float _snow; float[] _kh;
+    readonly List<Species> _sp = []; readonly Dictionary<string, int> _ix = []; T[] _t = []; Chunk[] _c = []; PBatch[][] _v, _sd; readonly List<Fall> _fall = []; int[] _trunk = []; Snags _snag; int _frame; Vector3 _lastEye; float _lastFov, _thin = 1; Vector3 _tint = Vector3.One; float _snow; float[] _kh;
     public int Count => _t.Length; public Snags Snag => _snag;
 
     static string Name(string k, float yaw, Func<string, bool> has) => k == "haw" ? "bush" : k == "cact" && yaw * 17 % 1 < .38f ? "agave" : has(k) ? k : "oak";
@@ -28,8 +28,8 @@ sealed class Trees
     public void Prepare(Stage s, Pak view)
     {
         var L = s.Land; var far = Far(view); var all = new List<(Plant p, bool out_)>(L.Trees.Length + L.Bushes.Length + far.Length); foreach (var p in L.Trees) all.Add((p, false)); foreach (var p in L.Bushes) all.Add((p, false)); foreach (var p in far) all.Add((p, true)); _snag = new Snags(); var has = new Dictionary<string, bool>(); bool Has(string k) { if (!has.TryGetValue(k, out var v)) has[k] = v = System.IO.File.Exists(Assets.D($"proc/tree_{k}.prc")); return v; }
-        var t = new List<T>(all.Count); var names = new List<string>(); foreach (var (p, _) in all) { if (p.Stump) { _snag.Add(p.X, L.Bare(p.X, p.Z), p.Z, .8f + p.Scale * .55f, p.Yaw, (int)(Frac(p.X * .37f + p.Z * .71f) * 4)); continue; } var k = Name(L.Species[p.Sp], p.Yaw, Has); if (!_ix.TryGetValue(k, out int i)) { _ix[k] = i = names.Count; names.Add(k); } float ch = s.Ground.ChurnAt(p.X, p.Z), r = Frac(p.Yaw * 7.13f + p.X * .137f); t.Add(new T { X = p.X, Z = p.Z, Y = L.Bare(p.X, p.Z), S = p.Scale, Yaw = p.Yaw, Rnd = r, Sp = (byte)i, Lod = 255, Fade = 1, Cut = ch > .12f ? -MathF.Min(.95f, M0.Ss(.12f, .75f, ch) * (.55f + .7f * r)) : 0 }); }
-        var sp = new Species[names.Count]; Parallel.For(0, sp.Length, i => sp[i] = new Species(names[i])); _sp.AddRange(sp); _kh = _sp.Select(q => Math.Clamp(MathF.Sqrt(q.H / 13), .26f, 1.12f)).ToArray();
+        var t = new List<T>(all.Count); var names = new List<string>(); foreach (var (p, _) in all) { if (p.Stump) { _snag.Add(p.X, L.Bare(p.X, p.Z), p.Z, .78f + p.Scale * .32f, p.Yaw, (int)(Frac(p.X * .37f + p.Z * .71f) * 3)); continue; } var k = Name(L.Species[p.Sp], p.Yaw, Has); if (!_ix.TryGetValue(k, out int i)) { _ix[k] = i = names.Count; names.Add(k); } float ch = s.Ground.ChurnAt(p.X, p.Z), r = Frac(p.Yaw * 7.13f + p.X * .137f); t.Add(new T { X = p.X, Z = p.Z, Y = L.Bare(p.X, p.Z), S = p.Scale, Yaw = p.Yaw, Rnd = r, Sp = (byte)i, Lod = 255, Fade = 1, Cut = ch > .12f ? -MathF.Min(.95f, M0.Ss(.12f, .75f, ch) * (.55f + .7f * r)) : 0 }); }
+        var sp = new Species[names.Count]; Parallel.For(0, sp.Length, i => sp[i] = new Species(names[i])); _sp.AddRange(sp); _kh = _sp.Select(q => q.K is "palm" or "poplar" or "cypress" ? 1.24f : Math.Clamp(MathF.Sqrt(q.H / 13), .44f, 1.12f)).ToArray();
         // 按 56 米（战场外 260 米）的方块分组，整块判断看不看得见
         static long Key(in T q) { bool o = MathF.Max(MathF.Abs(q.X), MathF.Abs(q.Z)) > 720; float c = o ? 260 : 56; return ((o ? 1L : 0) << 40) | (long)((int)MathF.Floor(q.X / c) + 4096) << 16 | (uint)((int)MathF.Floor(q.Z / c) + 4096); }
         _t = t.OrderBy(q => Key(q)).ToArray(); var ch2 = new List<Chunk>(); for (int a = 0; a < _t.Length;) { long k = Key(_t[a]); int b = a; Vector3 lo = Vector3.One * 1e9f, hi = -lo; float m = 0; while (b < _t.Length && Key(_t[b]) == k) { ref var q = ref _t[b]; var e = _sp[q.Sp]; lo = lo.Min(new Vector3(q.X, q.Y, q.Z)); hi = hi.Max(new Vector3(q.X, q.Y + e.H * q.S, q.Z)); m = MathF.Max(m, e.Rad * q.S); b++; } ch2.Add(new Chunk { A = a, B = b, C = (lo + hi) / 2, R = (hi - lo).Length() / 2 + m }); a = b; } _c = ch2.ToArray();
@@ -41,7 +41,7 @@ sealed class Trees
     public static JsonElement Pal(Stage s) { var c = LandData.Common(System.IO.Path.GetDirectoryName(s.Setup.MapFile)); return s.Land.Desc.TryGetProperty("gp", out var g) && c.GetProperty("PAL").TryGetProperty(g.GetString(), out var p) ? p : c.GetProperty("P0"); }
     static Plant[] Far(Pak p) { if (p == null || !p.Has("FART")) return []; var b = p.Get("FART"); var o = new Plant[b.Length / 20]; for (int i = 0; i < o.Length; i++) { var f = MemoryMarshal.Cast<byte, float>(b.AsSpan(i * 20 + 4, 16)); o[i] = new Plant(b[i * 20], b[i * 20 + 1] == 1, f[0], f[1], f[2], f[3]); } return o; }
 
-    static Rid _quad; static Rid Quad() { if (_quad.IsValid) return _quad; _quad = RenderingServer.MeshCreate(); var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = new Vector3[] { new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0) }; a[(int)Mesh.ArrayType.Index] = new[] { 0, 2, 1, 0, 3, 2 }; RenderingServer.MeshAddSurfaceFromArrays(_quad, RenderingServer.PrimitiveType.Triangles, a); return _quad; }
+    static Rid _quad; static Rid Quad() { if (_quad.IsValid) return _quad; _quad = RenderingServer.MeshCreate(); var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = new Vector3[] { new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0) }; a[(int)Mesh.ArrayType.Index] = new[] { 0, 2, 1, 0, 3, 2 }; Era.View.Assets.UploadTriangles(_quad, a); return _quad; }
 
     public void Load(Stage s, Texture2D bark)
     {
@@ -68,7 +68,13 @@ sealed class Trees
 
     public void Frame(Stage s)
     {
-        _frame++; foreach (var a in _v) foreach (var b in a) b.N = 0; foreach (var a in _sd) foreach (var b in a) b.N = 0; var eye = s.Eye; float k = 1 / s.Fovk, full = s.Q.TreeFull * .30f, flat = s.Q.TreeFull * 1.05f, mid = MathF.Min(s.Q.Tree, 420 * s.Q.Far) * .40f * _thin, sf = s.Q.ShadowFar, df = s.Real < .5 ? 1 : (float)Math.Min(s.Dt * 3.4f, 1);
+        _frame++; foreach (var a in _v) foreach (var b in a) b.N = 0; foreach (var a in _sd) foreach (var b in a) b.N = 0; var eye = s.Eye; float k = 1 / s.Fovk, full = s.Q.TreeFull * .42f, flat = s.Q.TreeFull * 1.25f;
+        // 密林仍按棵数收缩。影子只在近处用全树，之后改用稀疏的投影网格。
+        float mid = MathF.Min(s.Q.Tree, 480 * s.Q.Far) * (s.Q.Level < 2 ? .50f : .70f) * _thin, sf = s.Q.ShadowFar;
+        float meshShadow = MathF.Min(sf, mid * .75f);
+        bool jump = s.Shot || _frame == 1 || eye.DistanceSquaredTo(_lastEye) > 400 || MathF.Abs(s.Fovk - _lastFov) > .25f;
+        _lastEye = eye; _lastFov = s.Fovk;
+        float df = s.Real < .5 || jump ? 1 : MathF.Min(s.Dt * 8f, 1);
         var sun = s.Sun; float el = MathF.Max(sun.Y, .08f), hx = -sun.X / el, hz = -sun.Z / el;
         foreach (ref readonly var c in _c.AsSpan())
         {
@@ -78,13 +84,14 @@ sealed class Trees
                 ref var q = ref _t[i]; if (q.State == 1) continue; var e = _sp[q.Sp]; float h = e.H * q.S; var m = new Vector3(q.X, q.Y + h * .5f, q.Z); float r = e.Rad * q.S * 1.05f, d = (m - eye).Length(), dk = d * k, kh = _kh[q.Sp]; bool on = see && s.Sees(m, r);
                 if (on)
                 {
-                    float d0 = full * kh, d1 = flat * kh, d2 = MathF.Max(d1, mid * kh); byte lod = dk < d0 ? (byte)0 : dk < d1 ? (byte)1 : dk < d2 ? (byte)2 : (byte)3; if (Force >= 0) lod = (byte)Force; if (q.Seen != _frame - 1 || q.Lod > 3 || Force >= 0) { q.Lod = lod; q.Fade = 1; } else if (lod != q.Lod) { float edge = Math.Min(lod, q.Lod) switch { 0 => d0, 1 => d1, _ => d2 }; if (MathF.Abs(dk - edge) > edge * .02f && q.Fade >= 1) { q.Old = q.Lod; q.Lod = lod; q.Fade = 0; } }
+                    float detail = e.H < 4 ? MathF.Max(kh, .76f) : kh;
+                    float d0 = full * detail, d1 = flat * detail, d2 = MathF.Max(d1, mid * kh); byte lod = dk < d0 ? (byte)0 : dk < d1 ? (byte)1 : dk < d2 ? (byte)2 : (byte)3; if (Force >= 0) lod = (byte)Force; if (jump || q.Seen != _frame - 1 || q.Lod > 3 || Force >= 0 || Math.Abs(q.Lod - lod) > 1) { q.Lod = lod; q.Fade = 1; } else if (lod != q.Lod) { float edge = Math.Min(lod, q.Lod) switch { 0 => d0, 1 => d1, _ => d2 }; if (MathF.Abs(dk - edge) > edge * .02f && q.Fade >= 1) { q.Old = q.Lod; q.Lod = lod; q.Fade = 0; } }
                     q.Seen = _frame; var b = new Basis(Vector3.Up, q.Yaw); var o = new Vector3(q.X, q.Y, q.Z);
                     if (q.Fade < 1) { q.Fade = MathF.Min(1, q.Fade + df); if (q.Fade < 1) { ref var w = ref _v[q.Sp][q.Old].Add(); w.Set(b, o, q.S); w.A = q.Rnd; w.B = -MathF.Max(q.Fade, .004f); w.C = q.Cut; w.D = 0; } }
                     ref var p = ref _v[q.Sp][q.Lod].Add(); p.Set(b, o, q.S); p.A = q.Rnd; p.B = q.Fade; p.C = q.Cut; p.D = 0;
                 }
                 if (!sh || d > sf + r) continue; if (!on) { float t = h * .5f; if (!s.Sees(new Vector3(q.X + hx * t, q.Y, q.Z + hz * t), r + t * .6f)) continue; }
-                { int l = d < 34 * kh ? 0 : d < 105 * kh ? 1 : 2; ref var p = ref _sd[q.Sp][l].Add(); p.Set(new Basis(Vector3.Up, q.Yaw), new Vector3(q.X, q.Y, q.Z), q.S); p.A = q.Rnd; p.B = 1; p.C = q.Cut; p.D = 0; }
+                { int l = d < 34 * kh ? 0 : d < meshShadow * kh ? 1 : 2; ref var p = ref _sd[q.Sp][l].Add(); p.Set(new Basis(Vector3.Up, q.Yaw), new Vector3(q.X, q.Y, q.Z), q.S); p.A = q.Rnd; p.B = 1; p.C = q.Cut; p.D = 0; }
             }
         }
         foreach (var f in _fall)

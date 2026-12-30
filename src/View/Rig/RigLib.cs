@@ -112,7 +112,7 @@ public static class RigLib
             for (int i = 0; i < t.Verts; i++)
             {
                 var (x, y, z) = MeshTier.UnOct(t.N[i * 2], t.N[i * 2 + 1], MeshCodec.NB); (r.N[i * 2], r.N[i * 2 + 1]) = MeshTier.Oct(x, y, z, 10); r.X[i * 8 + 2] = none; var c = new Color(t.C[i * 4] / 255f, t.C[i * 4 + 1] / 255f, t.C[i * 4 + 2] / 255f); float mx = MathF.Max(c.R, MathF.Max(c.G, c.B)), mn = MathF.Min(c.R, MathF.Min(c.G, c.B));
-                int mat = c.R > .36f && c.B < c.R * .48f && c.G > c.R * .6f ? 7 : mx < .20f || mx - mn < .035f && mx < .30f ? 1 : c.R > c.G * 1.22f && c.R > c.B * 1.5f ? 3 : 22; c = c.SrgbToLinear(); if (mat == 3) c *= 1.28f; else if (mat == 1) c *= 1.5f; for (int k = 0; k < 3; k++) r.B[i * 4 + k] = (byte)MathF.Min(255, MathF.Round(MathF.Sqrt(c[k]) * 255)); r.B[i * 4 + 3] = (byte)mat; bo[i] = t.J[i * 4];
+                int mat = c.R > .36f && c.B < c.R * .48f && c.G > c.R * .6f ? 23 : mx < .20f || mx - mn < .035f && mx < .30f ? 1 : c.R > c.G * 1.22f && c.R > c.B * 1.5f ? 3 : 22; c = c.SrgbToLinear(); if (mat == 3) c *= 1.28f; else if (mat == 1) c *= 1.5f; for (int k = 0; k < 3; k++) r.B[i * 4 + k] = (byte)MathF.Min(255, MathF.Round(MathF.Sqrt(c[k]) * 255)); r.B[i * 4 + 3] = (byte)mat; bo[i] = t.J[i * 4];
             }
             // 轮子的顶点换到以轮轴为原点；一个三角形按第一个角的骨头走
             var s = RigMesh.Read(r); var V = CollectionsMarshal.AsSpan(s.V); for (int i = 0; i < V.Length; i++) { V[i].B = (uint)bo[i] | 160u << 16; if (bo[i] == 1) V[i].P.Y -= ax; } return s;

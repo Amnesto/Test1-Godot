@@ -17,7 +17,25 @@ public sealed partial class FxPart
     {
         // 烟囱口、营火的准确位置由房屋部件给。没有房屋部件时估计：欧洲式房子六成有烟囱，其他三分之一从屋脊冒炊烟
         _src = s.Part<HousePart>()?.Smokes; if (_src != null) for (int i = 0; i < _src.Length; i++) _hearth.Add(new Hot { P = _src[i].P, Fire = _src[i].Camp, House = -1, Src = i + 1 }); else if (_hearth.Count == 0) for (int i = 0; i < s.Land.Houses.Length; i++) { var h = s.Land.Houses[i]; if (h.Ruined || h.Hard || h.Cored || h.K is not null and not ("h" or "house" or "farm") || h.W * h.D > 260) continue; bool eu = h.St is "eur" or "eng" or "ger" or "slav" or "usa" or "med" or "gre" or "falk"; if (eu ? (i * 37 % 100) > 55 : (i * 53 % 100) > 33) continue; float rh = h.D * .5f * h.Pr; h.World(eu ? h.W * (i % 2 == 0 ? .22f : -.22f) : 0, 0, out float x, out float z); _hearth.Add(new Hot { P = new Vector3(x, h.By + h.H + rh + (eu ? 1.1f : .1f), z), House = i }); }
+        if (s.Setup.Night) Camps(s);
         for (int i = 0; i < _hearth.Count; i++) { var q = _hearth[i]; q.Q = q.Src > 0 ? _src[q.Src - 1].Q : .7f + R() * .6f; q.Next = R() * 2; _hearth[i] = q; } _hearT = 0; _nn = 0; _ng = 0; _nf = 0; _ext.Clear();
+    }
+
+    // 没有预置营火的帐篷群，在帐外的空地生一堆小火。只发光、冒烟，不点燃地物。
+    void Camps(Stage s)
+    {
+        for (int i = 0; i < s.Land.Houses.Length; i++)
+        {
+            var h = s.Land.Houses[i]; if (h.K is not ("tent" or "tentb") || h.Ruined) continue;
+            bool lit = false; foreach (var q in _hearth) if (q.Fire && M0.Hyp(h.X - q.P.X, h.Z - q.P.Z) < 42) { lit = true; break; }
+            if (lit) continue;
+            for (int j = 0; j < 4; j++)
+            {
+                int side = (j & 1) == 0 ? 1 : -1; h.World(j < 2 ? 0 : side * (h.W / 2 + 3), j < 2 ? side * (h.D / 2 + 3) : 0, out float x, out float z);
+                if (s.Ground.InBox(x, z, 1) >= 0 || s.Ground.At(x, z) is 3 or 4 or 7 || s.Ground.Deep(x, z) > .4f) continue;
+                Hearth(new Vector3(x, s.Ground.Y(x, z) + .04f, z), true, i); break;
+            }
+        }
     }
 
     // 一处火：flame 每秒几朵、烟、火星、光。box 非零时在这个范围里取点
@@ -104,7 +122,7 @@ public sealed partial class FxPart
         for (int j = 0; j < _nn; j++)
         {
             int i = _near[j]; var h = _hearth[i]; h.Next -= _g; if (h.Next > 0) { _hearth[i] = h; continue; } float d = Eye(h.P);
-            if (h.Fire) { h.Next = .13f + R() * .10f; if (d < 300) Smoke.Add(h.P + new Vector3(C() * .35f, .02f, C() * .35f), new Vector3(C() * .15f, .9f + R() * .6f, C() * .15f), .55f + R() * .35f, .16f, .34f, Puffs.Flame, .85f, _t); if (R() < .28f) Smoke.Add(h.P + new Vector3(C() * .2f, .6f, C() * .2f), new Vector3(C() * .2f, 1 + R() * .5f, C() * .2f), 8 + R() * 5, .22f, 1.5f + R() * .8f, Puffs.Grey, .17f, _t); if (Env.SunC.X < 1.4f && d < 400) Lamps.Hold(500000 + i, h.P + new Vector3(0, .8f, 0), 1.5f, 13, new Vector3(1, .47f, .16f), _t + .1f); }
+            if (h.Fire) { h.Next = .13f + R() * .10f; if (d < 300) Smoke.Add(h.P + new Vector3(C() * .35f, .02f, C() * .35f), new Vector3(C() * .15f, .9f + R() * .6f, C() * .15f), .55f + R() * .35f, .16f, .34f, Puffs.Flame, .85f, _t); if (R() < .28f) Smoke.Add(h.P + new Vector3(C() * .2f, .6f, C() * .2f), new Vector3(C() * .2f, 1 + R() * .5f, C() * .2f), 8 + R() * 5, .22f, 1.5f + R() * .8f, Puffs.Grey, .17f, _t); if (Env.SunC.X < 1.4f && d < 400) Lamps.Hold(500000 + i, h.P + new Vector3(0, .8f, 0), 1.5f, 13, new Vector3(1, .47f, .16f), _t); }
             else { h.Next = (.42f + R() * .35f) / h.Q * (d > 400 ? 1.7f : 1); Smoke.Add(h.P + new Vector3(C() * .15f, 0, C() * .15f), new Vector3(C() * .15f, 1.25f + R() * .7f, C() * .15f), 9 + R() * 6, .20f, 1.7f + R() * .9f, R() < .75f ? Puffs.White : Puffs.Grey, .15f * h.Q * (d > 400 ? 1.5f : 1), _t); }
             _hearth[i] = h;
         }

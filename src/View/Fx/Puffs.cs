@@ -84,7 +84,7 @@ public static class FxMesh
 {
     public static Rid Make(Vector3[] v, int[] i, Vector2[] uv = null, Vector3[] n = null, Color[] c = null)
     {
-        var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = v; a[(int)Mesh.ArrayType.Index] = i; if (uv != null) a[(int)Mesh.ArrayType.TexUV] = uv; if (n != null) a[(int)Mesh.ArrayType.Normal] = n; if (c != null) a[(int)Mesh.ArrayType.Color] = c; var m = RenderingServer.MeshCreate(); RenderingServer.MeshAddSurfaceFromArrays(m, RenderingServer.PrimitiveType.Triangles, a); return m;
+        var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = v; a[(int)Mesh.ArrayType.Index] = i; if (uv != null) a[(int)Mesh.ArrayType.TexUV] = uv; if (n != null) a[(int)Mesh.ArrayType.Normal] = n; if (c != null) a[(int)Mesh.ArrayType.Color] = c; var m = RenderingServer.MeshCreate(); Era.View.Assets.UploadTriangles(m, a); return m;
     }
     // 边长 2h 的方片
     public static Rid Quad(float h) => Make([new(-h, -h, 0), new(h, -h, 0), new(h, h, 0), new(-h, h, 0)], [0, 2, 1, 0, 3, 2]);

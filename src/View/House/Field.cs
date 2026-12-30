@@ -24,6 +24,9 @@ public sealed partial class HousePart
         public void Build()
         {
             var d = _d; _gone = (bool[])_g.BagGone.Clone(); _pg = new bool[d.Pills.Length]; _nc = _g.Craters.Count; var J = d.Desc; string S(string k) => J.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null; _wk = S("hs"); _rock = J.TryGetProperty("rock", out var rk) && rk.ValueKind is not (System.Text.Json.JsonValueKind.False or System.Text.Json.JsonValueKind.Null or System.Text.Json.JsonValueKind.Undefined); _so = V3(.17f, .13f, .085f);
+            if (J.TryGetProperty("so", out var soil) && soil.ValueKind == System.Text.Json.JsonValueKind.Array && soil.GetArrayLength() >= 3)
+                _so = V3(soil[0].GetSingle(), soil[1].GetSingle(), soil[2].GetSingle());
+            else if (S("gp") is "des" or "dry") _so = V3(.33f, .235f, .13f);
             foreach (var l in d.Trenches) { var P = l.L; float s = 0; for (int n = 1; n < P.X.Length; n++) { float vx = P.X[n] - P.X[n - 1], vz = P.Z[n] - P.Z[n - 1], ln = MathF.Max(1e-3f, MathF.Sqrt(vx * vx + vz * vz)), nx = -vz / ln, nz = vx / ln; int fa = l.K == "c" ? 0 : nz * l.To > .45f ? 1 : nz * l.To < -.45f ? -1 : 0, f = fa == 0 ? 1 : fa; var e = new Seg { L = l, Id = _sg.Count, X = P.X[n - 1], Z = P.Z[n - 1], Ux = vx / ln, Uz = vz / ln, Ln = ln, Nx = nx * f, Nz = nz * f, Fa = fa != 0, W = l.Hw, Dep = l.K == "c" ? TD - .15f : TD, S = s }; s += ln; _sg.Add(e); const float q = 4; for (int j = Q4(MathF.Min(P.Z[n - 1], P.Z[n]) - q); j <= Q4(MathF.Max(P.Z[n - 1], P.Z[n]) + q); j++) for (int i = Q4(MathF.Min(P.X[n - 1], P.X[n]) - q); i <= Q4(MathF.Max(P.X[n - 1], P.X[n]) + q); i++) { if (!_h.TryGetValue(j * 400 + i, out var o)) _h[j * 400 + i] = o = []; o.Add(e); } } }
             // 每段切成 0.75 米一截，拐角补一小截
             foreach (var s in _sg)
@@ -47,6 +50,7 @@ public sealed partial class HousePart
         float Dl(float x, float z) { if (_g.Det == null || _d.Det == null) return 0; int i = Math.Clamp((int)MathF.Round((x + 600) * 2), 0, LandData.DN - 1), j = Math.Clamp((int)MathF.Round((z + 600) * 2), 0, LandData.DN - 1), k = j * LandData.DN + i; return (_g.Det[k] - _d.Det[k]) / 100f; }
 
         static readonly Vector3 Plank = new(.150f, .116f, .078f), Post = new(.145f, .110f, .076f), Sack = new(.205f, .172f, .118f), Stone = new(.30f, .28f, .24f), Conc = new(.262f, .250f, .205f), Iron = new(.105f, .055f, .032f);
+        Vector3 Limestone => Stone.Lerp(_so, .62f);
         // 一块里全部的料：w 护壁、碉堡；b 沙袋这些碎东西（离远了不画）
         (Geo, Geo) Dress(Chunk c)
         {
@@ -55,13 +59,24 @@ public sealed partial class HousePart
                 var l = s.L; int own = l.To < 0 ? 0 : 1; float r0 = H2(l.Id, 7 + MathF.Floor((s.S + t0) / 34)); int wk = _wk == "slav" ? r0 < .55f ? 2 : 0 : _wk == "med" ? r0 < .55f ? 3 : 0 : r0 < .55f ? 0 : own == 0 ? 1 : 7; float mx = s.X + s.Ux * (t0 + d / 2), mz = s.Z + s.Uz * (t0 + d / 2); if (MathF.Abs(Dl(mx, mz)) > .22f) continue;
                 Vector3 P(float t, float o, float h) { float x = s.X + s.Ux * t + s.Nx * o, z = s.Z + s.Uz * t + s.Nz * o; return V3(x, _g.Bare(x, z) + h, z); } float A = t0, E = t0 + d, u0 = s.S + A, u1 = s.S + E, w = s.W, wo = w + .03f, T_ = -s.Dep; static float Ao(float h) => .45f + .55f * Sm(-2, .05f, h); bool xt = i < 0; float r1 = .85f + .3f * H2(l.Id * 31 + s.Id, i);
                 // k 0 木板 1 铁皮 2 编条 3 石头 7 沙袋垒的 9 土
-                Vector3 Col(int k) => k switch { 1 => V3(.135f, .135f, .128f), 2 => V3(.165f, .125f, .078f), 3 => Stone, 7 => Sack, 9 => _so, _ => Plank * r1 }; byte Ly(int k) => k switch { 1 => g.Lay("iron"), 2 => g.Lay("wattle"), 3 => g.Lay("rubble"), 7 => 26, 9 => g.Lay("stony"), 6 => 27, _ => g.Lay("plank") };
+                Vector3 Col(int k) => k switch { 1 => V3(.135f, .135f, .128f), 2 => V3(.165f, .125f, .078f), 3 => Limestone, 7 => Sack, 9 => _so, _ => Plank * r1 }; byte Ly(int k) => k switch { 1 => g.Lay("iron"), 2 => g.Lay("wattle"), 3 => g.Lay("rubble"), 7 => 26, 9 => g.Lay("stony"), 6 => 27, _ => g.Lay("plank") };
                 Vector2 Uv(int k, float u, float v) => k switch { 0 => new(v * .5f, u * .5f), 3 => new(u / 2.4f, v / 2.4f), 9 => new(u / 3, v / 3), _ => new(u, v) };
                 void Quad(ReadOnlySpan<Vector3> p, Vector3 n, int k, ReadOnlySpan<Vector2> uv, float a0, float a1, float m0, float m1) { int o = g.V.Count; var c0 = Col(k); byte ly = Ly(k); for (int e = 0; e < 4; e++) { bool lo = e < 2; float m = lo ? m0 : m1; g.Add(p[e], n, Uv(k, uv[e].X, uv[e].Y), Pk(c0 * (1 - m) + _so * (m * .8f), lo ? a0 : a1), ly); } g.Tri(o, o + 1, o + 2); g.Tri(o, o + 2, o + 3); }
-                bool Wall(float o, float h0, float h1, int k, float mud) { float sg = o > 0 ? 1 : -1, x = mx + s.Nx * (o + sg * .12f), z = mz + s.Nz * (o + sg * .12f); if (Open(x, z, s)) return false; var n = V3(-s.Nx * sg, 0, -s.Nz * sg); bool f = V3(s.Ux, 0, s.Uz).Cross(Vector3.Up).Dot(n) > 0; float a = f ? A : E, e = f ? E : A, ua = f ? u0 : u1, ue = f ? u1 : u0; Quad([P(a, o, h0), P(e, o, h0), P(e, o, h1), P(a, o, h1)], n, k, [new(ua, h0), new(ue, h0), new(ue, h1), new(ua, h1)], Ao(h0), Ao(h1), mud + .30f, mud * .3f); return true; }
+                // 拐角和壕端的延长板两头都要有土支撑，避开邻壕和新弹坑。
+                bool Unsupported(float o)
+                {
+                    if (!xt && A > .05f && E < s.Ln - .05f) return false;
+                    bool Gap(float t)
+                    {
+                        var p = P(t, o + MathF.CopySign(.23f, o), 0);
+                        return Open(p.X, p.Z, s) || _g.Dt(p.X, p.Z) < -.54f;
+                    }
+                    return Gap(A + .05f) || Gap(E - .05f);
+                }
+                bool Wall(float o, float h0, float h1, int k, float mud) { float sg = o > 0 ? 1 : -1, x = mx + s.Nx * (o + sg * .12f), z = mz + s.Nz * (o + sg * .12f); if (Open(x, z, s) || (MathF.Abs(o) > w && Unsupported(o))) return false; var n = V3(-s.Nx * sg, 0, -s.Nz * sg); bool f = V3(s.Ux, 0, s.Uz).Cross(Vector3.Up).Dot(n) > 0; float a = f ? A : E, e = f ? E : A, ua = f ? u0 : u1, ue = f ? u1 : u0; Quad([P(a, o, h0), P(e, o, h0), P(e, o, h1), P(a, o, h1)], n, k, [new(ua, h0), new(ue, h0), new(ue, h1), new(ua, h1)], Ao(h0), Ao(h1), mud + .30f, mud * .3f); return true; }
                 void Flat(float o0, float o1, float h, int k, float mud) { bool f = V3(s.Ux, 0, s.Uz).Cross(V3(s.Nx, 0, s.Nz)).Y > 0; float a = f ? A : E, e = f ? E : A, ua = f ? u0 : u1, ue = f ? u1 : u0; Quad([P(a, o0, h), P(e, o0, h), P(e, o1, h), P(a, o1, h)], Vector3.Up, k, [new(ua, o0), new(ue, o0), new(ue, o1), new(ua, o1)], Ao(h), Ao(h), mud, mud); }
                 void Pst(float o, float h0, float h1) => g.Beam("plank", P(A, o, h0), P(A, o, h1), .09f, .09f, Post * r1, Ao((h0 + h1) / 2)); bool pi = i >= 0 && i % 2 == 0;
-                bool oF = Open(mx + s.Nx * (w - .25f), mz + s.Nz * (w - .25f), s), oR = Open(mx - s.Nx * (w - .25f), mz - s.Nz * (w - .25f), s);
+                bool oF = Unsupported(wo) || Open(mx + s.Nx * (w - .25f), mz + s.Nz * (w - .25f), s), oR = Unsupported(-wo) || Open(mx - s.Nx * (w - .25f), mz - s.Nz * (w - .25f), s);
                 if (s.Fa)
                 {
                     if (Wall(wo, -STEP - .05f, .06f, wk, .35f) && pi) Pst(w - .02f, -STEP, .12f); if (!oF) { Wall(w - .66f, T_ - .05f, -STEP + .02f, 0, .5f); Flat(w - .70f, wo, -STEP + .03f, 0, .45f); if (pi) Pst(w - .70f, T_, -STEP + .02f); }
@@ -83,7 +98,7 @@ public sealed partial class HousePart
                 }
                 if (!s.Fa) continue;
                 // 胸墙上的沙袋：两层压缝。石山上垒石头
-                void Bag_(float o, float h, float t, int k) { float x = s.X + s.Ux * t + s.Nx * o, z = s.Z + s.Uz * t + s.Nz * o; if (Near(x, z, s, out float e) && e < .12f) return; float r = H2(s.Id * 17 + i * 5 + k, h * 37 + 3), a = (r - .5f) * .3f, dx = s.Ux * MathF.Cos(a) - s.Uz * MathF.Sin(a), dz = s.Uz * MathF.Cos(a) + s.Ux * MathF.Sin(a), y = _g.Bare(x, z) + MathF.Max(h, _g.Dt(x, z) - .03f + (k == 2 ? .13f : 0)); if (_rock) Lumpy(b, V3(x, y + .09f, z), .19f + .06f * r, MathF.Atan2(-dz, dx), (r - .5f) * .4f, Stone * (.8f + .4f * r), b.Lay("rubble"), s.Id * 7 + i * 3 + k, new Vector3[8]); else Bag(b, V3(x, y, z), dx, dz, .60f + .08f * r, .32f, .16f, r); }
+                void Bag_(float o, float h, float t, int k) { float x = s.X + s.Ux * t + s.Nx * o, z = s.Z + s.Uz * t + s.Nz * o; if (Near(x, z, s, out float e) && e < .12f) return; float r = H2(s.Id * 17 + i * 5 + k, h * 37 + 3), a = (r - .5f) * .3f, dx = s.Ux * MathF.Cos(a) - s.Uz * MathF.Sin(a), dz = s.Uz * MathF.Cos(a) + s.Ux * MathF.Sin(a), y = _g.Bare(x, z) + MathF.Max(h, _g.Dt(x, z) - .03f + (k == 2 ? .13f : 0)); if (_rock) Lumpy(b, V3(x, y + .09f, z), .155f + .08f * r, MathF.Atan2(-dz, dx), (r - .5f) * .55f, Limestone * (.78f + .32f * r), b.Lay("stony"), s.Id * 7 + i * 3 + k, new Vector3[8]); else Bag(b, V3(x, y, z), dx, dz, .60f + .08f * r, .32f, .16f, r); }
                 if (!Open(mx + s.Nx * (w + .4f), mz + s.Nz * (w + .4f), s)) { float t = t0 + d / 2; Bag_(w + .30f, .02f, t, 0); Bag_(w + .62f, .08f, t + .2f, 1); Bag_(w + .42f, .17f, t + .33f, 2); } if (!Open(mx - s.Nx * (w + .4f), mz - s.Nz * (w + .4f), s) && H2(l.Id, MathF.Floor(u0 / 6)) < .6f) Bag_(-w - .34f, .03f, t0 + d / 2, 3);
             }
             foreach (int i in c.Bg) Barrier(b, _d.Bags[i], _gone[i], q8); foreach (int i in c.Pb) Pill(g, b, _d.Pills[i], _pg[i]); return (g, b);
@@ -92,9 +107,9 @@ public sealed partial class HousePart
         // 沙袋：中间鼓两头扁
         static void Bag(Geo g, Vector3 p, float dx, float dz, float l, float w, float h, float r, float tilt = 0)
         {
-            const int S = 8; int o = g.V.Count; float nx = -dz, nz = dx; byte ly = g.Lay("sack"); var c = (Sack * (1 - r) + V3(.155f, .137f, .098f) * r) * (.85f + .3f * H2(p.X, p.Z)); uint hi = Pk(c, .95f), lo = Pk(c * .7f, .55f); Vector3 At(float t, float a, float q, float s) { float cx = MathF.Sign(a) * MathF.Pow(MathF.Abs(a), .7f) * w * .5f * s, cy = h * .5f + MathF.Sign(q) * MathF.Pow(MathF.Abs(q), .75f) * h * .5f * s; return p + V3(dx * l * t + nx * cx, cy + t * l * tilt, dz * l * t + nz * cx); }
+            const int S = 12; int o = g.V.Count; float nx = -dz, nz = dx; byte ly = g.Lay("sack"); var c = (Sack * (1 - r) + V3(.155f, .137f, .098f) * r) * (.85f + .3f * H2(p.X, p.Z)); uint hi = Pk(c, .95f), lo = Pk(c * .7f, .55f); Vector3 At(float t, float a, float q, float s) { float cx = MathF.Sign(a) * MathF.Pow(MathF.Abs(a), .7f) * w * .5f * s, cy = h * .5f + MathF.Sign(q) * MathF.Pow(MathF.Abs(q), .75f) * h * .5f * s; return p + V3(dx * l * t + nx * cx, cy + t * l * tilt, dz * l * t + nz * cx); }
             g.Add(p + V3(-dx * l * .53f, h * .5f - .53f * l * tilt, -dz * l * .53f), V3(-dx, 0, -dz), default, hi, ly); g.Add(p + V3(dx * l * .53f, h * .5f + .53f * l * tilt, dz * l * .53f), V3(dx, 0, dz), new Vector2(l, 0), hi, ly); ReadOnlySpan<float> T = [-.5f, -.34f, .34f, .5f], Z = [.62f, .96f, .96f, .62f];
-            for (int k = 0; k < 4; k++) for (int i = 0; i < S; i++) { var (q, a) = MathF.SinCos(i * MathF.Tau / S); float e = MathF.Abs(T[k]) > .4f ? T[k] < 0 ? -.35f : .35f : 0; g.Add(At(T[k], a, q, Z[k]), V3(nx * a + dx * e, q * 1.4f, nz * a + dz * e).Normalized(), new Vector2(T[k] * l, i * w * .42f), q < -.2f ? lo : hi, ly); }
+            for (int k = 0; k < 4; k++) for (int i = 0; i < S; i++) { var (q, a) = MathF.SinCos(i * MathF.Tau / S); float e = MathF.Abs(T[k]) > .4f ? T[k] < 0 ? -.35f : .35f : 0; g.Add(At(T[k], a, q, Z[k] * (.95f + .09f * H2(i + k * 13, r))), V3(nx * a + dx * e, q * 1.4f, nz * a + dz * e).Normalized(), new Vector2(T[k] * l, i * w * .28f), q < -.2f ? lo : hi, ly); }
             for (int i = 0; i < S; i++) { int j = (i + 1) % S; g.Tri(o, o + 2 + j, o + 2 + i); g.Tri(o + 1, o + 2 + 3 * S + i, o + 2 + 3 * S + j); for (int k = 0; k < 3; k++) { int a = o + 2 + k * S + i, b = o + 2 + k * S + j; g.Tri(a, b, b + S); g.Tri(a, b + S, a + S); } }
         }
         // 沙袋墙、石头墙、拒马
@@ -106,8 +121,8 @@ public sealed partial class HousePart
             }
             int n = Math.Max(1, (int)MathF.Round(q.L)); for (int i = 0; i < n; i++)
             {
-                float u = -q.L / 2 + (i + .5f) * q.L / n, x = q.X + ca * u, z = q.Z - sa * u, y = _g.Y(x, z) - .03f; if (gone) { for (int k = 0; k < 6; k++) { float a = H2(k, i, q.X) * 6.28f, r = H2(k, i + 9, q.Z) * 1.1f, X = x + MathF.Cos(a) * r, Z = z + MathF.Sin(a) * r, yy = H2(k, i, 5) * 6.28f; if (q.K == "rock") Lumpy(b, V3(X, _g.Y(X, Z) + .08f, Z), .22f, a, .3f, Stone, b.Lay("rubble"), k + i * 9, q8); else Bag(b, V3(X, _g.Y(X, Z) - .02f + (k > 4 ? .13f : 0), Z), MathF.Cos(yy), MathF.Sin(yy), .54f, .33f, .14f, H2(k, i)); } continue; }
-                if (q.K == "rock") { for (int r = 0; r < 5; r++) for (int k = 0; k < 3; k++) { float s = H2(r * 3 + k, i, q.X), o = -.5f + (k + .5f) / 3 + (r % 2 == 0 ? -.08f : .08f), oz = (s - .5f) * .08f; Lumpy(b, V3(x + ca * o + sa * oz, y + .10f + r * .19f, z - sa * o + ca * oz), .20f + .03f * s, q.A + (s - .5f) * .2f, (s - .5f) * .2f, Stone * (.75f + .5f * s), b.Lay("rubble"), r * 7 + k + i * 31, q8); } continue; }
+                float u = -q.L / 2 + (i + .5f) * q.L / n, x = q.X + ca * u, z = q.Z - sa * u, y = _g.Y(x, z) - .03f; if (gone) { for (int k = 0; k < 6; k++) { float a = H2(k, i, q.X) * 6.28f, r = H2(k, i + 9, q.Z) * 1.1f, X = x + MathF.Cos(a) * r, Z = z + MathF.Sin(a) * r, yy = H2(k, i, 5) * 6.28f; if (q.K == "rock") Lumpy(b, V3(X, _g.Y(X, Z) + .08f, Z), .22f, a, .3f, Limestone, b.Lay("stony"), k + i * 9, q8); else Bag(b, V3(X, _g.Y(X, Z) - .02f + (k > 4 ? .13f : 0), Z), MathF.Cos(yy), MathF.Sin(yy), .54f, .33f, .14f, H2(k, i)); } continue; }
+                if (q.K == "rock") { for (int r = 0; r < 5; r++) for (int k = 0; k < 3; k++) { float s = H2(r * 3 + k, i, q.X), o = -.5f + (k + .5f) / 3 + (r % 2 == 0 ? -.08f : .08f), oz = (s - .5f) * .08f; Lumpy(b, V3(x + ca * o + sa * oz, y + .10f + r * .19f, z - sa * o + ca * oz), .20f + .03f * s, q.A + (s - .5f) * .2f, (s - .5f) * .2f, Limestone * (.74f + .4f * s), b.Lay("stony"), r * 7 + k + i * 31, q8); } continue; }
                 for (int r = 0; r < 6; r++) for (int k = 0; k < 2; k++) for (int e = -1; e <= 1; e += 2) { float w = e * .17f * (1 - r * .05f), o = -.5f + (k + .5f + (r % 2 == 0 ? -.125f : .125f)) * .5f + (H2(r, k, i) - .5f) * .05f, a = q.A + (H2(k, r + e, i) - .5f) * .16f; Bag(b, V3(x + ca * o + sa * w, y + .005f + r * .152f, z - sa * o + ca * w), MathF.Cos(a), -MathF.Sin(a), .56f, .32f, .168f, H2(r + i * 3, k + e)); }
             }
         }
@@ -179,13 +194,13 @@ public sealed partial class HousePart
             if (lod == 0) for (int s = 0; s < 12; s++) for (int k = 0; k < 15; k++) { float v = R[s / 3], y = s % 3 == 0 ? .35f : s % 3 == 1 ? .75f : 1.05f, u = (k + .3f + .4f * H2(s, k)) / 15; Ln(u, v - .014f, y - .012f, u + .005f, v + .014f, y + .032f, 0); Ln(u + .005f, v - .014f, y + .030f, u, v + .014f, y - .010f, 0); } // 倒刺
             int K = lod == 0 ? 46 : 26; if (lod < 2) foreach (var (v0, r, ph) in new[] { (-.28f, .42f, 0f), (.02f, .46f, 2f), (.30f, .40f, 4f) }) { Vector4 p = default; for (int i = 0; i <= K; i++) { float a = (float)i / K * MathF.Tau * 3.2f + ph; var q = new Vector4((float)i / K, v0, r + MathF.Sin(a) * r, MathF.Cos(a) * r); if (i > 0) L.Add((V3(p.X, p.Y + 10 * MathF.Round(p.W * 100), p.Z), V3(q.X, q.Y + 10 * MathF.Round(q.W * 100), q.Z), 2)); p = q; } } // 横向偏多少（厘米）藏在 v 的整数部分
             int m = L.Count; var P = new Vector3[m * 4]; var N = new Vector3[m * 4]; var U = new Vector2[m * 4]; var A = new float[m * 12]; var I = new int[m * 6]; for (int i = 0; i < m; i++) { var (a, b, k) = L[i]; for (int q = 0; q < 4; q++) { P[i * 4 + q] = a; N[i * 4 + q] = Vector3.Up; U[i * 4 + q] = new Vector2(q >> 1, (q & 1) == 0 ? -1 : 1); A[(i * 4 + q) * 3] = b.X; A[(i * 4 + q) * 3 + 1] = b.Y; A[(i * 4 + q) * 3 + 2] = b.Z + 10 * k; } int o = i * 4; I[i * 6] = o; I[i * 6 + 1] = o + 1; I[i * 6 + 2] = o + 2; I[i * 6 + 3] = o + 1; I[i * 6 + 4] = o + 3; I[i * 6 + 5] = o + 2; }
-            var G = new Godot.Collections.Array(); G.Resize((int)Mesh.ArrayType.Max); G[(int)Mesh.ArrayType.Vertex] = P; G[(int)Mesh.ArrayType.Normal] = N; G[(int)Mesh.ArrayType.TexUV] = U; G[(int)Mesh.ArrayType.Custom0] = A; G[(int)Mesh.ArrayType.Index] = I; var r_ = RenderingServer.MeshCreate(); RenderingServer.MeshAddSurfaceFromArrays(r_, RenderingServer.PrimitiveType.Triangles, G, null, null, (RenderingServer.ArrayFormat)((long)RenderingServer.ArrayCustomFormat.RgbFloat << (int)RenderingServer.ArrayFormat.FormatCustom0Shift)); return r_;
+            var G = new Godot.Collections.Array(); G.Resize((int)Mesh.ArrayType.Max); G[(int)Mesh.ArrayType.Vertex] = P; G[(int)Mesh.ArrayType.Normal] = N; G[(int)Mesh.ArrayType.TexUV] = U; G[(int)Mesh.ArrayType.Custom0] = A; G[(int)Mesh.ArrayType.Index] = I; var r_ = RenderingServer.MeshCreate(); Era.View.Assets.UploadTriangles(r_, G, (RenderingServer.ArrayFormat)((long)RenderingServer.ArrayCustomFormat.RgbFloat << (int)RenderingServer.ArrayFormat.FormatCustom0Shift)); return r_;
         }
         // 桩子：每截八根，五棱
         static Rid Posts()
         {
             var P = new List<Vector3>(); var N = new List<Vector3>(); var U = new List<Vector2>(); var I = new List<int>(); foreach (float u in new[] { 0, .5f }) foreach (float v in new[] { -.42f, -.14f, .14f, .42f }) { int o = P.Count; for (int y = 0; y < 2; y++) for (int i = 0; i < 5; i++) { var (s, c) = MathF.SinCos(i * MathF.Tau / 5); P.Add(V3(c, y * 1.22f, s)); N.Add(V3(c, 0, s)); U.Add(new Vector2(u, v)); } for (int i = 0; i < 5; i++) { int j = (i + 1) % 5; I.AddRange([o + i, o + j, o + 5 + i, o + j, o + 5 + j, o + 5 + i]); } for (int i = 1; i < 4; i++) I.AddRange([o + 5, o + 5 + i, o + 5 + i + 1]); }
-            var G = new Godot.Collections.Array(); G.Resize((int)Mesh.ArrayType.Max); G[(int)Mesh.ArrayType.Vertex] = P.ToArray(); G[(int)Mesh.ArrayType.Normal] = N.ToArray(); G[(int)Mesh.ArrayType.TexUV] = U.ToArray(); G[(int)Mesh.ArrayType.Index] = I.ToArray(); var r = RenderingServer.MeshCreate(); RenderingServer.MeshAddSurfaceFromArrays(r, RenderingServer.PrimitiveType.Triangles, G); return r;
+            var G = new Godot.Collections.Array(); G.Resize((int)Mesh.ArrayType.Max); G[(int)Mesh.ArrayType.Vertex] = P.ToArray(); G[(int)Mesh.ArrayType.Normal] = N.ToArray(); G[(int)Mesh.ArrayType.TexUV] = U.ToArray(); G[(int)Mesh.ArrayType.Index] = I.ToArray(); var r = RenderingServer.MeshCreate(); Era.View.Assets.UploadTriangles(r, G); return r;
         }
         public void Show(Rid sc)
         {
@@ -199,7 +214,7 @@ public sealed partial class HousePart
         public void Frame(Stage s)
         {
             Snip(); var C = _g.Craters; for (; _nc < C.Count; _nc++) { var q = C[_nc]; foreach (var c in _c.Values) foreach (int i in c.L) { var w = _d.WireSegs[i]; if (MathF.Abs(w.X - q.X) < q.R * 1.8f + 3 && MathF.Abs(w.Z - q.Z) < q.R * 1.8f + 3) { c.Dirty = true; break; } } }
-            float fd = s.Q.Detail / 2.3f * s.Fovk; RenderingServer.MaterialSetParam(_ml, "fd", fd); foreach (var c in _c.Values)
+            float fd = s.Q.Detail / 2.3f * s.Fovk; RenderingServer.MaterialSetParam(_ml, "wire_fade", fd); foreach (var c in _c.Values)
             {
                 if (c.Dirty) { c.Dirty = false; Fill(c); RenderingServer.MultimeshSetBuffer(c.Mm, c.B); RenderingServer.MultimeshSetBuffer(c.Mp, c.B); } float d = MathF.Max(0, c.C.DistanceTo(s.Eye) - CS * .6f); int m = d < 25 ? 0 : d < 300 * fd ? 1 : d < 520 * fd ? 2 : 3; if (m == c.Mode) continue; c.Mode = m; RenderingServer.InstanceSetVisible(c.Ii, m < 3); RenderingServer.InstanceSetVisible(c.Ip, m < 3); RenderingServer.MultimeshSetMesh(c.Mm, m == 0 ? _close : m == 1 ? _near : _far); RenderingServer.InstanceGeometrySetCastShadowsSetting(c.Ip, m < 2 ? RenderingServer.ShadowCastingSetting.On : RenderingServer.ShadowCastingSetting.Off);
             }

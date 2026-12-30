@@ -53,7 +53,7 @@ void main() {
 	vec2 q = fuv(p); vec4 f = fcell(q, uint(S), uFs); vec2 e0 = (p - uNf0.xy) / uNf0.zw, e1 = (p - uNf1.xy) / uNf1.zw; bool off = dot(e0, e0) < 1. || dot(e1, e1) < 1.;
 	float rd = (1. - L.r) * 8.; bool fl = f.y < uDen && !off; vec4 cp = uCr[0]; float ck_ = 0.; if (fl) { int i = min(uNc - 1, int(f.y / uDen * float(uNc))); cp = uCr[i]; ck_ = uCk[i].x; }
 	float mg = smoothstep(1.2, 2.2, f.x + (n3 - .5) * .9);
-	if (fl) { vec3 cc = cp.rgb * (.84 + .32 * f.z) * (.86 + .28 * n1); cc = mix(cc, mix(cc, gr, .55), smoothstep(.62, .80, n2) * .5); c = mix(gr * vec3(.88, .98, .8), cc, mg); h = mix(uGh * 1.3, cp.w, mg); row = ck_ * mg * f.w; dt = ck_ > .9 ? .95 * mg : cp.w < .05 ? .9 * mg : ck_ > .3 ? .38 * mg : 0.; }
+	if (fl) { vec3 cc = cp.rgb * (.84 + .32 * f.z) * (.86 + .28 * n1); cc = mix(cc, mix(cc, gr, .55), smoothstep(.62, .80, n2) * .5); c = mix(gr * vec3(.88, .98, .8), cc, mg); h = mix(uGh * 1.3, cp.w, mg); row = ck_ * mg * f.w * smoothstep(1.7, 7.5, f.x + (n2 - .5) * 3.); dt = ck_ > .9 ? .95 * mg : cp.w < .05 ? .9 * mg : ck_ > .3 ? .38 * mg : 0.; }
 #ifdef FAR
 	else if (f.x < 2.6) c *= .72;
 	if (f.x < 3.5 && !off && uDen > .3) c *= .74;
@@ -71,34 +71,61 @@ void main() {
 	float pq = b.w + (n3 - .5) * 1.4;
 	if (pq < 0.) {
 		vec2 k = q / vec2(31., 19.); float od = mod(floor(k.y), 2.) * .37; k.x += od; vec2 e = (.5 - abs(fract(k) - .5)) * vec2(31., 19.); float bd = min(e.x, e.y) + (n3 - .5) * .3, w = smoothstep(.55, 1.1, min(bd, -pq * .5)), id = hs(ivec2(floor(k)), S + 40);
-		vec3 rc = uPd > .5 && uPd < 1.5 ? vec3(.42, .42, .43) : mix(uWt.rgb * .8, vec3(.10, .165, .036), step(.32, id) * .85); c = mix(gr * .95, rc, w); wet = w * (uPd > .5 && uPd < 1.5 ? .55 : mix(1., .62, step(.32, id))); h = mix(uGh * 1.2, step(.32, id) * (uPd > .5 ? 0. : .42), w); dt = w * .4; row = w * .6 * step(.32, id); sh = 0.;
+        // 盐田没有稻苗，田水下保留浑浊的泥底。田埂的湿度到边缘平滑降为零。
+        float stalk = g1.w < .5 && uPd < .5 ? step(.32, id) : 0.;
+        vec3 bed = mix(uWt.rgb * .59, vec3(.092, .079, .052), .52) * (.72 + .48 * n2);
+        if (g1.w > .5) bed += vec3(.046, .044, .042) * (.42 + n2);
+        vec3 rc = uPd > .5 && uPd < 1.5 ? vec3(.26, .30, .33) : mix(bed, vec3(.075, .105, .034), stalk * .42);
+        c = mix(gr * .92, rc, w); wet = w * (uPd > .5 && uPd < 1.5 ? .55 : .95);
+        h = mix(uGh * 1.2, stalk * .34, w); dt = w * .45; row = w * .34 * stalk; sh = 0.;
 	} else {
 		float m = smoothstep(4., -5., bg + (n2 - .5) * 9.);
 		if (uPd > 1.5) { c = mix(c, cs.rgb * .62 * (.8 + .4 * n2), m); dt = mix(dt, 1., m); row *= 1. - m * .4; wet = m * (.45 + .55 * smoothstep(.52, .66, n2)); h *= 1. - m; }
-		else { float pl = smoothstep(.50, .60, n2 * .6 + n1 * .4); c = mix(c, mix(gr * vec3(.72, .86, .55), uWt.rgb * .62, pl), m); wet = m * mix(.5, 1., pl); h = mix(h, mix(step(.46, n1) * 1.68, 0., pl), m); dt = mix(dt, .45 * pl, m); row *= 1. - m; }
+        else {
+            float thicket = smoothstep(.40, .57, n1 + (n3 - .5) * .25);
+            float pl = smoothstep(.51, .64, n2 * .55 + n1 * .30 + n3 * .15);
+            vec3 sedge = mix(vec3(.088, .072, .033), gr * vec3(.74, .80, .51), thicket);
+            c = mix(c, mix(sedge, uWt.rgb * .54, pl) * (.84 + .28 * n2), m);
+            wet = m * mix(.38, .91, pl); h = mix(h, mix(.23 + .22 * n3, 1.68, thicket) * (1. - pl), m);
+            dt = mix(dt, .45 * pl, m); row *= 1. - m;
+        }
 	}
 	// 院子、村里踩实的土
 	float yw = smoothstep(6.5, 1., yd + (n2 - .5) * 7.); c = mix(c, mix(cr.rgb, cs.rgb, .45) * (.82 + .36 * n2), yw * .92); dt = mix(dt, 1., yw); h *= 1. - yw; row *= 1. - yw; lf *= 1. - yw;
 	// 墙、沟、工事旁的翻土
-	float wk = smoothstep(.45, .95, L.b + (n2 - .5) * .35); c = mix(c, cs.rgb * (.8 + .4 * n2), wk * .8); dt = max(dt, wk * .9); h *= 1. - wk; row *= 1. - wk;
+	float wk = smoothstep(.45, .95, min(1., L.b / .75) + (n2 - .5) * .35); c = mix(c, cs.rgb * (.8 + .4 * n2), wk * .8); dt = max(dt, wk * .9); h *= 1. - wk; row *= 1. - wk;
 	// 路：两道车辙，当中留点草
-	float ce = (1. - L.g) * 4., r_ = smoothstep(1.1, -.5, rd + (n3 - .5) * 1.1 + (n2 - .5) * 1.3), ru = exp(-pow((ce - .82) / .34, 2.)) * (1. - L.a), md = smoothstep(.45, .0, ce) * (1. - L.a) * smoothstep(.40, .62, n2);
-	vec3 rc = cr.rgb * (.84 + .32 * n2) * (1. - .26 * ru); rc = mix(rc, gr * .9, md * .6); if (L.a > .01) rc = mix(rc, ck.rgb * .92, smoothstep(.4, .8, L.a)); c = mix(c, rc, r_); dt = mix(dt, 1. - md * .6, r_); h = mix(h, md * .10, r_); row *= 1. - r_; lf *= 1. - r_; ro *= 1. - r_; sp *= 1. - r_; cob = r_ * smoothstep(.35, .75, L.a); wet *= 1. - r_; wet = max(wet, r_ * ru * .25 * (1. - uDn));
+	float ce = (1. - L.g) * 4., r_ = smoothstep(1.1, -.5, rd + (n3 - .5) * 1.1 + (n2 - .5) * 1.3), md = smoothstep(.45, .0, ce) * (1. - L.a) * smoothstep(.40, .62, n2);
+	vec3 rc = cr.rgb * (.84 + .32 * n2); rc = mix(rc, gr * .9, md * .6); if (L.a > .01) rc = mix(rc, ck.rgb * .92, smoothstep(.4, .8, L.a)); c = mix(c, rc, r_); dt = mix(dt, 1. - md * .6, r_); h = mix(h, md * .10, r_); row *= 1. - r_; lf *= 1. - r_; ro *= 1. - r_; sp *= 1. - r_; cob = r_ * smoothstep(.35, .75, L.a); wet *= 1. - r_; // 车辙留到地面片元里画，远景不烘进两条黑线。
 	h = mix(h, uGh * .9, smoothstep(4., 1., rd) * (1. - r_) * step(.4, h));
 	// 炮火翻过的地
 	if (HASCH) { float cu = smoothstep(.10, .75, textureLod(uC, vU, 0.).r * 1.12 + (n2 - .5) * .55 + (n3 - .5) * .25); c = mix(c, mix(uSo.rgb * (.62 + .6 * n2), gr * .7, smoothstep(.55, .78, n1) * .35), cu * .94); dt = mix(dt, 1., cu); h *= 1. - smoothstep(.12, .5, cu); row *= 1. - cu; lf *= 1. - cu * .8; ro *= 1. - cu * .5; cob *= 1. - cu * .6; wet = max(wet, cu * smoothstep(.60, .80, n2 * .6 + n1 * .4) * uCw); }
 	// 岸
 	float bw = smoothstep(1.9, .1, wa + (n3 - .5) * 1.2) * step(uSn, .9); c = mix(c, cb.rgb * (.8 + .4 * n2), bw); sh = bw; h = mix(h, 0., bw); h = mix(h, 1.68 * step(.55, n1), smoothstep(5.5, 3., wa) * smoothstep(1.2, 2.4, wa) * (1. - uSn) * step(uDn, .55) * (1. - r_) * (1. - yw)); dt *= 1. - bw; row *= 1. - bw; lf *= 1. - bw; wet = mix(wet, .6, smoothstep(.9, -.2, wa));
+    float verge = max(smoothstep(5., .4, rd) * (1. - r_), smoothstep(6., 1.5, wa) * (1. - bw)) * (1. - wo);
+    c = mix(c, mix(cd.rgb, cr.rgb, .29) * (.71 + n2 * .42), verge * .46);
+    float ditch = smoothstep(.765, .955, L.b);
+    c = mix(c, vec3(.050, .045, .026) * (.77 + .4 * n2), ditch); wet = max(wet, ditch * .84);
 	// 冰面
-	if (b.z > .5) { c = mix(vec3(.46, .52, .60), vec3(.70, .74, .80), smoothstep(.35, .60, n1 * .6 + n2 * .4)); wet = .62 * smoothstep(.62, .40, n1 * .6 + n2 * .4); h = 0.; sh = 0.; dt = 0.; row = 0.; }
+    float lake = smoothstep(.32, .64, b.z);
+    if (lake > 0.) {
+        vec3 ice = mix(vec3(.100, .148, .180), vec3(.235, .30, .355), smoothstep(.27, .7, n1 * .53 + n2 * .47));
+        c = mix(c, ice, lake); h *= 1. - lake; wet *= 1. - lake; dt *= 1. - lake;
+        row *= 1. - lake; lf *= 1. - lake; ro *= 1. - lake;
+        if (uSn > .9) sh = lake; // 常年积雪的地图没有沙岸，岸边通道可记录冰面
+    }
 #endif
 	// 雪
 	float sn = 0.; if (uSn > .01) {
-		float k = uSn > .9 ? 1. : smoothstep(1.02 - uSn, 1.16 - uSn, nb * .5 + n1 * .5 + (n2 - .5) * .25); k *= 1. - .75 * max(dt * step(.5, 1. - uSn), 0.); k *= 1. - .62 * wo; sn = k; vec3 sc = vec3(.66, .69, .75) * (.9 + .2 * n1);
+		float k = uSn > .9 ? 1. : smoothstep(1.02 - uSn, 1.16 - uSn, nb * .5 + n1 * .5 + (n2 - .5) * .25); k *= 1. - .75 * max(dt * step(.5, 1. - uSn), 0.); k *= 1. - .62 * wo;
+#ifndef FAR
+        k *= 1. - lake * (.96 - .24 * smoothstep(.53, .75, n1 + (n2 - .5) * .36));
+#endif
+        sn = k; vec3 sc = vec3(.66, .69, .75) * (.9 + .2 * n1);
 		float bare = smoothstep(.56, .70, n2 * .45 + n3 * .25 + nb * .3) * (uSn > .9 ? .55 : .6); if (uSn > .9) bare = max(bare, max(smoothstep(2.6, .8, f.x + (n3 - .5) * 1.6) * .5, bk * .55)); c = mix(c, sc, k * (1. - bare) * .92);
 	}
 #ifndef FAR
-	if (uSn > .9) c = mix(c, vec3(.36, .33, .31) * (.8 + .4 * n2), max(r_ * .62, yw * .45) * smoothstep(.25, .6, n2 + .12)); sp = max(sp, sn);
+	if (uSn > .9) c = mix(c, vec3(.36, .33, .31) * (.8 + .4 * n2), max(r_ * .62, yw * .45) * smoothstep(.25, .6, n2 + .12)); sp = max(sp, sn) * (1. - lake);
 	imageStore(oM, px, vec4(clamp(h / 1.8, 0., 1.), clamp(dt, 0., 1.), cob, .5 + .5 * clamp(row, -1., 1.))); imageStore(oL, px, vec4(clamp(lf, 0., 1.), clamp(ro, 0., 1.), clamp(sh, 0., 1.), clamp(sp, 0., 1.)));
 #else
 	float sea = dot(p, uSea.xy) - uSea.z; if (sea > 0.) c = vec3(.10, .16, .20); c *= .92 + .16 * n2;

@@ -85,12 +85,41 @@ public sealed partial class TroopPart
     {
         p.T = age; if (u.Big) { p.N = Q.die; return; } if (u.Cav) { if (m.Horse == 0 && m.State == 0 && m.Clip < 0) m.Horse = (byte)(Fr(m.Rnd * 37) < .5f ? 0 : 1); p.N = m.Horse == 1 ? Q.die : Q.dieR; return; }
         float q = Fr(m.Rnd * 23); int f = _B.Fall[i]; bool hard = _B.DeadBy[i] is Cause.Ball or Cause.Blast or Cause.Frag or Cause.Crash || Hyp(_B.Kx[i], _B.Kz[i]) > 3.5f; int n = hard && f == 1 && q < .8f ? Q.dieX : f == 1 ? q < .62f ? Q.dieB : Q.dieT : f == 0 ? q < .55f ? Q.dieF : Q.dieK : q < .6f ? Q.dieS : Q.dieK;
-        if (n == Q.dieB && Fr(m.Rnd * 71) < .16f && age > 1.3f && age < 12 + m.Rnd * 30 && u.An.Has(Q.hurt)) { p.F = Fr((age - 1.3f) / u.An.By[Q.hurt].T); n = Q.hurt; } p.N = n; // 有的人仰面倒下以后还在地上挣扎
+        if (!hard && n == Q.dieB && Fr(m.Rnd * 71) < .16f && age > 1.3f && age < 12 + m.Rnd * 30 && u.An.Has(Q.hurt)) { p.F = Fr((age - 1.3f) / u.An.By[Q.hurt].T); n = Q.hurt; } p.N = n; // 有的人仰面倒下以后还在地上挣扎
     }
-    // 被打晕：倒下，躺着，快醒的时候倒放着爬起来
+    // 震晕者仍存活。旧式步兵压低身体，近现代步兵按姿态卧倒护头，绝不倒播死亡动作。
     bool Stunned(Uv u, int i, ref Mv m, ref Pick p)
     {
-        float left = _B.Stun[i] - _now; if (left <= 0) { m.StunT = -99; return false; } if (m.StunT < 0) m.StunT = _now; int n = Fr(m.Rnd * 23) < .5f ? Q.dieS : Q.dieB; ref readonly var K = ref u.An.By[n]; if (K.N == 0) return false; float a = (_now - m.StunT) / K.T, z = left / 1.3f; p.N = n; p.T = MathF.Min(MathF.Min(a, z), 1) * K.T; return true;
+        float left = _B.Stun[i] - _now;
+        if (left <= 0) { m.StunT = -99; return false; }
+        if (m.StunT < 0) m.StunT = _now;
+        float elapsed = _now - m.StunT;
+        if (u.Ww && _B.Sta[i] == Pose.Prone && u.An.Has(Q.pduck))
+        {
+            // 已经趴着时不重复播放从站姿卧倒的前半段。
+            float t = _now - _B.StT[i];
+            if (_B.StP[i] != Pose.Prone && t >= 0 && u.An.Has(Q.down) && t + .09f < u.An.By[Q.down].T)
+            {
+                p.N = Q.down; p.T = t + .09f;
+            }
+            else p.N = Q.pduck;
+            return true;
+        }
+        if (u.Ww && _B.Sta[i] == Pose.Crouch && u.An.Has(Q.cduck)) { p.N = Q.cduck; return true; }
+        if (!u.An.Has(Q.duck)) return false;
+        p.N = Q.duck;
+        p.F = BracePhase(elapsed, left, u.An.By[Q.duck].T);
+        return true;
+    }
+
+    // duck 自带前倾和复起。延长中间段，醒来之前才播放后半段。
+    internal static float BracePhase(float elapsed, float left, float duration)
+    {
+        float hold = MathF.Max(0, elapsed + left - duration);
+        float start = .28f * duration, end = .46f * duration;
+        if (elapsed < start) return elapsed / duration;
+        if (elapsed > end + hold) return 1 - left / duration;
+        return .28f + .18f * (elapsed - start) / (end - start + hold);
     }
 
     // ---- 步态：各档相位一致，按真实速度走，落脚不打滑；换档留一点回差 ----

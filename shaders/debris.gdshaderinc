@@ -7,5 +7,7 @@ void vertex() { vb = VERTEX; vr = INSTANCE_CUSTOM.x; float D = length((MODEL_MAT
 
 void fragment() {
 	float n = texture(g_noise, vb.xz * 0.9 + vb.y * 0.6 + vr * 7.0).g, m = texture(g_noise, vb.xy * 2.7 + vr * 3.0).r;
-	ALBEDO = COLOR.rgb * (0.55 + 0.75 * n); NORMAL = normalize(NORMAL + (vec3(n, m, 0.5) - 0.5) * 0.7); ROUGHNESS = 0.92; SPECULAR = 0.3; SHADE
+	ALBEDO = COLOR.rgb * (0.55 + 0.75 * n); NORMAL = normalize(NORMAL + (vec3(n, m, 0.5) - 0.5) * 0.7); ROUGHNESS = 0.92; SPECULAR = 0.3;
+	IRRADIANCE = vec4(g_amb(mat3(INV_VIEW_MATRIX) * NORMAL), 1.);
+	SHADE
 }

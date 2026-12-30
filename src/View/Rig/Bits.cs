@@ -11,7 +11,7 @@ public struct Scar { public int Bone; public M34 M; public byte Kind; public flo
 
 static class BitMesh
 {
-    public static Rid Make(Vector3[] p, int[] i) { var n = new Vector3[p.Length]; Array.Fill(n, Vector3.Back); var a = new Godot.Collections.Array(); a.Resize((int)Godot.Mesh.ArrayType.Max); a[(int)Godot.Mesh.ArrayType.Vertex] = p; a[(int)Godot.Mesh.ArrayType.Normal] = n; a[(int)Godot.Mesh.ArrayType.Index] = i; var m = RenderingServer.MeshCreate(); RenderingServer.MeshAddSurfaceFromArrays(m, RenderingServer.PrimitiveType.Triangles, a); return m; }
+    public static Rid Make(Vector3[] p, int[] i) { var n = new Vector3[p.Length]; Array.Fill(n, Vector3.Back); var a = new Godot.Collections.Array(); a.Resize((int)Godot.Mesh.ArrayType.Max); a[(int)Godot.Mesh.ArrayType.Vertex] = p; a[(int)Godot.Mesh.ArrayType.Normal] = n; a[(int)Godot.Mesh.ArrayType.Index] = i; var m = RenderingServer.MeshCreate(); Era.View.Assets.UploadTriangles(m, a); return m; }
     public static Rid Quad() => Make([new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)], [0, 2, 1, 0, 3, 2]);
     // 三棱细管，z 从 0 到 1
     public static Rid Tube(int n) { var p = new Vector3[(n + 1) * 3]; var q = new List<int>(); for (int i = 0; i <= n; i++) for (int j = 0; j < 3; j++) { float a = j * MathF.Tau / 3; p[i * 3 + j] = new Vector3(MathF.Cos(a), MathF.Sin(a), (float)i / n); } for (int i = 0; i < n; i++) for (int j = 0; j < 3; j++) { int a = i * 3 + j, b = i * 3 + (j + 1) % 3; q.AddRange([a, a + 3, b, b, a + 3, b + 3]); } return Make(p, q.ToArray()); }

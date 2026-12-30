@@ -67,7 +67,7 @@ sealed class HeldLib
     {
         int n = m.Verts; var P = new Vector3[n]; var N = new Vector3[n]; for (int i = 0; i < n; i++) { m.Pos(i, out P[i].X, out P[i].Y, out P[i].Z); var (x, y, z) = MeshTier.UnOct(m.N[i * 2], m.N[i * 2 + 1], 10); N[i] = new Vector3(x, y, z); }
         using var a = new Godot.Collections.Array(); a.Resize((int)Godot.Mesh.ArrayType.Max); a[(int)Godot.Mesh.ArrayType.Vertex] = P; a[(int)Godot.Mesh.ArrayType.Normal] = N; a[(int)Godot.Mesh.ArrayType.Custom0] = m.B; a[(int)Godot.Mesh.ArrayType.Index] = Assets.Flip(m.I);
-        var r = RenderingServer.MeshCreate(); RenderingServer.MeshAddSurfaceFromArrays(r, RenderingServer.PrimitiveType.Triangles, a); return r;
+        var r = RenderingServer.MeshCreate(); Era.View.Assets.UploadTriangles(r, a); return r;
     }
     public void Free() { foreach (var a in A.Values) a.Free(); A.Clear(); for (int i = 0; i < 2; i++) { if (_mat[i].IsValid) RenderingServer.FreeRid(_mat[i]); _mat[i] = default; } }
     public void Param(string n, Variant v) { foreach (var m in _mat) if (m.IsValid) RenderingServer.MaterialSetParam(m, n, v); }

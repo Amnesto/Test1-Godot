@@ -38,11 +38,14 @@ public sealed partial class HousePart : IPart
     {
         _town.Show(_skin, s.Scenario); _town.LitShare(s.Land.Ww ? .05f : .34f); _field.Show(s.Scenario); _field.Smash = (p, w) => { Dust(p, 3.2f, 26); for (int i = 0; i < 90; i++) _wrecks.Crumb(p + V3(_rnd.S() * w, _rnd.F() * 1.2f, _rnd.S() * w), V3(_rnd.S() * 16, 2 + _rnd.F() * 9, _rnd.S() * 16), .06f + .26f * _rnd.F() * _rnd.F(), V3(.262f, .25f, .205f) * (.6f + .6f * _rnd.F()), 1); }; _mills.Show(s.Scenario); _wrecks.Load(s.Q); _skin.Weather(MapSnow(s.Land), 0, 0);
     }
-    // 地图本身就有积雪的：common.json 里 STY → 色系 → sn
+    // 地图本身就有积雪的：地图指定色系优先，没指定时回到风格默认值
     static float MapSnow(LandData d)
     {
-        var c = LandData.Common(System.IO.Path.Combine(Paths.Data, "land")); if (!d.Desc.TryGetProperty("st", out var st) || !c.TryGetProperty("STY", out var S) || !S.TryGetProperty(st.GetString(), out var q) || !c.TryGetProperty("PAL", out var P)) return 0;
-        var gp = q.TryGetProperty("gp", out var g) ? g.GetString() : null; return gp != null && P.TryGetProperty(gp, out var p) && p.TryGetProperty("sn", out var v) && v.ValueKind == JsonValueKind.Number ? v.GetSingle() : 0;
+        var c = LandData.Common(System.IO.Path.Combine(Paths.Data, "land")); if (!c.TryGetProperty("PAL", out var P)) return 0;
+        string gp = null;
+        if (d.Desc.TryGetProperty("gp", out var g) && g.ValueKind == JsonValueKind.String) gp = g.GetString();
+        else if (d.Desc.TryGetProperty("st", out var st) && c.TryGetProperty("STY", out var S) && S.TryGetProperty(st.GetString(), out var q) && q.TryGetProperty("gp", out g)) gp = g.GetString();
+        return gp != null && P.TryGetProperty(gp, out var p) && p.TryGetProperty("sn", out var v) && v.ValueKind == JsonValueKind.Number ? v.GetSingle() : 0;
     }
     float _snow = -1;
 
