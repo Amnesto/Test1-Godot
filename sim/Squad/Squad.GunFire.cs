@@ -60,7 +60,8 @@ public sealed partial class SquadBrain
     void Rake(Unit e, float d, ref Rand r)
     {
         var a = A; var g = a.P; var w = e != null && (e.Cls == Cls.Veh || e.Big != BigK.No) ? Round1(e, d) : a.F[Rd.He] ?? a.F.Main; if (!a.Ags && !Clear1(w, a.Aim, 60)) { g.Tm = .3f; a.J = -1; a.Has = false; return; } a.Bw = w; a.Bn = w.Per; a.Bj = a.J; a.Bp = a.Aim; a.Rounds -= a.Ags ? .6f : .5f; g.T0 = B.T; g.Tm = w.Cycle * (.85f + .3f * r.F()) * a.Kp.ReloadK * (e == null ? 1.5f : 1); if (++a.Hot % (a.Ags ? 9 : w.MagN) == 0) g.Tm += w.Reload;          // 换弹带、加水
-        if (M0.Hyp(a.Lx - a.Aim.X, a.Lz - a.Aim.Z) < 16) a.Adj = Math.Min(4, a.Adj + 1); else a.Adj = 0; a.Lx = a.Aim.X; a.Lz = a.Aim.Z; a.J = -1; a.Has = false; g.Burst++; U.ShotT = B.T; M.ShotT[_g0] = B.T; Out1(w, a.Aim, out var p, out _); var v = a.Aim - p; U.Out.Evs.Add(new Ev { T = a.Aag && w.Ammo.Burst >= 0 ? EvT.Gun : EvT.Shot, P = p, V = Vector3.Normalize(v) * w.Ammo.V0, A = U.Id, B = a.Aag ? 0 : _g0, C = w.Ammo.Id, F = w.Per, G = a.Ags ? .15f : w.Per >= 7 ? DT : 2 * DT, Fac = U.Fac }); g.Pitch = MathF.Atan2(v.Y, M0.Hyp(v.X, v.Z));
+        if (M0.Hyp(a.Lx - a.Aim.X, a.Lz - a.Aim.Z) < 16) a.Adj = Math.Min(4, a.Adj + 1); else a.Adj = 0; a.Lx = a.Aim.X; a.Lz = a.Aim.Z; a.J = -1; a.Has = false; g.Burst++; U.ShotT = B.T; M.ShotT[_g0] = B.T; Out1(w, a.Aim, out var p, out _); var v = a.Aim - p;
+        bool gun = a.Aag && w.Ammo.Burst >= 0; U.Out.Evs.Add(new Ev { T = gun ? EvT.Gun : EvT.Shot, P = p, V = Vector3.Normalize(v) * w.Ammo.V0, A = U.Id, B = gun ? 0 : _g0, C = w.Ammo.Id, F = w.Per, G = a.Ags ? .15f : w.Per >= 7 ? DT : 2 * DT, Fac = U.Fac }); g.Pitch = MathF.Atan2(v.Y, M0.Hyp(v.X, v.Z));
     }
     // 枪口在哪儿：机枪组的炮手趴在胸墙、窗台后面，枪口跟着他的眼睛走；架在平地上的按武器表的高度
     void Out1(WeaponDef w, Vector3 to, out Vector3 p, out float yaw)

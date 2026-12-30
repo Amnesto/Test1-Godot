@@ -89,6 +89,7 @@ public sealed partial class SquadBrain : Brain
     public override bool Cmd(in Order o)
     {
         if (U.RideIn >= 0) return false;                                                         // 坐在车里：由载具模块处理
+        if (o.T is Ord.Move or Ord.Garrison or Ord.Bomb && o.House >= L.D.Houses.Length) return false;
         switch (o.T)
         {
             case Ord.Stance: Mode = Mode == o.V ? 0 : o.V; for (int i = O; i < O + N0; i++) M.Dk[i] = 0; return true;
@@ -102,7 +103,7 @@ public sealed partial class SquadBrain : Brain
                 Quit(); _area = -99; if (at >= 0 && !_hq && !Mine && FoesIn(at) > 0 && Storm(at, null)) return true;                                               // 点的房子里有敌人：直接去夺
                 U.Order = o; U.Order.T = Ord.Move; U.Order.X = x; U.Order.Z = z; U.Charge = false; U.Tgt = null; Go(x, z, o.HasDir ? o.Dir : float.NaN, o.Run, false, o.Face && o.HasDir); return true;
             case Ord.Bomb:                                                                       // 压住一块地方、一栋房子：走到打得着的地方，照着那儿打
-                if (_hq || _hg == null && K.Arms.Length == 0) return false; Quit(); U.Charge = false; U.Order = o; float ox = o.X, oz = o.Z; if (o.House >= 0 && o.House < L.D.Houses.Length) { ox = L.D.Houses[o.House].X; oz = L.D.Houses[o.House].Z; } U.Order.X = ox; U.Order.Z = oz; _ax = ox; _az = oz; _ay = L.Y(ox, oz) + (o.House >= 0 ? 1.8f : .5f); _area = B.T + 60; if (Mine) { _area = 1e9f; A.Has = false; float D = M0.Hyp(ox - A.P.X, oz - A.P.Z); if (D > A.Range * .97f || D < A.Near || !A.Lob && !L.LosY(A.P.X, A.P.Z, L.Y(A.P.X, A.P.Z) + 1.2f, ox, oz, _ay + .5f)) { FirePos(ox, oz, D < A.Near ? A.Near * 1.25f : MathF.Min(D, A.Range * .85f), out float gx, out float gz); Go(gx, gz, MathF.Atan2(ox - gx, oz - gz), o.Run, false, true); } return true; }
+                if (_hq || _hg == null && K.Arms.Length == 0) return false; Quit(); U.Charge = false; U.Order = o; float ox = o.X, oz = o.Z; if (o.House >= 0) { ox = L.D.Houses[o.House].X; oz = L.D.Houses[o.House].Z; } U.Order.X = ox; U.Order.Z = oz; _ax = ox; _az = oz; _ay = L.Y(ox, oz) + (o.House >= 0 ? 1.8f : .5f); _area = B.T + 60; if (Mine) { _area = 1e9f; A.Has = false; float D = M0.Hyp(ox - A.P.X, oz - A.P.Z); if (D > A.Range * .97f || D < A.Near || !A.Lob && !L.LosY(A.P.X, A.P.Z, L.Y(A.P.X, A.P.Z) + 1.2f, ox, oz, _ay + .5f)) { FirePos(ox, oz, D < A.Near ? A.Near * 1.25f : MathF.Min(D, A.Range * .85f), out float gx, out float gz); Go(gx, gz, MathF.Atan2(ox - gx, oz - gz), o.Run, false, true); } return true; }
                 float R = MathF.Min(Reach() * .7f, 260), d = M0.Hyp(ox - U.X, oz - U.Z); if (d > R || !L.LosY(U.X, U.Z, L.Y(U.X, U.Z) + 1.2f, ox, oz, _ay)) { float k = MathF.Max(0, 1 - R * .85f / MathF.Max(1, d)); Go(U.X + (ox - U.X) * k, U.Z + (oz - U.Z) * k, MathF.Atan2(ox - U.X, oz - U.Z), o.Run); } else { _path = null; Post(U.X, U.Z, MathF.Atan2(ox - U.X, oz - U.Z), false, 10); Start(.4f); } return true;
         }
         return false;
