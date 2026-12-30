@@ -39,9 +39,13 @@ public sealed partial class PhysDb
         foreach (var p in Each(J.E(am, "rows"))) Add(Round(p.Name, J.S(p.Value, "n") ?? p.Name, Tpl(p.Value, J.S(p.Value, "t"))));
         foreach (var p in Each(J.E(am, "bombs"))) { var v = J.Fs(p.Value); if (v is not { Length: 3 }) { Bad($"炸弹 {p.Name} 要写 [弹径, 当量, 破片数]"); continue; } string k = "bomb_" + p.Name; Add(new BurstDef { Key = k, W = v[1], NFrag = v[2], FragEff = .2f }); var a = Round(k, p.Name + " 公斤炸弹", new Row(default, J.E(_tpl, "bomb")), v[0], 0, float.Parse(p.Name), k); Add(a); }
         LoadArmour(ar); LoadMelee(me); LoadGuns(); LoadMissiles(); LoadHand(); LoadArms(); LoadThrown(); LoadArt(); LoadVehicles(); LoadAir(); LoadFit(); LoadFind(); LoadKinds(ki);
+        foreach (var b in _lb) if (b.BallN > 0 && !AmmoBy.ContainsKey(BallKey(b))) Add(Ball(b));                       // 霰弹、榴霰弹撒出去的弹子也是一种弹。开战以后谁都不许再改这些表：几场仗会同时跑
         Ammo = [.. _la]; Bursts = [.. _lb]; Weapons = [.. _lw];
         if (_bad.Count > 0) throw new InvalidDataException($"phys 有 {_bad.Count} 处对不上：\n  " + string.Join("\n  ", _bad.Take(200)));
     }
+
+    public static string BallKey(BurstDef b) => FormattableString.Invariant($"ball_{b.BallM * 1000:f1}g");
+    public static AmmoDef Ball(BurstDef b) { bool fe = b.BallM >= .03f; float d = MathF.Cbrt(6 * b.BallM / (C.PI * (fe ? 7200 : 11000))); return new AmmoDef { Key = BallKey(b), Name = "弹子", M = b.BallM, DRef = d, F = 1, V0 = 350, Shape = DragShape.Sphere, Kind = Contact2.Ball, Dc = d, Q = fe ? 2.2f : 2.6f, AFlesh = 1.4f * C.PI * .25f * d * d, Sup = .3f, Look = "ball" }; }
 
     AmmoDef Add(AmmoDef a) { if (a == null) return null; if (!AmmoBy.TryAdd(a.Key, a)) { Bad($"弹药 {a.Key} 写了两次"); return AmmoBy[a.Key]; } a.Id = _la.Count; _la.Add(a); return a; }
     BurstDef Add(BurstDef b) { if (!BurstBy.TryAdd(b.Key, b)) { Bad($"爆炸 {b.Key} 写了两次"); return BurstBy[b.Key]; } b.Id = _lb.Count; _lb.Add(b); return b; }

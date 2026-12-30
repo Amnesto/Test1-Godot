@@ -39,8 +39,8 @@ public sealed partial class Phys
             for (int i = 0; i < Db.Ammo.Length; i++) Db.Ammo[i].Id = i;
             for (int i = 0; i < Db.Bursts.Length; i++)
             {
-                var b = Db.Bursts[i]; _ballOf[i] = -1; if (b.BallN <= 0) continue; string key = $"ball_{b.BallM * 1000:f1}g"; int k = Array.FindIndex(Db.Ammo, a => a.Key == key);
-                if (k < 0) { bool fe = b.BallM >= .03f; float d = MathF.Cbrt(6 * b.BallM / (C.PI * (fe ? 7200 : 11000))); var a = new AmmoDef { Key = key, Name = "弹子", M = b.BallM, DRef = d, F = 1, V0 = 350, Shape = DragShape.Sphere, Kind = Contact2.Ball, Dc = d, Q = fe ? 2.2f : 2.6f, AFlesh = 1.4f * C.PI * .25f * d * d, Sup = .3f, Look = "ball", Id = k = Db.Ammo.Length }; Db.Ammo = [.. Db.Ammo, a]; }
+                var b = Db.Bursts[i]; _ballOf[i] = -1; if (b.BallN <= 0) continue; string key = PhysDb.BallKey(b); int k = Array.FindIndex(Db.Ammo, a => a.Key == key);
+                if (k < 0) { var a = PhysDb.Ball(b); a.Id = k = Db.Ammo.Length; Db.Ammo = [.. Db.Ammo, a]; }   // 只有测试自己拼的表才会缺
                 _ballOf[i] = (short)k;
             }
         }
