@@ -7,8 +7,8 @@ namespace Era.Sim;
 // 开火、投弹、火箭筒、喷火、白刃（并行）。这里只决定往哪儿打、打几发、抖多厉害；打没打中是弹丸自己的事
 public sealed partial class SquadBrain
 {
-    // 网页版每次扣扳机给对面的压制，要按真有几发从身边飞过去折算：大多数没瞄准的枪弹离人很远，所以单发加倍（bench squadtest sup 量出来的）
-    const float SupK = 2.2f;
+    // 网页版每次扣扳机都给对面固定的压制；这里只有真从身边 2.5 米内飞过的子弹才算，所以单发要除以“飞近的机会”补回来（squadtest fire 量过，各种距离每次扣扳机都在 2.6 上下）
+    static float SupK(float pa, WeaponDef w, float d) { float N(float e) { float s = MathF.Max(.05f, e * d); return 1 - MathF.Exp(-4.5f / (s * s)); } return 1 / MathF.Max(.045f, pa * N(MathF.Max(w.Sa, w.Sm)) + (1 - pa) * N(w.Su)); }
     float _qx, _qz, _qt = -9;                                                                  // _nx 那几个的公开副本，Think 里更新，别的班并行时读它
 
     public override void Act()
@@ -54,6 +54,7 @@ public sealed partial class SquadBrain
         if (j < 0) { Act(i, Do.Ready); Face2(i, MathF.Atan2(e.X - M.X[i], e.Z - M.Z[i]), 4); M.Tm[i] = MathF.Max(M.Tm[i], .5f); if (_area > t) Sweep(i, s, ref r); return; }
         float off = Face2(i, MathF.Atan2(M.X[j] - M.X[i], M.Z[j] - M.Z[i]), 5); if (s.Gr > 0 && (B.Tick + i * 7) % 50 == 0 && Bombs(i, s)) return; if (s.Rg > 0 && t > s.RgT && Lob(i, s)) return; if (M.Tm[i] <= 0 && off < .12f && Settled(i)) Trigger(i, s, j, 0, ref r);
     }
+    // 真的瞄准了才扣扳机的机会随距离下降：物理表里的 Pa 是照单个靶子定的，真打起来看不清、估不准，偏了的还会打中旁边的人。除数按网页版每次扣扳机的战果量出来（squadtest fire）
     // how：0 站住瞄着打 1 屋里面对面 2 边走边打 3 白刃战里顶着打
     void Trigger(int i, Sol s, int j, int how, ref Rand r)
     {
@@ -61,14 +62,14 @@ public sealed partial class SquadBrain
         if (g.T == Arms.Flame) { Flame(i, s, j, d, ref r); return; } if (g.T == Arms.Tube) { Launch(i, s, j, e, d, ref r); return; } if (e.Veh != null && !g.Heavy && B.Phys.Expect(w, e, d) < .004f) { M.Tm[i] = 1; M.Aim[i] = -1; return; }     // 步枪打不动的铁家伙，不费那个子弹
         var to = Spot(j); float a = MathF.Atan2(to.X - M.X[i], to.Z - M.Z[i]); var p = Muzzle(i, a, how == 3 || d < 2.2f ? .05f : w.MuzzleF); var vt = e.Veh != null ? new Vector3(e.Veh.X - e.Veh.Px, 0, e.Veh.Z - e.Veh.Pz) / DT : new Vector3(M.Vx[j], 0, M.Vz[j]); float vj = vt.Length(); if (vj < .3f) vt = default;
         if (!B.Phys.Aim(w.Ammo, p, to, vt * .92f, false, out var v, out _)) { M.Tm[i] = .8f; return; } if (!B.Phys.Clear(i, p, to, .03f, MathF.Min(d, 30))) { M.Tm[i] = .3f; M.Aim[i] = -1; return; }
-        float pa = w.Pa * Kp.PaK * (1 - MathF.Min(.75f, U.Sup * .0075f)) * (how == 2 ? w.WalkF : how == 3 ? .7f : how == 1 ? 1.25f : 1) * (M.Sta[i] == Pose.Prone ? 1.08f : 1) * (vj > 2.2f ? .75f : vj > .8f ? .9f : 1) * (M.Wounds[i] > 0 ? .75f : 1); Open(i, s, v, pa, g.A.Sp * (how == 2 ? .7f : 1) * (d < 60 ? 1.25f : 1), p, how, ref r);
+        float pa = w.Pa * Kp.PaK / (1.25f + d / (K.Snp ? 600 : 130)) * (1 - MathF.Min(.75f, U.Sup * .0075f)) * (how == 2 ? w.WalkF : how == 3 ? .7f : how == 1 ? 1.25f : 1) * (M.Sta[i] == Pose.Prone ? 1.08f : 1) * (vj > 2.2f ? .75f : vj > .8f ? .9f : 1) * (M.Wounds[i] > 0 ? .75f : 1); Open(i, s, v, pa, g.A.Sp * (how == 2 ? .7f : 1) * (d < 60 ? 1.25f : 1) * SupK(pa, w, d), p, how, ref r);
     }
     float[] _bp;                                                                          // 这次点射每颗真正瞄着的机会
     // 扣扳机：第一发现在打，连发的后几发由 Round 接着打
     void Open(int i, Sol s, Vector3 v, float pa, float sup, Vector3 p, int how, ref Rand r)
     {
         var g = s.G; var w = g.W; float t = B.T; _bp ??= new float[N0]; if (how != 2) { M.St[i] = Do.Fire; M.T0[i] = t; } M.ShotT[i] = t; U.ShotT = t; M.Tm[i] = w.Cycle * (.82f + .36f * r.F()) * (U.Sup > 40 ? 1.3f : 1) * Kp.ReloadK; M.Mag[i]--; if (g.A.Jam > 0 && r.P(g.A.Jam)) { M.Tm[i] += 5; M.Mag[i] = 0; }
-        s.Bv = v; s.Bs = sup * SupK / w.Per * (g.T == Arms.Lmg ? -1 : 1); _bp[i - O] = pa; s.Bn = w.Per; U.Out.Evs.Add(new Ev { T = EvT.Shot, P = p, V = v, A = U.Id, B = i, C = w.Ammo.Id, F = w.Per, G = g.Gap * DT, Fac = U.Fac }); if (g.Gap == 0) while (s.Bn > 0) Round(i, s, p); else Round(i, s, p);
+        s.Bv = v; s.Bs = sup / w.Per * (g.T == Arms.Lmg ? -1 : 1); _bp[i - O] = pa; s.Bn = w.Per; U.Out.Evs.Add(new Ev { T = EvT.Shot, P = p, V = v, A = U.Id, B = i, C = w.Ammo.Id, F = w.Per, G = g.Gap * DT, Fac = U.Fac }); if (g.Gap == 0) while (s.Bn > 0) Round(i, s, p); else Round(i, s, p);
         if (how == 0 && s.Slot >= 0 && r.P(.28f + U.Sup * .006f)) M.Dk[i] = .6f + 1.8f * r.F() + w.Per * g.Gap * DT;                                         // 打完缩一下
     }
     void Round(int i, Sol s) { if (M.V[i] < .1f && M.Up[i] == 0 && M.In[i] < 0) { s.Bn = 0; return; } Round(i, s, Muzzle(i, MathF.Atan2(s.Bv.X, s.Bv.Z), s.G.W.MuzzleF)); }
@@ -82,7 +83,7 @@ public sealed partial class SquadBrain
         var g = s.G; var w = g.W; bool ord = _area > B.T; float x = ord ? _ax : _lx, z = ord ? _az : _lz, y = ord ? _ay : L.Y(x, z) + .5f; float off = Face2(i, MathF.Atan2(x - M.X[i], z - M.Z[i]), 5); if (ord && s.Rg > 0 && B.T > s.RgT) { Grenade(i, s, new Vector3(x + r.Tri() * 5, L.Y(x, z), z + r.Tri() * 5), M0.Hyp(x - M.X[i], z - M.Z[i]), y > L.Y(x, z) + 1, ref r); return; }
         if (M.Tm[i] > 0 || off > .12f || !Settled(i) || g.T is Arms.Pistol or Arms.Launcher or Arms.Flame) return; float d = M0.Hyp(x - M.X[i], z - M.Z[i]); if (d > w.Range || g.T == Arms.Tube && (!ord || U.Order.House < 0)) { M.Tm[i] = 1; return; }
         float side = r.Tri() * 5, a = MathF.Atan2(x - M.X[i], z - M.Z[i]); var to = new Vector3(x + MathF.Cos(a) * side, y + r.Tri() * .5f, z - MathF.Sin(a) * side); if (!L.LosY(M.X[i], M.Z[i], B.Sight.EyeY(i), to.X, to.Z, to.Y + .4f)) { M.Tm[i] = .8f; return; } var p = Muzzle(i, a, w.MuzzleF);
-        if (!B.Phys.Aim(w.Ammo, p, to, default, false, out var v, out _) || !B.Phys.Clear(i, p, to, .03f, MathF.Min(d, 30))) { M.Tm[i] = .5f; return; } if (g.T == Arms.Tube) { Rocket(i, s, v, p, w, -1, 1, ref r); return; } Open(i, s, v, .5f, g.A.Sp, p, 0, ref r); M.Tm[i] *= 1.7f;
+        if (!B.Phys.Aim(w.Ammo, p, to, default, false, out var v, out _) || !B.Phys.Clear(i, p, to, .03f, MathF.Min(d, 30))) { M.Tm[i] = .5f; return; } if (g.T == Arms.Tube) { Rocket(i, s, v, p, w, -1, 1, ref r); return; } Open(i, s, v, .5f, g.A.Sp * SupK(.5f, w, d), p, 0, ref r); M.Tm[i] *= 1.7f;
     }
 
     // ---- 边走边打：不用拉栓、一个人端得动的家伙。只打身前的人，准头打折；弹仓空了边走边换 ----
@@ -126,7 +127,7 @@ public sealed partial class SquadBrain
     bool Lob(int i, Sol s)
     {
         var e = U.Tgt; if (e == null || e.Cls == Cls.Veh || _rgW == null) return false; float d0 = U.TgtD; if (d0 < MathF.Max(28, Db.MinRange(_rgW)) || d0 > _rgW.Range) return false; var r = B.Rng(i, Use.Fire, 3); int j = Any(e, ref r); if (j < 0 || M.Un[j] == U.Id) return false; if (e.Cover < .35f && e.Guns == null && e.N < 5 && r.P(.8f)) { s.RgT = B.T + 3; return false; }
-        float d = Far(i, j), sd = 1.2f + d * .012f; bool flat = M.In[j] >= 0; var to = flat ? Spot(j) : new Vector3(M.X[j] + r.Tri() * sd, 0, M.Z[j] + r.Tri() * sd); if (!flat) to.Y = L.Y(to.X, to.Z) + .1f; if (flat && !Looks(i, j)) { s.RgT = B.T + 1; return false; } return Grenade(i, s, to, d, flat, ref r);
+        float d = Far(i, j), sd = 2.2f + d * .028f; bool flat = M.In[j] >= 0; var to = flat ? Spot(j) : new Vector3(M.X[j] + r.Tri() * sd, 0, M.Z[j] + r.Tri() * sd); if (!flat) to.Y = L.Y(to.X, to.Z) + .1f; if (flat && !Looks(i, j)) { s.RgT = B.T + 1; return false; } return Grenade(i, s, to, d, flat, ref r);
     }
     bool Grenade(int i, Sol s, Vector3 to, float d, bool flat, ref Rand r)
     {
