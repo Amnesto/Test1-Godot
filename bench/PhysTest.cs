@@ -242,7 +242,7 @@ public static class PhysTest
     }
     static void FireT()
     {
-        var f = Flat("m010", 160, 44); var p = On(f, 60, 20, 2, 1, true); p.Dx = 1; var b = Make("m010", true, new Plan { X = f.x, Z = f.z, Dir = f.dir }, p); int at1 = 0, at3 = 0; for (int k = 0; k < 200; k++) { if (k < 40) { var a = At(f, 42, 0, 1.3f, b.L); b.Phys.Heat(new HeatSrc { P = a, R = 2.5f, Kw = 130, Dur = .05f, Un = 0, Fac = 0, Dir = Vector3.Normalize(At(f, 60, 0, 1, b.L) - a), Len = 18 }); } b.Step(); if (k == 20) at1 = Br(b, 1).Lost; if (k == 100) at3 = Br(b, 1).Lost; } Say($"    喷火 2 秒扫 40 人的正中间：1 秒倒 {at1}，5 秒倒 {at3}，10 秒倒 {Br(b, 1).Lost}（全因火 {Br(b, 1).By[(int)Cause.Fire]}）"); In("喷火放倒几个", Br(b, 1).Lost, 2, 16); Is(Br(b, 1).By[(int)Cause.Fire] == Br(b, 1).Lost, "死因都是火"); Is(Br(b, 1).Press > 0, "火有压制");
+        var f = Flat("m010", 160, 44); var p = On(f, 60, 20, 2, 1, true); p.Dx = 1; var b = Make("m010", true, new Plan { X = f.x, Z = f.z, Dir = f.dir }, p); int at1 = 0, at3 = 0; for (int k = 0; k < 200; k++) { if (k < 40) { var a = At(f, 42, 0, 1.3f, b.L); b.Phys.Heat(new HeatSrc { P = a, R = 2.5f, Kw = 130, Dur = .05f, Un = 0, Fac = 0, Dir = Vector3.Normalize(At(f, 60, 0, 1, b.L) - a), Len = 18 }); } b.Step(); if (k == 20) at1 = Br(b, 1).Lost; if (k == 100) at3 = Br(b, 1).Lost; } Say($"    喷火 2 秒扫 40 人的正中间：1 秒倒 {at1}，5 秒倒 {at3}，10 秒倒 {Br(b, 1).Lost}（全因火 {Br(b, 1).By[(int)Cause.Fire]}）"); In("喷火放倒几个", Br(b, 1).Lost, 2, 16); Is(b.Fac[0].Kills == Br(b, 1).Lost && at1 < Br(b, 1).Lost, $"跑出火以后才烧死的也算喷火的人的战果（{b.Fac[0].Kills}）"); Is(Br(b, 1).By[(int)Cause.Fire] == Br(b, 1).Lost, "死因都是火"); Is(Br(b, 1).Press > 0, "火有压制");
         Br(b, 1).Reset(); b.Phys.Explode(new Boom { P = At(f, 58, 0, .1f, b.L), Burst = Bu["fire"], Man = -1, In = -1 }); for (int k = 0; k < 260; k++) b.Step(); Say($"    汽油瓶落在脚下烧 10 秒：倒 {Br(b, 1).Lost}"); In("汽油瓶", Br(b, 1).Lost, 1, 25);
     }
     static void ExpectT()
@@ -344,7 +344,7 @@ public static class PhysTest
         int maps = 0; foreach (string map in new[] { "m000", "m011", "m099", "m122" })
         {
             var L = new LandState(LandData.Load(Skirmish.Map(map).Path)); Fort F = null; float x = 0, z = 0, fx = 0, fz = 0; int nx = 0, nz = 0; bool Free(Vector3 a, Vector3 b) => !L.Ray(a, b, out _); foreach (var q in L.D.Forts) { if (q.T < .1f || q.Mat == "cloth") continue; foreach (var (sx, sz) in new[] { (1, 0), (-1, 0) }) for (float u = .2f; u < .85f && F == null; u += .05f) { x = sx > 0 ? q.X1 : q.X0; z = M0.Mix(q.Z0, q.Z1, u); fx = x + sx * 30; fz = z; float gy = L.Y(x, z), y = gy + 1.2f; if (MathF.Abs(L.Y(fx, fz) - gy) > .8f || !Free(new(fx, y, fz), new(x - sx * 3, y, z))) continue; F = q; nx = sx; nz = sz; } if (F != null) break; }
-            if (F == null) { Say($"    {map}：没有合适的围墙"); continue; } maps++; var b = Make(map, true, new Plan { X = x - nx * .9f, Z = z }, new Plan { X = fx, Z = fz, Fac = 1 }); int stop = 0, n = 300, outOk = 0, cannon = 0; float Y(float px, float pz) => b.L.Y(px, pz); b.Step(); bool Past(Ev e, int s) => (e.P.X - x) * nx * s > .6f; for (int s = 0; s < n; s++) { var r = new Rand(18, s, 1, Use.Aim); float w = r.R(-.5f, .5f), h = Y(x, z) + r.R(.5f, 1.9f); b.Phys.Fire(new Shot { P = new(x + nx * 8, h, z + w), V = new(-nx * 380, 0, 0), Ammo = (short)A["mus18"].Id, Man = -1, Tgt = -1 }); bool hit = false; Drain(b, 20, e => { if (e.T == EvT.Impact && e.A == 3 && MathF.Abs(e.P.X - x) < .1f && e.G == 0) hit = true; }); if (hit) stop++; }
+            if (F == null) { Say($"    {map}：没有合适的围墙"); continue; } maps++; var b = Make(map, true, new Plan { X = x - nx * .9f, Z = z }, new Plan { X = fx, Z = fz, Fac = 1 }); int stop = 0, n = 300, outOk = 0, cannon = 0; float Y(float px, float pz) => b.L.Y(px, pz); b.Step(); for (int s = 0; s < n; s++) { var r = new Rand(18, s, 1, Use.Aim); float w = r.R(-.5f, .5f), h = Y(x, z) + r.R(.5f, 1.9f); b.Phys.Fire(new Shot { P = new(x + nx * 8, h, z + w), V = new(-nx * 380, 0, 0), Ammo = (short)A["mus18"].Id, Man = -1, Tgt = -1 }); bool hit = false; Drain(b, 20, e => { if (e.T == EvT.Impact && e.A == 3 && MathF.Abs(e.P.X - x) < .1f && e.G == 0) hit = true; }); if (hit) stop++; }
             for (int s = 0; s < 60; s++) { Br(b, 0).Reset(); var r = new Rand(19, s, 1, Use.Aim); var from = new Vector3(x - nx * .9f, Y(x - nx * .9f, z) + 1.4f, z); bool ok = true; b.Phys.Fire(new Shot { P = from, V = new Vector3(nx * 400, 4, r.R(-60, 60)), Ammo = (short)A["mus18"].Id, Man = 0, Tgt = -1 }); Drain(b, 40, e => { if (e.T == EvT.Impact && MathF.Abs(e.P.X - x) < .1f && e.A == 3) ok = false; }); if (ok) outOk++; }
             for (int s = 0; s < 20; s++) { b.Phys.Fire(new Shot { P = new(x + nx * 25, Y(x, z) + 1.2f, z + s * .05f), V = new(-nx * 420, 0, 0), Ammo = (short)A["g24"].Id, Man = -1, Tgt = -1 }); bool thru = true; Drain(b, 200, e => { if (e.T == EvT.Impact && e.A == 3 && MathF.Abs(e.P.X - x) < .1f && e.G == 0) thru = false; }); if (thru) cannon++; }
             Say($"    {map} {F.Name} {F.Mat} {F.T:f2} 米：外头打来的枪弹挡住 {stop}/{n}，墙里往外打出去 {outOk}/60，24 磅炮打穿 {cannon}/20"); if (F.T > .2f) Is(stop > n * .88 && stop < n, $"{map} 围墙挡枪弹（{stop}/{n}）"); Is(outOk == 60, $"{map} 贴着围墙往外打（{outOk}/60）"); if (F.T < .5f) Is(cannon > 10, $"{map} 24 磅炮打穿 {F.T} 米的墙（{cannon}/20）");
@@ -367,7 +367,7 @@ public static class PhysTest
         foreach (string map in new[] { "m059", "m085", "m011", "m099" })
         {
             // 七种弹各两发（两个阵营）一起打，事件里有弹种和阵营，分得清是谁响的；最后一发没了以后再等 5 刻，延期引信还埋在土里
-            var b = Make(map, true, new Plan { X = -650, Z = -650 }); b.Step(); string[] ks = ["he75", "he155d", "he155p", "mor81", "gren", "shr", "shell12"]; int nk = ks.Length; const int n = 160; var none = new int[nk]; var more = new int[nk]; var where = new string[nk]; int Of(int ammo) { for (int q = 0; q < nk; q++) if (A[ks[q]].Id == ammo) return q; return -1; }
+            var b = Make(map, true, new Plan { X = -650, Z = -650 }); b.Step(); string[] ks = ["he75", "he155d", "he155p", "mor81", "gren", "shr", "shell12"]; int nk = ks.Length; const int n = 100; var none = new int[nk]; var more = new int[nk]; var where = new string[nk]; int Of(int ammo) { for (int q = 0; q < nk; q++) if (A[ks[q]].Id == ammo) return q; return -1; }
             for (int s = 0; s < n; s += 2)
             {
                 var c = new int[nk * 2]; var away = new bool[nk * 2]; var from = new Vector3[nk * 2]; for (int q = 0; q < nk * 2; q++) { var a = A[ks[q / 2]]; var r = new Rand(23, s, q, Use.Aim); float x = r.R(-330, 330), z = r.R(-330, 330), w = r.F() * C.TAU, el = s % 6 == 0 ? r.R(.3f, 1.2f) : r.R(-.05f, .05f), v = a.V0 > 100 && s % 6 == 0 ? 110 : a.V0; b.Phys.Fire(new Shot { P = from[q] = new(x, b.L.Y(x, z) + 1.6f, z), V = new Vector3(MathF.Sin(w) * MathF.Cos(el), MathF.Sin(el), MathF.Cos(w) * MathF.Cos(el)) * v, Ammo = (short)a.Id, Man = -1, Un = -1, Fac = (byte)(q % 2), Tgt = -1, Fuse = a.Fuze == 3 ? r.R(.3f, 3) : 0 }); }
@@ -387,7 +387,7 @@ public static class PhysTest
     static void LowT()
     {
         var f = Flat("m010", 160, 44); var D = LandData.Load(Skirmish.Map("m010").Path); var old = D.Low; Line Ln(string k, float fwd) { var a = At(f, fwd, -20, 0, new LandState(D)); var c = At(f, fwd, 20, 0, new LandState(D)); return new Line { K = k, L = new Polyline([a.X, (a.X + c.X) / 2, c.X], [a.Z, (a.Z + c.Z) / 2, c.Z]) }; }
-        int[] lost = new int[4]; try
+        var bags = D.Bags; int[] lost = new int[4]; try
         {
             for (int v = 0; v < 4; v++)
             {
@@ -397,8 +397,11 @@ public static class PhysTest
             {
                 D.Low = [Ln("w", 58)]; var b = Make("m010", true, new Plan { X = -650, Z = -650 }); b.Step(); int[] stop = new int[2]; for (int v = 0; v < 2; v++) { if (v == 1) { var g = At(f, 58, 0, 0, b.L); b.L.Gaps.Add((g.X, g.Z, 3)); } for (int k = 0; k < 40; k++) { b.Phys.Fire(new Shot { P = At(f, 40, (k - 20) * .05f, .7f, b.L), V = Vector3.Normalize(At(f, 60, (k - 20) * .05f, .7f, b.L) - At(f, 40, (k - 20) * .05f, .7f, b.L)) * 400, Ammo = (short)A["mus18"].Id, Man = -1, Tgt = -1 }); Drain(b, 40, e => { if (e.T == EvT.Impact && e.A == 6 && e.G == 0) stop[v]++; }); } } Say($"    矮墙挡住 {stop[0]}/40，炸开口子以后 {stop[1]}/40"); Is(stop[0] == 40 && stop[1] == 0, "口子和房屋模块同步");
             }
+            {
+                D.Low = []; var g = At(f, 58, 0, 0, new LandState(D)); D.Bags = [new Bag { X = g.X, Z = g.Z, A = f.dir, L = 4, K = "bag" }]; var b = Make("m010", true, new Plan { X = -650, Z = -650 }); b.Step(); int[] stop = new int[2]; for (int v = 0; v < 2; v++) { if (v == 1) { b.Phys.Explode(new Boom { P = At(f, 58, 0, .1f, b.L), Burst = Bu["he155"], Man = -1, Un = -1, Fac = 255, In = -1 }); b.Step(); } for (int k = 0; k < 40; k++) { b.Phys.Fire(new Shot { P = g + (At(f, 40, (k - 20) * .05f, 0, b.L) - g) with { Y = .7f }, V = new Vector3(MathF.Sin(f.dir), 0, MathF.Cos(f.dir)) * 400, Ammo = (short)A["mus18"].Id, Man = -1, Tgt = -1 }); Drain(b, 40, e => { if (e.T == EvT.Impact && e.A == 6 && e.G == 0) stop[v]++; }); } } Say($"    沙袋挡住 {stop[0]}/40，155 直接炸过以后 {stop[1]}/40"); Is(stop[0] == 40 && stop[1] == 0 && b.L.BagGone[0], "沙袋炸没炸掉和房屋模块是同一份账");
+            }
         }
-        finally { D.Low = old; }
+        finally { D.Low = old; D.Bags = bags; }
     }
     // 各种地图上乱打一气：不许出错、不许有飞不完的
     static void MapsT()

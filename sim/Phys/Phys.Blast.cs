@@ -10,7 +10,7 @@ public sealed partial class Phys
 {
     struct Bx { public Vector3 P, V; public short Burst, Ammo; public int Man, Un, In; public byte Fac, Mode; public float Due, Depth; }
     readonly List<Bx> _bx = [], _timed = []; float[] _bd = new float[256], _ud = []; int[] _bi = new int[256]; readonly List<int> _ul = []; const int SEC = 72; readonly float[] _sec = new float[SEC];
-    void InitBlast() { _ud = new float[B.Units.Count]; Array.Fill(_ud, 1e9f); _burnT = new float[B.M.N]; }
+    void InitBlast() { _ud = new float[B.Units.Count]; Array.Fill(_ud, 1e9f); _burnT = new float[B.M.N]; _burnU = new int[B.M.N]; _burnF = new byte[B.M.N]; }
 
     void Queue(in Boom b) { int h = b.In >= 0 && b.In < B.L.D.Houses.Length && InHouse(b.In, b.P) ? b.In : -1; float g = b.P.Y - B.L.Y(b.P.X, b.P.Z); Queue(new Bx { P = b.P, V = b.V, Burst = b.Burst, Ammo = -1, Man = b.Man, Un = b.Un, In = h, Fac = b.Fac, Mode = h >= 0 ? (byte)2 : g > 1.5f ? (byte)1 : (byte)0, Due = b.Delay > 0 ? B.T + b.Delay : 0 }); } // In 默认是 0，所以要核对真在那栋房子里
     void Queue(in Bx b) { if (b.Burst < 0 || b.Burst >= Db.Bursts.Length) throw new ArgumentException($"没有这种爆炸：{b.Burst}"); if (b.Due > B.T) _timed.Add(b); else _bx.Add(b); }
@@ -52,7 +52,7 @@ public sealed partial class Phys
         }
         foreach (int u in _ul) { float q = _ud[u]; _ud[u] = 1e9f; float v = sup * (1 - q / (1.9f * R)); if (v > .2f) B.Units[u].Brain.OnPress(v, w > .02f || d.BallN > 60, P.X, P.Z, b.Un); }
         if (w > 0) foreach (var k in B.Hulls) k.Blast(P, w, d.NFrag, b.Un, b.Fac, ref r); float crater = 0;
-        By(b.Man, b.Un, b.Fac); if (w > .02f) Wreck(P, w, inside, b.In); if (w > .3f) ObBlast(P, w); if (d.BallN > 0 && b.Ammo < 0) Spray(new Shot { P = P, V = b.V, Ammo = -1, Man = b.Man, Un = b.Un, Fac = b.Fac, SkipVeh = -1, SkipBox = -1 }, b.Burst, false);  // 不是弹丸带来的（地雷）也要把钢珠撒出去
+        By(b.Man, b.Un, b.Fac); if (w > .02f) Wreck(P, w, inside, b.In); if (d.BallN > 0 && b.Ammo < 0) Spray(new Shot { P = P, V = b.V, Ammo = -1, Man = b.Man, Un = b.Un, Fac = b.Fac, SkipVeh = -1, SkipBox = -1 }, b.Burst, false);  // 不是弹丸带来的（地雷）也要把钢珠撒出去
         if (!inside && w >= .3f && b.Mode != 3 && h < 1.2f * cb) { int c = L.At(P.X, P.Z); if (c is not (3 or 4 or 7)) { crater = 1.35f * MathF.Pow(w, .25f) * (b.Mode == 4 ? 1.2f : 1) * (1 - .5f * M0.Clamp01(h / (1.2f * cb))); Dig(P.X, P.Z, crater, .36f * crater + .12f); } }
         if (d.Fire > 0) { Ignite(P, MathF.Min(1, d.Fire)); if (d.Fire > 1) AddHeat(new HeatSrc { P = P, R = MathF.Sqrt(d.Fire), Kw = 60, Dur = 10, Un = b.Un, Fac = b.Fac }); }        // Fire：0..1 是点着房子的本事；大于 1 表示带油，地上烧 10 秒，半径是它的平方根
         if (d.BallN <= 0 || d.W >= .3f) B.Say(new Ev { T = EvT.Boom, P = P, V = b.V, A = b.Ammo, B = b.Burst, C = b.Mode, F = d.W, G = crater, Fac = b.Fac });
@@ -67,7 +67,7 @@ public sealed partial class Phys
     bool Block(Vector3 a, Vector3 b) { if (B.L.Ray(a, b, out var h) && h.T < .97f || B.L.RayFort(a, b, out h) && h.T < .97f && h.Depth > .05f) return true; float best = .97f; return ObRay(a, b - a, new Vector3(1e6f, 0, 1e6f), 0, ref best, out _) >= 0; }
 
     // ---- 火 ----
-    struct Fl0 { public HeatSrc H; public float End, Rate; public int In, N; } readonly List<Fl0> _fl = []; float[] _burnT; readonly List<int> _burn = [];
+    struct Fl0 { public HeatSrc H; public float End, Rate; public int In, N; } readonly List<Fl0> _fl = []; float[] _burnT; int[] _burnU; byte[] _burnF; readonly List<int> _burn = [];             // 身上的火烧到几时、是哪支队点的
     static float Rate(float kw) => MathF.Pow(kw, 4 / 3f);                                            // 每秒的热剂量，千瓦每平方米
     void AddHeat(HeatSrc h)
     {
@@ -84,11 +84,11 @@ public sealed partial class Phys
             foreach (int i in B.Grid.Around(m.X, m.Z, rr))
             {
                 if (!M.Here(i)) continue; var p = new Vector3(M.X[i], M.Y[i] + 1, M.Z[i]); float q; if (h.Len > 0) { float t = Math.Clamp(Vector3.Dot(p - h.P, h.Dir), 0, h.Len), w = .4f + (h.R - .4f) * t / h.Len; q = (p - h.P - h.Dir * t).Length() / w; if (t < .5f) continue; } else { if (MathF.Abs(p.Y - 1 - h.P.Y) > 2.5f) continue; q = M0.Hyp(p.X - h.P.X, p.Z - h.P.Z) / h.R; }
-                if (q > 1.5f || M.In[i] != f.In && M.In[i] >= 0 | f.In >= 0) continue; Bake(i, f.Rate * (q < 1 ? 1 : .16f) * C.DT, h.Un, h.Fac, h.P); if (q < 1) { if (_burnT[i] == 0) _burn.Add(i); _burnT[i] = B.T + 4; }   // 出了火，衣服还要烧 4 秒
+                if (q > 1.5f || M.In[i] != f.In && M.In[i] >= 0 | f.In >= 0) continue; Bake(i, f.Rate * (q < 1 ? 1 : .16f) * C.DT, h.Un, h.Fac, h.P); if (q < 1) { if (_burnT[i] == 0) _burn.Add(i); _burnT[i] = B.T + 4; _burnU[i] = h.Un; _burnF[i] = h.Fac; }   // 出了火，衣服还要烧 4 秒
             }
             if (f.N % 5 == 0) { var r = new Rand(B.Seed, B.Tick, s, Use.Burn, 9); var e = h.P + h.Dir * h.Len; foreach (var q in B.Hulls) q.Burn(e, h.R, h.Kw, MathF.Min(.25f, MathF.Max(C.DT, h.Dur)), h.Un, h.Fac, ref r); } f.N++; if (f.End > B.T + 1e-4f) _fl[k++] = f;
         }
-        _fl.RemoveRange(k, _fl.Count - k); k = 0; float slow = Rate(20) * C.DT; for (int q = 0; q < _burn.Count; q++) { int i = _burn[q]; if (!M.Here(i) || _burnT[i] <= B.T) { _burnT[i] = 0; continue; } if (_burnT[i] < B.T + 4 - C.DT * .5f) Bake(i, slow, -1, 255, new(M.X[i], 0, M.Z[i])); _burn[k++] = i; } _burn.RemoveRange(k, _burn.Count - k);
+        _fl.RemoveRange(k, _fl.Count - k); k = 0; float slow = Rate(20) * C.DT; for (int q = 0; q < _burn.Count; q++) { int i = _burn[q]; if (!M.Here(i) || _burnT[i] <= B.T) { _burnT[i] = 0; continue; } if (_burnT[i] < B.T + 4 - C.DT * .5f) Bake(i, slow, _burnU[i], _burnF[i], new(M.X[i], 0, M.Z[i])); _burn[k++] = i; } _burn.RemoveRange(k, _burn.Count - k);
     }
     // 热剂量累积：1000 时一半人倒下，2000 时 95%。每个人能扛多少开战时就定了
     void Bake(int i, float dose, int un, byte fac, Vector3 from)
