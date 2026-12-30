@@ -75,7 +75,7 @@ public sealed partial class FxPart
     void Warm(Stage s)
     {
         float T = _t, last = T - 40; foreach (var e in s.Fresh) { _t = e.Time; _bl *= MathF.Exp(-(_t - last) / 6); last = _t; On(e); }
-        const float st = .2f; for (float t = T - 22; t < T - st; t += st) { _t = t; _g = st; Fires(s); } _t = T; _g = Shake = 0;
+        const float st = .2f; for (float t = T - 22; t < T - .5f * st; t += st) { _t = t; _g = st; Fires(s); } _t = T; _g = st; Fires(s); _g = Shake = 0; // 最后一遍正好在 T：灯和火苗停着也亮
     }
     void GroundFire(Vector3 p, float r, float dur, Vector3 V)
     {

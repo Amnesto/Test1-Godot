@@ -59,7 +59,7 @@ public sealed class SimHost
             if (_job != null) { (A, B, _back) = (B, _back, A); NewEvents.AddRange(B.Events); B.Events.Clear(); _acc = Math.Min(_acc - span, span); }
             _batch = Math.Max(1, (int)MathF.Round(Speed / 3)); int n = _batch; _job = Task.Run(() => { long t = System.Diagnostics.Stopwatch.GetTimestamp(); Drain(); for (int i = 0; i < n; i++) Battle.Step(); _back.Events.Clear(); _back.Take(Battle); StepMs = (float)System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds / n; });
         }
-        else if (Paused && idle && !_q.IsEmpty) _job = _job == null ? null : Task.Run(() => { Drain(); _back.Take(Battle); });
+        else if (Paused && idle && !_q.IsEmpty) _job = Task.Run(() => { Drain(); _back.Take(Battle); });
         Alpha = Math.Clamp(_acc / span, 0, 1);
     }
 }
