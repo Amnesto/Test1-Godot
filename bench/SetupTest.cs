@@ -10,7 +10,7 @@ using Era.Sim;
 namespace Era.Bench;
 
 // 开战前后的规矩：买兵、摆阵和网页版录下来的对不对得上；127 张地图上有没有站不得的地方；胜负。
-// setuptest [gold] [maps] [mixed] [many] [rules] [-v]，不写就全跑：gold 和网页版的记录比；maps 127 张图的名仗；mixed 127 张图上两支随机年代的军队；many 127 张图上 2 对 2、1 对 3、4 对 4、三队、八方混战；rules 占点、胜负、战果
+// setuptest [gold] [maps] [mixed] [many] [rules] [war] [-v]，不写就全跑：gold 和网页版的记录比；maps 127 张图的名仗；mixed 127 张图上两支随机年代的军队；many 127 张图上 2 对 2、1 对 3、4 对 4、三队、八方混战；rules 占点、胜负、战果、给界面的查询；war 用替身打完整场
 public static class SetupTest
 {
     static readonly ParallelOptions P4 = new() { MaxDegreeOfParallelism = 4 }; static int _bad; static void Ok(bool ok, string s) { if (!ok) _bad++; Console.WriteLine((ok ? "  行  " : "  错  ") + s); }
@@ -18,7 +18,7 @@ public static class SetupTest
     public static int Run(string[] a)
     {
         _bad = 0; bool v = a.Contains("-v"); var w = a.Where(s => !s.StartsWith('-')).ToArray(); bool On(string s) => w.Length == 0 || w.Contains(s); var sw = Stopwatch.StartNew();
-        if (On("gold")) Gold(v); if (On("maps")) Maps(v); if (On("mixed")) Mixed(v); if (On("many")) Many(v); if (On("rules")) SetupRules.Run(Ok); Console.WriteLine(_bad == 0 ? $"全部通过，{sw.Elapsed.TotalSeconds:f1} 秒" : $"{_bad} 项没过，{sw.Elapsed.TotalSeconds:f1} 秒"); return _bad == 0 ? 0 : 1;
+        if (On("gold")) Gold(v); if (On("maps")) Maps(v); if (On("mixed")) Mixed(v); if (On("many")) Many(v); if (On("rules")) SetupRules.Run(Ok); if (On("war")) SetupRules.War(Ok); Console.WriteLine(_bad == 0 ? $"全部通过，{sw.Elapsed.TotalSeconds:f1} 秒" : $"{_bad} 项没过，{sw.Elapsed.TotalSeconds:f1} 秒"); return _bad == 0 ? 0 : 1;
     }
 
     // 网页版录数据用的随机数（_stat.js 的 rnd）
@@ -74,7 +74,7 @@ public static class SetupTest
             var F = b.Factions[f]; float q0 = Skirmish.Room(W, Z[f]); room += q0; low = Math.Min(low, q0); if (F.Units.Count(u => db.Kind[u.Kind].Cls == Cls.Gen) != 1) notes.Add($"{what} {F.Name} 的主将不合规矩"); if (F.Name == null || b.Factions.Count(g => g.Name == F.Name) > 1) notes.Add($"{what} {F.Name} 重名，不合规矩"); if (F.Units.Any(u => u.Name == null && db.Kind[u.Kind].Cls != Cls.Gen)) notes.Add($"{what} {F.Name} 有部队没番号，不合规矩");
             foreach (var u in F.Units)
             {
-                if (float.IsNaN(u.X + u.Z + u.Dir)) notes.Add($"{what} {Nm(u)} 位置不合规矩"); if (db.Kind[u.Kind].Cls is not (Cls.Veh or Cls.Air)) men += u.Men; if (Off(u)) continue; un++; All.Add((u, f)); int q = W.Bad(u.X, u.Z, .3f, u.Fort >= 0); if (q != 0) { bad++; notes.Add($"{what} {F.Name} {Nm(u)} 在坏地方（{q}）{u.X:f0},{u.Z:f0}"); } if (u.Fort < 0 && !Skirmish.Inside(F.Zone, u.X, u.Z)) { outs++; notes.Add($"{what} {F.Name} {Nm(u)} 出了布阵区 {u.X:f0},{u.Z:f0}"); }
+                if (float.IsNaN(u.X + u.Z + u.Dir)) notes.Add($"{what} {Nm(u)} 位置不合规矩"); if (db.Kind[u.Kind].Cls is not (Cls.Veh or Cls.Air)) men += u.Men; if (Off(u)) continue; un++; All.Add((u, f)); if (u.Fort < 0 && Skirmish.WhyNot(b, f, F.Units.IndexOf(u), u.X, u.Z, u.Dir) is { } no) notes.Add($"{what} {F.Name} {Nm(u)} 自动摆的地方，界面说不行，不合规矩：{no}"); int q = W.Bad(u.X, u.Z, .3f, u.Fort >= 0); if (q != 0) { bad++; notes.Add($"{what} {F.Name} {Nm(u)} 在坏地方（{q}）{u.X:f0},{u.Z:f0}"); } if (u.Fort < 0 && !Skirmish.Inside(F.Zone, u.X, u.Z)) { outs++; notes.Add($"{what} {F.Name} {Nm(u)} 出了布阵区 {u.X:f0},{u.Z:f0}"); }
                 float tx = two ? 0 : b.Point.Value.x, tz = two ? F.HomeZ > 0 ? -300 : 300 : b.Point.Value.z; if (u.Fort < 0 && db.Kind[u.Kind].Cls != Cls.Air && !W.Nav.Reach(NavC.Foot, u.X, u.Z, tx, tz)) { cut++; notes.Add($"{what} {F.Name} {Nm(u)} 走不到对面 {u.X:f0},{u.Z:f0}"); } var (n, m) = Under(W, u); fn += n; fb += m;
             }
         }

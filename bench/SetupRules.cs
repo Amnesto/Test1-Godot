@@ -34,7 +34,7 @@ static class SetupRules
         {
             string map = t.map; Take(t.n, Opt(map, Rule.Hold, 20, t.a, t.d)); Lines(t.n, Opt(map, Rule.Meet, 20, t.a, t.d), t.lineA, t.lineD); Clock(t.n, Opt(map, Rule.Hold, 1, t.a, t.d), Opt(map, Rule.Meet, 1, t.a, t.d));
         }
-        Take("2 对 2", Opt("高加米拉", Rule.Hold, 20, "ro:rr:a/1", "xd:w2/2", "fr:nap:a/1", "gb:nap/2")); Take("1 攻 3", Opt("利尼", Rule.Hold, 20, "za:c8:a/1", "gb:nap/2", "ro:rr/2", "eg:bz/2")); Pairs(); Five(); Center(); Yard(); Middle(); Tallies(); Quiet();
+        Take("2 对 2", Opt("高加米拉", Rule.Hold, 20, "ro:rr:a/1", "xd:w2/2", "fr:nap:a/1", "gb:nap/2")); Take("1 攻 3", Opt("利尼", Rule.Hold, 20, "za:c8:a/1", "gb:nap/2", "ro:rr/2", "eg:bz/2")); Pairs(); Five(); Center(); Yard(); Middle(); Tallies(); Quiet(); Asks();
     }
 
     // 攻方占点：20 秒占下，守 60 秒赢；守方回来就停表；守方夺回去清零。几家一队的，各家的人合在一起算
@@ -104,4 +104,45 @@ static class SetupRules
     }
     // 没有主将的试验场不判胜负
     static void Quiet() { var s = new BattleSetup { MapFile = Skirmish.Maps[0].Path }; for (int i = 0; i < 2; i++) { s.Factions.Add(new FactionSetup { Nation = i == 0 ? "fr" : "gb", Era = "nap" }); s.Factions[i].Units.Add(new UnitSetup { Kind = "fr_line", Men = 40, X = 0, Z = i == 0 ? 400 : -400 }); } var b = new Battle(s) { Serial = true }; Kill(b, b.Units[0], 40, 1); Run(b, 2); Ok(!b.Over && b.Fac[0].Str == 0, "没有主将的单挑场子不判胜负"); }
+
+    // 给界面的查询：每个年代、国家、方子买出来的都合规矩；手摆时哪些地方不行
+    static void Asks()
+    {
+        int n = 0, bad = 0, eras = 0; foreach (var e in Skirmish.Eras) { eras++; foreach (var a in Skirmish.Nations(e.Key)) foreach (var p in Skirmish.Presets(a.Key)) { var x = Skirmish.Eras[(eras * 7 + n) % Skirmish.Eras.Length]; var o = new Skirmish.Options { Map = Skirmish.Maps[n % 127] }; o.Sides.Add(new Skirmish.Side { Nation = a.Key, Era = e.Key, Preset = p.key }); o.Sides.Add(new Skirmish.Side { Nation = Skirmish.DefaultPair(x.Key).b, Era = x.Key }); o.Sides.Add(new Skirmish.Side { Nation = Skirmish.DefaultPair(e.Key).a, Era = e.Key }); var s = o.Sides[0]; s.Army = Skirmish.Fill(s, o.Sides, (uint)n); n++; if (Skirmish.WrongArmy(s, o.Sides) is { } w) { bad++; Console.WriteLine($"   {e.Key} {a.Key} {p.key}：{w}"); } } }
+        Ok(bad == 0 && eras == 18 && Skirmish.Maps.All(m => Skirmish.Battles(m).Any()), $"{eras} 个年代、每国每个方子，对手有同年代也有别的年代，共买 {n} 支军队，不合规矩的 {bad} 支；每张图都有名仗");
+        var q = Opt("奇佩瓦", Rule.Meet, 20, "fr:nap", "xd:w2", "gb:nap", "ro:rr"); var b = Skirmish.Build(q); var W = Skirmish.Field.Of(b.MapFile); var F = b.Factions[0]; int k = F.Units.FindIndex(u => GameDb.Get.Kind[u.Kind].Cls == Cls.Inf), k2 = F.Units.FindIndex(k + 1, u => GameDb.Get.Kind[u.Kind].Cls == Cls.Inf); var r = new SortedDictionary<string, int>(); int free = 0; void Ask(float x, float z) { var w = Skirmish.WhyNot(b, 0, k, x, z); if (w == null) free++; else { w = w.StartsWith('和') ? "和别的部队挤在一起" : w; r[w] = r.GetValueOrDefault(w) + 1; } }
+        for (float x = -600; x <= 600; x += 8) for (float z = -600; z <= 600; z += 8) Ask(x, z); bool own = Skirmish.WhyNot(b, 0, k, F.Units[k].X, F.Units[k].Z, F.Units[k].Dir) == null, on = Skirmish.WhyNot(b, 0, k, F.Units[k2].X, F.Units[k2].Z)?.StartsWith('和') == true, far = Skirmish.WhyNot(b, 0, k, b.Factions[1].Units[1].X, b.Factions[1].Units[1].Z) == "出了布阵区"; Ok(own && on && far && free > 50 && r.ContainsKey("水太深"), $"手摆一个营：原地可以 {own}，压着友军 {on}，摆到敌人那边 {far}；全图 {free} 处能摆，不能摆的：{string.Join("，", r.Select(p => $"{p.Key} {p.Value}"))}");
+        q = Opt("瓦格拉姆", Rule.Meet, 20, "ji:ia", "gk:gp", "ro:rr", "fr:nap", "cu:ia", "pe:gp", "ca:rr", "xd:w2"); int Heads(BattleSetup s, int f) => s.Factions[f].Units.Sum(u => u.Men); int All(BattleSetup s) => s.Factions.SelectMany(x => x.Units).Where(u => GameDb.Get.Kind[u.Kind].Cls is not (Cls.Veh or Cls.Air)).Sum(u => u.Men); foreach (var s in q.Sides) { s.Funds = 10000; s.Size = 1; } var small = Skirmish.Build(q); foreach (var s in q.Sides) s.Size = 3; var big = Skirmish.Build(q); int want = q.Sides.Sum(s => Skirmish.MenOf(big.Factions[q.Sides.IndexOf(s)].Units.Where(u => GameDb.Get.Kind[u.Kind].Cls != Cls.Gen).GroupBy(u => u.Kind).ToDictionary(g => g.Key, g => g.Count()), s.Size)); Ok(want > 13000 && All(big) <= 12100 && All(big) > 10500 && Heads(big, 7) == Heads(small, 7), $"八方各 10000、编队放大三倍，本该 {want} 人，压到 {All(big)} 人，近现代那一家还是 {Heads(big, 7)} 人");
+        Skirmish.Side S(int t) => new() { Nation = "fr", Era = "nap", Team = t }; bool thrown = false; try { var o = new Skirmish.Options { Map = Skirmish.Maps[0] }; o.Sides.Add(S(1)); o.Sides.Add(S(1)); Skirmish.Zones(o); } catch (ArgumentException) { thrown = true; } var one = Skirmish.WrongSides([S(-1)]); var nine = Skirmish.WrongSides(Enumerable.Range(0, 9).Select(_ => S(-1)).ToArray()); var same = Skirmish.WrongSides([S(1), S(1)]); Ok(one != null && nine != null && same != null && thrown && Skirmish.WrongSides([S(-1), S(-1)]) == null, $"分队不对时说得出原因：{one}；{nine}；{same}");
+    }
+
+    // 替身：朝最近的敌人走，60 米内按人数互相扣人，掉一成人掉一截士气，士气没了就溃散、跑回自家边上。只用来把整场仗走完，数字没有意义
+    sealed class Dummy(Battle b, Unit u) : Brain(b, u)
+    {
+        public override void Deploy() { int w = Math.Max(1, (int)MathF.Ceiling(MathF.Sqrt(U.N0 * 3))); for (int i = 0; i < U.N0; i++) U.Spot((i % w - (w - 1) / 2f) * .9f, -(i / w) * 1.2f, out B.M.X[U.O + i], out B.M.Z[U.O + i]); }
+        public override bool Cmd(in Order o) => true;
+        void Step(float x, float z, float v) { float dx = x - U.X, dz = z - U.Z, d = MathF.Max(.01f, M0.Hyp(dx, dz)), s = MathF.Min(v * C.DT, d) / d; Go(B, U, Math.Clamp(U.X + dx * s, -590, 590), Math.Clamp(U.Z + dz * s, -590, 590)); }
+        public override void Think()
+        {
+            var f = B.Fac[U.Fac]; if (U.State == UState.Rout) { Step(f.HomeX, f.HomeZ, 7); if (MathF.Max(MathF.Abs(U.X), MathF.Abs(U.Z)) > 575) U.State = UState.Gone; return; } if (U.State != UState.Ok || U.Cls is Cls.Gen or Cls.Air) return; if (U.Morale <= 0) { U.State = UState.Rout; return; }
+            Unit q = null; float bd = 1e9f; foreach (var v in B.Units) if (B.Foe(U, v) && v.State == UState.Ok && v.N > 0 && v.Cls is not (Cls.Gen or Cls.Air) && M0.Hyp(v.X - U.X, v.Z - U.Z) is var d && d < bd) { bd = d; q = v; } if (q == null) return; if (bd > 55) Step(q.X, q.Z, 9); if (bd > 60 || (B.Tick + U.Id) % 10 != 0) return;
+            var r = B.Rng(U.Id, Use.Misc); int n = Math.Min(q.N, 1 + (int)(q.N0 * (.03f + .05f * r.F()))); if (q.Veh != null) { if (r.P(.12f)) { q.Veh.Dead = true; Kill(B, q, q.N, U.Id); } } else { Kill(B, q, n, U.Id); q.Morale -= 9; }
+        }
+    }
+    static Battle Play(Skirmish.Options o, bool serial, List<Ev> E, out long hash)
+    {
+        var b = new Battle(Skirmish.Build(o)) { Serial = serial }; b.Systems.Clear(); foreach (var f in b.Fac) f.Cmd = null; foreach (var u in b.Units) { u.Brain = new Dummy(b, u); u.Brain.Deploy(); } b.Events.Clear(); long h = 17; while (!b.Over && b.T < b.Setup.TimeLimit + 2) { b.Step(); foreach (var e in b.Events) if (e.T is EvT.Goal or EvT.Capture or EvT.SideOut or EvT.Over or EvT.Msg) { E.Add(e); h = h * 31 + e.A * 7 + (int)e.T + BitConverter.SingleToInt32Bits(e.Time); } b.Events.Clear(); if (b.Tick % 100 == 0) foreach (var f in b.Fac) h = h * 31 + BitConverter.SingleToInt32Bits(f.Str); } hash = h; return b;
+    }
+    // 整场打完：几方几队、有古有今，结局、名次、战报都说得通；单线程和多线程一样；每秒判一次胜负不产生垃圾
+    public static void War(Action<bool, string> ok)
+    {
+        Ok = ok; (string n, string map, Rule r, string[] s)[] T = [("1 对 1", "马拉松", Rule.Meet, ["gk:gp", "xd:w2"]), ("2 对 2 攻守", "鄢陵", Rule.Hold, ["fr:nap:a/1", "za:c8/2", "ro:rr:a/1", "eg:bz/2"]), ("五队六家", "利尼", Rule.Meet, ["fr:nap/1", "ro:rr", "gb:nap/1", "xd:w2", "eg:bz", "za:c8"]), ("八方混战", "莱比锡", Rule.Meet, ["fr:nap", "ro:rr", "gb:nap", "xd:w2", "eg:bz", "za:c8", "sw:tyw", "wb:ww"])];
+        foreach (var t in T)
+        {
+            var E = new List<Ev>(); var b = Play(Opt(t.map, t.r, 8, t.s), true, E, out long h1); var b2 = Play(Opt(t.map, t.r, 8, t.s), false, [], out long h2); var R = b.Report(); int win = b.Winner < 0 ? -1 : b.Fac[b.Winner].Team; var pl = R.Teams.Select(q => q.Place).ToArray(); bool rank = pl[0] == 1 && pl.All(p => p >= 1 && p <= b.Teams) && pl.SequenceEqual(pl.OrderBy(p => p)) && R.Teams.All(q => pl.Count(p => p < q.Place) == q.Place - 1), who = win < 0 ? pl.Count(p => p == 1) > 1 : R.Teams[0].Team == win && pl.Count(p => p == 1) == 1 && !b.Fac[b.Winner].Out;
+            bool late = true; for (int i = 1; i < R.Teams.Length; i++) { float Last(TeamReport q) => q.Sides.Any(s => s.OutAt < 0) ? 1e6f : q.Sides.Max(s => s.OutAt); if (R.Teams[i - 1].Team != win && Last(R.Teams[i - 1]) < Last(R.Teams[i])) late = false; } int over = E.Count(e => e.T == EvT.Over), so = E.Count(e => e.T == EvT.SideOut), outs = R.Sides.Count(s => s.OutAt >= 0); bool books = R.Sides.Sum(s => s.Kills + s.Own) == R.Sides.Sum(s => s.Lost), flee = b.Fac.Where(f => f.Out && f.Team != win && b.T - b.OutAt(f.I) > 3).All(f => f.Units.All(u => u.State != UState.Ok || u.Cls is Cls.Veh or Cls.Air or Cls.Gen));
+            Ok(b.Over && rank && who && late && over == 1 && (b.Fac.Count == 2 || so >= outs) && books && flee && h1 == h2 && b.T == b2.T, $"{t.n}：第 {b.T:f0} 秒结束，{b.Why}；{string.Join("，", R.Teams.Select(q => $"{q.Place} {q.Name} {q.Str * 100:f0}%{(q.Sides.All(s => s.OutAt >= 0) ? $"（{q.Sides.Max(s => s.OutAt):f0} 秒垮）" : "")}"))}；单线程、多线程一样 {h1 == h2}{(rank && who && late && books && flee ? "" : $" 名次 {rank} 赢家 {who} 先后 {late} 账 {books} 溃散 {flee} {over} {so}/{outs}")}");
+        }
+        var c = Make(Opt("利尼", Rule.Meet, 20, "fr:nap", "ro:rr", "gb:nap", "xd:w2", "eg:bz", "za:c8", "sw:tyw", "wb:ww")); Run(c, 5); long judge = 0, rest = 0; double ms = 0; for (int i = 0; i < 400; i++) { var sw = System.Diagnostics.Stopwatch.StartNew(); long m = GC.GetAllocatedBytesForCurrentThread(); c.Step(); m = GC.GetAllocatedBytesForCurrentThread() - m; c.Events.Clear(); if (c.Tick % C.HZ == 0) { judge += m; ms += sw.Elapsed.TotalMilliseconds; } else if (c.Tick % 10 == 0) { rest += m; ms -= sw.Elapsed.TotalMilliseconds; } } Ok(judge - rest < 400, $"八方、{c.Units.Count} 支部队：判胜负每次多分配 {(judge - rest) / 20.0:f0} 字节，多花 {ms / 20:f2} 毫秒");
+    }
 }

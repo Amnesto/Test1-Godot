@@ -58,8 +58,8 @@ public sealed partial class Battle
     {
         foreach (var u in f.Units)
         {
-            if (u.State == UState.Gone) continue; if (u.State == UState.Wait) { u.State = UState.Gone; continue; } u.Morale = MathF.Min(u.Morale, -20); if (u.Cls != Cls.Veh && u.Cls != Cls.Air || u.State != UState.Ok) continue; float e = MathF.Max(MathF.Abs(u.X), MathF.Abs(u.Z));
-            if (u.Cls == Cls.Veh && e > 572) { u.State = UState.Gone; for (int i = u.O; i < u.O + u.N0; i++) if (M.Alive[i] != 0) M.Set(i, Do.Off, T); } else if ((Tick / C.HZ + u.Id) % 12 == 0 || _out[f.I] == T) Cmd(u, u.Cls == Cls.Air ? Order.Of(Ord.Home) : Order.Move(Math.Clamp(f.HomeX, -580, 580), Math.Clamp(f.HomeZ, -580, 580), true));
+            if (u.State == UState.Gone) continue; if (u.State == UState.Wait) { u.State = UState.Gone; continue; } u.Morale = MathF.Min(u.Morale, -20); if (u.Cls != Cls.Veh && u.Cls != Cls.Air || u.State != UState.Ok) continue; float hx = Math.Clamp(f.HomeX, -580, 580), hz = Math.Clamp(f.HomeZ, -580, 580);
+            if (u.Cls == Cls.Veh && (MathF.Max(MathF.Abs(u.X), MathF.Abs(u.Z)) > 572 || M0.Hyp(u.X - hx, u.Z - hz) < 30)) { u.State = UState.Gone; for (int i = u.O; i < u.O + u.N0; i++) if (M.Alive[i] != 0) M.Set(i, Do.Off, T); } else if ((Tick / C.HZ + u.Id) % 12 == 0 || _out[f.I] == T) Cmd(u, u.Cls == Cls.Air ? Order.Of(Ord.Home) : Order.Move(hx, hz, true));
         }
     }
 
