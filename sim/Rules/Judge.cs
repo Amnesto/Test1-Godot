@@ -1,28 +1,67 @@
 using System;
+using System.Collections.Generic;
 
 namespace Era.Sim;
 
-// 胜负，每秒判一次。战斗力 = 现在的价值 ÷ 自己开战时的价值；低于自己年代的底线就垮（1914 年以前三成四，以后三成），古今对打不用比价钱
+// 胜负，每秒判一次。战斗力 = 现在的价值 ÷ 自己开战时的价值；低于自己年代的底线就垮（1914 年以前三成四，以后三成），古今对打不用比价钱。
+// 一队的战斗力是各家的平均。哪家垮了哪家退出，剩下的部队溃散；只剩一队就结束。两家对打时和网页版的规矩一模一样
 public sealed partial class Battle
 {
     public string Why; public bool Drill;                                                       // Why：为什么分出了胜负。Drill：演练，只算战斗力，不判胜负
     public float Line(Faction f) => f.Era.Modern ? .30f : .34f;                                  // 垮掉的底线
-    bool? _real; bool Real { get { if (_real == null) { bool a = false, b = false; foreach (var u in Units) if (u.Cls == Cls.Gen) { if (u.Fac == 0) a = true; else b = true; } _real = Fac.Count == 2 && a && b; } return _real.Value; } } // 正式的仗两边都有主将；没有主将的是试枪、单挑的场子
+    bool? _real; bool Real { get { if (_real == null) { bool all = Teams > 1; foreach (var f in Fac) { bool g = false; foreach (var u in f.Units) g |= u.Cls == Cls.Gen; all &= g; } _real = all; } return _real.Value; } } // 正式的仗各家都有主将；没有主将的是试枪、单挑的场子
+    float[] _out; int[] _place; public float OutAt(int fac) => _out?[fac] ?? -1;                   // 几秒垮的，还没垮 −1
+    public int PlaceOf(int fac) => _place?[fac] ?? 0;                                             // 名次，1 最好；同队同名次，打平并列第一；还没定 0
+    public float TeamStr(int team) { float s = 0; int n = 0; foreach (var f in Fac) if (f.Team == team) { s += f.Str; n++; } return n > 0 ? s / n : 0; }
+    bool Lost(int team) { foreach (var f in Fac) if (f.Team == team && !f.Out) return false; return true; }
+    int Left() { int n = 0; foreach (var f in Fac) if (First(f) && !Lost(f.Team)) n++; return n; }
 
     partial void JudgeX()
     {
-        foreach (var f in Fac) f.Str = Share(f); StepStats(); if (Over || Fac.Count != 2) return; StepGoals(); if (Drill || !Real) return;
-        var A = Fac[0]; var B = Fac[1]; float a = A.Str, b = B.Str, la = Line(A), lb = Line(B); bool nw = AllNew; int def = Defender; string N(int i) => Fac[i].Name; bool New(int i) => Fac[i].Era.Modern;
-        if (a < la && b < lb) { float d = la == lb ? a - b : (a / la - b / lb) * .32f; int w = MathF.Abs(d) < .02f ? -1 : d > 0 ? 0 : 1; End(w, w < 0 ? nw ? "两边都打光了，谁也没能留在阵地上" : "两军都打光了，谁也没能留在战场上" : $"{N(w)}付出惨重代价，守住了{(New(w) ? "阵地" : "战场")}"); }
-        else if (a < la || b < lb) { int l = a < la ? 0 : 1; End(1 - l, N(l) + (New(l) ? "撑不住了，全线后撤" : "士气崩溃，全线后撤")); }
-        else if (def >= 0 && Goals[0].Hold >= HoldTime) End(1 - def, $"{N(1 - def)}夺下并守住了{Goals[0].Name}");
+        foreach (var f in Fac) f.Str = Share(f); StepStats(); if (Over || Teams < 2) return; StepGoals(); if (Drill || !Real) return; if (_out == null) { _out = new float[Fac.Count]; Array.Fill(_out, -1); _place = new int[Fac.Count]; }
+        Faction down = null; int n = 0; foreach (var f in Fac) if (!f.Out && f.Str < Line(f)) { f.Out = true; _out[f.I] = T; n++; down ??= f; }
+        if (n > 0)
+        {
+            int left = Left(); if (Fac.Count > 2) foreach (var f in Fac) if (_out[f.I] == T) { if (left > 1 && Lost(f.Team)) foreach (var g in Fac) if (g.Team == f.Team) _place[g.I] = left + 1; string s = f.Name + Fall(f); Say(new Ev { T = EvT.SideOut, A = f.I, B = _place[f.I], F = f.Str, Fac = f.I, S = s }); if (left > 1) Say(new Ev { T = EvT.Msg, S = s, Fac = 255, A = -1 }); } if (left < 2) { Finish(left, down); return; }
+        }
+        foreach (var f in Fac) if (f.Out) Fold(f); var P = Goals.Count > 0 && Goals[0].K == GoalK.Point ? Goals[0] : null; int def = DefTeam;
+        if (P != null && P.Owner >= 0 && Fac[P.Owner].Team != def && !Lost(Fac[P.Owner].Team) && P.Hold >= HoldTime) { int t = Fac[P.Owner].Team; End(t, Brawl ? $"{TeamName(t)}占住{P.Name}一分半钟" : $"{TeamName(t)}夺下并守住了{P.Name}"); }
         else if (Tick >= Setup.TimeLimit * C.HZ)                                                 // 数刻数，T 一路累加有零头
         {
-            string t = New(0) || New(1) ? "时间到" : "时限已到"; if (def >= 0) { End(def, (New(def) ? "时间到，" : "") + $"{N(def)}守住了{Goals[0].Name}"); return; }
-            float d = a - b; int w = MathF.Abs(d) < (nw ? .04f : .05f) ? -1 : d > 0 ? 0 : 1; End(w, w < 0 ? nw ? "打到天黑，谁也没推动谁" : "天色将晚，两军各自收兵" : $"{t}，{N(w)}剩下的兵力更多");
+            if (def >= 0) { End(def, (OldIn(def) ? "" : "时间到，") + $"{TeamName(def)}守住了{P.Name}"); return; }
+            float a = -1, b = -1; int w = -1; foreach (var f in Fac) if (First(f) && !Lost(f.Team)) { float s = TeamStr(f.Team); if (s > a) { b = a; a = s; w = f.Team; } else if (s > b) b = s; } bool tie = a - b < (AllNew ? .04f : .05f);
+            End(tie ? -1 : w, tie ? AllNew ? Brawl ? "打到天黑，谁也没压倒谁" : "打到天黑，谁也没推动谁" : Brawl ? "天色将晚，各家各自收兵" : "天色将晚，两军各自收兵" : $"{(AnyNew ? "时间到" : "时限已到")}，{TeamName(w)}剩下的兵力{(Brawl ? "最多" : "更多")}", AllNew ? .04f : .05f);
         }
     }
-    void End(int win, string why) { Over = true; Winner = win; Why = why; if (win >= 0) Fac[1 - win].Out = true; Say(new Ev { T = EvT.Over, A = win, S = why, Fac = 255 }); }
+    bool AnyNew => Mixed || AllNew; static string Fall(Faction f) => f.Era.Modern ? "撑不住了，全线后撤" : "士气崩溃，全线后撤";
+    // 垮到只剩一队，或者最后几队同一秒一起垮：一起垮的比谁离底线远，差不多就平
+    void Finish(int left, Faction down)
+    {
+        if (left == 1) { foreach (var f in Fac) if (!Lost(f.Team)) { End(f.Team, down.Name + Fall(down) + (Brawl ? $"，只剩{TeamName(f.Team)}还站得住" : "")); return; } }
+        bool one = true; foreach (var f in Fac) one &= Line(f) == Line(Fac[0]); float a = -1, b = -1; int w = -1; foreach (var f in Fac)
+        {
+            if (!First(f)) continue; float s = 0; int n = 0; bool now = false; foreach (var g in Fac) if (g.Team == f.Team) { s += g.Str / (one ? 1 : Line(g) / .32f); n++; now |= _out[g.I] == T; } if (!now) continue; s /= n; if (s > a) { b = a; a = s; w = f.Team; } else if (s > b) b = s;
+        }
+        if (a - b < .02f) End(-1, Brawl ? "几家都打光了，谁也没能留在战场上" : AllNew ? "两边都打光了，谁也没能留在阵地上" : "两军都打光了，谁也没能留在战场上", .02f); else End(w, $"{TeamName(w)}付出惨重代价，守住了{(OldIn(w) ? "战场" : "阵地")}");
+    }
+    // win 是赢的那一队，−1 打平；tie：打平时战斗力差多少以内算并列第一
+    void End(int win, string why, float tie = 0)
+    {
+        Over = true; Why = why; Winner = -1; if (win >= 0) foreach (var f in Fac) if (f.Team == win && _out[f.I] == T) { f.Out = false; _out[f.I] = -1; } if (win >= 0) foreach (var f in Fac) if (f.Team == win && (Winner < 0 || Out(Fac[Winner]) && !Out(f) || Out(Fac[Winner]) == Out(f) && f.Str > Fac[Winner].Str)) Winner = f.I; bool Out(Faction f) => _out[f.I] >= 0;
+        // 名次：赢的在前，其次还没垮的看剩多少，垮了的看谁撑得久
+        float best = 0; foreach (var f in Fac) if (!Lost(f.Team)) best = MathF.Max(best, TeamStr(f.Team)); float Since(int t) { if (!Lost(t)) return 1e6f; float m = -1; foreach (var f in Fac) if (f.Team == t) m = MathF.Max(m, _out[f.I]); return m; }
+        bool Ahead(int a, int b) { if (a == win || b == win) return a == win && b != win; float p = Since(a), q = Since(b), x = TeamStr(a), y = TeamStr(b); if (win < 0 && Tied(a) && Tied(b)) return false; return p != q ? p > q : x != y ? x > y : a < b; } bool Tied(int t) => best > 0 ? !Lost(t) && best - TeamStr(t) < tie : Since(t) == T;
+        foreach (var f in Fac) { int k = 1; foreach (var g in Fac) if (First(g) && g.Team != f.Team && Ahead(g.Team, f.Team)) k++; _place[f.I] = k; } if (win >= 0) foreach (var f in Fac) if (f.Team != win) f.Out = true; Say(new Ev { T = EvT.Over, A = Winner, S = why, Fac = 255 });
+    }
+    // 垮了的一家：步兵、骑兵、炮组的士气压到底，由各自的脑子溃散，也不再集合；车开回自家边上，出了战场就算走了；飞机返航
+    void Fold(Faction f)
+    {
+        foreach (var u in f.Units)
+        {
+            if (u.State == UState.Gone) continue; if (u.State == UState.Wait) { u.State = UState.Gone; continue; } u.Morale = MathF.Min(u.Morale, -20); if (u.Cls != Cls.Veh && u.Cls != Cls.Air || u.State != UState.Ok) continue; float e = MathF.Max(MathF.Abs(u.X), MathF.Abs(u.Z));
+            if (u.Cls == Cls.Veh && e > 572) { u.State = UState.Gone; for (int i = u.O; i < u.O + u.N0; i++) if (M.Alive[i] != 0) M.Set(i, Do.Off, T); } else if ((Tick / C.HZ + u.Id) % 12 == 0 || _out[f.I] == T) Cmd(u, u.Cls == Cls.Air ? Order.Of(Ord.Home) : Order.Move(Math.Clamp(f.HomeX, -580, 580), Math.Clamp(f.HomeZ, -580, 580), true));
+        }
+    }
 
     // 还剩几成。只有飞机、只有主将这类没有价值可算的军队，按剩下的人和飞机算
     float Share(Faction f)
