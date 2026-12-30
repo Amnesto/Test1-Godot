@@ -146,10 +146,28 @@ public static class VehTest
     // ---------- 各种年代的对手：下进攻命令，看它停在多远、放倒多少 ----------
     static void Foes()
     {
-        var db = GameDb.Get; Kind K(Func<Kind, bool> f, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(f))] string s = null) => db.Kinds.FirstOrDefault(f) ?? throw new KeyNotFoundException("没有这样的兵种：" + s); (string n, string k, int men)[] foe = [("步兵方阵", K(k => !k.Modern && k.Cls == Cls.Inf).Id, 400), ("骑兵", K(k => !k.Modern && k.Cls == Cls.Cav && k.Big == BigK.No).Id, 120), ("象", K(k => k.Big == BigK.Elephant).Id, 0), ("战车", K(k => k.Big == BigK.Chariot).Id, 0), ("滑膛炮", K(k => !k.Modern && k.Cls == Cls.Art).Id, 0), ("机枪组", K(k => k.Modern && k.Mg).Id, 0), ("反坦克炮", K(k => k.Modern && k.Cls == Cls.Art && !k.Mg && !k.Mo).Id, 0), ("步兵班", K(k => k.Modern && k.Cls == Cls.Inf && k.Gen == Gen.Ww2 && k.Men is > 7 and < 13).Id, 0), ("坦克", Of("t26"), 0)];
+        var db = GameDb.Get; Kind K(Func<Kind, bool> f, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(f))] string s = null) => db.Kinds.FirstOrDefault(f) ?? throw new KeyNotFoundException("没有这样的兵种：" + s); (string n, string k, int men)[] foe = [("步兵方阵", K(k => !k.Modern && k.Cls == Cls.Inf).Id, 400), ("骑兵", K(k => !k.Modern && k.Cls == Cls.Cav && k.Big == BigK.No).Id, 120), ("象", K(k => k.Big == BigK.Elephant).Id, 0), ("战车", K(k => k.Big == BigK.Chariot).Id, 0), ("滑膛炮", K(k => !k.Modern && k.Cls == Cls.Art).Id, 0), ("机枪组", K(k => k.Modern && k.Mg).Id, 0), ("野炮", K(k => k.Modern && k.Cls == Cls.Art && !k.Mg && !k.Mo).Id, 0), ("步兵班", K(k => k.Modern && k.Cls == Cls.Inf && k.Gen == Gen.Ww2 && k.Men is > 7 and < 13).Id, 0), ("坦克", Of("t26"), 0)];
         string[] vs = [.. Have(["tig", "m1", "p178", "mk5", "m113", "su76"])]; var o = new string[vs.Length * foe.Length]; var ok = new bool[o.Length]; Parallel.For(0, o.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
         {
-            string v = vs[i / foe.Length]; var (n, e, men) = foe[i % foe.Length]; var b = Mk(Desert, 17, new Who(Of(v), 0, OX, OZ - 300, 0), new Who(e, 1, OX, OZ + 200, C.PI, men, Form.Line)); var u = b.Units[0]; var q = b.Units[1]; float d0 = -1, first = -1; int n0 = q.N0; b.Cmd(u, Order.Attack(1, false, false)); Steps(b, 150, () => { if (first < 0 && u.ShotT > 0) { first = b.T; d0 = M0.Hyp(u.X - q.X, u.Z - q.Z); } }, () => !q.Here || !u.Here); int lost = q.Veh != null ? q.Veh.Dead ? 1 : 0 : n0 - q.N; ok[i] = first > 0 && (lost > 0 || q.Veh != null) || q.Veh != null && !u.Here; o[i] = $"{Name(v)} 打{n}（{db.Kind[e].Label} {n0}）：{(first < 0 ? "没来得及开火，" : $"{first:0} 秒开火，相距 {d0:0} 米，")}{b.T:0} 秒放倒 {lost}，最后相距 {M0.Hyp(u.X - q.X, u.Z - q.Z):0} 米{(u.Here ? "" : "，自己先被打掉了")}";
+            string v = vs[i / foe.Length]; var (n, e, men) = foe[i % foe.Length];
+            Battle Pair() => Mk(Desert, 17, new Who(Of(v), 0, OX, OZ - 300, 0), new Who(e, 1, OX, OZ + 200, C.PI, men, Form.Line));
+            var b = Pair(); var u = b.Units[0]; var q = b.Units[1]; float d0 = -1, first = -1; int n0 = q.N0;
+            bool accepted = b.Cmd(u, Order.Attack(1, false, false));
+            Steps(b, 150, () => { if (first < 0 && u.ShotT > 0) { first = b.T; d0 = M0.Hyp(u.X - q.X, u.Z - q.Z); } }, () => !q.Here || !u.Here);
+            int lost = q.Veh != null ? q.Veh.Dead ? 1 : 0 : n0 - q.N;
+            ok[i] = accepted && (first > 0 && (lost > 0 || q.Veh != null) || q.Veh != null && !u.Here);
+            o[i] = $"{Name(v)} 打{n}（{db.Kind[e].Label} {n0}）：{(first < 0 ? "没来得及开火，" : $"{first:0} 秒开火，相距 {d0:0} 米，")}{b.T:0} 秒放倒 {lost}，最后相距 {M0.Hyp(u.X - q.X, u.Z - q.Z):0} 米{(u.Here ? "" : "，自己先被打掉了")}";
+            if (q.K.Modern && q.Cls == Cls.Art && !q.K.Mg)
+            {
+                // 野炮可以在炮手受伤前击毁车辆。对射时仍要开火，另用同一种子、同一距离的停火炮组核对杀伤。
+                var test = Pair(); var car = test.Units[0]; var gun = test.Units[1];
+                gun.Will = false;
+                bool ordered = test.Cmd(car, Order.Attack(1, false, false));
+                Steps(test, 150, stop: () => gun.N < n0 || !car.Here);
+                ok[i] = accepted && first > 0 && (lost > 0 || u.Veh.Dead && q.ShotT > 0) &&
+                    ordered && car.ShotT > 0 && gun.ShotT <= 0 && gun.N < n0;
+                o[i] += $"。对照组野炮停火，第 {test.T:f1} 秒炮手损失 {n0 - gun.N} 人";
+            }
         }); for (int i = 0; i < o.Length; i++) Ok(ok[i], o[i]);
     }
     // 找两块互相看得见、相距 d 米的平地
