@@ -65,7 +65,7 @@ public sealed partial class FormBrain : Brain
         var s = Spec(); bool lodge = false; if (U.Cls == Cls.Inf) { if (s.Fort >= 0 && s.Fort < B.L.D.Forts.Length) { Fort = s.Fort; lodge = true; } else if (U.Form == Form.Garrison && (Fort = Rooms.YardAt(B.L, U.X, U.Z, 6)) >= 0) lodge = true; }
         U.Form = lodge ? Form.Garrison : Legal(U.Form) ? U.Form : Form.Line; if (!lodge) { B.Nav.Snap(Cl, ref U.X, ref U.Z); }
         U.Files = DefFiles(U.Form); _path = null; _sqz = null; Layout(); if (!lodge) { Ground(); Fit(); }
-        for (int i = 0; i < U.N0; i++) { F[i].S = (short)i; ref var p = ref S[Math.Min(i, SN - 1)]; U.Spot(p.A, p.B, out float x, out float z); int m = U.O + i; B.M.X[m] = x; B.M.Z[m] = z; B.M.Dir[m] = M0.Wrap(U.Dir + p.Ang); if (U.Horse) B.M.Mnt[m] = Mount.Horse; }
+        for (int i = 0; i < U.N0; i++) { F[i].S = (short)i; ref var p = ref S[Math.Min(i, SN - 1)]; U.Spot(p.A, p.B, out float x, out float z); int m = U.O + i; B.M.X[m] = x; B.M.Z[m] = z; B.M.Dir[m] = M0.Wrap(U.Dir + p.Ang); if (U.Horse) B.M.Mnt[m] = Mount.Horse; if (!lodge) B.Bodies.DeployTrunks(m); }
         if (Fort >= 0) FortIn(); U.Want = U.Dir; U.Still = 9; _lx = U.X; _lz = U.Z; _ld = U.Dir; if (s.House >= 0 && U.Cls == Cls.Inf) Lodge(s.House, true);
     }
     UnitSetup Spec() { var f = B.Fac[U.Fac].Units; for (int i = 0; i < f.Count; i++) if (f[i] == U) return B.Setup.Factions[U.Fac].Units[i]; return new UnitSetup(); }

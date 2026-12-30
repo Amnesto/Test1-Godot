@@ -36,16 +36,35 @@ public sealed partial class Bodies
         }
         return moved;
     }
+    // 阵位落在林外孤树或树心时，首帧就按 Keep 的半径让开。不执行走动、挤压或撞击。
+    internal void DeployTrunks(int man)
+    {
+        var m = B.M;
+        float r = m.Mnt[man] switch { Mount.Horse => .75f, Mount.Elephant => 1.7f, Mount.Chariot => 1.9f, _ => .36f };
+        float x = m.X[man], z = m.Z[man];
+        for (int k = 0; k < 4; k++)
+        {
+            if (!Trunks(man, x, z, ref x, ref z, .75f * r)) break;
+            if (!B.Nav.Stand(x, z, r)) break;
+            m.X[man] = x; m.Z[man] = z;
+        }
+    }
+    bool Trunks(int man, float px, float pz, ref float x, ref float z, float e)
+    {
+        var L = B.L; var D = L.D; bool moved = false; float g = e + .45f; int i0 = Cl((x - g + 700) / 4), i1 = Cl((x + g + 700) / 4), j0 = Cl((z - g + 700) / 4), j1 = Cl((z + g + 700) / 4); // 最粗的树干半径 .42
+        for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) for (int k = D.TrunkHead[j * LandData.NN + i]; k >= 0; k = D.TrunkNext[k]) if (!L.Down(k)) moved |= Disc(man, px, pz, ref x, ref z, D.Trunk[k * 3], D.Trunk[k * 3 + 1], D.Trunk[k * 3 + 2] + e);
+        return moved;
+    }
     // 树干和石头：圆。正对着撞上去的往旁边滑一点，免得顶在那儿不动
     bool Round(int man, float px, float pz, ref float x, ref float z, float r)
     {
-        var L = B.L; var D = L.D; bool moved = false; float e = .75f * r, g = e + .45f; int i0 = Cl((x - g + 700) / 4), i1 = Cl((x + g + 700) / 4), j0 = Cl((z - g + 700) / 4), j1 = Cl((z + g + 700) / 4); // 最粗的树干半径 .42
-        for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) for (int k = D.TrunkHead[j * LandData.NN + i]; k >= 0; k = D.TrunkNext[k]) if (!L.Down(k)) moved |= Disc(man, px, pz, ref x, ref z, D.Trunk[k * 3], D.Trunk[k * 3 + 1], D.Trunk[k * 3 + 2] + e);
+        var D = B.L.D; float e = .75f * r; bool moved = Trunks(man, px, pz, ref x, ref z, e);
         int c = LandData.Cell(x, z); if (c >= 0) for (int k = _rkHead[c]; k >= 0; k = _rkNext[k]) { var q = D.Rocks[_rkId[k]]; moved |= Disc(man, px, pz, ref x, ref z, q.X, q.Z, q.R * .8f + e); } return moved;
     }
     static bool Disc(int man, float px, float pz, ref float x, ref float z, float cx, float cz, float R)
     {
         float dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz; if (d2 >= R * R - 1e-4f) return false; float d = MathF.Sqrt(d2), mx = x - px, mz = z - pz; if (d < .01f) { dx = px - cx; dz = pz - cz; d = MathF.Max(.01f, MathF.Sqrt(dx * dx + dz * dz)); } dx /= d; dz /= d;
+        if (dx == 0 && dz == 0) dz = (man & 1) == 0 ? 1 : -1; // 前一帧就在圆心，无可归一化的方向
         float cr = mx * dz - mz * dx, s = MathF.Abs(cr) < 1e-4f ? (man & 1) == 0 ? 1 : -1 : cr > 0 ? 1 : -1, t = MathF.Min(.10f, .5f * MathF.Sqrt(mx * mx + mz * mz)) * s; dx += dz * t / R; dz -= dx * t / R; float l = MathF.Sqrt(dx * dx + dz * dz); x = cx + dx / l * R; z = cz + dz / l * R; return true;
     }
 

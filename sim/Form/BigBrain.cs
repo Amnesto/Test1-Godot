@@ -48,6 +48,7 @@ public sealed partial class BigBrain : Brain, ISystem
             ref var a = ref _men[i - U.O]; a.Hp = m.Hp[i];
             U.Spot(a.A, a.D, out m.X[i], out m.Z[i]); B.Nav.Snap(_nav, ref m.X[i], ref m.Z[i]);
             m.Dir[i] = U.Dir; m.Mnt[i] = _ele ? Mount.Elephant : Mount.Chariot;
+            B.Bodies.DeployTrunks(i);
             if (K.Jn > 0) m.Mag[i] = (short)K.Jn;
         }
         if (K.Jn > 0) U.Ammo = K.Jn;
