@@ -14,7 +14,7 @@ public sealed class Lamps
     struct Fl { public Vector3 P, D; public float S, I, T0, Life, Seed; public int K; public Vector3 C; }
     struct Lamp { public Vector3 P, C; public float I, R, T0, Life, W; public int K, Key; }                       // K：0 一闪而过 1 火 2 稳定
     readonly Fl[] _f = new Fl[1024]; int _fh; readonly Lamp[] _l = new Lamp[192]; int _ln; Row16<Row> _row; Shader _sh; Rid _mat, _mesh; Rid[] _li, _in; bool[] _on; readonly Vector4[] _lp = new Vector4[8], _lc = new Vector4[8]; Rid _puff; Rnd _r = new(5); readonly int[] _top = new int[24]; bool _day; float _t;
-    public int Lit;
+    public int Lit, Streaks;                                                     // 这一帧亮着几盏灯、几道曳光
 
     public void Load(Rid scenario, FxEnv env, Rid puff, int level)
     {
@@ -38,9 +38,9 @@ public sealed class Lamps
         for (int i = 0; i < _ln; i++) if (_l[i].Key == key) { ref var q = ref _l[i]; q.P = p; q.I = I; q.R = r; q.C = c; q.T0 = t; return; }
         if (_ln < _l.Length) _l[_ln++] = new Lamp { P = p, C = c, I = I, R = r, T0 = t, Life = .3f, K = flicker ? 1 : 2, Key = key };
     }
-    public void Begin(FxEnv env, float t) { _t = t; _day = env.SunC.X + env.SunC.Y > 1.2f; _row.N = 0; }
+    public void Begin(FxEnv env, float t) { _t = t; _day = env.SunC.X + env.SunC.Y > 1.2f; _row.N = Streaks = 0; }
     // 从 a（头）拖到 b（尾）的一道光
-    public void Streak(Vector3 a, Vector3 tail, float w, float I, Vector3 c) { ref var q = ref _row.Add(); q.A = new V4(a.X, a.Y, a.Z, w); q.B = new V4(tail.X, tail.Y, tail.Z, I); q.C = new V4(c.X, c.Y, c.Z, 2); q.D = default; }
+    public void Streak(Vector3 a, Vector3 tail, float w, float I, Vector3 c) { Streaks++; ref var q = ref _row.Add(); q.A = new V4(a.X, a.Y, a.Z, w); q.B = new V4(tail.X, tail.Y, tail.Z, I); q.C = new V4(c.X, c.Y, c.Z, 2); q.D = default; }
     public void Dot(Vector3 a, float s, float I, Vector3 c) { ref var q = ref _row.Add(); q.A = new V4(a.X, a.Y, a.Z, s); q.B = new V4(0, 0, 1, I); q.C = new V4(c.X, c.Y, c.Z, 1); q.D = default; }
 
     public void End(Stage s)

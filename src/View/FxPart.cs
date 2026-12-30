@@ -16,6 +16,7 @@ public sealed partial class FxPart : IPart
 {
     public Puffs Smoke; public readonly FxEnv Env = new(); public readonly Lamps Lamps = new(); public Chunks Chunks; Stage _s; float _t, _g, _far; Rnd _r = new(1234); bool _open;
     public static bool Blood = true;                                             // 血雾开关
+    public float Ms;                                                             // 上一帧主线程用了几毫秒
     public float Shake;                                                          // 爆炸让镜头抖多少（米），相机自己拿去用；每秒按 exp(−5t) 减小
 
     // ---- 给别的部件用的接口。时间都是战场时间 Stage.T；种类见 Puffs 里的常量 ----
@@ -47,9 +48,9 @@ public sealed partial class FxPart : IPart
 
     public void Frame(Stage s)
     {
-        if (!_open) return; float t = s.T; if (t < _t - .5f || t > _t + 20) { Smoke.Clear(); Lamps.Clear(); _t = t; } _g = Math.Clamp(t - _t, 0, .15f); _t = t; _far = s.Q.Far * s.Fovk; Env.Frame(s, t); Lamps.Begin(Env, t); Shake *= MathF.Exp(-5 * _g); _bl *= MathF.Exp(-_g / 6);
+        if (!_open) return; long c0 = System.Diagnostics.Stopwatch.GetTimestamp(); float t = s.T; if (t < _t - .5f || t > _t + 20) { Smoke.Clear(); Lamps.Clear(); _t = t; } _g = Math.Clamp(t - _t, 0, .15f); _t = t; _far = s.Q.Far * s.Fovk; Env.Frame(s, t); Lamps.Begin(Env, t); Shake *= MathF.Exp(-5 * _g); _bl *= MathF.Exp(-_g / 6);
         foreach (var e in s.Events) On(e);
-        Fires(s); Tread(s); Fly(s); Ambient(s); Chunks.Frame(t, s); Smoke.Frame(s, Env, t); Lamps.End(s);
+        Fires(s); Tread(s); Fly(s); Ambient(s); Chunks.Frame(t, s); Smoke.Frame(s, Env, t); Lamps.End(s); Ms = (float)System.Diagnostics.Stopwatch.GetElapsedTime(c0).TotalMilliseconds;
     }
     public void Unload(Stage s) { if (!_open) return; _open = false; FreeAmbient(); FreeProj(); Chunks.Free(); Lamps.Free(); Smoke.Free(); }
 
