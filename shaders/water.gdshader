@@ -4,7 +4,7 @@ shader_type spatial;
 render_mode blend_premul_alpha, depth_draw_never, cull_disabled, ambient_light_disabled, fog_disabled, specular_schlick_ggx;
 #include "res://shaders/globals.gdshaderinc"
 #include "res://shaders/sky.gdshaderinc"
-uniform sampler2D ht : filter_nearest, repeat_disable; uniform vec3 wd; uniform vec3 wt; uniform float q; uniform float ssr; uniform vec4 ring[24]; // 圈：xz、什么时候、多大
+uniform sampler2D ht : filter_nearest, repeat_disable; uniform vec3 wd; uniform vec3 wt; uniform float turb; uniform float ssr; uniform vec4 ring[24]; // 圈：xz、什么时候、多大
 uniform sampler2D scr : hint_screen_texture, repeat_disable, filter_linear; uniform sampler2D dpt : hint_depth_texture, repeat_disable, filter_nearest;
 varying vec3 vP; varying vec4 vA; varying float vB; varying vec3 lb; varying float lg; varying float cs;
 
@@ -30,16 +30,16 @@ void fragment() {
 	else if (vB < 1.5) n = (rip(p, 6., t * vec2(.020, .011), lp) + rip(p, 2.3, -t * vec2(.031, .022), lp) * .6) * .30;
 	else n = rip(p, 24., t * vec2(.020, .014) - fl * t * .02, lp) * 1.4 + rip(p, 8., -t * vec2(.026, .019), lp) * .9 + rip(p, 2.6, t * vec2(.05, .04), lp) * .5;
 	n *= mix(.16, 1., near) * (1. - .75 * smoothstep(300., 1600., D));
-	if (D < 260.) for (int i = 0; i < 24; i++) { float a = t - ring[i].z; if (a < 0. || a > 5. || ring[i].w <= 0.) continue; vec2 v = p - ring[i].xy; float d = length(v), r = a * 2.1, w = (d - r) / (.35 + a * .22); if (abs(w) < 3.) n += v / max(d, .05) * sin(w * 3.2) * exp(-w * w) * ring[i].w * (1. - a / 5.) * .55; }
+	float rf = 0.; if (D < 320.) for (int i = 0; i < 24; i++) { float a = t - ring[i].z; if (a < 0. || a > 5. || ring[i].w <= 0.) continue; vec2 v = p - ring[i].xy; float d = length(v), r = a * 2.1, w = (d - r) / (.35 + a * .22); if (abs(w) < 3.) n += v / max(d, .05) * sin(w * 3.2) * exp(-w * w) * ring[i].w * (1. - a / 5.) * .95; rf += (exp(-w * w * 1.5) * .35 + exp(-d * d / (ring[i].w * 2.2))) * max(1. - a / 2.6, 0.) * min(ring[i].w, 1.); }
 	if (g_wet > .05 && D < 45.) for (int i = 0; i < 3; i++) { vec2 u = p * 4.4 + float(i) * vec2(3.7, 9.1), c = floor(u), f = fract(u) - .5; float r = fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453), a = fract(t * 1.2 + r * 7.), d = length(f - (fract(r * vec2(17.3, 41.7)) - .5) * .4); n += f / max(d, .01) * sin(clamp((d - a * .45) * 60., -3.14, 3.14)) * (1. - a) * .25 * g_wet * (1. - smoothstep(20., 45., D)); }
 	vec3 N = normalize(vec3(n.x, 1., n.y)); float nv = max(dot(N, V), .03), F = min(.02 + .98 * pow(1. - nv, 5.), .86);
 	vec3 R = reflect(-V, N); R.y = abs(R.y); float cl; vec3 sk = sky_col(normalize(R + vec3(0., .02, 0.)), 2.2, cl); float lo = smoothstep(.22, .02, R.y) * (vB > 1.5 ? 0. : .72);
 	vec4 m = ssr > .5 && F > .035 && D < 700. ? mirror(VERTEX, normalize((VIEW_MATRIX * vec4(normalize(reflect(-V, normalize(vec3(n.x * .45, 1., n.y * .45)))), 0.)).xyz), PROJECTION_MATRIX, INV_PROJECTION_MATRIX, fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(.06711056, .00583715))))) : vec4(0.); sk = mix(mix(sk, g_gnd.rgb * .55 + vec3(.012, .018, .008), lo * (1. - ssr * .55)), m.rgb, m.a);
-	cs = g_cloud(p); vec3 am = g_amb(vec3(0., 1., 0.)) * .9; float al = 1. - exp(-dep * q * 1.9); vec3 body = mix(wt, wd, smoothstep(.15, 2.2, dep) * (1. - min(q * .34, .7)));
+	cs = g_cloud(p); vec3 am = g_amb(vec3(0., 1., 0.)) * .9; float al = 1. - exp(-dep * turb * 1.9); vec3 body = mix(wt, wd, smoothstep(.15, 2.2, dep) * (1. - min(turb * .34, .7)));
 	// 白沫：贴岸、浅滩急流、海浪
 	float fn = textureLod(g_noise, p / 2.4 - fl * t * .10 * sp, 0.).g * .6 + textureLod(g_noise, p / .9 + fl * t * .05, 0.).r * .4, fo = smoothstep(.10, .0, dep) * .42 * smoothstep(.40, .62, fn); if (vB < .5) fo += smoothstep(.62, .80, fn) * smoothstep(.62, .18, dep) * (1. - vA.z * .6) * .55;
 	if (vB > 1.5) { float w = sin(dep * 3.4 + t * .75 + textureLod(g_noise, p / 43., 0.).r * 5.); fo += smoothstep(.55, .98, w) * smoothstep(1.5, .05, dep) * smoothstep(.34, .60, fn) * .95; fo += smoothstep(.72, .86, textureLod(g_noise, p / 31. + t * .008, 0.).g * .6 + fn * .4) * .22 * near; }
-	fo = clamp(fo, 0., .92); float ed = (vB < .5 ? 1. - smoothstep(720., 860., max(abs(p.x), abs(p.y))) : 1.) * smoothstep(-.02, .05, dep), a = mix(al * (1. - F) + F, 1., fo) * ed; vec3 fc = vec3(.78, .80, .80), bt = mix(body * al * (1. - F), fc, fo) * ed, hz, ex; g_fog(vP, cam, hz, ex);
+	fo = clamp(fo + rf * (.35 + .65 * smoothstep(.35, .62, fn)), 0., .92); float ed = (vB < .5 ? 1. - smoothstep(720., 860., max(abs(p.x), abs(p.y))) : 1.) * smoothstep(-.02, .05, dep), a = mix(al * (1. - F) + F, 1., fo) * ed; vec3 fc = vec3(.78, .80, .80), bt = mix(body * al * (1. - F), fc, fo) * ed, hz, ex; g_fog(vP, cam, hz, ex);
 	EMISSION = (bt * am + sk * F * (1. - fo) * ed) * ex + hz * a; lb = bt * ex; lg = F * 2.2 * (1. - fo) * ed; NORMAL = normalize((VIEW_MATRIX * vec4(N, 0.)).xyz); ALBEDO = vec3(1.); ROUGHNESS = 1.; SPECULAR = 0.; ALPHA = a;
 }
 void light() {
