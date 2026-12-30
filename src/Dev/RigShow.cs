@@ -60,6 +60,7 @@ public sealed class RigShow : IDev
 
     public void Frame(double dt)
     {
+        if (_bp == null) return;
         if (_m.Args.ContainsKey("run")) _t += (float)dt * _m.Num("run", 1); else _t = _m.Num("odo", 0); _bp.Begin(_m.Num("wet", 0), _m.Num("snow", 0)); foreach (var v in _it.Select(q => q.v).Distinct()) v.Begin(); int l = (int)_m.Num("lod", 0), sh = Math.Max(2, l), i = 0;
         foreach (var (v, x, z, y, yaw, roll, sc) in _it)
         {

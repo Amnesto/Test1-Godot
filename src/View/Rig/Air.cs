@@ -60,7 +60,7 @@ public sealed partial class RigPart
             }
         }
         if (!dead && dist < 700 * _s.Fovk && _s.Sees(at, M.R)) { int n = 0, bombs = b.Bombs, rk = b.Rockets; foreach (var (s, q, k) in st.Racks) { bool bm = s == "s/bomb"; if (bm ? bombs-- <= 0 : rk-- <= 0) continue; if ((b.Cut & 1) != 0 && q.X > D.Span * .2f || (b.Cut & 2) != 0 && q.X < -D.Span * .2f) continue; One(s, (m * M34.At(q.X, q.Y, q.Z)).Scaled(k), .2f + n++ * .01f, 0, 0, 500); } }
-        if (dist < 330 * _s.Q.Far * _s.Fovk && _s.Sees(at, M.R) && st.Crew != null && !b.Gone && (!dead || down)) if (heli) Heli(st, p, b, m, h, dead); else foreach (var q in Seats1(M)) { float sd = Fr(p.Seed * 7 + q.x * .3f + q.z * .17f), sc = .955f + .085f * sd; Man(m * M34.Pose(q.x, q.y - (q.open ? 1.70f : 1.38f) * sc, q.z, q.h), st.Crew, q.open ? _now - b.ShotT < .5f ? "mgSF" : "mgS" : "gsit", _now + sd * 7, sd, b.Un, (byte)(q.open ? 2 : 1)); }
+        if (dist < 330 * _s.Q.Far * _s.Fovk && _s.Sees(at, M.R) && st.Crew != null && !b.Gone && (!dead || down)) if (heli) Heli(st, p, b, m, h, dead); else foreach (var q in Seats1(M)) { float sd = Fr(p.Seed * 7 + q.x * .3f + q.z * .17f), sc = .955f + .085f * sd; Man(m * M34.Pose(q.x, q.y - (q.open ? 1.70f : 1.29f) * sc, q.z, q.h), st.Crew, q.open ? _now - b.ShotT < .5f ? "mgSF" : "mgS" : "gsit", _now + sd * 7, sd, b.Un, (byte)(q.open ? 2 : 1)); }
     }
     // 桨跟着断掉的那半边机翼一起没了
     static bool Off(in RBone B, uint cut, AirState st) { if ((cut & 3) == 0) return false; float c = st.V.M.Json.TryGetProperty("ab", out var ab) && ab.TryGetProperty("c", out var q) ? q[0].GetSingle() : 1e9f; return (cut & 1) != 0 && B.Rest.Ox > c || (cut & 2) != 0 && B.Rest.Ox < -c; }

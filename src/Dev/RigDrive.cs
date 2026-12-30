@@ -35,12 +35,15 @@ public sealed class RigDrive : IDev, IPart
 
     int Add(Kind k, int n = 1) { _u.Add(new Unit { Id = _u.Count, Fac = 0, Kind = k.Id, K = k, Cls = k.Cls, N = n, N0 = n, Name = k.Label, Era = GameDb.Get.Era.Values.First() }); return _u.Count - 1; }
 
+    // 弹药表里没有合适的就临时加一种，只为了看模型和弹痕
+    static AmmoDef Ammo(Func<AmmoDef, bool> f, AmmoDef d) { var db = PhysDb.Get; var a = db.Ammo.FirstOrDefault(q => q != null && f(q)); if (a != null) return a; d.Id = db.Ammo.Length; d.Key = "dev" + d.Id; db.Ammo = [.. db.Ammo, d]; return d; }
+
     void Parse(string spec, Vector3 at, float gap, int cols, int n)
     {
         var db = GameDb.Get; var L = spec.Split(','); for (int i = 0; i < n; i++)
         {
             var p = L[i % L.Length].Split(':'); var a = new Act { Mode = p.Length > 1 ? p[1] : "", X = at.X + (i % cols - (cols - 1) / 2f) * gap, Z = at.Z - i / cols * gap, H = _m.Num("h", .6f), Ph = i * .71f, R = _m.Num("r", 22) }; string key = p[0];
-            if (key.StartsWith("s/")) { a.T = 's'; a.Key = key[2..]; a.Am = PhysDb.Get.Ammo.First(q => q != null && q.Look == a.Key); a.K = db.Kinds[0]; }
+            if (key.StartsWith("s/")) { a.T = 's'; a.Key = key[2..]; a.Am = Ammo(q => q.Look == a.Key, new AmmoDef { Look = a.Key, M = 11, Kind = Contact2.Shot, Guide = a.Key is "bomb" or "mor" or "gren" ? Guide.None : Guide.Saclos }); a.K = db.Kinds[0]; }
             else if (db.Kind.TryGetValue(key, out var k)) { a.K = k; a.T = k.Vh != null ? 'v' : k.Ac != null ? 'a' : 'g'; a.Key = k.Vh ?? k.Ac ?? k.GunKey; if (a.Key == null) throw new Exception(key + " 没有车、炮、飞机"); }
             else if (key.Contains('/')) { var q = key.Split('/'); a.T = 'v'; a.Key = q[0]; a.K = db.Kinds.FirstOrDefault(e => e.Vh == q[0] && RigPart.Nat(e) == q[1]) ?? throw new Exception("没有哪个兵种用 " + key + "，有：" + string.Join(' ', db.Kinds.Where(e => e.Vh != null).Select(e => e.Vh + "/" + RigPart.Nat(e)).Distinct())); }
             else if (db.Air.ContainsKey(key)) { a.T = 'a'; a.Key = key; a.K = db.Kinds.First(e => e.Ac == key); }
@@ -55,7 +58,7 @@ public sealed class RigDrive : IDev, IPart
         var b = new Battle(Skirmish.Build(o)); m.Args.TryAdd("parts", "Sky,Terrain,Rig"); var s = _s = m.MakeStage(); s.SeeAll = true; s.Q.Level = (int)m.Num("q", 2); s.Open(new SimHost(b) { Paused = true }); _px = m.Num("px", 0); _pz = m.Num("pz", 0); _t = m.Num("at", 0); _step = m.Num("step", 0);
         var sc = m.Arg("scene", "tanks"); var spec = m.Arg("act", Scenes.TryGetValue(sc, out var q) ? q : sc is "air" ? string.Join(',', GameDb.Get.Kinds.Where(k => k.Ac != null && !GameDb.Get.Air[k.Ac].Hel).Select(k => k.Ac).Distinct().Take(12).Select(k => k + ":fly")) : sc is "heli" ? string.Join(',', GameDb.Get.Kinds.Where(k => k.Ac != null && GameDb.Get.Air[k.Ac].Hel).Select(k => k.Ac).Distinct().Select(k => k + ":hover")) : string.Join(',', GameDb.Get.Kinds.Where(k => k.GunKey != null).GroupBy(k => k.GunKey).Skip((int)m.Num("skip", 0)).Take(12).Select(g => g.First().Id + ":fire"))); int cnt = (int)m.Num("n", spec.Split(',').Length);
         Parse(spec, new Vector3(_px, 0, _pz), m.Num("gap", sc == "bench" ? 15 : 16), (int)m.Num("cols", MathF.Ceiling(MathF.Sqrt(cnt * 1.8f))), cnt); s.Units = _u.ToArray(); var sw = System.Diagnostics.Stopwatch.StartNew(); s.Prepare(); long t1 = sw.ElapsedMilliseconds; s.LoadAll(); GD.Print($"{_a.Count} 台：读取 {t1} ms，上传 {sw.ElapsedMilliseconds - t1} ms"); s.Parts.Insert(0, this); _r = s.Part<RigPart>(); m.Stage = s;
-        if (Stub<SkyPart>()) RigShow.Light(m, false); if (Stub<TerrainPart>()) { Ground(1, 200); Ground(12, 900); } if (Stub<TroopPart>() && !m.Args.ContainsKey("nomen")) _men = new Troops(m.GetWorld3D().Scenario);
+        if (Stub<SkyPart>()) RigShow.Light(m, false); if (Stub<TerrainPart>()) { Ground(1, 200); Ground(12, 900); } if (Stub<TroopPart>() && !m.Args.ContainsKey("nomen")) { _men = new Troops(m.GetWorld3D().Scenario); s.Parts.Insert(s.Parts.IndexOf(_r) + 1, new After { D = this }); }
         if (!m.Args.ContainsKey("cam") && !m.Args.ContainsKey("follow")) m.Args["cam"] = "26,14,34"; if (m.Args.TryGetValue("cam", out var c)) { var w = new Vector3(_px, s.Ground.Y(_px, _pz), _pz); m.Cam.LookAtFromPosition(w + Main.Vec(c), w + Main.Vec(m.Arg("look", "0,1,0"))); } m.Cam.Fov = m.Num("fov", 40); m.TreeExiting += () => _men?.Free();
     }
 
@@ -78,7 +81,7 @@ public sealed class RigDrive : IDev, IPart
     {
         float k = MathF.Floor(_t / C.DT), t0 = k * C.DT; Fill(_q0, t0); Fill(_q1, t0 + C.DT); s.A = _q0; s.B = _q1; s.Al = (_t - t0) / C.DT; s.T = _t; if (_step > 0) s.Dt = _step; if (_last >= 0) foreach (var a in _a) Events(s, a, _last, _t); _last = _t;
         if (_m.Args.TryGetValue("follow", out var f)) { var a = _a[int.Parse(f)]; var (p, h) = Where(a, s.Al); if (_m.Args.ContainsKey("fix")) h = 0; var M = M34.Pose(p.X, p.Y, p.Z, h); _m.Cam.LookAtFromPosition(M.Pt(Main.Vec(_m.Arg("off", "6,3,8"))), M.Pt(Main.Vec(_m.Arg("aim", "0,1,0")))); }
-        if (_m.Args.ContainsKey("stat") && _fr % 60 == 30) GD.Print($"{_t:F1} s  {_r.Stat()}"); if (_men != null) People();
+        if (_m.Args.ContainsKey("stat") && (_fr % 60 == 30 && !_m.Args.ContainsKey("bench") || _fr == 58)) GD.Print($"{_t:F1} s  {_r.Stat()}");
     }
     (Vector3, float) Where(Act a, float al)
     {
@@ -132,15 +135,16 @@ public sealed class RigDrive : IDev, IPart
     // 挨打和殉爆是事件，不在快照里
     void Events(Stage s, Act a, float t0, float t1)
     {
-        if (a.T != 'v') return; bool At(float t) => t0 < t && t1 >= t; if (a.Mode == "toss" && At(1.2f)) s.Events.Add(new Ev { T = EvT.Cookoff, A = a.Un, Time = 1.2f }); if (a.Mode is not ("hit" or "dead")) return; var A = PhysDb.Get.Ammo;
+        if (a.T != 'v') return; bool At(float t) => t0 < t && t1 >= t; if (a.Mode == "toss" && At(1.2f)) s.Events.Add(new Ev { T = EvT.Cookoff, A = a.Un, Time = 1.2f }); if (a.Mode is not ("hit" or "dead")) return;
         for (int i = 0; i < 40; i++) if (At(1 + i * .1f))
             {
-                var rn = new Random(i * 7 + a.Un); float f = rn.NextSingle(), g = rn.NextSingle(), side = i % 4 == 3 ? 0 : i % 2 == 0 ? 1 : -1; var m = M34.Pose(a.X, s.Ground.Y(a.X, a.Z), a.Z, a.H); var p = side != 0 ? m.Pt(side * a.D.Wid / 2, .5f + f * (a.D.Hgt - .6f), (g - .5f) * a.D.Len * .8f) : m.Pt((g - .5f) * a.D.Wid * .8f, .5f + f * (a.D.Hgt - .6f), a.D.Len / 2); var d = m.Vec(side != 0 ? new Vector3(-side, -.05f, .3f * (f - .5f)) : new Vector3(0, -.05f, -1)); int kind = i % 5; var am = A.FirstOrDefault(q => q != null && q.Kind == (kind == 1 ? Contact2.Jet : kind == 2 ? Contact2.Fragment : Contact2.Shot));
-                s.Events.Add(new Ev { T = kind is 0 or 1 ? EvT.HullPen : EvT.HullHit, A = a.Un, P = Stage.N(p), V = Stage.N(d * 600), C = am?.Id ?? -1, F = kind == 4 ? 7.9f : kind == 3 ? 37 : 75, Time = t1 });
+                var rn = new Random(i * 7 + a.Un); float f = rn.NextSingle(), g = rn.NextSingle(), side = i % 4 == 3 ? 0 : i % 2 == 0 ? 1 : -1; var m = M34.Pose(a.X, s.Ground.Y(a.X, a.Z), a.Z, a.H); var p = side != 0 ? m.Pt(side * a.D.Wid / 2, .5f + f * (a.D.Hgt - .6f), (g - .5f) * a.D.Len * .8f) : m.Pt((g - .5f) * a.D.Wid * .8f, .5f + f * (a.D.Hgt - .6f), a.D.Len / 2); var d = m.Vec(side != 0 ? new Vector3(-side, -.05f, .3f * (f - .5f)) : new Vector3(0, -.05f, -1)); int kind = i % 5; var ck = kind == 1 ? Contact2.Jet : kind == 2 ? Contact2.Fragment : Contact2.Shot; var am = Ammo(q => q.Kind == ck && q.Id > 0, new AmmoDef { Kind = ck });
+                s.Events.Add(new Ev { T = kind is 0 or 1 ? EvT.HullPen : EvT.HullHit, A = a.Un, P = Stage.N(p), V = Stage.N(d * 600), C = am.Id, F = kind == 4 ? 7.9f : kind == 3 ? 37 : 75, Time = t1 });
             }
     }
 
-    // 士兵部件没写好之前，照 Seats 把人和马画出来检查位置。这里读的是上一帧的 Seats
+    // 士兵部件没写好之前，照 Seats 把人和马画出来检查位置。排在 RigPart 后面
+    sealed class After : IPart { public RigDrive D; public void Prepare(Stage s) { } public void Load(Stage s) { } public void Frame(Stage s) => D.People(); public void Unload(Stage s) { } }
     void People()
     {
         _men.Begin(); foreach (var q in _r.Seats)

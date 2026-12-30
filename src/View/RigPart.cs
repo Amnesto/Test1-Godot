@@ -62,7 +62,7 @@ public sealed partial class RigPart : IPart
 
     public void Frame(Stage s)
     {
-        _now = s.T; _dt = s.Dt; float f = (s.Q.Level switch { 0 => .55f, 1 => .8f, 2 => 1f, _ => 1.6f }) * s.Q.Far * s.Fovk; _l0 = 26 * f; _l1 = 72 * f; _l2 = 190 * f; _l3 = 560 * f; Seats.Clear(); foreach (var v in _rv.Values) v?.Begin(); _bp.Begin(s.Rain, s.Snow); _mk.Begin(); _ro.Begin(); _dc.Begin();
+        _now = s.T; _dt = s.Dt; float f = (s.Q.Level switch { 0 => .55f, 1 => .8f, 2 => 1f, _ => 1.6f }) * s.Q.Far * s.Fovk; _l0 = 17 * f; _l1 = 42 * f; _l2 = 125 * f; _l3 = 420 * f; /* 走样误差控制在一个像素上下 */ Seats.Clear(); foreach (var v in _rv.Values) v?.Begin(); _bp.Begin(s.Rain, s.Snow); _mk.Begin(); _ro.Begin(); _dc.Begin();
         foreach (var e in s.Events) OnEvent(e); Vehicles(); Guns(); Planes(); Shells(); foreach (var v in _rv.Values) v?.Flush(); _bp.Flush(); _mk.Flush(); _ro.Flush(); _dc.Flush();
     }
 
