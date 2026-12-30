@@ -13,7 +13,7 @@ public sealed partial class LandState
 {
     public readonly LandData D; public int Version;                                              // 地形、盒子变了就加一
     public short[] Det; public byte[] Code; public byte[] Wire; bool[] _dm;                      // _dm：这一格（4 米）有没有细节高度，没有就不用查
-    public readonly List<Box> Boxes = []; int[] _bs, _bi; const int BN = 88; const float BO = -704;  // 16 米格子里的盒子
+    public readonly List<Box> Boxes = []; int[] _bs, _bi, _bn; const int BN = 88; const float BO = -704;  // 16 米格子里的盒子
     public readonly List<Crater> Craters = [];
 
     public LandState(LandData d)
@@ -38,7 +38,7 @@ public sealed partial class LandState
     }
     public float Deep(float x, float z) => MathF.Max(0, -Dt(x, z));
     public byte At(float x, float z) { int c = LandData.Cell(x, z); return c < 0 ? (byte)0 : Code[c]; }
-    public float CropAt(float x, float z) { int c = LandData.Cell(x, z); return c < 0 ? 0 : D.Crop[c] / 100f; }
+    public float CropAt(float x, float z) { int c = LandData.Cell(x, z); return c < 0 ? 0 : Crop[c] / 100f; }
     public float ChurnAt(float x, float z) { if (D.Churn == null) return 0; int c = LandData.Cell(x, z); return c < 0 ? 0 : D.Churn[c]; }
     // 人站的地方有多高：桥面、翻矮墙、战壕都算
     public float Y(float x, float z)
@@ -55,8 +55,11 @@ public sealed partial class LandState
     // ---- 盒子 ----
     public void Bin()
     {
-        var L = new List<int>[BN * BN]; for (int i = 0; i < Boxes.Count; i++) { var b = Boxes[i]; float q = b.R + 2.5f; for (int z = Bc(b.Z - q); z <= Bc(b.Z + q); z++) for (int x = Bc(b.X - q); x <= Bc(b.X + q); x++) if (x >= 0 && z >= 0 && x < BN && z < BN) (L[z * BN + x] ??= []).Add(i); }
-        _bs = new int[BN * BN + 1]; var o = new List<int>(); for (int i = 0; i < L.Length; i++) { _bs[i] = o.Count; if (L[i] != null) o.AddRange(L[i]); } _bs[^1] = o.Count; _bi = o.ToArray(); Version++;
+        // 两遍计数，不分配链表：房子塌得多的时候一刻要重建好几次。拆掉的盒子不进格子
+        _bs ??= new int[BN * BN + 1]; _bn ??= new int[BN * BN]; Array.Clear(_bs); int s = 0; for (int i = 0; i < Boxes.Count; i++) Put(i, false);
+        for (int i = 0; i < BN * BN; i++) { int n = _bs[i]; _bs[i] = _bn[i] = s; s += n; } _bs[^1] = s; if (_bi == null || _bi.Length < s) _bi = new int[s + s / 4 + 16];
+        for (int i = 0; i < Boxes.Count; i++) Put(i, true); Version++;
+        void Put(int i, bool w) { var b = Boxes[i]; if (b.Gone) return; float q = b.R + 2.5f; int x0 = Math.Max(0, Bc(b.X - q)), x1 = Math.Min(BN - 1, Bc(b.X + q)), z1 = Math.Min(BN - 1, Bc(b.Z + q)); for (int z = Math.Max(0, Bc(b.Z - q)); z <= z1; z++) for (int x = x0; x <= x1; x++) if (w) _bi[_bn[z * BN + x]++] = i; else _bs[z * BN + x]++; }
     }
     static int Bc(float v) => (int)MathF.Floor((v - BO) / 16);
     public ReadOnlySpan<int> BoxesAt(float x, float z) { int i = Bc(x), j = Bc(z); if (i < 0 || j < 0 || i >= BN || j >= BN) return default; int k = j * BN + i; return _bi.AsSpan(_bs[k], _bs[k + 1] - _bs[k]); }
@@ -100,7 +103,7 @@ public sealed partial class LandState
                 }
             }
             if (!trunks) continue; int c0 = LandData.Cell(x, z); if (c0 == lastT || c0 < 0) continue; lastT = c0;
-            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) { int c = c0 + dz * LandData.NN + dx; if (c < 0 || c >= D.TrunkHead.Length) continue; for (int k = D.TrunkHead[c]; k >= 0; k = D.TrunkNext[k]) { float px = D.Trunk[k * 3], pz = D.Trunk[k * 3 + 1], r = D.Trunk[k * 3 + 2]; if (RayDisc(a, v, px, pz, r, out float q) && q < best) { var P = a + v * q; float gy = D.Bare(px, pz); if (P.Y > gy + r * 40 || P.Y < gy - .5f) continue; best = q; hit = true; var nn = Vector3.Normalize(new Vector3(P.X - px, 0, P.Z - pz)); h = new LandHit { What = HitWhat.Trunk, T = q, P = P, N = nn, Id = k, Depth = 2 * r * .8f }; } } }
+            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) { int c = c0 + dz * LandData.NN + dx; if (c < 0 || c >= D.TrunkHead.Length) continue; for (int k = D.TrunkHead[c]; k >= 0; k = D.TrunkNext[k]) { if (Down(k)) continue; float px = D.Trunk[k * 3], pz = D.Trunk[k * 3 + 1], r = D.Trunk[k * 3 + 2]; if (RayDisc(a, v, px, pz, r, out float q) && q < best) { var P = a + v * q; float gy = D.Bare(px, pz); if (P.Y > gy + r * 40 || P.Y < gy - .5f) continue; best = q; hit = true; var nn = Vector3.Normalize(new Vector3(P.X - px, 0, P.Z - pz)); h = new LandHit { What = HitWhat.Trunk, T = q, P = P, N = nn, Id = k, Depth = 2 * r * .8f }; } } }
         }
         return hit;
     }
