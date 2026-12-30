@@ -63,6 +63,7 @@ public partial class UiTest : Node, IDev
             case "words": { int bad = 0, none = 0; foreach (var k in GameDb.Get.Kinds) { var L = Txt.Real(k); if (L.Length == 0) none++; foreach (var s in L) if (s.Contains("NaN") || s.Contains("∞") || s.EndsWith("：")) { bad++; GD.Print("坏句子 " + k.Id + " " + s); } if (M.Args.ContainsKey("all") || k.I % 23 == 0) GD.Print($"{k.Label}  " + string.Join("  ", L)); } Ok(bad == 0, $"{GameDb.Get.Kinds.Length} 个兵种的兵器说明，{none} 个还没有数据"); break; }
             case "peel": Sh.Begin(Mk(M.Arg("map2", "m095"), Rule.Meet, 0, ("xb", "w2", -1), ("xd", "w2", -1))); foreach (var x in Loaded()) yield return x; foreach (var x in Peel()) yield return x; break;
             case "marks": Sh.Begin(Mk(M.Arg("map2", "埃劳"), M.Args.ContainsKey("hold") ? Rule.Hold : Rule.Meet, 0, (M.Arg("a", "fr"), M.Arg("ea", "nap"), -1), (M.Arg("b", "ru"), M.Arg("eb", M.Arg("ea", "nap")), -1))); foreach (var x in Loaded()) yield return x; foreach (var x in Marks(M.Arg("tag", "m"))) yield return x; break;
+            case "cam": Sh.Begin(Mk(M.Arg("map2", "斯大林格勒"), Rule.Meet, 0, ("xr", "w2", -1), ("xd", "w2", -1))); foreach (var x in Loaded()) yield return x; foreach (var x in Fly()) yield return x; break;
             case "flow": foreach (var x in Flow()) yield return x; break; default: Ok(false, "没有这个场景 " + scene); break;
         }
     }
@@ -103,6 +104,19 @@ public partial class UiTest : Node, IDev
     IEnumerable<float> Eight()
     {
         var P = Sh.Play; var R = Sh.Rig; yield return 1; R.Go(0, 60, 620, R.Yaw, .95f); yield return 1.3f; Shot("u_8_deploy"); Ky(Key.Space); yield return .5f; P.SetSpeed(4); yield return 12; Shot("u_8_mid"); P.S.SeeAll = true; yield return .5f; Shot("u_8_all"); P.S.SeeAll = false; for (int i = 0; i < 700 && Sh.State != Shell.St.Result; i++) { P.SetSpeed(4); yield return .3f; } Ok(Sh.State == Shell.St.Result, "打完出战报"); yield return .5f; Shot("u_8_result"); foreach (var x in Push("看看战场")) yield return x; yield return .5f; Shot("u_8_look"); foreach (var x in Push("回到战报")) yield return x; yield return .3f; Ok(Sh.State == Shell.St.Result, "回到战报");
+    }
+    // 镜头贴着街面满城跑：不许钻地、不许进屋、不许一帧跳一截；滚轮朝着鼠标指的地方缩放
+    IEnumerable<float> Fly()
+    {
+        var P = Sh.Play; var R = Sh.Rig; var G = P.S.Ground; foreach (float d in new float[] { 5, 9, 16, 40, 120 })
+        {
+            int n = 0, inside = 0; float low = 1e9f, jump = 0, worst = 0; R.Jump(-260, 60, d, .5f, d < 20 ? .12f : .3f); yield return .3f; var last = R.Pos; ulong t0 = Time.GetTicksMsec(), tl = t0; while (Time.GetTicksMsec() - t0 < 7000)
+            {
+                ulong t = Time.GetTicksMsec(); float dt = Math.Clamp((t - tl) * .001f, .001f, .05f); tl = t; R.Pan(MathF.Sin((t - t0) * .0011f) * 30 * dt, 34 * dt); R.Turn(MathF.Sin((t - t0) * .0007f) * 1.2f * dt); yield return 0; n++; var p = R.Pos; low = MathF.Min(low, p.Y - R.H(p.X, p.Z)); int b = G.InBox(p.X, p.Z); if (b >= 0 && p.Y < G.Boxes[b].Y + G.Boxes[b].H) { inside++; worst = MathF.Max(worst, G.Boxes[b].Y + G.Boxes[b].H - p.Y); } jump = MathF.Max(jump, MathF.Abs(p.Y - last.Y) / MathF.Max(dt, 1 / 144f)); last = p;
+            }
+            Ok(inside == 0 && low > .85f, $"相距 {d} 米飞过全城 {n} 帧：进屋 {inside} 帧（最深 {worst:F1} 米），离地最低 {low:F2} 米，升降最快 {jump:F0} 米/秒"); if (d < 20) Shot("u_cam" + (int)d);
+        }
+        R.Jump(0, 0, 500, 2.2f, .8f); yield return .4f; var m = new Vector2(R.Size.X * .7f, R.Size.Y * .35f); To(m); yield return .1f; R.Pick(m, out var w); float d0 = R.D, back = 0; for (int i = 0; i < 26; i++) { Wheel(-1); for (int k = 0; k < 4; k++) { yield return 0; back = MathF.Max(back, R.D - d0); d0 = R.D; } } yield return 1; var q = R.Proj(w); Ok(back < .01f && q.Z > 0 && new Vector2(q.X, q.Y).DistanceTo(R.Size / 2) < R.Size.Y * .5f, $"朝鼠标缩放到 {R.D:F1} 米，原来指着的地方离鼠标 {new Vector2(q.X, q.Y).DistanceTo(m):F0} 像素，一路没有往回跳"); Shot("u_cam_zoom");
     }
     // 同一套标记在各种地面、天气、时辰下看得清不清：布阵、全选、敌人、炮击圈，近中远
     IEnumerable<float> Marks(string g)

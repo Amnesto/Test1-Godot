@@ -18,7 +18,7 @@ public sealed class CameraRig
     public CameraRig(Camera3D c) { Cam = c; }
     public float H(float x, float z) => Ground?.Y(Math.Clamp(x, -2000, 2000), Math.Clamp(z, -2000, 2000)) ?? 0;
 
-    public void Jump(float x, float z, float d, float yaw, float pitch) { X = Tx = x; Z = Tz = z; D = Td = d; Yaw = Tyaw = yaw; Pitch = Tpitch = pitch; Up = Tup = 0; Unfollow(); _lift = 0; }
+    public void Jump(float x, float z, float d, float yaw, float pitch) { X = Tx = x; Z = Tz = z; D = Td = d; Yaw = Tyaw = yaw; Pitch = Tpitch = pitch; Up = Tup = 0; Unfollow(); _lift = 0; _wall = 2.5f; _jp = true; } bool _jp; // _jp：刚刚换了地方，这一帧不算速度
     public void Go(float x, float z, float d, float yaw, float pitch) { Tx = x; Tz = z; Td = d; Tyaw = Yaw + M0.Wrap(yaw - Yaw); Tpitch = pitch; Tup = 0; Unfollow(); }
     public void Focus(float x, float z, float max = 130) { Unfollow(); Tx = x; Tz = z; if (Td > max) Td = max; Tup = 0; Tilt(); }
 
@@ -31,10 +31,17 @@ public sealed class CameraRig
 
     // 拉近时自动放平，拉远时自动俯视
     public void Tilt() { Tpitch = Math.Clamp(.10f + .40f * MathF.Pow(Td / 260, .62f), .10f, 1f); }
-    // dy 同网页滚轮：往前滚是负的，一格 100
+    // dy 同网页滚轮：往前滚是负的，一格 100。拉近时鼠标指着的那块地留在鼠标底下（贴近时放平了视线，留不住就让它离画面中心不远）；接着滚的几格认同一块地
+    Vector3 _an; Vector2 _am; float _at = -9, _clk;
     public void Wheel(float dy, Vector2 mouse)
     {
-        float f = MathF.Exp(Math.Clamp(dy, -120, 120) * .0016f), d0 = Td; Td = Math.Clamp(Td * f, Near, Far); f = Td / d0; if (f < 1 && Follow < 0 && Pick(mouse, out var p)) { float k = (1 - f) * .9f; Tx += (p.X - Tx) * k; Tz += (p.Z - Tz) * k; } if (f > 1 || Tup <= 0) Tup = MathF.Max(0, f > 1 ? Tup - .2f : Tup); if (!FollowAir) Tilt(); Moved = true;
+        float f = MathF.Exp(Math.Clamp(dy, -120, 120) * .0016f), d0 = Td; Td = Math.Clamp(Td * f, Near, Far); f = Td / d0; if (f > 1 || Tup <= 0) Tup = MathF.Max(0, f > 1 ? Tup - .2f : Tup); if (!FollowAir) Tilt(); Moved = true; if (f > 1) _at = -9; if (f >= 1 || Follow >= 0) return;
+        if (_clk - _at > .7f || _am.DistanceTo(mouse) > 6) { if (!Pick(mouse, out _an)) { _at = -9; return; } } _at = _clk; _am = mouse; float ox = _an.X - Tx, oz = _an.Z - Tz; if (Under(mouse, Td, Tpitch, Tyaw, out float ux, out float uz)) { ox = ux; oz = uz; } float l = MathF.Sqrt(ox * ox + oz * oz), m = .42f * Td; if (l > m) { ox *= m / l; oz *= m / l; } Tx = _an.X - ox; Tz = _an.Z - oz;
+    }
+    // 镜头停在这个距离、俯角、朝向时，鼠标指着的地面离注视点多远（当地面是平的）；指到天边返回 false
+    bool Under(Vector2 m, float d, float pitch, float yaw, out float x, out float z)
+    {
+        var (sp, cp) = MathF.SinCos(pitch); var (sy, cy) = MathF.SinCos(yaw); var c = new Vector3(-sy * cp * d, 1.3f + MathF.Min(1.2f, .02f * d) + sp * d, -cy * cp * d); var b = Basis.LookingAt(new Vector3(sy * cp, -sp, cy * cp), Vector3.Up); float u = (m.X / Size.X * 2 - 1) * Tan * Size.X / Size.Y, v = (1 - m.Y / Size.Y * 2) * Tan; var r = b.X * u + b.Y * v - b.Z; x = z = 0; if (r.Y > -.02f) return false; float t = -c.Y / r.Y; x = c.X + r.X * t; z = c.Z + r.Z * t; return true;
     }
     public void Orbit(float dx, float dy)
     {
@@ -47,7 +54,7 @@ public sealed class CameraRig
 
     public void Step(float dt)
     {
-        if (Free) { Tx = Math.Clamp(Tx, -560, 560); Tz = Math.Clamp(Tz, -580, 600); } Tpitch = Math.Clamp(Tpitch, Low, High); Td = Math.Clamp(Td, Near, Far); Tup = Math.Clamp(Tup, 0, 1.25f);
+        _clk += dt; if (Free) { Tx = Math.Clamp(Tx, -560, 560); Tz = Math.Clamp(Tz, -580, 600); } Tpitch = Math.Clamp(Tpitch, Low, High); Td = Math.Clamp(Td, Near, Far); Tup = Math.Clamp(Tup, 0, 1.25f);
         if (Follow >= 0)
         {
             if (_fnew) { _fnew = false; _fy = FollowAt.Y; } float k = 1 - MathF.Exp(-dt * 5); Tx = FollowAt.X; Tz = FollowAt.Z; _fy += (FollowAt.Y - _fy) * k; if (FollowAir) { X += (Tx - X) * (1 - MathF.Exp(-dt * 14)); Z += (Tz - Z) * (1 - MathF.Exp(-dt * 14)); }
@@ -56,8 +63,22 @@ public sealed class CameraRig
         float q = 1 - MathF.Exp(-dt * 9); X += (Tx - X) * q; Z += (Tz - Z) * q; D += (Td - D) * q; Yaw += (Tyaw - Yaw) * q; Pitch += (Tpitch - Pitch) * q; Up += (Tup - Up) * q; if (MathF.Abs(Yaw) > 20) { float w = M0.Wrap(Yaw) - Yaw; Yaw += w; Tyaw += w; }
         float gy = H(X, Z) + 1.3f + MathF.Min(1.2f, .02f * D); float ly = gy + (_fy - gy) * _fly; Look = new Vector3(X, ly, Z); var (sp, cp) = MathF.SinCos(Pitch); var (sy, cy) = MathF.SinCos(Yaw); var o = new Vector3(X - sy * cp * D, ly + sp * D, Z - cy * cp * D);
         // 不钻地、不进屋。抬高的那一截慢慢变，绕着房子转时不跳
-        float need = H(o.X, o.Z) + 1.25f + (Ground?.CropAt(o.X, o.Z) ?? 0) * .6f; if (Ground != null) { int b = Ground.InBox(o.X, o.Z, .5f); if (b >= 0) need = MathF.Max(need, Ground.Boxes[b].Y + Ground.Boxes[b].H + .9f); } float lift = MathF.Max(0, need - o.Y); _lift = lift > _lift ? _lift + (lift - _lift) * (1 - MathF.Exp(-dt * 22)) : _lift + (lift - _lift) * (1 - MathF.Exp(-dt * 7)); o.Y = MathF.Max(o.Y + _lift, H(o.X, o.Z) + .9f); Pos = o;
+        float need = H(o.X, o.Z) + 1.25f + (Ground?.CropAt(o.X, o.Z) ?? 0) * .6f; float roof = Roof(o.X, o.Z, ref need); float lift = MathF.Max(0, need - o.Y); _lift = lift > _lift ? _lift + (lift - _lift) * (1 - MathF.Exp(-dt * 22)) : _lift + (lift - _lift) * (1 - MathF.Exp(-dt * 3.5f)); { float sp1 = _jp ? 0 : MathF.Sqrt((o.X - Pos.X) * (o.X - Pos.X) + (o.Z - Pos.Z) * (o.Z - Pos.Z)) / MathF.Max(dt, .001f), w = Math.Clamp(2.5f + sp1 * .45f, 2.5f, 22); _wall += (w - _wall) * (1 - MathF.Exp(-dt * (w > _wall ? 20 : 2))); _jp = false; } o.Y = MathF.Max(o.Y + _lift, MathF.Max(H(o.X, o.Z) + .9f, roof)); Pos = o;
         var v = (Look - o).Normalized(); if (Up > 0) { float a = MathF.Asin(Math.Clamp(v.Y, -1, 1)) + Up; v = new Vector3(sy * MathF.Cos(a), MathF.Sin(a), cy * MathF.Cos(a)); } _b = Basis.LookingAt(v, Vector3.Up); Cam.GlobalTransform = new Transform3D(_b, o); Cam.Near = Math.Clamp(D * .02f, .12f, 3); Cam.Far = 14000; Cam.Fov = 40;
+    }
+
+    // 剖开看屋里时，那座房子只剩到多高（没剖开是正无穷）；由界面填
+    public Func<int, float> Cut;
+    // 离墙三米以内就开始抬，到墙边时已经高过屋檐：街心里照样能贴着地走；镜头跑得快就提前抬，不会一下子蹿上去。返回硬性的下限，真在屋子范围里才有
+    float _wall = 2.5f;
+    float Roof(float x, float z, ref float need)
+    {
+        float hard = -1e9f; if (Ground == null) return hard; float g = H(x, z); foreach (var b in Ground.Boxes)
+        {
+            if (b.Gone || b.Thin || b.Lo > 0) continue; float p = x - b.X, q = z - b.Z, r = b.W + b.D + _wall + .5f; if (p * p + q * q > r * r) continue; float u = MathF.Max(0, MathF.Abs(b.C * p - b.S * q) - b.W), v = MathF.Max(0, MathF.Abs(b.S * p + b.C * q) - b.D), d = MathF.Sqrt(u * u + v * v); if (d > _wall + .5f) continue; float top = b.Y + b.H; if (Cut != null && b.Hs is { Length: > 0 }) { float c = -1e9f; foreach (int h in b.Hs) c = MathF.Max(c, Cut(h)); top = MathF.Min(top, c); }
+            float k = Math.Clamp((_wall + .5f - d) / _wall, 0, 1); k = k * k * (3 - 2 * k); need = MathF.Max(need, g + (top + .9f - g) * k); if (d < .15f) hard = MathF.Max(hard, top + .25f);
+        }
+        return hard;
     }
 
     // ---- 屏幕和地面互换 ----

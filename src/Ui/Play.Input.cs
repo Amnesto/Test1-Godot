@@ -16,7 +16,7 @@ public sealed partial class Play
 
     public void Input(InputEvent e)
     {
-        if (e is InputEventMouseButton b) { Mp = b.Position; if (b.Pressed) Press(b); else Release(b); }
+        if (e is InputEventMouseButton b) { Mp = b.Position; if (b.Pressed) Press(b); else { Drag(default); Release(b); } }
         else if (e is InputEventMouseMotion m) { Mp = m.Position; Drag(m.Relative); }
         else if (e is InputEventMagnifyGesture g) Rig.Wheel(g.Factor > 1 ? -60 * (g.Factor - 1) * 10 : 60 * (1 - g.Factor) * 10, Mp);
         else if (e is InputEventKey { Pressed: true } k) KeyDown(k);

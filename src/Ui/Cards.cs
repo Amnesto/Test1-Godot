@@ -34,7 +34,7 @@ public partial class CardBar : Control
     // ---- 点和拖 ----
     void Down(int u, InputEventMouseButton b, Vector2 at) // at 是事件自己带的位置：轮询系统鼠标会晚一拍，注入的输入也对不上
     {
-        if (b.ButtonIndex == MouseButton.Right && b.Pressed) { P.Focus(u); return; } if (b.ButtonIndex != MouseButton.Left) return; if (b.Pressed) { _press = u; _dp = at; _drag = null; return; } if (_press < 0) return; _press = -1;
+        if (b.ButtonIndex == MouseButton.Right && b.Pressed) { P.Focus(u); return; } if (b.ButtonIndex != MouseButton.Left) return; if (b.Pressed) { _press = u; _dp = at; _drag = null; return; } if (_press < 0) return; Move_(at); _press = -1; // 卡顿时最后几下移动和松手挤在同一帧，以松手的位置为准
         if (_drag != null) { P.Groups.Drop(_drag, _to.g, _to.at); _drag = null; foreach (var c in _c.Values) c.Modulate = Colors.White; QueueRedraw(); P.Hud.Dirty(); return; }
         if (!P.Live(u)) return; if (P.Now - _lastT < .32 && _lastU == u) { _lastT = -9; P.Pick(u, false); P.Focus(u); return; } _lastU = u; _lastT = P.Now; P.Pick(u, b.ShiftPressed || b.CtrlPressed);
     }

@@ -30,7 +30,7 @@ public sealed partial class Play
     // 进场：镜头落到自己的部署区，慢慢推近
     public void Open()
     {
-        Rig.Ground = S.Ground; var f = S.Setup.Factions[Obs ? 0 : Me]; if (Obs) { Rig.Jump(0, 120, 620, MathF.PI, .8f); Rig.Go(0, 60, 420, MathF.PI, .62f); Deploy = true; Hud.Rebuild(); return; } float x = 0, z = 0; int n = 0; foreach (var u in U) if (u.Fac == Me && u.Cls != Cls.Air) { x += S.B.U[u.Id].X; z += S.B.U[u.Id].Z; n++; } if (n > 0) { x /= n; z /= n; } var (s, c) = MathF.SinCos(f.HomeDir); Rig.Jump(x, z, 430, f.HomeDir, .62f); Rig.Go(x + s * 30, z + c * 30, n > 0 ? 300 : 420, f.HomeDir, .5f); Hud.Rebuild(); StartCoach();
+        Rig.Ground = S.Ground; Rig.Cut = h => Hp?.CutY(h) ?? float.PositiveInfinity; var f = S.Setup.Factions[Obs ? 0 : Me]; if (Obs) { Rig.Jump(0, 120, 620, MathF.PI, .8f); Rig.Go(0, 60, 420, MathF.PI, .62f); Deploy = true; Hud.Rebuild(); return; } float x = 0, z = 0; int n = 0; foreach (var u in U) if (u.Fac == Me && u.Cls != Cls.Air) { x += S.B.U[u.Id].X; z += S.B.U[u.Id].Z; n++; } if (n > 0) { x /= n; z /= n; } var (s, c) = MathF.SinCos(f.HomeDir); Rig.Jump(x, z, 430, f.HomeDir, .62f); Rig.Go(x + s * 30, z + c * 30, n > 0 ? 300 : 420, f.HomeDir, .5f); Hud.Rebuild(); StartCoach();
         if (Q.Me >= 0 && !S.Units.Any(u => u.Fac == Me)) Msg("这一方没有部队", 'b');
     }
     void MakeZones() { Zones = S.Setup.Factions.Select(f => new Zone(f.Zone ?? [new(-585, -585), new(585, -585), new(585, 585), new(-585, 585)])).ToArray(); if (!Obs) _zone = Zones[Me]; }
