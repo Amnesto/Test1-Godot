@@ -7,8 +7,8 @@ using Unit = Era.Sim.Unit;
 
 namespace Era.Ui;
 
-// 一支部队要去的地方。House、Fort 是进驻的房屋和院子
-public struct Goal { public int U, Files, House, Fort; public float X, Z, Dir; public bool HasDir, Face; public Form? Form; public Goal() { House = Fort = -1; } }
+// 一支部队要去的地方。House、Fort 是进驻的房屋和院子；Exact 原样放，不检查
+public struct Goal { public int U, Files, House, Fort; public float X, Z, Dir; public bool HasDir, Face, Exact, Bad; public Form? Form; public Goal() { House = Fort = -1; } }
 
 // 几支部队一起走、沿线排开的几何；公式见 docs/spec/ai_ui.md 10.2
 public sealed partial class Play

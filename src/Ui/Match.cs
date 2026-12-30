@@ -12,24 +12,6 @@ using Godot;
 
 namespace Era.Ui;
 
-// 历史上的一仗：来自 game.json 的 FAME 表
-public sealed class Fame
-{
-    public string N, Map, Field, Rule, Att, Wx; public int Y, Me; public string[] Nat, G, Sn, No; public Dictionary<string, int>[] Add = [[], []]; public float Ax = 1;
-    static Dictionary<string, Fame[]> _all;
-    public static Fame[] Of(string era) { _all ??= Load(); return _all.GetValueOrDefault(era) ?? []; }
-    static Dictionary<string, Fame[]> Load()
-    {
-        var r = new Dictionary<string, Fame[]>(); foreach (var p in J.E(GameDb.Get.Raw, "FAME").EnumerateObject()) r[p.Name] = p.Value.EnumerateArray().Select(e =>
-        {
-            string[] Pair(string k) { var o = new string[2]; var v = J.E(e, k); if (v.ValueKind == JsonValueKind.Array) for (int i = 0; i < 2 && i < v.GetArrayLength(); i++) if (v[i].ValueKind == JsonValueKind.String) o[i] = v[i].GetString(); return o; }
-            var f = new Fame { N = J.S(e, "n"), Map = J.S(e, "mapId") ?? J.S(e, "n"), Y = J.I(e, "y"), Me = J.I(e, "me"), Field = J.S(e, "field"), Rule = J.S(e, "rule") ?? "open", Att = J.S(e, "att") ?? "me", Wx = J.S(e, "wx") ?? "clear", Nat = Pair("nat"), G = Pair("g"), Sn = Pair("sn"), No = J.Ss(e, "no"), Ax = J.F(e, "ax", 1) };
-            var a = J.E(e, "add"); if (a.ValueKind == JsonValueKind.Array) for (int i = 0; i < 2 && i < a.GetArrayLength(); i++) if (a[i].ValueKind == JsonValueKind.Object) foreach (var q in a[i].EnumerateObject()) f.Add[i][q.Name] = q.Value.GetInt32(); return f;
-        }).ToArray(); return r;
-    }
-    public string Year => Y < 0 ? "前 " + -Y + " 年" : Y + " 年";
-}
-
 // 俯视图：从 .view 文件里只取 PLAN 那一块（496×496，WebP 或原始 RGBA，盖住 ±620 米），不解别的
 public static class Plans
 {
@@ -48,43 +30,37 @@ public static class Plans
     public static bool Failed(string file) => _big.TryGetValue(file, out var t) && t == null || _small.TryGetValue(file, out t) && t == null;
 }
 
-// 一方的配置（大乱斗的一行，或者遭遇战的一边）
+// 一方的配置（大乱斗的一方，或者遭遇战的一边）
 public sealed class SideCfg { public string Nat, Era, Pre = "bal"; public int Team = -1, Funds = 10000, Color; public bool Human; public float Skill = 1; public Dictionary<string, int> Army; }
 public sealed class SkirmishCfg { public string Era = "nap", Map = "", Rule = "open", Sky = "Clear"; public int Me, Funds = 10000, Minutes = 20; public float Size = 1, Hour = 12, Skill = 1; public bool Any; public string[] Nat = ["fr", "gb"]; public Dictionary<string, int>[] Army = [null, null]; }
-public sealed class BrawlCfg { public string Map = "", Sky = "Clear"; public int Minutes = 20; public float Hour = 12, Size = 1; public List<SideCfg> Sides = []; }
+// Att：只有两队时哪一队进攻（名单里先出现的是 0），−1 遭遇战；North：先出现的那一队在北边
+public sealed class BrawlCfg { public string Map = "", Sky = "Clear"; public int Minutes = 20, Att = -1; public float Hour = 12, Size = 1; public bool North; public List<SideCfg> Sides = []; }
 
-// 要开的一仗：设置、玩家是第几方（−1 观战）、主将名字、颜色
+// 要开的一仗：设置、玩家是第几方（−1 观战）、颜色
 public sealed class Match
 {
-    public Skirmish.Options O; public int Me; public string[] Gens, Names; public Color[] Cols; public string Title, Goal; public bool Brawl; public float EnemyMorale;
-    public static readonly Dictionary<string, string[]> Duo = new() { ["bz"] = ["eg", "ht"], ["ia"] = ["ji", "cu"], ["gp"] = ["gk", "pe"], ["rr"] = ["ro", "ca"], ["re"] = ["ri", "de"], ["dis"] = ["es", "az"], ["tyw"] = ["sw", "hr"], ["syw"] = ["px", "au"], ["nap"] = ["fr", "gb"], ["em"] = ["nm", "ag"], ["hm"] = ["cr", "ay"], ["lm"] = ["en", "fq"], ["in"] = ["us", "cs"], ["bx"] = ["bx", "zu"], ["ww"] = ["wb", "wd"], ["w2"] = ["xb", "xd"], ["c6"] = ["va", "vn"], ["c8"] = ["za", "zr"] };
+    public Skirmish.Options O; public int Me; public Color[] Cols; public string Title, Goal; public bool Brawl; public float EnemyMorale;
     public static readonly (float v, string t)[] Hours = [(6, "清晨"), (12, "中午"), (18.6f, "黄昏"), (22.5f, "夜晚")]; public static readonly (string v, string t)[] Skies = [("Sun", "晴天"), ("Clear", "晴间多云"), ("Dull", "阴天"), ("Mist", "薄雾"), ("Rain", "下雨"), ("Snow", "下雪")]; public static readonly (float v, string t)[] Skills = [(.55f, "从容"), (1, "标准"), (1.35f, "严酷")]; public static readonly (int v, string t)[] Times = [(12, "12 分钟"), (20, "20 分钟"), (30, "30 分钟")], FundsL = [(5000, "5,000"), (6000, "6,000"), (8000, "8,000"), (10000, "10,000"), (14000, "14,000"), (20000, "20,000")]; public static readonly (float v, string t)[] Sizes = [(.6f, "精简"), (1, "标准"), (1.4f, "加强")]; public static readonly string[] Teams = ["不结盟", "甲队", "乙队", "丙队", "丁队"];
     public static string HourName(float h) => Hours.MinBy(q => MathF.Abs(q.v - h)).t; public static string SkyName(string s) => Skies.FirstOrDefault(q => q.v == s).t ?? s;
-    public static string SkyKey(string web) => web switch { "sun" => "Sun", "dull" => "Dull", "mist" => "Mist", "rain" => "Rain", "snow" => "Snow", _ => "Clear" };
-
-    public static int Cost(Dictionary<string, int> a) { var db = GameDb.Get; int s = 0; foreach (var (k, n) in a) s += db.Kind[k].Cost * n; return s; }
-    public static int Count(Dictionary<string, int> a) { int s = 0; foreach (var n in a.Values) s += n; return s; }
-    public static int Heads(Dictionary<string, int> a, float size) { var db = GameDb.Get; int s = 0; foreach (var (k, n) in a) { var K = db.Kind[k]; if (K.Cls is not (Cls.Veh or Cls.Air)) s += Skirmish.MenOf(K, size) * n; } return s; }
     public static int MaxOf(string era) => Skirmish.MaxUnits(GameDb.Get.Era[era]);
-    public static int Def(int n) => n <= 3 ? 10000 : n <= 5 ? 8000 : 6000;
-
-    // 自动买兵。fame：照当年的规矩，去掉当年没有的，补上当年一定在场的
-    public static Dictionary<string, int> Fill(SideCfg s, IReadOnlyList<Skirmish.Side> all, int me, uint seed, float size, Fame f = null, int fi = 0)
-    {
-        var q = all[me]; q.Preset = s.Pre; q.Army = null; var a = new Dictionary<string, int>(Skirmish.Fill(q, all, seed)); if (f == null) return a; var db = GameDb.Get; int max = MaxOf(s.Era); foreach (var k in f.No) a.Remove(k); var must = f.Add[fi]; foreach (var (k, n) in must) if (db.Kind.ContainsKey(k)) a[k] = Math.Max(a.GetValueOrDefault(k), n);
-        while (Cost(a) > s.Funds || Count(a) > max) { string w = null; int b = 0; foreach (var (k, n) in a) { int v = (n - must.GetValueOrDefault(k)) * db.Kind[k].Cost; if (v > b) { b = v; w = k; } } if (w == null) break; if (--a[w] == 0) a.Remove(w); }
-        var ks = db.KindsOf(s.Nat, s.Era, f.Nat[1 - fi]).Where(k => !f.No.Contains(k.Id) && k.Cls is Cls.Inf or Cls.Cav && k.Cost > 0).ToArray(); for (int i = 0; i < 30 && Count(a) < max; i++) { int left = s.Funds - Cost(a); var k = ks.Where(k => k.Cost <= left).OrderBy(k => a.GetValueOrDefault(k.Id) * (k.Cls == Cls.Cav ? 2 : 1)).FirstOrDefault(); if (k == null) break; a[k.Id] = a.GetValueOrDefault(k.Id) + 1; } return a;
-    }
 
     // 在后台线程调用
     public Battle Make()
     {
-        var set = Skirmish.Build(O); var db = GameDb.Get; for (int i = 0; i < set.Factions.Count; i++)
-        {
-            var f = set.Factions[i]; if (Cols != null) { f.R = Cols[i].R; f.G = Cols[i].G; f.B = Cols[i].B; } if (Names?[i] != null) f.Name = Names[i]; f.Human = i == Me; var g = db.Nat[f.Nation].Gens; if (Gens?[i] != null && g.Length > 0) { var u = f.Units.Find(u => u.Kind == g[0]); if (u != null) u.Name = Gens[i]; }
-        }
-        var b = new Battle(set); Tune(b); return b;
+        var set = Skirmish.Build(O); for (int i = 0; i < set.Factions.Count; i++) { var f = set.Factions[i]; if (Cols != null) { f.R = Cols[i].R; f.G = Cols[i].G; f.B = Cols[i].B; } f.Human = i == Me; } var b = new Battle(set); Tune(b); return b;
     }
     // 对手“从容”：开局士气低一些
     public void Tune(Battle b) { if (EnemyMorale != 0 && Me >= 0) foreach (var u in b.Units) if (b.Foe(u.Fac, (byte)Me)) u.Morale = MathF.Max(20, u.Morale + EnemyMorale); }
+}
+
+// 布阵区和据点：Skirmish 按设置算出来的，开局前就画给人看。要读整张地图、绕圈摆还要建路网，所以放在后台，算过的记着
+public sealed class Plot
+{
+    public Zone[] Z; public Skirmish.Strong? Point; public int[] Team; static readonly Dictionary<string, Task<Plot>> _all = [];
+    public static string Key(Skirmish.Options o) => $"{o.Map.File}|{Skirmish.Defender(o)}|{Skirmish.SightOf(o.Sky, o.Hour < 5.5f || o.Hour > 19.5f)}|{o.Sides.Any(s => GameDb.Get.Era[s.Era].Modern)}|{string.Join(",", Skirmish.TeamOf(o.Sides))}";
+    public static Task<Plot> Get(Skirmish.Options o) { var k = Key(o); if (_all.TryGetValue(k, out var t)) return t; if (_all.Count > 200) _all.Clear(); return _all[k] = Task.Run(() => Of(o)); }
+    static Plot Of(Skirmish.Options o)
+    {
+        var p = new Plot { Team = Skirmish.TeamOf(o.Sides), Z = Skirmish.Zones(o).Select(a => new Zone(a.P)).ToArray() }; int d = Skirmish.Defender(o); if (p.Team.Max() > 1) p.Point = Skirmish.Middle(Skirmish.Field.Of(o.Map.Path)); else if (d >= 0) p.Point = Skirmish.PointOf(LandData.Load(o.Map.Path), d); return p;
+    }
 }

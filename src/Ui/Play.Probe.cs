@@ -16,7 +16,7 @@ public sealed partial class Play
     void Probe(float d)
     {
         if (!Now_(ref _askT, .2)) { Fans(); Hits(); Slots_(); return; } for (int i = 0; i < U.Length; i++) _p[i].InH = U[i].Cls is Cls.Veh or Cls.Air ? -1 : Txt.InHouse(S, i); foreach (var i in Sel.Where(i => !Live(i) || !Mine(i) && !Obs).ToArray()) { Sel.Remove(i); Hud.Dirty(); } if (Sel.Count == 0 && Mode == Md.Air) Mode = Md.No;
-        _ids.Clear(); foreach (var i in Sel) { if (_ids.Count >= 12) break; _ids.Add(i); } if (Hov >= 0 && Friend(Hov) && !_ids.Contains(Hov)) _ids.Add(Hov); if (_ids.Count > 0 && !_asking) Ask_(); if (Now_(ref _facT, 1)) S.Host.Ask(b => { var r = new (bool, int, int)[b.Fac.Count]; for (int i = 0; i < r.Length; i++) r[i] = (b.Fac[i].Out, b.Fac[i].Kills, b.Fac[i].Lost); return r; }, r => { OutT ??= Enumerable.Repeat(-1f, r.Length).ToArray(); FacN = r; for (int i = 0; i < r.Length; i++) if (r[i].Item1 && OutT[i] < 0) { OutT[i] = S.T; if (r.Length > 2 && !S.B.Over) Msg($"{FacName(i)}垮了，退出战场", !Obs && SameTeam(i, Me) ? 'b' : 'g', -1, true); } });
+        _ids.Clear(); foreach (var i in Sel) { if (_ids.Count >= 12) break; _ids.Add(i); } if (Hov >= 0 && Friend(Hov) && !_ids.Contains(Hov)) _ids.Add(Hov); if (_ids.Count > 0 && !_asking) Ask_(); if (Now_(ref _facT, 1)) S.Host.Ask(b => { var r = new (bool, int, int)[b.Fac.Count]; for (int i = 0; i < r.Length; i++) r[i] = (b.Fac[i].Out, b.Fac[i].Kills, b.Fac[i].Lost); return r; }, r => FacN = r);
         Fans(); Hits(); Slots_();
     }
     public (bool gone, int kills, int lost)[] FacN; bool Now_(ref double t, double step) { if (Now < t) return false; t = Now + step; return true; }
@@ -81,7 +81,7 @@ public sealed partial class Play
     float _wT = -9; readonly Dictionary<(char, int), float> _warned = []; bool Warn(char k, int u, float cd) { if (_warned.TryGetValue((k, u), out var t) && S.T - t < cd) return false; _warned[(k, u)] = S.T; return true; } readonly List<float> _led = []; readonly Dictionary<int, float> _fl = [];
     void Watch(float d)
     {
-        while (Hist.Count * HistStep <= S.T) Hist.Add((float[])S.B.Str.Clone()); if (Deploy || Obs || S.T - _wT < 1) return; _wT = S.T; int me = Me; S.Host.Ask(b => { var L = new List<(int u, float f, float r)>(); foreach (var u in b.Fac[me].Units) if (u.State == UState.Ok) { float f = u.Ledger[(int)Why.Flank], r = u.Ledger[(int)Why.Rear]; if (f + r > 8) L.Add((u.Id, f, r)); } return L; }, L => { foreach (var (u, f, r) in L) if (Warn('f', u, 45)) Msg($"{U[u].Name} {(r > f ? "背后" : "侧翼")}正在挨打", 'b', u); });
+        if (Deploy || Obs || S.T - _wT < 1) return; _wT = S.T; int me = Me; S.Host.Ask(b => { var L = new List<(int u, float f, float r)>(); foreach (var u in b.Fac[me].Units) if (u.State == UState.Ok) { float f = u.Ledger[(int)Why.Flank], r = u.Ledger[(int)Why.Rear]; if (f + r > 8) L.Add((u.Id, f, r)); } return L; }, L => { foreach (var (u, f, r) in L) if (Warn('f', u, 45)) Msg($"{U[u].Name} {(r > f ? "背后" : "侧翼")}正在挨打", 'b', u); });
         for (int i = 0; i < U.Length; i++)
         {
             if (!Mine(i) || !Live(i) || S.B.U[i].State != UState.Ok) continue; ref var q = ref S.B.U[i]; var K = U[i].K; if (K.Cls is Cls.Air or Cls.Veh) continue; if (q.Morale < (K.Modern ? 28 : 30) && q.MoraleTrend < 0 && Warn('w', i, 50)) Msg($"{U[i].Name} 快撑不住了", 'b', i); if (K.Modern && q.Sup > 82 && Warn('s', i, 60)) Msg($"{U[i].Name} 被压得抬不起头", 'b', i);
@@ -94,6 +94,14 @@ public sealed partial class Play
         for (int e = 0; e < U.Length; e++) if (!Friend(e) && U[e].Cls == Cls.Air && Live(e) && S.Shown(e) && Flying(e) && Warn('a', U[e].K.Hel ? e : -1 - U[e].Fac, U[e].K.Hel ? 60 : 20)) Msg(U[e].K.Hel ? $"敌直升机：{U[e].K.Label}" : "敌机来了，找掩体躲一躲", 'b', e);
     }
 
-    // ---- 要点归谁：看得见的部队谁多算谁的 ----
-    public (int fac, bool fight) Holder() { if (S.Setup.Point is not { } p) return (_capFac < 255 ? _capFac : -1, false); int a = -1; bool two = false; for (int i = 0; i < U.Length; i++) { if (!Live(i) || U[i].Cls is Cls.Air || S.B.U[i].State != UState.Ok || !S.Shown(i)) continue; ref var q = ref S.B.U[i]; if (M0.Hyp(q.X - p.x, q.Z - p.z) > p.r) continue; int f = U[i].Fac; if (a < 0) a = f; else if (!SameTeam(a, f)) two = true; } return (a >= 0 ? a : _capFac < 255 ? _capFac : -1, two); }
+    // ---- 要点 ---- 归谁、占到几成、守了多久都由模拟每秒算一次，快照里带着
+    public GoalSnap? Main => S.B.Goals is { Length: > 0 } g && g[0].K == GoalK.Point ? g[0] : null; public float HoldNeed => Teams > 2 ? 90 : 60; int _def = -2; public int DefT { get { if (_def == -2) { _def = -1; if (S.Setup.Rule == Rule.Hold) foreach (var f in S.Setup.Factions) if (!f.Attacker) { _def = f.Team; break; } } return _def; } }
+    public bool Counts(in GoalSnap g) => g.Owner >= 0 && (Teams > 2 || Team(g.Owner) != DefT);              // 占着它正在读秒吗：守方守着自己的据点不读
+    public string GoalText(in GoalSnap g)
+    {
+        string n = g.Name; if (g.Taker >= 0) return $"{n}：{TeamName(Team(g.Taker))}正在占领 {g.Cap * 100:0}%"; if (g.Owner < 0) return n + (g.Contested ? "：争夺中" : "：还没人占住"); string o = TeamName(Team(g.Owner)); if (!Counts(g)) return $"{n}：{o}守着"; string left = $"再守 {MathF.Max(0, MathF.Ceiling(HoldNeed - g.Hold)):0} 秒就赢"; return $"{n}：{o}占着，{(g.Contested ? "有人来夺，停住了，" : "")}{left}";
+    }
+    // 一队的叫法：一家就是它自己的名字，几家用简称连起来
+    readonly Dictionary<int, string> _tn = []; public string TeamName(int t) { if (_tn.TryGetValue(t, out var s)) return s; var F = Enumerable.Range(0, S.Setup.Factions.Count).Where(f => Team(f) == t).ToList(); return _tn[t] = F.Count == 1 ? FacName(F[0]) : string.Join("、", F.Select(ShortName)); }
+    public string ShortName(int f) => S.Setup.Factions.Count(q => q.Nation == S.Setup.Factions[f].Nation) > 1 ? FacName(f) : S.Db.Nat[S.Setup.Factions[f].Nation].Short ?? FacName(f);
 }

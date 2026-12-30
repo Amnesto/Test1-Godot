@@ -19,7 +19,7 @@ public partial class Hud : Control
         // 左上：时间
         var tl = _full.Add(Look.Col(6)); tl.Position = new Vector2(12, Prefs.Fps ? 30 : 12); var tp = tl.Add(Look.Panel(Look.Pan, 12, 3, 14, 5)); tp.SizeFlagsHorizontal = SizeFlags.ShrinkBegin; var tr = tp.Add(Look.Row(10)); _clock = tr.Add(Look.Text("", 22, null, Look.Bold)); _limit = tr.Add(Look.Text("", 12, Look.Dim)); _limit.SizeFlagsVertical = SizeFlags.ShrinkCenter; _log = tl.Add(Look.Col(4)); _log.CustomMinimumSize = new Vector2(narrow ? 280 : 340, 0);
         // 正上：战斗力、要点
-        int nf = P.S.Setup.Factions.Count; float sw = nf == 2 ? MathF.Min(520, W - 600) : MathF.Min(W - 620, nf * 150); sw = MathF.Max(sw, 300); var tc = _full.Add(Look.Col(5)); tc.SetAnchorsPreset(LayoutPreset.CenterTop, true); tc.GrowHorizontal = GrowDirection.Both; tc.OffsetTop = 10; _str = tc.Add(new StrBar(P, sw)); _str.SizeFlagsHorizontal = SizeFlags.ShrinkCenter; _point = tc.Add(Look.Text("", 13, Look.Ink)); _point.AddThemeStyleboxOverride("normal", Look.Box(Look.Pan, 10, 3, 10, 4)); _point.SizeFlagsHorizontal = SizeFlags.ShrinkCenter; _point.Visible = false; _fol = tc.Add(Look.Text("", 13, Look.Note)); _fol.AddThemeStyleboxOverride("normal", Look.Box(Look.Pan, 10, 3, 10, 4)); _fol.SizeFlagsHorizontal = SizeFlags.ShrinkCenter; _fol.Visible = false;
+        int nf = P.S.Setup.Factions.Count; float sw = P.Teams == 2 ? MathF.Min(nf == 2 ? 520 : 680, W - 600) : MathF.Min(W - 620, nf * 150); sw = MathF.Max(sw, 300); var tc = _full.Add(Look.Col(5)); tc.SetAnchorsPreset(LayoutPreset.CenterTop, true); tc.GrowHorizontal = GrowDirection.Both; tc.OffsetTop = 10; _str = tc.Add(new StrBar(P, sw)); _str.SizeFlagsHorizontal = SizeFlags.ShrinkCenter; _point = tc.Add(Look.Text("", 13, Look.Ink)); _point.AddThemeStyleboxOverride("normal", Look.Box(Look.Pan, 10, 3, 10, 4)); _point.SizeFlagsHorizontal = SizeFlags.ShrinkCenter; _point.Visible = false; _fol = tc.Add(Look.Text("", 13, Look.Note)); _fol.AddThemeStyleboxOverride("normal", Look.Box(Look.Pan, 10, 3, 10, 4)); _fol.SizeFlagsHorizontal = SizeFlags.ShrinkCenter; _fol.Visible = false;
         _ban = tc.Add(Look.Panel(Look.Pan, 20, 12, 20, 14)); _ban.SizeFlagsHorizontal = SizeFlags.ShrinkCenter; _banV = _ban.Add(Look.Col(7)); _banV.Alignment = BoxContainer.AlignmentMode.Center;
         // 右上：快慢、帮助、设置
         var rt = _full.Add(Look.Row(3)); rt.SetAnchorsPreset(LayoutPreset.TopRight, true); rt.GrowHorizontal = GrowDirection.Begin; rt.OffsetTop = 12; rt.OffsetRight = -12; rt.OffsetLeft = -12; Button T(string s, Action a, string tip, string ic = null) { var b = rt.Add(Look.Push(s, a, "Pane", tip, ic, 18)); b.CustomMinimumSize = new Vector2(42, 38); return b; } _pause = T("", P.Space, "暂停、继续（空格）", "pause"); _pause.ToggleMode = true; foreach (var v in new[] { 1f, 2, 4 }) { var b = T($"{v:0}×", () => P.SetSpeed(v), v == 1 ? "平常快慢（－）" : $"{v:0} 倍快（＋）"); b.ToggleMode = true; _sp.Add((b, v)); } rt.AddChild(Look.Gap(6, 0)); T("？", P.Sh.Help, "怎么操作（F1）"); T("", P.Sh.Settings, "设置（Esc）", "gear");
@@ -67,7 +67,7 @@ public partial class Hud : Control
     public bool Under(float x, float y) { for (int i = 0; i < _nb; i++) if (_blk[i].HasPoint(new Vector2(x, y))) return true; return false; }
     void Slow()
     {
-        var S = P.S; float lim = S.Setup.TimeLimit; string c = lim > 0 ? Look.Clock(MathF.Max(0, lim - (P.Deploy ? 0 : S.T))) : Look.Clock(S.T); if (_clock.Text != c) _clock.Text = c; string l = lim > 0 ? $"限时 {lim / 60:0} 分" : ""; if (_limit.Text != l) _limit.Text = l; _str.Step(); var pt = S.Setup.Point; string t = null; if (pt is { } q) { var (f, fight) = P.Holder(); string n = q.name ?? "据点"; float h = P.HoldLeft; t = h > 0 && P.HoldFac < S.Setup.Factions.Count ? $"{n}：{P.FacName(P.HoldFac)}再守 {MathF.Ceiling(h):0} 秒就赢" : fight ? $"{n}：争夺中" : f >= 0 ? $"{n}：{P.FacName(f)}" : $"{n}：无人"; _point.AddThemeColorOverride("font_color", h > 0 ? Look.Note : f >= 0 && !fight ? P.Col(f).Lerp(Colors.White, .5f) : Look.Ink); } _point.Visible = t != null; if (t != null && _point.Text != t) _point.Text = t;
+        var S = P.S; float lim = S.Setup.TimeLimit; string c = lim > 0 ? Look.Clock(MathF.Max(0, lim - (P.Deploy ? 0 : S.T))) : Look.Clock(S.T); if (_clock.Text != c) _clock.Text = c; string l = lim > 0 ? $"限时 {lim / 60:0} 分" : ""; if (_limit.Text != l) _limit.Text = l; _str.Step(); string t = null; if (P.Main is { } g) { t = P.GoalText(g); int f = g.Taker >= 0 ? g.Taker : g.Owner; _point.AddThemeColorOverride("font_color", P.Counts(g) ? Look.Note : f >= 0 ? P.Col(f).Lerp(Colors.White, .5f) : Look.Ink); } _point.Visible = t != null; if (t != null && _point.Text != t) _point.Text = t;
     }
     void Orders()
     {
@@ -109,20 +109,34 @@ public partial class Hud : Control
     }
 }
 
-// 各方战斗力。两方：从中间往两边长；多方：一方一格，下面一条合起来的
+// 各队战斗力。两队：从中间往两边长，一队有几家的，下面再一家一小格；三队以上：一家一格，同队的挨着，最下面一条合起来的
 public partial class StrBar : Control
 {
-    readonly Play P; readonly float[] _v; readonly int _n; bool _out; public StrBar(Play p, float w) { P = p; _n = p.S.Setup.Factions.Count; _v = new float[_n]; Array.Fill(_v, -1); CustomMinimumSize = new Vector2(w, _n == 2 ? 44 : 50); MouseFilter = MouseFilterEnum.Pass; TooltipText = _n == 2 ? "双方现在的战斗力和开战时比。掉到底就垮" : "各方现在的战斗力和开战时比。掉到底就退出战场"; }
+    readonly Play P; readonly float[] _v; readonly int _n; bool _out; readonly List<(int t, List<int> f)> _t = []; readonly bool _two, _ally;
+    public StrBar(Play p, float w)
+    {
+        P = p; _n = p.S.Setup.Factions.Count; _v = new float[_n]; Array.Fill(_v, -1); for (int i = 0; i < _n; i++) { int k = _t.FindIndex(q => q.t == p.Team(i)); if (k < 0) { k = _t.Count; _t.Add((p.Team(i), [])); } _t[k].f.Add(i); } _two = _t.Count == 2; _ally = _t.Count < _n; if (_two && !p.Obs && _t[1].f.Contains(p.Me)) _t.Reverse();
+        CustomMinimumSize = new Vector2(w, !_two ? 50 : _ally ? 62 : 44); MouseFilter = MouseFilterEnum.Pass; TooltipText = (_two ? _ally ? "两队" : "双方" : "各方") + "现在的战斗力和开战时比。掉到底就" + (_two && !_ally ? "垮" : "退出战场") + (_ally ? "；一队的战斗力是各家的平均" : "");
+    }
     float Low(int f) => P.S.Db.Era[P.S.Setup.Factions[f].Era].Modern ? .30f : .34f; bool Out(int i) => P.FacN != null && i < P.FacN.Length && P.FacN[i].gone;
     public void Step() { bool d = false; for (int i = 0; i < _n; i++) { float v = i < P.S.B.Str.Length ? P.S.B.Str[i] : 1; if (MathF.Abs(v - _v[i]) > .003f) { _v[i] = v; d = true; } } bool o = false; for (int i = 0; i < _n; i++) o |= Out(i); if (d || o != _out) { _out = o; QueueRedraw(); } }
+    static string Pc(float v) => $"{Math.Clamp(v, 0, 1) * 100:0}%"; void T(Font f, float x, float y, string s, float w, int z, Color c, bool right = false) => DrawString(f, new Vector2(x, y), s, right ? HorizontalAlignment.Right : HorizontalAlignment.Left, w, z, c);
     public override void _Draw()
     {
-        float w = Size.X, h = Size.Y; DrawRect(new Rect2(0, 0, w, h), Look.Pan); if (_n == 2)
+        float w = Size.X, h = Size.Y; DrawRect(new Rect2(0, 0, w, h), Look.Pan); if (_two)
         {
-            int l = P.Obs ? 0 : P.Me, r = 1 - l; float c = w / 2; string Pc(int i) => $"{Math.Clamp(_v[i], 0, 1) * 100:0}%"; float K(int i) => Math.Clamp((_v[i] - Low(i)) / (1 - Low(i)), 0, 1); Color C(int i) => P.Col(i).Lerp(Colors.White, .18f); var L = C(l); var R = C(r); string ln = P.FacName(l), rn = P.FacName(r); DrawString(Look.Bold, new Vector2(12, 20), ln, HorizontalAlignment.Left, c - 74, 15, L.Lerp(Colors.White, .45f)); DrawString(Look.Bold, new Vector2(c + 62, 20), rn, HorizontalAlignment.Right, c - 74, 15, R.Lerp(Colors.White, .45f)); DrawString(Look.Bold, new Vector2(c - 60, 20), Pc(l), HorizontalAlignment.Right, 50, 14, Look.Ink); DrawString(Look.Bold, new Vector2(c + 10, 20), Pc(r), HorizontalAlignment.Left, 50, 14, Look.Ink); float bw = c - 14, y = 29; DrawRect(new Rect2(12, y, bw, 8), Look.Faint); DrawRect(new Rect2(c + 2, y, bw, 8), Look.Faint); DrawRect(new Rect2(c - 2 - bw * K(l), y, bw * K(l), 8), L); DrawRect(new Rect2(c + 2, y, bw * K(r), 8), R); return;
+            float c = w / 2, bw = c - 14, y = 29; for (int k = 0; k < 2; k++)
+            {
+                var F = _t[k].f; bool r = k == 1; float v = 0, lo = 0; foreach (var i in F) { v += _v[i] / F.Count; lo += Low(i) / F.Count; } float q = Math.Clamp((v - lo) / (1 - lo), 0, 1); var C = P.Col(F[0]).Lerp(Colors.White, .18f); T(Look.Bold, r ? c + 62 : 12, 20, P.TeamName(_t[k].t), c - 74, 15, C.Lerp(Colors.White, .45f), r); T(Look.Bold, r ? c + 10 : c - 60, 20, Pc(v), 50, 14, Look.Ink, !r); DrawRect(new Rect2(r ? c + 2 : 12, y, bw, 8), Look.Faint); DrawRect(new Rect2(r ? c + 2 : c - 2 - bw * q, y, bw * q, 8), C); if (!_ally) continue;
+                float cw = bw / F.Count, x = r ? c + 2 : 12; foreach (var i in F) { bool o = Out(i); float a = o ? .4f : 1; var K = P.Col(i); if (i == P.Me && !P.Obs) DrawRect(new Rect2(x, 40, cw - 3, 18), new Color(1, 1, 1, .10f)); DrawRect(new Rect2(x + 4, 45, 8, 8), new Color(K, a)); T(Look.Sans, x + 16, 54, P.ShortName(i) + (o ? " 出局" : " " + Pc(_v[i])), cw - 20, 12, new Color(K.Lerp(Colors.White, .55f), a)); x += cw; }
+            }
+            return;
         }
-        float cw = (w - 8) / _n, sum = 0; for (int i = 0; i < _n; i++) if (!Out(i)) sum += MathF.Max(0, _v[i]); float x = 4; for (int i = 0; i < _n; i++) { bool o = Out(i); var c = P.Col(i); float a = o ? .38f : 1; if (i == P.Me && !P.Obs) DrawRect(new Rect2(x, 3, cw, 31), new Color(1, 1, 1, .09f)); DrawRect(new Rect2(x + 6, 9, 9, 9), new Color(c, a)); string n = Txt.Short(P.FacName(i)); bool ally = !P.Obs && i != P.Me && P.SameTeam(i, P.Me); DrawString(Look.Sans, new Vector2(x + 19, 18), n, HorizontalAlignment.Left, cw - 22, 12, new Color(c.Lerp(Colors.White, .55f), a)); DrawString(Look.Bold, new Vector2(x + 19, 31), o ? "出局" : $"{Math.Clamp(_v[i], 0, 1) * 100:0}%" + (ally ? " 盟" : ""), HorizontalAlignment.Left, cw - 22, 12, new Color(Look.Ink, a)); x += cw; }
-        x = 6; float W = w - 12; if (sum > 0) for (int i = 0; i < _n; i++) { if (Out(i)) continue; float q = W * MathF.Max(0, _v[i]) / sum; DrawRect(new Rect2(x, 39, MathF.Max(0, q - 1), 6), P.Col(i)); x += q; }
+        float gap = _ally ? 8 : 0, cw2 = (w - 8 - gap * (_t.Count - 1)) / _n, sum = 0, X = 4; for (int i = 0; i < _n; i++) if (!Out(i)) sum += MathF.Max(0, _v[i]); foreach (var (_, F) in _t)
+        {
+            if (_ally && F.Count > 1) DrawRect(new Rect2(X, 3, cw2 * F.Count, 31), new Color(1, 1, 1, .06f)); foreach (var i in F) { bool o = Out(i); var c = P.Col(i); float a = o ? .38f : 1; if (i == P.Me && !P.Obs) DrawRect(new Rect2(X, 3, cw2, 31), new Color(1, 1, 1, .09f)); DrawRect(new Rect2(X + 6, 9, 9, 9), new Color(c, a)); bool ally = !P.Obs && i != P.Me && P.SameTeam(i, P.Me); T(Look.Sans, X + 19, 18, P.ShortName(i), cw2 - 22, 12, new Color(c.Lerp(Colors.White, .55f), a)); T(Look.Bold, X + 19, 31, o ? "出局" : Pc(_v[i]) + (ally ? " 盟" : ""), cw2 - 22, 12, new Color(Look.Ink, a)); X += cw2; } X += gap;
+        }
+        X = 6; float W = w - 12 - gap * (_t.Count - 1) / 2; if (sum > 0) foreach (var (_, F) in _t) { foreach (var i in F) { if (Out(i)) continue; float q = W * MathF.Max(0, _v[i]) / sum; DrawRect(new Rect2(X, 39, MathF.Max(0, q - 1), 6), P.Col(i)); X += q; } X += gap / 2; }
     }
 }
 
@@ -138,7 +152,7 @@ public partial class Coach : PanelContainer
     public void Step() { if (!Visible || P.Now < _t) return; _t = P.Now + .3; if (P.Now - _at < 1.2 || !L[_i].ok()) return; if (++_i >= L.Count) End(false); else Show_(); }
     void Fill()
     {
-        bool Long(double s) => P.Now - _at > s; bool Any(Func<Kind, bool> f) => P.U.Any(u => P.Mine(u.Id) && f(u.K)); var pt = P.S.Setup.Point; bool def = P.S.Setup.Rule == Rule.Hold && !P.S.Setup.Factions[P.Me].Attacker; if (P.Modern)
+        bool Long(double s) => P.Now - _at > s; bool Any(Func<Kind, bool> f) => P.U.Any(u => P.Mine(u.Id) && f(u.K)); var pt = P.Main; bool def = P.DefT == P.Team(P.Me); if (P.Modern)
         {
             L.Add(("现在是部署阶段。点一张卡片，或在战场上拖框，选中几个班", () => P.Sel.Count > 0 || !P.Deploy)); L.Add(("右键点白框里面，人会自己躲进附近的战壕、弹坑、沙袋后；鼠标停着，圆点就是每个人的位子，绿的最好", () => P.Has("move") || !P.Deploy)); L.Add(("按住右键拖出一条线，几个班沿线排开。摆好按空格开战", () => !P.Deploy)); L.Add(("炮弹、机枪会打掉士气，挨得多了撑不住才会卧倒。先用机枪和迫击炮压住对面，再让突击班往前跳", () => Long(16))); L.Add(("右键移动默认是突进：不停下来打，一口气冲过去。按 R 换成端枪行进，边走边打。3 趴下，4 站着，1 恢复自行掩护", () => P.Has("run") || P.Has("spr") || P.Has("sst") || P.Has("scr") || Long(18)));
             if (P.S.Land.Houses.Any(h => h.Rooms != null)) L.Add(("右键点房子，班组分到各层窗口守着；里头有敌人就破门、扔手榴弹、逐屋清。G 选守楼上还是底层", () => P.Has("house") || P.Has("storm") || Long(20))); if (Any(Play.Plane)) L.Add(("按 T 叫飞机，点目标，按住拖动定进场方向；打光弹药它会飞回去补。战斗机按 V 可以改成空优巡逻", () => P.Has("air") || Long(20))); if (P.U.Any(u => P.Mine(u.Id) && P.Carrier(u.Id))) L.Add(("右键点自己的运兵车或直升机，选中的班就坐进去；选着车右键点一个班，它去接。Z 就近上车，U 下车", () => P.Has("ride") || Long(22))); if (Any(k => k.Hel)) L.Add(("运输直升机右键点哪儿就落在哪儿放人；武装直升机右键点敌人就去打。L 起飞或降落，J 飞回去补弹", () => Long(18))); if (P.U.Any(u => u.K.Cls == Cls.Veh)) L.Add(("坦克能压平铁丝网，跟在后面走；敌人的坦克用火炮直瞄、反坦克武器，或贴上去扔手榴弹", () => Long(14)));
@@ -147,6 +161,6 @@ public partial class Coach : PanelContainer
         {
             L.Add(("现在是部署阶段。点一张部队卡片，或在战场上拖框，选中几个营", () => P.Sel.Count > 0 || !P.Deploy)); L.Add(("右键点白框里面，部队直接到位；按住右键拖动，画出战线的宽度和朝向", () => P.Has("move") || !P.Deploy)); L.Add(("摆好了就按空格开战。火炮放高处，步兵别挡在炮口前", () => !P.Deploy)); L.Add(def ? ("守住就行，别急着冲出去。骑兵冲来，长矛兵站住别动；没有长枪的就结方阵（3）", () => P.Has("square") || Long(30)) : ("纵队（2）走得快，横队（1）火力大。快到射程时换成横队", () => P.Has("line") || P.Has("column") || Long(40))); L.Add(("白色弧线是射程，红色那段被自己人挡着。旗标带橙框的敌军现在就打得着；鼠标停上去，能看到是正面还是侧翼", () => Long(14))); L.Add(("士气归零前部队就会溃退。选中一支部队，左下角会写明士气为什么在掉", () => Long(14)));
         }
-        if (pt is { } p) L.Add((def ? $"守住{p.name}，熬到时间就赢" : $"夺下{p.name}，站住就赢", () => Long(14)));
+        if (pt is { } p) L.Add((P.Teams > 2 ? $"正中间的{p.Name}谁都能占：站满二十秒占下来，再守一分半钟就赢。有人来夺，读秒就停" : def ? $"守住{p.Name}，熬到时间就赢" : $"站在{p.Name}的圈里二十秒把它占下来，再守一分钟就赢", () => Long(14)));
     }
 }

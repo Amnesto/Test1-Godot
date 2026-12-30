@@ -124,5 +124,13 @@ public static class Txt
         if (q.Body > 0 && q.Body < P.Bodies.Length) { var b = P.Bodies[q.Body]; float t = b.Man?.P[2] ?? 0, h = b.Man?.P[0] ?? 0; var l = Join([h > .45f ? $"头盔相当于 {h:0.#} 毫米软钢" : "", t > .45f ? $"胸甲相当于 {t:0.#} 毫米软钢" : "", b.Shield != null ? $"盾 {b.Shield.W:0.##}×{b.Shield.H:0.##} 米、{b.Shield.Kg:0.#} 公斤" : "", b.Man?.Kg > 2.5f ? $"甲重 {b.Man.Kg:0} 公斤" : ""]); if (l != "") yield return "护甲：" + l; }
     }
     // 地图说明：原文加上打法
-    public static string Goal(Rule r, string pt, bool attack, int min) => r switch { Rule.Brawl => $"各打各的，打到只剩一家（一队）为止。中间的要点占住一分半钟也算赢；{min} 分钟到了比谁剩得多。", Rule.Hold => attack ? $"夺下{pt}，站住一分钟就赢；{min} 分钟内拿不下算输。" : $"守住{pt} {min} 分钟就赢。", _ => $"打垮对面就赢；{min} 分钟到了比谁剩得多。" };
+    // 怎样算赢。按有几队说，不按有几方。me 玩家是第几方，−1 观战；pt 据点的名字，还没算出来是 null
+    public static string Goal(Skirmish.Options o, int me, string pt)
+    {
+        int n = Skirmish.Teams(o.Sides), d = Skirmish.Defender(o); string t = $"{o.Minutes:0} 分钟"; pt ??= "据点"; bool ally = o.Sides.Count > n;
+        if (n > 2) return $"{(ally ? "几队混战，打到只剩一队就赢" : "各打各的，打到只剩一家就赢")}。占住中间的{pt}一分半钟也算赢；{t}到了比哪{(ally ? "队" : "家")}剩得多。"; if (d < 0) return $"打垮对面{(ally ? "那一队" : "")}就赢；{t}到了比谁剩得多。";
+        return me < 0 ? $"攻方要在{t}内夺下{pt}并站住一分钟，守方守到时限就赢。" : Skirmish.TeamOf(o.Sides)[me] != d ? $"夺下{pt}，站住一分钟就赢；{t}内拿不下算输。" : $"守住{pt}，熬满{t}就赢。";
+    }
+    // 看不远的天气和夜里多说一句
+    public static string Dim(Skirmish.Options o) => o.Hour is < 5.5f or > 19.5f ? "夜里两边都看不远，要摸到近处才接得上火，开枪开炮的火光会暴露自己。" : o.Sky == Era.Sim.Sky.Mist ? "有雾，三百米外就看不清了。" : "";
 }

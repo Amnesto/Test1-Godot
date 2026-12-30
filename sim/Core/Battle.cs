@@ -15,7 +15,7 @@ public sealed class BattleSetup
     public readonly List<FactionSetup> Factions = []; public (float x, float z, float r, string name)? Point; public Vector3 Wind;
 }
 public sealed class FactionSetup { public string Nation, Era, Name; public int Team = -1; public bool Human; public float HomeX, HomeZ, HomeDir, Skill = 1; public float R = 1, G = 1, B = 1; public bool Attacker; public Vector2[] Zone; public readonly List<UnitSetup> Units = []; } // Zone：布阵区，凸多边形（x、z），由 Skirmish 填
-public sealed class UnitSetup { public string Kind, Name; public int Men; public float X, Z, Dir; public Form Form = Form.Line; public int House = -1, Fort = -1, Tag; public bool Wait; }
+public sealed class UnitSetup { public string Kind, Name; public int Men; public float X, Z, Dir; public Form Form = Form.Line; public int House = -1, Fort = -1, Tag, Files; public bool Wait; } // Files：一排几个人，0 按队形自己定
 
 // 一场仗。画面、界面、测试程序都只经过这个类
 public sealed partial class Battle
@@ -35,7 +35,7 @@ public sealed partial class Battle
         for (int f = 0; f < s.Factions.Count; f++)
         {
             var q = s.Factions[f]; var F = new Faction { I = (byte)f, Team = q.Team < 0 ? f : q.Team, Name = q.Name ?? Db.Nat[q.Nation].Name, Nation = q.Nation, Era = Db.Era[q.Era], Human = q.Human, HomeX = q.HomeX, HomeZ = q.HomeZ, HomeDir = q.HomeDir, R = q.R, G = q.G, B = q.B }; Fac.Add(F);
-            foreach (var u in q.Units) { var k = Db.Kind[u.Kind]; int men = Math.Max(1, u.Men > 0 ? u.Men : k.Men); var U = new Unit { Id = Units.Count, Fac = (byte)f, Kind = u.Kind, K = k, Cls = k.Cls, Big = k.Big, Horse = k.Horse, Pike = k.Pike, Spear = k.Spear, HorseArcher = k.Cls == Cls.Cav && k.Range > 0 && k.Big != BigK.Elephant, Era = F.Era, Name = u.Name ?? k.Label, O = n, N0 = men, N = men, X = u.X, Z = u.Z, Px = u.X, Pz = u.Z, Dir = u.Dir, Form = u.Form, Morale = k.Mor, MoraleMax = k.Mor, State = u.Wait ? UState.Wait : UState.Ok, Cost = Math.Max(1, k.Cost), Tag = u.Tag, Ammo = k.Cls == Cls.Art ? 48 : 60 }; Units.Add(U); F.Units.Add(U); n += men; }
+            foreach (var u in q.Units) { var k = Db.Kind[u.Kind]; int men = Math.Max(1, u.Men > 0 ? u.Men : k.Men); var U = new Unit { Id = Units.Count, Fac = (byte)f, Kind = u.Kind, K = k, Cls = k.Cls, Big = k.Big, Horse = k.Horse, Pike = k.Pike, Spear = k.Spear, HorseArcher = k.Cls == Cls.Cav && k.Range > 0 && k.Big != BigK.Elephant, Era = F.Era, Name = u.Name ?? k.Label, O = n, N0 = men, N = men, X = u.X, Z = u.Z, Px = u.X, Pz = u.Z, Dir = u.Dir, Form = u.Form, Files = u.Files, Morale = k.Mor, MoraleMax = k.Mor, State = u.Wait ? UState.Wait : UState.Ok, Cost = Math.Max(1, k.Cost), Tag = u.Tag, Ammo = k.Cls == Cls.Art ? 48 : 60 }; Units.Add(U); F.Units.Add(U); n += men; }
         }
         M = new Men(n); foreach (var u in Units) for (int i = u.O; i < u.O + u.N0; i++) { var r = new Rand(Seed, 0, i, Use.Spawn); M.Un[i] = (short)u.Id; M.Alive[i] = 1; M.Rnd[i] = r.F(); M.Pc[i] = .93f + .15f * r.F(); M.Dir[i] = u.Dir; M.X[i] = u.X; M.Z[i] = u.Z; }
         Nav = new Nav(L); Cover = new Cover(L); L.Nav = Nav; L.Cover = Cover; Phys = new Phys(this); Bodies = new Bodies(this); Sight = new Sight(this); foreach (var m in Mods) Systems.Add(m(this));

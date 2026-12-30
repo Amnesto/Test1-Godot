@@ -13,13 +13,19 @@ public sealed partial class Play
     void Paint(MarkPart m)
     {
         if (Look_ || Sh.State == Shell.St.Result && !Look_) return; float D = Rig.D, t = Math.Clamp(.0035f * D, .13f, 1.2f); if (Deploy) for (int i = 0; i < Zones.Length; i++) { var z = Zones[i]; if (z == null) continue; bool own = !Obs && i == Me; var c = own ? new Color(1, .97f, .86f) : Col(i).SrgbToLinear(); m.Zone(z.P, z.C.X, z.C.Y, c, own ? .85f : .5f, t * (own ? 1.4f : 1), own ? 26 : 14); }
-        if (S.Setup.Point is { } p) { var (h, fight) = Holder(); var c = h >= 0 ? Col(h).SrgbToLinear().Lerp(Colors.White, .15f) : Gold; float a = fight ? .55f + .35f * MathF.Sin((float)Now * 5) : .6f; m.Ring(p.x, p.z, p.r, c, a, t * 1.5f, .35f); }
+        Point(m, t);
         foreach (var i in Sel) if (Live(i)) Selected(m, i, D, t); if (Hov >= 0 && !Sel.Contains(Hov) && Live(Hov) && S.Shown(Hov) && !Obs || Obs && Hov >= 0 && Live(Hov)) Body(m, Hov, Enemy(Hov) ? MarkPart.Red : MarkPart.Cream, .55f, t * .8f, D);
         if (Sel.Count > 0 && Sel.Count <= 3) foreach (var f in FanL) if (f.U >= 0) DrawFan(m, f, t); if (Sel.Count > 0) { int n = 0; foreach (var i in Sel) { if (!Mine(i) || !Live(i) || ++n > 6) continue; int g = S.B.U[i].Tgt; if (g >= 0 && g < U.Length && Enemy(g)) Body(m, g, MarkPart.Aim, .7f, t, D); } }
         for (int i = 0; i < U.Length && !Obs; i++) { ref var l = ref _lost[i]; if (!l.On) continue; float a = .55f * (1 - (S.T - l.T) / 60); float hw = MathF.Max(3, l.Hw), hd = MathF.Max(2.5f, l.Hd); m.Box(l.X, l.Z, l.Dir, hw, hd, Ghost, a, t, false); }
-        foreach (var s in CovL) m.Disc(s.X, s.Z, Math.Clamp(.0042f * D, .42f, 1.6f), CovC[s.Q], .85f, s.Up); if (Carrying && GndOk) Plan(m, Carry(), t); else if (Lining) Plan(m, Line(_g0, Gnd, Ground_()), t); HoverSpot(m, D, t);
+        foreach (var s in CovL) m.Disc(s.X, s.Z, Math.Clamp(.0042f * D, .42f, 1.6f), CovC[s.Q], .85f, s.Up); if (Carrying && GndOk) Plan(m, Fitted(Carry()), t); else if (Lining) Plan(m, Fitted(Line(_g0, Gnd, Ground_())), t); else _fitT = -9; HoverSpot(m, D, t);
         if (Mode == Md.Bomb && !OverGui && GndOk) { bool drag = _dg == Dg.Bomb && _on; float r = BombR, x = drag ? _g0.X : Gnd.X, z = drag ? _g0.Z : Gnd.Z; if (!drag && HovHouse >= 0) { var H = S.Land.Houses[HovHouse]; m.Box(H.X, H.Z, H.A, H.W / 2 + .6f, H.D / 2 + .6f, MarkPart.Fire, .95f, t * 1.3f, false); } else { m.Ring(x, z, r, MarkPart.Fire, .95f, t * 1.3f); m.Disc(x, z, MathF.Max(.8f, r * .1f), MarkPart.Fire, .8f); } }
         bool plane = Mode == Md.Air || _dg == Dg.Air; if (plane && !OverGui && GndOk) Strip(m, t); double k = (Now - Mark_.t) / .6; if (k < 1) { float r = (3 + .03f * D) * (1 + (float)k); m.Ring(Mark_.x, Mark_.z, r, Mark_.foe ? MarkPart.Red : MarkPart.Cream, .9f * (1 - (float)k), t * 1.4f); }
+    }
+    // 要点：圈是占着它的那家的颜色；外圈那一截是占到几成，占住以后换成守了多久
+    void Point(MarkPart m, float t)
+    {
+        if (Main is not { } g) return; Color C_(int f) => Col(f).SrgbToLinear().Lerp(Colors.White, .15f); var c = g.Owner >= 0 ? C_(g.Owner) : Gold; m.Ring(g.X, g.Z, g.R, c, g.Contested ? .55f + .35f * MathF.Sin((float)Now * 5) : .6f, t * 1.5f, .35f);
+        float k = g.Taker >= 0 ? g.Cap : Counts(g) ? g.Hold / HoldNeed : 0; if (k <= .01f) return; if (g.Taker >= 0) c = C_(g.Taker); int n = 64, e = (int)MathF.Ceiling(k * n); float r = g.R + t * 3.2f; for (int i = 0; i < e; i++) { float a = MathF.PI + MathF.Tau * i / n, b = MathF.PI + MathF.Tau * MathF.Min(i + 1, k * n) / n; m.Seg(g.X + MathF.Sin(a) * r, g.Z + MathF.Cos(a) * r, g.X + MathF.Sin(b) * r, g.Z + MathF.Cos(b) * r, c, .95f, t * 2.6f); }
     }
     // 编队脚下：队列画框，小队每人一个圈，车画框
     void Body(MarkPart m, int i, Color c, float a, float t, float D)
@@ -45,12 +51,14 @@ public sealed partial class Play
         for (int k = 0; k < n; k++) { int a = k, b = full ? (k + 1) % n : k + 1; if (f.Len[a] == 0 || f.Len[b] == 0) continue; float ra = f.R * f.Len[a], rb = f.R * f.Len[b]; var (sa, ca) = MathF.SinCos(a0 + da * k); var (sb, cb) = MathF.SinCos(a0 + da * (k + 1)); bool mate = f.St[a] == 1 && f.St[b] == 1, land = f.St[a] == 2 || f.St[b] == 2; if (K.Modern && MathF.Abs(ra - rb) > f.R * .3f) { continue; } m.Seg(f.X + sa * ra, f.Z + ca * ra, f.X + sb * rb, f.Z + cb * rb, mate ? MarkPart.Red : c, mate ? .7f : land ? al * .4f : al, mate ? t * 2.2f : t); }
         if (!full) foreach (var a in new ReadOnlySpan<float>([a0, a0 + da * n])) { var (s, k) = MathF.SinCos(a); float h = S.B.U[f.U].Hd + 3; m.Seg(f.X + s * h, f.Z + k * h, f.X + s * f.R, f.Z + k * f.R, c, al * .55f, t * .8f); } if (!full && f.R > 90 && K.Cls != Cls.Art) { int j = 14; for (int k = 0; k < j; k++) { float a = a0 + 2 * f.Arc * (k + .25f) / j, b = a0 + 2 * f.Arc * (k + .75f) / j; var (sa, ca) = MathF.SinCos(a); var (sb, cb) = MathF.SinCos(b); m.Seg(f.X + sa * 60, f.Z + ca * 60, f.X + sb * 60, f.Z + cb * 60, c, al * .6f, t * .8f); } }
     }
+    // 部署时预告的是真能放下的位置。找空地要算一会儿，所以隔几帧算一次：花了多久就歇十倍那么久
+    double _fitT = -9, _fitW; List<Goal> _fit; List<Goal> Fitted(List<Goal> L) { if (!Deploy) return L; if (Now - _fitT < _fitW && _fit != null) return _fit; long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); _fit = Fit(L, out _); _fitT = Now; _fitW = Math.Min(.25, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalSeconds * 10); return _fit; }
     // 松手以后每队站哪儿：队列按真实的排数画每个人，其余画框
     void Plan(MarkPart m, List<Goal> L, float t)
     {
         int men = 0; foreach (var g in L) if (!U[g.U].K.Modern) men += S.B.U[g.U].N; int st = men > 2600 ? 1 + men / 2600 : 1; foreach (var g in L)
         {
-            var K = U[g.U].K; ref var q = ref S.B.U[g.U]; Shape(g, out float hw, out float hd); var c = Col(U[g.U].Fac).SrgbToLinear().Lerp(Colors.White, .35f); float dir = g.HasDir ? g.Dir : q.Dir; var (s, k) = MathF.SinCos(dir); bool bad = Deploy && _zone.In(g.X, g.Z) < -1; if (bad) c = MarkPart.Red; m.Box(g.X, g.Z, dir, hw + .6f, hd + .6f, c, .9f, t); float f = hd + 2 + t * 2; m.Arrow(g.X + s * f, g.Z + k * f, dir, 3 + t * 3, 2.4f + t * 2.4f, c, .95f); if (K.Modern || K.Cls is Cls.Art or Cls.Gen || K.Big != BigK.No || (g.Form ?? q.Form) == Form.Square) continue;
+            var K = U[g.U].K; ref var q = ref S.B.U[g.U]; Shape(g, out float hw, out float hd); var c = Col(U[g.U].Fac).SrgbToLinear().Lerp(Colors.White, .35f); float dir = g.HasDir ? g.Dir : q.Dir; var (s, k) = MathF.SinCos(dir); if (g.Bad) c = MarkPart.Red; m.Box(g.X, g.Z, dir, hw + .6f, hd + .6f, c, .9f, t); float f = hd + 2 + t * 2; m.Arrow(g.X + s * f, g.Z + k * f, dir, 3 + t * 3, 2.4f + t * 2.4f, c, .95f); if (K.Modern || K.Cls is Cls.Art or Cls.Gen || K.Big != BigK.No || (g.Form ?? q.Form) == Form.Square) continue;
             var fm = g.Form ?? q.Form; int files = g.Files > 0 ? g.Files : q.Files > 0 ? q.Files : Math.Max(1, (int)(hw * 2 / Gap(K, fm))); float dx = Gap(K, fm), dz = K.Cls == Cls.Cav || fm == Form.Skirm ? 3.1f : 1.05f; int rows = (q.N + files - 1) / files; for (int i = 0; i < q.N; i += st) { int row = i / files, inRow = Math.Min(files, q.N - row * files); float a = (i % files - (inRow - 1) / 2f) * dx, b = ((rows - 1) / 2f - row) * dz; m.Disc(g.X + k * a + s * b, g.Z - s * a + k * b, K.Cls == Cls.Cav ? .8f : .34f, c, .8f); }
         }
     }

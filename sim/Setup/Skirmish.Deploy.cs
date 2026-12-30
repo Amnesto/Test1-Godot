@@ -126,6 +126,8 @@ public static partial class Skirmish
         if (K.Cls == Cls.Art) return (n / 6 * 6.5, 5, 3); if (K.Big != BigK.No) return (n * (K.Big == BigK.Elephant ? 3.5 : 2.7), 5, K.Big == BigK.Elephant ? 4 : 5); if (K.Cls == Cls.Gen) return (4.5, 3, K.Walk ? 0 : 2); if (K.Cls == Cls.Cav) return (Math.Ceiling(n / 2.0) * .78, 4, 2);
         if (form == Form.Skirm) return (Math.Ceiling(n / 2.0) * 1.3, 6, 1); if (form == Form.Column) return (7, Math.Ceiling(n / 16.0) * .6 + 2, 0); return (Math.Ceiling((double)n / K.Ranks) * .39, K.Ranks * .55 + 1, 0);
     }
+    // 玩家画线定过一排几个人的，按画的宽度算
+    static (double w, double d, int k) Foot(UnitSetup u) { var K = GameDb.Get.Kind[u.Kind]; var f = Foot(K, u.Men, u.Form); if (u.Files <= 0 || K.Modern || K.Cls is not (Cls.Inf or Cls.Cav) || K.Big != BigK.No || u.Form == Form.Square) return f; bool c = K.Cls == Cls.Cav, s = u.Form == Form.Skirm; return (u.Files * (c ? .78 : s ? 1.3 : .39), Math.Ceiling((double)u.Men / u.Files) * (c || s ? 1.55 : .53) + .5, f.k); }
     static NavC WayOf(Kind K) => K.Cls switch { Cls.Veh => GameDb.Get.Veh[K.Vh].Whl ? NavC.Wheel : NavC.TankBig, Cls.Art => K.Modern ? NavC.Push : NavC.Gun, _ => K.Big == BigK.Elephant ? NavC.Elephant : K.Big == BigK.Chariot ? NavC.Chariot : K.Horse ? NavC.Horse : NavC.Foot };
     // 按地形落位：不站在水里、屋里、院墙上；炮和车不进林子，大队步兵尽量不进；互不重叠
     static void Seat(Plan o, List<Spot> U)
@@ -235,8 +237,8 @@ public static partial class Skirmish
     // 点在不在凸多边形里（布阵区）
     public static bool Inside(Vector2[] P, float x, float z) { if (P == null || P.Length < 3) return false; bool a = false, b = false; for (int i = 0; i < P.Length; i++) { var p = P[i]; var q = P[(i + 1) % P.Length]; float c = (q.X - p.X) * (z - p.Y) - (q.Y - p.Y) * (x - p.X); a |= c > .01f; b |= c < -.01f; } return !(a && b); }
     // 占地：半宽、半深（米），正面朝着它自己的 Dir
-    public static (float hw, float hd) SizeOf(UnitSetup u) { var (w, d, _) = Foot(GameDb.Get.Kind[u.Kind], u.Men, u.Form); return ((float)w, (float)d); }
-    static Rect RectOf(UnitSetup u) { var (w, d, _) = Foot(GameDb.Get.Kind[u.Kind], u.Men, u.Form); return new(u.X, u.Z, w, d, u.Dir); }
+    public static (float hw, float hd) SizeOf(UnitSetup u) { var (w, d, _) = Foot(u); return ((float)w, (float)d); }
+    static Rect RectOf(UnitSetup u) { var (w, d, _) = Foot(u); return new(u.X, u.Z, w, d, u.Dir); }
     // 两支部队压着没有；进驻的、在场外的飞机不算
     public static bool Overlap(UnitSetup a, UnitSetup b, float gap = 0) => a.Form != Form.Garrison && b.Form != Form.Garrison && !Aloft(GameDb.Get.Kind[a.Kind]) && !Aloft(GameDb.Get.Kind[b.Kind]) && Clash(RectOf(a), RectOf(b), gap);
 }
