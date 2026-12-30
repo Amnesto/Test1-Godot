@@ -182,7 +182,7 @@ public sealed partial class TroopPart
         }
         if (S is Do.Aim or Do.Fire or Do.Reload) { p.N = Q.ready; return; }
         if (u.Cheer && rn < .85f) { p.N = rn < .5f ? Q.cheer : Q.cheer2; return; } bool gar = b.Form == Form.Garrison || _B.In[i] >= 0; if (!gar && _dtS > 0 && (MathF.Abs(Wrap(_B.Dir[i] - _A.Dir[i])) / _dtS > .35f || v > .1f)) { p.N = Q.turn; return; }
-        p.N = b.Still > 5 + rn * 2.5f && !gar ? rn < .3f ? Q.order2 : Q.order : Q.idle;
+        p.N = b.Still > 5 + rn * 2.5f && !gar ? Q.order : Q.idle;
     }
 
     // 上弩：俯身踩镫，来回绞几把，再搭箭
