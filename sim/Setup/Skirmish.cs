@@ -8,7 +8,7 @@ namespace Era.Sim;
 
 public sealed class MapInfo { public int I; public string File, Id, Text, Style; public bool Ww; public int Houses; public string Path => System.IO.Path.Combine(Paths.Data, "land", File + ".land"); }
 
-// 遭遇战和大乱斗的设置。界面填 Options，Build 变成 BattleSetup。买兵、摆阵的正式算法在 Skirmish.*.cs
+// 遭遇战和大乱斗的设置：都是两边，大乱斗只是两边的年代可以不同。界面填 Options，Build 变成 BattleSetup。买兵、摆阵的正式算法在 Skirmish.*.cs
 public static partial class Skirmish
 {
     public sealed class Side { public string Nation, Era, Name; public int Team = -1; public bool Human; public int Funds = 10000; public float Skill = 1, Size = 1; public string Preset = "bal"; public Dictionary<string, int> Army; public bool Attacker; } // Army 为空就自动买
@@ -29,7 +29,7 @@ public static partial class Skirmish
 
     public static BattleSetup Build(Options o)
     {
-        var db = GameDb.Get; var b = new BattleSetup { MapFile = o.Map.Path, Title = o.Map.Id, Seed = o.Seed, Rule = o.Sides.Count > 2 ? Rule.Brawl : o.Rule, TimeLimit = o.Minutes * 60, Sky = o.Sky, Hour = o.Hour, Night = o.Hour < 5.5f || o.Hour > 19.5f }; int n = o.Sides.Count;
+        var db = GameDb.Get; var b = new BattleSetup { MapFile = o.Map.Path, Title = o.Map.Id, Seed = o.Seed, Rule = o.Rule, TimeLimit = o.Minutes * 60, Sky = o.Sky, Hour = o.Hour, Night = o.Hour < 5.5f || o.Hour > 19.5f }; int n = o.Sides.Count;
         for (int i = 0; i < n; i++)
         {
             var s = o.Sides[i]; float a = C.TAU * i / n, hx = MathF.Sin(a) * 680, hz = MathF.Cos(a) * 680; var c = Palette[i % 8]; var f = new FactionSetup { Nation = s.Nation, Era = s.Era, Name = s.Name ?? db.Nat[s.Nation].Name, Team = s.Team, Human = s.Human, HomeX = hx, HomeZ = hz, HomeDir = MathF.Atan2(-hx, -hz), Skill = s.Skill, R = c.r, G = c.g, B = c.b, Attacker = s.Attacker }; b.Factions.Add(f);
