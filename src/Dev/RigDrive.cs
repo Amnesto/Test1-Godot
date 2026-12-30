@@ -15,7 +15,7 @@ namespace Era.Dev;
 //   车 go 绕圈 run 走走停停 fire 停着开炮 hit 挨打 brk 断左履带 brr 断右履带 dead 打死 burn 着火 toss 炮塔飞掉 stop 停着
 //   炮 fire 开火 limb 拉着走 cyc 走、卸下、打、再挂上 push 推着走 aa 对空转着打 dead
 //   飞机 fly 盘旋 pass 直飞 hover 悬停 land 落地 cut1 cut2 cut4 cut8 cut16 掉零件 crash 躺在地上
-// 不写 act：scene=tanks|cold|ww1|guns|teams|air|heli|bench（n=200）；stat=1 每秒打印各档数目
+// 不写 act：scene=tanks|cold|ww1|guns|teams|air|heli|bench（n=200）|all（数据里的每一种机器各一台，演法轮着来，skip=1 2 3… 换一轮；查有没有哪种的数据不全）；stat=1 每秒打印各档数目；snow=1 rain=1 车上的雪和水
 public sealed class RigDrive : IDev, IPart
 {
     sealed class Act { public int Un, Pax = -1; public char T; public Kind K; public string Key, Mode; public float X, Z, H, R, V, Ph; public VehDef D; public AirDef P; public AmmoDef Am; public Tow Tow; }
@@ -52,11 +52,17 @@ public sealed class RigDrive : IDev, IPart
         }
     }
 
+    static string All(int k)
+    {
+        string[] V = ["go", "hit", "toss", "brk", "run", "dead", "brr", "fire", "burn"], G = ["fire", "limb", "aa", "cyc", "push", "dead"], A = ["fly", "cut1", "land", "cut2", "cut4", "hover", "cut8", "crash", "cut16", "cut7"];
+        return string.Join(',', GameDb.Get.Kinds.Where(e => e.Vh != null || e.Ac != null || e.GunKey != null).GroupBy(e => (e.Vh ?? e.Ac ?? e.GunKey) + "/" + (e.Vh != null ? RigPart.Nat(e) : "")).Select(g => g.First()).Select((e, i) => { var L = e.Vh != null ? V : e.Ac != null ? A : G; return e.Id + ":" + L[(i + k) % L.Length]; }).Concat(RigLib.Info("shell").GetProperty("parts").EnumerateArray().Select(e => "s/" + e.GetProperty("k").GetString() + ":fly").Distinct()));
+    }
+
     public void Start(Main m)
     {
         _m = m; var o = new Skirmish.Options { Map = Skirmish.Map(m.Arg("map", "m000")), Minutes = 9999, Sky = Enum.Parse<Sim.Sky>(m.Arg("sky", "Clear"), true) }; foreach (var n in new[] { "fr", "gb" }) o.Sides.Add(new Skirmish.Side { Nation = n, Era = "nap", Army = [] });
         var b = new Battle(Skirmish.Build(o)); m.Args.TryAdd("parts", "Sky,Terrain,Rig"); var s = _s = m.MakeStage(); s.SeeAll = true; s.Q.Level = (int)m.Num("q", 2); s.Open(new SimHost(b) { Paused = true }); _px = m.Num("px", 0); _pz = m.Num("pz", 0); _t = m.Num("at", 0); _step = m.Num("step", 0);
-        var sc = m.Arg("scene", "tanks"); var spec = m.Arg("act", Scenes.TryGetValue(sc, out var q) ? q : sc is "air" ? string.Join(',', GameDb.Get.Kinds.Where(k => k.Ac != null && !GameDb.Get.Air[k.Ac].Hel).Select(k => k.Ac).Distinct().Take(12).Select(k => k + ":fly")) : sc is "heli" ? string.Join(',', GameDb.Get.Kinds.Where(k => k.Ac != null && GameDb.Get.Air[k.Ac].Hel).Select(k => k.Ac).Distinct().Select(k => k + ":hover")) : string.Join(',', GameDb.Get.Kinds.Where(k => k.GunKey != null).GroupBy(k => k.GunKey).Skip((int)m.Num("skip", 0)).Take(12).Select(g => g.First().Id + ":fire"))); int cnt = (int)m.Num("n", spec.Split(',').Length);
+        var sc = m.Arg("scene", "tanks"); var spec = m.Arg("act", Scenes.TryGetValue(sc, out var q) ? q : sc is "all" ? All((int)m.Num("skip", 0)) : sc is "air" ? string.Join(',', GameDb.Get.Kinds.Where(k => k.Ac != null && !GameDb.Get.Air[k.Ac].Hel).Select(k => k.Ac).Distinct().Take(12).Select(k => k + ":fly")) : sc is "heli" ? string.Join(',', GameDb.Get.Kinds.Where(k => k.Ac != null && GameDb.Get.Air[k.Ac].Hel).Select(k => k.Ac).Distinct().Select(k => k + ":hover")) : string.Join(',', GameDb.Get.Kinds.Where(k => k.GunKey != null).GroupBy(k => k.GunKey).Skip((int)m.Num("skip", 0)).Take(12).Select(g => g.First().Id + ":fire"))); int cnt = (int)m.Num("n", spec.Split(',').Length);
         Parse(spec, new Vector3(_px, 0, _pz), m.Num("gap", sc == "bench" ? 15 : 16), (int)m.Num("cols", MathF.Ceiling(MathF.Sqrt(cnt * 1.8f))), cnt); s.Units = _u.ToArray(); var sw = System.Diagnostics.Stopwatch.StartNew(); s.Prepare(); long t1 = sw.ElapsedMilliseconds; s.LoadAll(); GD.Print($"{_a.Count} 台：读取 {t1} ms，上传 {sw.ElapsedMilliseconds - t1} ms"); s.Parts.Insert(0, this); _r = s.Part<RigPart>(); m.Stage = s;
         if (Stub<SkyPart>()) RigShow.Light(m, false); if (Stub<TerrainPart>()) { Ground(1, 200); Ground(12, 900); } if (Stub<TroopPart>() && !m.Args.ContainsKey("nomen")) { _men = new Troops(m.GetWorld3D().Scenario); s.Parts.Insert(s.Parts.IndexOf(_r) + 1, new After { D = this }); }
         if (!m.Args.ContainsKey("cam") && !m.Args.ContainsKey("follow")) m.Args["cam"] = "26,14,34"; if (m.Args.TryGetValue("cam", out var c)) { var w = new Vector3(_px, s.Ground.Y(_px, _pz), _pz); m.Cam.LookAtFromPosition(w + Main.Vec(c), w + Main.Vec(m.Arg("look", "0,1,0"))); } m.Cam.Fov = m.Num("fov", 40); m.TreeExiting += () => _men?.Free();
@@ -79,7 +85,7 @@ public sealed class RigDrive : IDev, IPart
     // 排在 RigPart 前面：把两份快照、插值比例、这一帧的事件换成自己的
     public void Frame(Stage s)
     {
-        float k = MathF.Floor(_t / C.DT), t0 = k * C.DT; Fill(_q0, t0); Fill(_q1, t0 + C.DT); s.A = _q0; s.B = _q1; s.Al = (_t - t0) / C.DT; s.T = _t; if (_step > 0) s.Dt = _step; if (_last >= 0) foreach (var a in _a) Events(s, a, _last, _t); _last = _t;
+        float k = MathF.Floor(_t / C.DT), t0 = k * C.DT; Fill(_q0, t0); Fill(_q1, t0 + C.DT); s.A = _q0; s.B = _q1; s.Al = (_t - t0) / C.DT; s.T = _t; if (_step > 0) s.Dt = _step; if (_m.Args.ContainsKey("snow")) s.Snow = _m.Num("snow", 1); if (_m.Args.ContainsKey("rain")) s.Rain = _m.Num("rain", 1); if (_last >= 0) foreach (var a in _a) Events(s, a, _last, _t); _last = _t;
         if (_m.Args.TryGetValue("follow", out var f)) { var a = _a[int.Parse(f)]; var (p, h) = Where(a, s.Al); if (_m.Args.ContainsKey("fix")) h = 0; var M = M34.Pose(p.X, p.Y, p.Z, h); _m.Cam.LookAtFromPosition(M.Pt(Main.Vec(_m.Arg("off", "6,3,8"))), M.Pt(Main.Vec(_m.Arg("aim", "0,1,0")))); }
         if (_m.Args.ContainsKey("stat") && (_fr % 60 == 30 && !_m.Args.ContainsKey("bench") || _fr == 58)) GD.Print($"{_t:F1} s  {_r.Stat()}");
     }
