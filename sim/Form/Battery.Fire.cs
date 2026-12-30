@@ -61,6 +61,8 @@ public sealed partial class BatteryBrain
             {
                 int j = e.O + (start + t) % e.N0;
                 if (M.Alive[j] != 1 || !M.Here(j)) continue;
+                if (U.Edge && (M0.Hyp(M.X[j] - g.X, M.Z[j] - g.Z) > K.Range ||
+                    MathF.Abs(M0.Wrap(MathF.Atan2(M.X[j] - U.X, M.Z[j] - U.Z) - U.Dir)) > HalfArc)) continue;
                 if (a.Remaining > 0 && MathF.Abs(M0.Wrap(MathF.Atan2(M.X[j] - g.X, M.Z[j] - g.Z) - g.Dir)) > .09f) continue;
                 i = j;
                 break;

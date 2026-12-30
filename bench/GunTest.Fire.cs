@@ -125,7 +125,18 @@ public static partial class GunTest
                 new Who("fr_line", 0, 450, 182, 0, 200, Form.Line), new Who("fr_line", 1, 450, 400, C.PI, 100, Form.Line));
             foreach (var u in b.Units.Skip(1)) u.Brain = new Stand(b, u);
             var gun = b.Units[0]; RunFor(b, 15);
-            Check(gun.Tgt != null && gun.ShotT < 0 && b.Fac[0].Lost == 0, "炮前有己方横队阻挡时不射击");
+            Check(gun.Near.Any(c => c.L && c.E == b.Units[2]) && gun.Tgt == null && gun.ShotT < 0 && b.Fac[0].Lost == 0,
+                "看得见敌人，炮前有己方横队阻挡时放弃目标且不射击");
+        }
+        {
+            var b = VehTest.Mk("阿拉曼", 1, new Who("fr_art", 0, 450, 30, 0, 6),
+                new Who("fr_line", 0, 450, 115, 0, 108, Form.Line), new Who("fr_line", 1, 450, 235, C.PI, 100, Form.Line),
+                new Who("fr_line", 1, 325, 265, C.PI, 100, Form.Line), new Who("fr_line", 1, 305, 112, C.PI, 40, Form.Line));
+            foreach (var u in b.Units.Skip(1)) u.Brain = new Stand(b, u);
+            var gun = b.Units[0];
+            int clear = 0, wrong = 0;
+            RunFor(b, 24, () => { foreach (var s in gun.Out.Shots) if (s.Tgt == 3) clear++; else wrong++; });
+            Check(clear > 0 && wrong == 0 && b.Fac[0].Lost == 0, $"放弃正前方被挡的目标，绕开射界外的近敌，向射界内开火 {clear} 次");
         }
         DudCases();
         Drill();

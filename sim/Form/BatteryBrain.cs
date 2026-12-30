@@ -89,9 +89,27 @@ public sealed partial class BatteryBrain : Brain, ISystem
         else if (Travelling) Halt();
     }
 
+    // 选敌时先避开被友军整队遮住的方向。开火前各炮还要用 Clear 逐人检查炮口。
+    bool Screened(float x, float z, float d)
+    {
+        if (K.Lob || d < 10) return false;
+        float sx = (x - U.X) / d, sz = (z - U.Z) / d;
+        float y = B.L.Y(U.X, U.Z) + 1.2f, slope = (B.L.Y(x, z) + 1 - y) / d;
+        foreach (var f in B.Units)
+        {
+            if (f == U || !f.Here || f.RideIn >= 0 || f.Form == Form.Garrison || f.Cls == Cls.Air || B.Foe(U, f)) continue;
+            float rx = f.X - U.X, rz = f.Z - U.Z, t = rx * sx + rz * sz;
+            if (t < 6 || t > d - 4 || MathF.Abs(rx * sz - rz * sx) > f.Hw * .75f + 2) continue;
+            if (y + t * slope <= B.L.Y(f.X, f.Z) + 3.4f) return true;
+        }
+        return false;
+    }
+
+    const float HalfArc = .62f;
     void Targets()
     {
         Unit best = null;
+        bool edge = false;
         float score = float.NegativeInfinity, dist = 0;
         var o = U.Order;
         bool bomb = o.T == Ord.Bomb;
@@ -99,15 +117,17 @@ public sealed partial class BatteryBrain : Brain, ISystem
         {
             if (!Valid(e)) return;
             float x = e.X - U.X, z = e.Z - U.Z, d = M0.Hyp(x, z);
-            if (d < K.Near || d > K.Range || bomb && (d > 130 || !e.Fights || e.Form == Form.Garrison)) return;
+            if (d < K.Near || bomb && (d > 130 || !e.Fights || e.Form == Form.Garrison)) return;
             bool ordered = o.T == Ord.Attack && o.Target == e.Id;
-            if (!ordered && d > 45 && MathF.Abs(M0.Wrap(MathF.Atan2(x, z) - U.Dir)) > 1.45f) return;
+            int arc = ordered && d <= K.Range ? 2 : FormBrain.FireArc(U, e, d, HalfArc, K.Range);
+            if (arc == 0) return;
             float s = e.Form switch { Form.Column => 160, Form.Square => 190, Form.Garrison => K.Lob ? 150 : -150, _ => 80 };
             s += -.35f * d + (d < 190 ? 160 : 0) - (e.State == UState.Rout ? 150 : 0)
                - (e.Cls == Cls.Art ? 15 : e.Cls == Cls.Gen ? 130 : 0) + (ordered ? 400 : 0) + (U.Tgt == e ? 25 : 0);
             if (e.Veh != null && B.Phys.Expect(Fit.Main, e, d) < .01f) s -= 220;
-            if (s <= score) return;
+            if (s <= score || Screened(e.X, e.Z, d)) return;
             best = e;
+            edge = arc == 1;
             dist = d;
             score = s;
         }
@@ -118,7 +138,9 @@ public sealed partial class BatteryBrain : Brain, ISystem
         else foreach (var c in U.Near) if (c.L) Try(c.E);
         _area = bomb && best == null;
         U.Tgt = best;
+        U.Edge = edge;
         U.TgtD = _area ? M0.Hyp(o.X - U.X, o.Z - U.Z) : dist;
+        if (_area && Screened(o.X, o.Z, U.TgtD)) _area = false;
         _scan = false;
     }
 
@@ -157,7 +179,7 @@ public sealed partial class BatteryBrain : Brain, ISystem
         U.Fat = M0.Clamp01(U.Fat + C.DT * (U.Speed > .15f ? U.Run ? .003f : .001f : -.002f));
         if (_scan || (B.Tick + U.Id) % 10 == 0 || U.Tgt != null && !Valid(U.Tgt)) Targets();
         U.CanFire = !Travelling && U.Speed <= .15f && U.Still > 2.5f && U.Engaged <= 0 &&
-            !U.Pinned && (U.Ammo > 0 || _burst) && (U.Tgt != null && U.Will || _area) && U.TgtD >= K.Near && U.TgtD <= K.Range;
+            !U.Pinned && (U.Ammo > 0 || _burst) && (U.Tgt != null && U.Will || _area) && U.TgtD >= K.Near && (U.Edge || U.TgtD <= K.Range);
     }
 
     public override void OnLoss(in Loss l)

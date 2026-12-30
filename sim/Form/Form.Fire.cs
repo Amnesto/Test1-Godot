@@ -8,10 +8,19 @@ public sealed partial class FormBrain
 {
     float _volT; bool _vol; static readonly (float a, float b)[] FanP = [(-.9f, 0), (.9f, 0), (-.5f, 0), (.5f, 0), (0, .9f), (0, -.9f)];
     // 敌阵有没有一截落在射程扇形里。0 没有 1 只有边上一截 2 中心在里面
-    int Fan(Unit e, float d)
+    int Fan(Unit e, float d) => FireArc(U, e, d, .75f, K.Range + e.Hd);
+    internal static int FireArc(Unit from, Unit e, float d, float half, float range)
     {
-        const float h = .75f; float R = K.Range + e.Hd; bool In(float x, float z) => MathF.Abs(M0.Wrap(MathF.Atan2(x - U.X, z - U.Z) - U.Dir)) <= h; if (d <= R && In(e.X, e.Z)) return 2; if (d > R + e.Hw + e.Hd || e.Form is Form.Garrison or Form.Loose) return 0;
-        var (s, c) = MathF.SinCos(e.Dir); foreach (var (a, b) in FanP) { float x = e.X + c * e.Hw * a + s * e.Hd * b, z = e.Z - s * e.Hw * a + c * e.Hd * b; if (M0.Hyp(x - U.X, z - U.Z) <= K.Range && In(x, z)) return 1; } return 0;
+        bool In(float x, float z) => MathF.Abs(M0.Wrap(MathF.Atan2(x - from.X, z - from.Z) - from.Dir)) <= half;
+        if (d <= range && In(e.X, e.Z)) return 2;
+        if (d > range + e.Hw + e.Hd || e.Form is Form.Garrison or Form.Loose) return 0;
+        var (s, c) = MathF.SinCos(e.Dir);
+        foreach (var (a, b) in FanP)
+        {
+            float x = e.X + c * e.Hw * a + s * e.Hd * b, z = e.Z - s * e.Hw * a + c * e.Hd * b;
+            if (M0.Hyp(x - from.X, z - from.Z) <= from.K.Range && In(x, z)) return 1;
+        }
+        return 0;
     }
     // 自己人挡在中间。投枪从前排头顶掷过去不算
     bool Masked(Unit e, float d)
