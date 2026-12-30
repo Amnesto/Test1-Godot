@@ -40,7 +40,7 @@ public sealed partial class TroopPart : IPart
     Stage _s; Snap _A, _B; Mv[] _m = []; Uv[] _u = []; Job[] _job = []; readonly Gang _gang = new(6); Troops _t; HeldLib _hl; readonly List<ArmView> _arms = []; readonly Dictionary<string, short> _armBy = []; readonly List<HeldView> _held = []; HeldView _lo, _pack; string[] _need; readonly Dictionary<string, Task<KindAsset>> _wait = [];
     readonly List<Batch> _dirty = []; Action<int, int> _doMen, _doBox; Node _sunNode; double _sunT; int[] _un;
     float _now, _al, _dtS, _g, _last; Vector3 _eye, _fwd, _sunDir; float _l0, _l1, _l2, _h0, _h1, _r0 = 26, _r1 = 78, _r2 = 218, _rf = 520, _k = 1, _budget = 1, _shLen;
-    public (int Men, int Still, long Tris, float Scale) Stat { get { var (t, n) = _t.Count(); return (n, _stillN, t, _budget); } }
+    public (int Men, int Still, long Tris, float Scale) Stat { get { var (t, n) = _t.Count(); return (n, _stillN, t + _pileTris, _budget); } }
 
     public void Prepare(Stage s)
     {
@@ -107,7 +107,7 @@ public sealed partial class TroopPart : IPart
         _shLen = 2.2f * Cl(Hyp(_sunDir.X, _sunDir.Z) / MathF.Max(.08f, _sunDir.Y), 0, 7);
     }
     // 三角太多就把各档距离往回收，人少了再慢慢放开。目标按画质定
-    void Budget() { long t = 0; foreach (var v in _t.All) { for (int i = 0; i < 6; i++) if (v.View[i] != null) t += (long)v.View[i].N * v.A.Tris[i]; } float cap = _s.Q.Level switch { 0 => 1.6e6f, 1 => 3e6f, 2 => 5e6f, _ => 14e6f } * Cl(_s.Q.Far, .5f, 2), w = Cl(MathF.Sqrt(cap / MathF.Max(t, 1)) * _budget, .35f, 1); if (w < _budget - .02f || w > _budget + .04f) _budget += (w - _budget) * Math.Min(1, _s.Dt * 3); }
+    void Budget() { long t = _pileTris; foreach (var v in _t.All) { for (int i = 0; i < 6; i++) if (v.View[i] != null) t += (long)v.View[i].N * v.A.Tris[i]; } float cap = _s.Q.Level switch { 0 => 1.6e6f, 1 => 3e6f, 2 => 5e6f, _ => 14e6f } * Cl(_s.Q.Far, .5f, 2), w = Cl(MathF.Sqrt(cap / MathF.Max(t, 1)) * _budget, .35f, 1); if (w < _budget - .02f || w > _budget + .04f) _budget += (w - _budget) * Math.Min(1, _s.Dt * 3); }
 
     float _wet = -1, _snow; // 天气变了才改材质参数
     void Params(bool all)
