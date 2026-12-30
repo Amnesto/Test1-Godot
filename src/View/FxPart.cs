@@ -9,6 +9,7 @@ namespace Era.View;
 // 全部由快照和事件推出来；粒子的运动在显卡上算，CPU 只管产生、排序、上传。
 //   FxPart.cs        总装、公共接口、事件分派
 //   Fx/Recipes.cs    枪炮、爆炸、泥土、水花的配方（数字来自网页版 fx.js、w1_view.js）
+//   Fx/Hands.cs      手里的枪：火光、烟、曳光的起点取画面上那支枪的膛口
 //   Fx/Missiles.cs   飞着的东西、插住的箭、火箭尾迹
 //   Fx/Fires.cs      房屋、车辆、飞机、地面的火；行军的尘；炊烟
 //   Fx/Ambient.cs    雨、雪、落叶、风沙、鸟
@@ -48,9 +49,9 @@ public sealed partial class FxPart : IPart
 
     public void Frame(Stage s)
     {
-        if (!_open) return; long c0 = System.Diagnostics.Stopwatch.GetTimestamp(); float t = s.T; if (t < _t - .5f || t > _t + 20) { Smoke.Clear(); Lamps.Clear(); _t = t; } _g = Math.Clamp(t - _t, 0, .15f); _t = t; _far = s.Q.Far * s.Fovk; Env.Frame(s, t); Lamps.Begin(Env, t); Shake *= MathF.Exp(-5 * _g); _bl *= MathF.Exp(-_g / 6);
+        if (!_open) return; long c0 = System.Diagnostics.Stopwatch.GetTimestamp(); float t = s.T; if (t < _t - .5f || t > _t + 20) { Smoke.Clear(); Lamps.Clear(); _t = t; } _g = Math.Clamp(t - _t, 0, .15f); _t = t; _far = s.Q.Far * s.Fovk; _tp = s.Part<TroopPart>(); Env.Frame(s, t); Lamps.Begin(Env, t); Shake *= MathF.Exp(-5 * _g); _bl *= MathF.Exp(-_g / 6);
         if (_warm) { _warm = false; Warm(s); } foreach (var e in s.Events) On(e); Rattles(s); FromHouse(s);
-        Fires(s); Tread(s); Fly(s); Ambient(s); Chunks.Frame(t, s); Smoke.Frame(s, Env, t); Lamps.End(s); Ms = (float)System.Diagnostics.Stopwatch.GetElapsedTime(c0).TotalMilliseconds;
+        Fires(s); Tread(s); Fly(s); if (Dots) TipDots(s); Ambient(s); Chunks.Frame(t, s); Smoke.Frame(s, Env, t); Lamps.End(s); Ms = (float)System.Diagnostics.Stopwatch.GetElapsedTime(c0).TotalMilliseconds;
     }
     public void Unload(Stage s) { _hearth.Clear(); _src = null; if (!_open) return; _open = false; FreeAmbient(); FreeProj(); Chunks.Free(); Lamps.Free(); Smoke.Free(); }
 
@@ -66,7 +67,7 @@ public sealed partial class FxPart : IPart
         {
             case EvT.Shot: ShotFx(e, P, d, unit); break;
             case EvT.Gun: GunFx(e, P, d, unit); break;
-            case EvT.Launch: Launch(P, d, Ammo(e.C)); break;
+            case EvT.Launch: Launch(P, d, Ammo(e.C), By(e)); break;
             case EvT.Throw: if (e.S == "flame" || v > 4 && e.F > 5) Jet(P, d, e.F); break;
             case EvT.Impact: Impact(P, V, Ammo(e.C), e.A, e.G > 0); break;
             case EvT.Ricochet: if (Ammo(e.C) is { DRef: > .04f } big) { Dirt(P, 1.2f); Trail(P, big); } else { Sparks(P, d, 4, .8f); Smoke.Add(P, new Vector3(C(), .8f, C()), 1.2f, .08f, .4f, Puffs.Dust, .25f, _t); } break;
@@ -77,7 +78,7 @@ public sealed partial class FxPart : IPart
             case EvT.Fall: if (Eye(P) < 260) { bool cav = unit && _s.Units[e.A].Cls == Cls.Cav; for (int i = 0; i < (cav ? 4 : 2); i++) Dust(P + new Vector3(C(), 0, C()), cav ? 1.8f : 1, .30f); } break;
             case EvT.Boom: { var a = Ammo(e.A); var b = a is { Burst: >= 0 } ? PhysDb.Get.Bursts[a.Burst] : null; b ??= (uint)e.B < PhysDb.Get.Bursts.Length ? PhysDb.Get.Bursts[e.B] : null; Blast(P, e.F > 0 ? e.F : b?.W ?? 1, d, b, e.C); break; }
             case EvT.Airburst: { var a = Ammo(e.C) ?? Ammo(e.A); var b = a is { Burst: >= 0 } ? PhysDb.Get.Bursts[a.Burst] : null; Airburst(P, V, e.F > 0 ? e.F : b?.W ?? .3f, b, a); break; }
-            case EvT.Fire: GroundFire(P, e.F > 0 ? e.F : 1.5f, e.G > 0 ? e.G : 12, V); break;
+            case EvT.Fire: GroundFire(P, e.F > 0 ? e.F : 1.5f, e.G > 0 ? e.G : 12, V, e.A); break;
             case EvT.FireOut: if (e.A < 0) OutFire(P, e.F > 0 ? e.F : 2); break;
             case EvT.WallHit: WallHit(e, P, d, v); break;
             case EvT.PanelFall: PanelFall(e); break;

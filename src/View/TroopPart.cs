@@ -32,7 +32,8 @@ public sealed partial class TroopPart : IPart
     // 一个编队里不变的和全队共用的东西
     sealed class Uv
     {
-        public int I, O, N0; public Kind K; public Cls Cls; public string Model; public KindAsset As; public KindView V; public AnimSet An; public bool Cav, Big, Ele, Ww, Ha, Pike, Guns, Gen, Skip, HasB, HasS; public float Bl, Jit; public int Look, Bear = -1, Band; public string Flag;
+        public int I, O, N0; public Kind K; public Cls Cls; public string Model; public KindAsset As; public KindView V; public AnimSet An; public bool Cav, Big, Ele, Ww, Ha, Pike, Guns, Gen, Skip, HasB, HasS; public float Bl, Jit; public Vector3 Bore; // Bore：和人一张网格的枪，膛口在武器骨头上的位置；全 0 是不拿枪的
+        public int Look, Bear = -1, Band; public string Flag;
         public bool Shown, Cheer, Turn; public float Vph, CheerT = -99, OrdX, OrdZ, LastSp, TgtD; public bool WasCharge; public readonly int[] Crew = [-1, -1, -1, -1, -1, -1]; public float StakeX = 1e9f, StakeZ, StakeD;
     }
     readonly struct Job(int u, int a, int b) { public readonly int U = u, A = a, B = b; }
@@ -47,8 +48,9 @@ public sealed partial class TroopPart : IPart
         var need = new HashSet<string>(); foreach (var u in s.Units) { foreach (var k in Models(u.K)) need.Add(k); } _need = need.ToArray();
         var arms = new HashSet<string>(); foreach (var u in s.Units) { var nat = HeldLib.Nat(u.Kind); foreach (var a in ArmsOf(u.K)) Want(a); if (u.K.Modern) { Want("pst"); } void Want(string a) { if (a == null) return; arms.Add(HeldLib.MeshKey(a, nat)); if (HeldLib.BayKey(a) is { } b) arms.Add(b); } }
         for (int i = 0; i < s.B.Arm.Length; i++) if (KeyOf(s.B.Arm[i]) is { } a) { var nat = HeldLib.Nat(s.Units[UnitOf(s, i)].Kind); arms.Add(HeldLib.MeshKey(a, nat)); if (HeldLib.BayKey(a) is { } b) arms.Add(b); }
-        _hl = new HeldLib(); bool ww = s.Units.Any(u => u.K.Modern); var t1 = Task.Run(() => { if (ww) _hl.Load(arms); }); FlagLib.Read(); Task.WaitAll(need.Select(k => (Task)Assets.Hold(k)).Append(t1).ToArray());
+        _hl = new HeldLib(); foreach (var u in s.Units) if (Musketeer(u.K)) _bore.TryAdd(u.K.Model, Task.Run(() => Bores.Of(u.K.Model))); bool ww = s.Units.Any(u => u.K.Modern); var t1 = Task.Run(() => { if (ww) _hl.Load(arms); }); FlagLib.Read(); Task.WaitAll(need.Select(k => (Task)Assets.Hold(k)).Append(t1).ToArray());
     }
+    readonly Dictionary<string, Task<Vector3>> _bore = []; static bool Musketeer(Kind k) => !k.Modern && k.Cls is Cls.Inf or Cls.Cav && k.Big == BigK.No && k.Range > 0 && k.Proj == null && Assets.Has(k.Model); // 1914 年以前拿火枪的
     static IEnumerable<string> Models(Kind k) { if (Assets.Has(k.Model)) yield return k.Model; if (k.Crew != null && Assets.Has(k.Crew)) yield return k.Crew; if (k.Pilot != null && Assets.Has(k.Pilot)) yield return k.Pilot; foreach (var m in RigPart.Men(k)) if (Assets.Has(m)) yield return m; }
     static IEnumerable<string> ArmsOf(Kind k) => k.Modern ? k.Arms.Append(k.ArmKey).Where(a => a != null) : [];
     static string KeyOf(short raw) { var w = PhysDb.Get.Weapons; return raw < 0 || raw >= w.Length || w[raw] == null ? null : GameDb.Get.Arm.ContainsKey(w[raw].Key) ? w[raw].Key : null; }
@@ -63,7 +65,7 @@ public sealed partial class TroopPart : IPart
         for (int q = 0; q < _u.Length; q++)
         {
             var U = s.Units[q]; var k = U.K; var mod = Models(k).FirstOrDefault(); var u = _u[q] = new Uv { I = q, O = U.O, N0 = U.N0, K = k, Cls = U.Cls, Model = mod, Skip = mod == null, Gen = U.Cls == Cls.Gen, Pike = k.Pike, Guns = k.GunKey != null, Look = J.I(k.Raw, "look"), Vph = rnd.Length > U.O ? rnd[U.O] : 0, Band = clash ? U.Fac % 8 + 1 : 0 }; for (int i = 0; i < U.N0; i++) _un[U.O + i] = q;
-            if (u.Skip) continue; u.As = Assets.Kind(mod).Result; u.V = _t.Add(u.As); u.An = u.As.Anim; u.Big = u.As.Big; u.Ele = U.Big == BigK.Elephant; u.Cav = u.As.Cav; u.Ww = u.An.Name == "wwi"; u.Ha = U.Cls == Cls.Cav && k.Range > 0 && !u.Big; u.HasB = u.An.Has(Q.bmarch); u.HasS = u.An.Has(Q.idleS); u.Flag = FlagOf(s, U);
+            if (u.Skip) continue; u.As = Assets.Kind(mod).Result; u.V = _t.Add(u.As); u.An = u.As.Anim; u.Big = u.As.Big; u.Ele = U.Big == BigK.Elephant; u.Cav = u.As.Cav; u.Ww = u.An.Name == "wwi"; u.Ha = U.Cls == Cls.Cav && k.Range > 0 && !u.Big; if (!u.Ww && _bore.TryGetValue(mod, out var bore)) u.Bore = bore.Result; u.HasB = u.An.Has(Q.bmarch); u.HasS = u.An.Has(Q.idleS); u.Flag = FlagOf(s, U);
             u.Bl = !u.Big ? u.Cav ? 1.55f : 1 : u.An.Name switch { "elt" => 2.2f, "elj" => 2.1f, "chs" or "chq" => 1.75f, "chh" or "cht" => 1.72f, "chn" => 1.8f, _ => 1.7f }; u.Jit = u.Big || u.Gen || u.Ww ? 0 : u.Cav ? .42f : .21f; cnt[u.V] = cnt.GetValueOrDefault(u.V) + U.N0; for (int a = 0; a < U.N0; a += 96) jobs.Add(new Job(q, U.O + a, U.O + Math.Min(U.N0, a + 96)));
             for (int i = U.O; i < U.O + U.N0; i++) { ref var m = ref _m[i]; float r = rnd[i]; m.Rnd = r; m.J1 = Fr(r * 91.7f) - .5f; m.J2 = Fr(r * 53.1f) - .5f; m.Clip = m.Pc = -1; m.Ph = r; m.CutT = m.HitT = m.ParT = m.OvT = m.WaveT = m.RgT = m.StunT = -99; m.CutD = .2f; m.Raw = -2; m.Arm = -1; m.Yv = float.NaN; m.HitT = _B.HitT[i]; m.Sw = _B.Sw[i]; if (u.Ww) ArmFor(u, i, ref m); }
         }
@@ -222,18 +224,52 @@ public sealed partial class TroopPart : IPart
 
     public void Unload(Stage s)
     {
-        if (_need == null) return; foreach (var k in _need) Assets.Release(k); _need = null; StillFree(); FlagFree(); foreach (var h in _held) h.Free(); _held.Clear(); _hl?.Free(); _hl = null; _t?.Free(); _t = null; _arms.Clear(); _armBy.Clear(); _dirty.Clear(); _wait.Clear(); Extras.Clear(); _loose.Clear(); _m = []; _u = []; _job = []; _sunNode = null; _lo = _pack = null; _s = null; Assets.Sweep();
+        if (_need == null) return; foreach (var k in _need) Assets.Release(k); _need = null; StillFree(); FlagFree(); foreach (var h in _held) h.Free(); _held.Clear(); _hl?.Free(); _hl = null; _t?.Free(); _t = null; _arms.Clear(); _armBy.Clear(); _dirty.Clear(); _bore.Clear(); _wait.Clear(); Extras.Clear(); _loose.Clear(); _m = []; _u = []; _job = []; _sunNode = null; _lo = _pack = null; _s = null; Assets.Sweep();
     }
 
     // ---- 给特效和声音用 ----
-    // 这个人手里那件家伙的枪口（矛是尖端，弓是握弓的手和箭的方向）现在在哪里、朝哪边。没在画面上的人、象背和战车上的人按姿势估
+    // 武器骨头这一帧的位姿。At 把枪上的一点搬到世界里，次序和 held.gdshaderinc、soldier.gdshaderinc 的 vertex() 一步一步相同：混帧、后坐、边走边打的转身、放大切斜朝向
+    readonly struct Grip
+    {
+        readonly Vector3 _x, _y, _z, _o, _at; readonly float _kick, _c, _s, _cs, _sn, _k, _lean;
+        public Grip(in Mv m, float[] W, bool blend)
+        {
+            Span<float> r = stackalloc float[12]; int a = (int)m.F0 * 12, b = (int)m.F1 * 12, c = (int)m.Prev * 12; float mx = blend ? m.Mix : 0; for (int k = 0; k < 12; k++) { float v = W[a + k] + (W[b + k] - W[a + k]) * mx; r[k] = v + (W[c + k] - v) * m.PrevW; }
+            _x = new(r[0], r[4], r[8]); _y = new(r[1], r[5], r[9]); _z = new(r[2], r[6], r[10]); _o = new(r[3], r[7], r[11]); _at = new(m.X, m.Y, m.Z); _k = m.S; _lean = m.Lean; (_sn, _cs) = MathF.SinCos(m.D);
+            _kick = m.Prev - MathF.Floor(m.Prev); float t = m.F0 - MathF.Floor(m.F0); (_s, _c) = t > 0 ? MathF.SinCos((t - .5f) * 3.4f) : (0, 1);
+        }
+        public Vector3 At(Vector3 v)
+        {
+            var p = _x * v.X + _y * v.Y + _z * v.Z + _o; p.Y += _kick * .055f * MathF.Max(p.Z - .05f, 0); p.Z -= _kick * .034f; float x = _c * p.X + _s * p.Z, z = _c * p.Z - _s * p.X;
+            return new Vector3(_at.X + _k * (_cs * x + _sn * z), _at.Y + _k * (p.Y + _lean * z), _at.Z + _k * (_cs * z - _sn * x));
+        }
+    }
+
+    // 画面上这个人手里那支枪：p 膛口，d 枪管指的方向，tail 肩扛的筒子的后口（别的枪等于 p）。
+    // 没画出来的人、双手占着没画枪的动作、手里不是枪的，返回 false。只读这一帧算好的姿势，要在 Frame 之后叫
+    public bool Barrel(int man, out Vector3 p, out Vector3 d, out Vector3 tail)
+    {
+        p = d = tail = default; if (_s == null || (uint)man >= (uint)_m.Length) return false; ref var m = ref _m[man]; var u = _u[_un[man]]; if (!m.On || m.State == 2 || m.Clip < 0 || u.Big || u.An?.Wp is not { } W) return false;
+        float far = _eye.DistanceTo(new Vector3(m.X, m.Y + 1, m.Z)); var v = u.Bore; HeldAsset g = null; bool tube = false;
+        if (u.Ww)
+        {
+            if (m.Arm < 0 || Q.Bare[m.Clip]) return false; var a = _arms[m.Arm]; if (a.V == null || a.Dao) return false; tube = a.Atl; g = a.V.A;
+            if (far > 95 * _k && a.Fam != 'p' && _lo != null) g = _lo.A; v = g.Bore[g.Pick(g == _lo?.A ? 2 : far < _h0 * 1.06f ? 0 : far < _l0 ? 1 : 2)]; // 和 Hold 挑的是同一档：远处的长枪都画成一根一样长的棍子
+        }
+        else if (v == default) return false;
+        var q = new Grip(m, W, far <= 130 * _k); p = q.At(v); d = (p - q.At(new Vector3(v.X, v.Y - .4f, v.Z))).Normalized(); tail = tube ? q.At(new Vector3(v.X, g.Tail, v.Z)) : p; return true;
+    }
+    // 队里哪个人正端着火焰喷射器站在 p 跟前（纵火的事件里只有队号）。没有返回 −1
+    public int Flamer(int un, Vector3 p)
+    {
+        if ((uint)un >= (uint)_u.Length) return -1; var u = _u[un]; int o = -1; float best = 4; for (int i = u.O; i < u.O + u.N0; i++) { ref var m = ref _m[i]; if (!m.On || m.Arm < 0 || !_arms[m.Arm].Flm || _B.Alive[i] == 0) continue; float dx = m.X - p.X, dz = m.Z - p.Z, d = dx * dx + dz * dz; if (d < best) { best = d; o = i; } } return o;
+    }
+    // 这个人手里那件家伙的头现在在哪里、朝哪边（枪是膛口，矛是尖端，弓是握弓的手和箭的方向）。没在画面上的人、象背和战车上的人按姿势估
     public (Vector3 P, Vector3 D) Muzzle(int man)
     {
-        if (_s == null || man < 0 || man >= _m.Length) return default; ref var m = ref _m[man]; var u = _u[_un[man]]; var W = u.An?.Wp; bool bow = u.K.Proj == "arrow" && !u.Ww; float tip = bow ? 0 : u.Ww && m.Arm >= 0 && _arms[m.Arm].V is { } hv ? hv.A.Tip : u.As?.Tip ?? 1.1f;
-        if (!m.On || W == null || m.Clip < 0 || u.Big) { float d = _s.ManDir(man), y = _B.Sta[man] switch { Pose.Prone => .34f, Pose.Crouch => 1.0f, _ => u.Ele ? 3.1f : u.Cav || u.Big ? 2.3f : 1.42f }; var f = new Vector3(MathF.Sin(d), 0, MathF.Cos(d)); return (_s.Man(man) + f * .9f + Vector3.Up * y, f); }
-        Span<float> r = stackalloc float[12]; int a = (int)m.F0 * 12, b = (int)m.F1 * 12, c = (int)m.Prev * 12; for (int k = 0; k < 12; k++) { float v = W[a + k] + (W[b + k] - W[a + k]) * m.Mix; r[k] = v + (W[c + k] - v) * m.PrevW; }
-        var o = new Vector3(r[3], r[7], r[11]); var g = bow ? new Vector3(r[2], r[6], r[10]) : new Vector3(r[1], r[5], r[9]); if (g.LengthSquared() < .01f) { g = Vector3.Back; o = new Vector3(0, 1.4f, .3f); } g = g.Normalized(); var p = o + g * tip; float tw = m.F0 - MathF.Floor(m.F0); if (tw > 0) { float t = (tw - .5f) * 3.4f; p = p.Rotated(Vector3.Up, t); g = g.Rotated(Vector3.Up, t); }
-        p.Y += p.Z * m.Lean; g.Y += g.Z * m.Lean; p *= m.S; return (new Vector3(m.X, m.Y, m.Z) + p.Rotated(Vector3.Up, m.D), g.Rotated(Vector3.Up, m.D).Normalized());
+        if (_s == null || man < 0 || man >= _m.Length) return default; if (Barrel(man, out var gp, out var gd, out _)) return (gp, gd); ref var m = ref _m[man]; var u = _u[_un[man]];
+        if (!m.On || m.Clip < 0 || u.Big || u.An?.Wp is not { } W) { float d = _s.ManDir(man), y = _B.Sta[man] switch { Pose.Prone => .34f, Pose.Crouch => 1.0f, _ => u.Ele ? 3.1f : u.Cav || u.Big ? 2.3f : 1.42f }; var f = new Vector3(MathF.Sin(d), 0, MathF.Cos(d)); return (_s.Man(man) + f * .9f + Vector3.Up * y, f); }
+        var q = new Grip(m, W, true); bool bow = u.K.Proj == "arrow" && !u.Ww; var tip = bow ? Vector3.Zero : new Vector3(0, u.Ww ? .8f : u.As?.Tip ?? 1.1f, 0); var p = q.At(tip); var g = q.At(tip + (bow ? Vector3.Back : Vector3.Up) * .2f) - p; return (p, g.LengthSquared() < 1e-6f ? new Vector3(MathF.Sin(m.D), 0, MathF.Cos(m.D)) : g.Normalized());
     }
     // 画面上这个人站在哪里（和模拟位置差几十厘米：队列里的错落、炮手的站位、倒地时滑出去的一段）
     public Vector3 Spot(int man) => _s != null && man >= 0 && man < _m.Length && _m[man].On ? new Vector3(_m[man].X, _m[man].Y, _m[man].Z) : _s.Man(man);

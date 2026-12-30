@@ -14,7 +14,8 @@ namespace Era.View;
 // 网格坐标就是骨头的坐标：y 朝枪口。四档：Near 凑近看 Mid 平常 Low 稍远 Far 远处所有枪共用一根棍子
 sealed class HeldAsset
 {
-    public string Key; public readonly Rid[] Mesh = new Rid[3]; public readonly int[] Tris = new int[3]; public float Tip = .8f; public Rid Mat; // 0 Near 1 Mid 2 Low
+    public string Key; public readonly Rid[] Mesh = new Rid[3]; public readonly int[] Tris = new int[3]; public Rid Mat; // 0 Near 1 Mid 2 Low
+    public readonly Vector3[] Bore = [new(0, .84f, .036f), new(0, .84f, .036f), new(0, .84f, .036f)]; public float Tail; // 各档网格的膛口在哪里；Tail 最后端的 y，肩扛的筒子从那里往后喷火
     public int Pick(int t) { while (t < 2 && !Mesh[t].IsValid) t++; while (t > 0 && !Mesh[t].IsValid) t--; return t; }
     public void Free() { for (int i = 0; i < 3; i++) if (Mesh[i].IsValid) RenderingServer.FreeRid(Mesh[i]); }
 }
@@ -57,7 +58,7 @@ sealed class HeldLib
             foreach (var e in p.Json.GetProperty("parts").EnumerateArray())
             {
                 var k = e.GetProperty("k").GetString(); int q = e.GetProperty("q").GetInt32(); bool near = k.StartsWith("h_"); var b = near ? k[2..] : k; if (!want.Contains(b)) continue; if (near && q != 0) continue; M ??= RMesh.Split(p.Get("M")); var m = M[e.GetProperty("m").GetInt32()]; int t = near ? 0 : q == 0 ? 1 : 2;
-                var a = A[b]; var r = Mesh(m); lock (a) { a.Mesh[t] = r; a.Tris[t] = m.Tris; if (t == 1) a.Tip = m.Min[1] + m.Ext[1]; } lock (hit) hit.Add(b);
+                var a = A[b]; var r = Mesh(m); lock (a) { a.Mesh[t] = r; a.Tris[t] = m.Tris; a.Bore[t].Y = m.Min[1] + m.Ext[1]; if (t == 1) a.Tail = m.Min[1]; if (t == 2) { var c = Bores.Of(m); for (int i = 0; i < 3; i++) { a.Bore[i].X = c.X; a.Bore[i].Z = c.Z; } } } lock (hit) hit.Add(b);
             }
         });
         foreach (var k in want) if (!hit.Contains(k)) { A.Remove(k); GD.PrintErr("没有这种枪的模型：" + k); }
@@ -71,4 +72,41 @@ sealed class HeldLib
     }
     public void Free() { foreach (var a in A.Values) a.Free(); A.Clear(); for (int i = 0; i < 2; i++) { if (_mat[i].IsValid) RenderingServer.FreeRid(_mat[i]); _mat[i] = default; } }
     public void Param(string n, Variant v) { foreach (var m in _mat) if (m.IsValid) RenderingServer.MaterialSetParam(m, n, v); }
+}
+
+// 从网格顶点里找膛口。y 朝枪口
+static class Bores
+{
+    // 前后 2.5 毫米以内的一圈顶点，两个方向差不多粗，就是一截圆管；圆心在枪管的轴线上。从 top 往后最多找 reach 米。
+    // 准星、通条、护木箍、刺刀都不圆，自然跳过去
+    static bool Ring(List<Vector3> v, float top, float reach, out Vector3 c)
+    {
+        v.Sort((a, b) => b.Y.CompareTo(a.Y)); c = default;
+        for (int i = 0; i < v.Count && v[i].Y > top - reach; i++)
+        {
+            var lo = v[i]; var hi = lo; int n = 0; for (int j = i; j < v.Count && v[j].Y > v[i].Y - .0025f; j++, n++) { lo = lo.Min(v[j]); hi = hi.Max(v[j]); }
+            float w = hi.X - lo.X, h = hi.Z - lo.Z; if (n < 8 || w < .007f || h < .007f || w > h * 1.25f || h > w * 1.25f) continue; c = new Vector3((lo.X + hi.X) / 2, v[i].Y, (lo.Z + hi.Z) / 2); return true;
+        }
+        return false;
+    }
+    // 手持的枪。最前面 4.5 厘米里没有圆管（两根管子并排、准星和枪管连成一片）就看最前面一层：窄的是一根，圆心离底边半个宽；宽的取正中
+    public static Vector3 Of(RMesh m)
+    {
+        var v = new List<Vector3>(m.Verts); for (int i = 0; i < m.Verts; i++) { m.Pos(i, out float x, out float y, out float z); v.Add(new Vector3(x, y, z)); }
+        float top = m.Min[1] + m.Ext[1]; if (Ring(v, top, .045f, out var c)) return c;
+        var lo = Vector3.One * 9; var hi = -lo; foreach (var p in v) if (p.Y > top - .003f) { lo = lo.Min(p); hi = hi.Max(p); } float w = hi.X - lo.X; return new Vector3((lo.X + hi.X) / 2, top, w is > .005f and < .03f ? lo.Z + w / 2 : (lo.Z + hi.Z) / 2);
+    }
+    // 1914 年以前的枪和士兵是一张网格：挑出跟着武器骨头（第 19 根）走的顶点。刺刀比枪口还靠前，从刀尖一路往后找。整包里只解这一档网格
+    public static Vector3 Of(string unit)
+    {
+        using var r = new BinaryReader(File.OpenRead(Assets.D($"units/{unit}.u"))); r.ReadInt32(); r.BaseStream.Seek(r.ReadInt32(), SeekOrigin.Current);
+        for (int k = r.ReadInt32(); k > 0; k--)
+        {
+            var name = r.ReadString(); int size = r.ReadInt32(); if (name != "l0") { r.BaseStream.Seek(size, SeekOrigin.Current); continue; }
+            var t = MeshCodec.Decode(r.ReadBytes(size), name); var v = new List<Vector3>(); float top = 0;
+            for (int i = 0; i < t.Verts; i++) for (int q = 0; q < 4; q++) if (t.W[i * 4 + q] > 127 && t.J[i * 4 + q] == 19) { var p = new Vector3(t.Min[0] + t.P[i * 3] * t.Ext[0] / 65535, t.Min[1] + t.P[i * 3 + 1] * t.Ext[1] / 65535, t.Min[2] + t.P[i * 3 + 2] * t.Ext[2] / 65535); v.Add(p); top = MathF.Max(top, p.Y); break; }
+            return Ring(v, top, .6f, out var c) ? c : default;
+        }
+        return default;
+    }
 }

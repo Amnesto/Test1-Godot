@@ -11,7 +11,7 @@ namespace Era.View;
 // 枪口火光、亮点、曳光（发光的小片），加上它们照亮周围用的灯。灯分两份：最亮的 8 盏给烟，最近的十几盏是真的点光源
 public sealed class Lamps
 {
-    struct Fl { public Vector3 P, D; public float S, I, T0, Life, Seed; public int K; public Vector3 C; }
+    struct Fl { public Vector3 P, D, Aim; public float S, I, T0, Life, Seed; public int K, Man; public Vector3 C; }                                // Man 拿枪的人，亮着的时候每帧跟着他的膛口走，−1 不跟；Aim 这一发打去的方向
     struct Lamp { public Vector3 P, C; public float I, R, T0, Life, W; public int K, Key; }                       // K：0 一闪而过 1 火 2 稳定
     readonly Fl[] _f = new Fl[1024]; int _fh; readonly Lamp[] _l = new Lamp[192]; int _ln; Row16<Row> _row; Shader _sh; Rid _mat, _mesh; Rid[] _li, _in; bool[] _on; readonly Vector4[] _lp = new Vector4[8], _lc = new Vector4[8]; Rid _puff; Rnd _r = new(5); readonly int[] _top = new int[24]; bool _day; float _t;
     public int Lit, Streaks;                                                     // 这一帧亮着几盏灯、几道曳光
@@ -23,10 +23,10 @@ public sealed class Lamps
         for (int i = 0; i < _f.Length; i++) _f[i].T0 = -99;
     }
 
-    // d 方向，s 米，I 亮度；t 可以在将来（一排枪错开几十毫秒）
-    public void Flash(Vector3 p, Vector3 d, float s, float I, float t) { ref var f = ref _f[_fh]; _fh = (_fh + 1) & 1023; f = new Fl { P = p, D = d, S = s * (.8f + .5f * _r.F()), I = I, T0 = t, Life = s > 2 ? .11f : .07f, Seed = _r.F(), K = 0, C = Vector3.One }; if (!_day || s > 1.8f) Light(p + new Vector3(0, .4f, 0), MathF.Min(9, 1.1f + I * .11f), MathF.Min(420, 9 + s * 20), t, s > 2 ? .16f : .09f, new Vector3(1, .66f, .34f), 0, .35f); }
+    // d 方向，s 米，I 亮度；t 可以在将来（一排枪错开几十毫秒）。man 是画面上拿着这支枪的人，aim 打去的方向；life 亮多久，0 按大小定
+    public void Flash(Vector3 p, Vector3 d, float s, float I, float t, int man = -1, Vector3 aim = default, float life = 0) { ref var f = ref _f[_fh]; _fh = (_fh + 1) & 1023; f = new Fl { P = p, D = d, Aim = aim, Man = man, S = s * (.8f + .5f * _r.F()), I = I, T0 = t, Life = life > 0 ? life : s > 2 ? .11f : .07f, Seed = _r.F(), K = 0, C = Vector3.One }; if (!_day || s > 1.8f) Light(man >= 0 ? p + d * .25f : p + new Vector3(0, .4f, 0), MathF.Min(9, 1.1f + I * .11f), MathF.Min(420, 9 + s * 20), t, s > 2 ? .16f : .09f, new Vector3(1, .66f, .34f), 0, .35f); }
     // 圆亮点，亮 life 秒
-    public void Spot(Vector3 p, float s, float I, Vector3 c, float t, float life = .05f) { ref var f = ref _f[_fh]; _fh = (_fh + 1) & 1023; f = new Fl { P = p, S = s, I = I, T0 = t, Life = life, K = 1, C = c }; }
+    public void Spot(Vector3 p, float s, float I, Vector3 c, float t, float life = .05f) { ref var f = ref _f[_fh]; _fh = (_fh + 1) & 1023; f = new Fl { P = p, S = s, I = I, T0 = t, Life = life, K = 1, Man = -1, C = c }; }
     void Light(Vector3 p, float I, float r, float t, float life, Vector3 c, int k, float join)
     {
         for (int i = 0; i < _ln; i++) { ref var q = ref _l[i]; if (q.K == k && q.Key == 0 && t - q.T0 < .03f && q.P.DistanceTo(p) < r * join) { q.I = MathF.Min(14, q.I + I * .35f); q.R = MathF.Max(q.R, r); return; } }
@@ -45,7 +45,7 @@ public sealed class Lamps
 
     public void End(Stage s)
     {
-        for (int i = 0; i < _f.Length; i++) { ref var f = ref _f[i]; float a = _t - f.T0; if (a < 0 || a >= f.Life || !s.Sees(f.P, f.S * 2 + 1)) continue; float k = a / f.Life; ref var q = ref _row.Add(); q.A = new V4(f.P.X, f.P.Y, f.P.Z, f.S * (.75f + .45f * k)); q.B = new V4(f.D.X, f.D.Y, f.D.Z, f.I * MathF.Max(.2f, 1 - k)); q.C = new V4(f.C.X, f.C.Y, f.C.Z, f.K); q.D = new V4(f.Seed, k, 0, 0); }
+        var tp = s.Part<TroopPart>(); for (int i = 0; i < _f.Length; i++) { ref var f = ref _f[i]; float a = _t - f.T0; if (a < 0 || a >= f.Life || !s.Sees(f.P, f.S * 2 + 1)) continue; if (f.Man >= 0 && tp != null && tp.Barrel(f.Man, out var gp, out var gd, out _)) { f.P = gp; f.D = FxPart.Along(gd, f.Aim); } float k = a / f.Life; ref var q = ref _row.Add(); q.A = new V4(f.P.X, f.P.Y, f.P.Z, f.S * (.75f + .45f * k)); q.B = new V4(f.D.X, f.D.Y, f.D.Z, f.I * MathF.Max(.2f, 1 - k)); q.C = new V4(f.C.X, f.C.Y, f.C.Z, f.K); q.D = new V4(f.Seed, k, 0, 0); }
         _row.Flush(); int m = 0, nt = 0;
         for (int i = 0; i < _ln; i++) { var q = _l[i]; float a = _t - q.T0; if (a >= q.Life || a < -1) continue; _l[m] = q; ref var w = ref _l[m]; m++; float e = a < 0 ? 0 : q.K == 0 ? q.I * (1 - a / q.Life) : q.K == 1 ? q.I * (.80f + .28f * _r.F()) : q.I; w.W = e; }
         _ln = m; var cp = s.Eye; Span<float> sc = stackalloc float[24];
@@ -57,6 +57,8 @@ public sealed class Lamps
             if (on != _on[i]) { _on[i] = on; RenderingServer.InstanceSetVisible(_in[i], on); }
         }
     }
+    // 检查用：正亮着、跟着人走的枪口火光
+    internal void Lights(Action<int, Vector3, float> say) { foreach (ref var f in _f.AsSpan()) if (f.Man >= 0 && _t - f.T0 >= 0 && _t - f.T0 < f.Life) say(f.Man, f.P, f.T0); }
     public void Clear() { _ln = 0; for (int i = 0; i < _f.Length; i++) _f[i].T0 = -99; }
     public void Free() { _row.Free(); RenderingServer.FreeRid(_mesh); RenderingServer.FreeRid(_mat); for (int i = 0; i < _li.Length; i++) { RenderingServer.FreeRid(_in[i]); RenderingServer.FreeRid(_li[i]); } }
 }
