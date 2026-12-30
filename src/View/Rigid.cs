@@ -55,14 +55,14 @@ public struct RBone { public Bone K; public sbyte Side, On; public byte I; publi
 // 一种模型在显卡上的全部东西。骨头矩阵每帧算好放进骨头贴图，一台机器只占一个实例
 public sealed class RigModel
 {
-    public const int NL = 5; public string Key; public RBone[] Bones; public readonly Rid[] Mesh = new Rid[NL], Blend = new Rid[NL]; public readonly int[] Tris = new int[NL]; public Rid MatNear, MatFar, MatBlend; public float R = 4, Step = .15f, PlateSign = -1; public Vector3 Lo, Hi; public bool Cloth;
-    public JsonElement Json, V2; public Vector3[] Solid, Lo2, Hi2; public byte[] SolidB; public float TurR = .9f, TurH = .7f;                  // Solid：中档网格的三角形（各骨头自己的坐标），给弹孔找落点用
+    public const int NL = 5; public string Key; public RBone[] Bones; public readonly Rid[] Mesh = new Rid[NL], Blend = new Rid[NL]; public readonly int[] Tris = new int[NL]; public Rid MatNear, MatFar, MatBlend; public float R = 4, Step = .15f, PlateSign = -1, Foot; public Vector3 Lo, Hi; public bool Cloth;
+    public JsonElement Json, V2; public Vector3[] Solid, Lo2, Hi2; public byte[] SolidB; public float TurR = .9f, TurH = .7f;                  // Foot：履带、车轮最低点在车体原点上面多高。Solid：中档网格的三角形（各骨头自己的坐标），给弹孔找落点用
     internal readonly RigMesh.Soup[] Cpu = new RigMesh.Soup[NL]; internal JsonElement Camo;
     public int Find(Bone k, int side = 0, int i = 0) { for (int q = 0; q < Bones.Length; q++) if (Bones[q].K == k && (side == 0 || Bones[q].Side == side) && Bones[q].I == i) return q; return -1; }
     public void Free() { for (int i = 0; i < NL; i++) { if (Mesh[i].IsValid) RenderingServer.FreeRid(Mesh[i]); if (Blend[i].IsValid) RenderingServer.FreeRid(Blend[i]); Mesh[i] = Blend[i] = default; } foreach (var m in new[] { MatNear, MatFar, MatBlend }) if (m.IsValid) RenderingServer.FreeRid(m); MatNear = MatFar = MatBlend = default; }
 }
 
-// 从数据包拼出模型：近两档直接用包里的，远三档在这里简化。结果存在 user://rig 下，第二次很快
+// 从数据包拼出模型：近两档直接用包里的，远三档在这里简化（一辆车几十毫秒，后台线程做）
 public static class RigMesh
 {
     public sealed class Soup { public readonly List<RV> V = []; public readonly List<int> I = []; public int Tris => I.Count / 3; }
@@ -138,7 +138,7 @@ public static class Decim
         var head = new int[np]; Array.Fill(head, -1); var next = new int[nt * 3]; var tail = new int[np]; Array.Fill(tail, -1); var Q = new Quad[np]; var edge = new Dictionary<long, (int t, int n, bool seam)>(nt * 2);
         for (int t = 0; t < nt; t++) if (live[t])
             {
-                int a = tp[t * 3], b = tp[t * 3 + 1], c = tp[t * 3 + 2]; var n = (P[b] - P[a]).Cross(P[c] - P[a]); float ar = n.Length() * .5f; if (ar > 1e-10f) { n /= ar * 2; float d = -n.Dot(P[a]); Q[a].Plane(n, d, ar); Q[b].Plane(n, d, ar); Q[c].Plane(n, d, ar); }
+                int a = tp[t * 3], b = tp[t * 3 + 1], c = tp[t * 3 + 2]; var n = (P[b] - P[a]).Cross(P[c] - P[a]); float ar = n.Length() * .5f; if (ar > 1e-10f) { n /= ar * 2; float d = -n.Dot(P[a]); double w = Math.Max(ar, .15f * MathF.Max(P[a].DistanceSquaredTo(P[b]), MathF.Max(P[b].DistanceSquaredTo(P[c]), P[c].DistanceSquaredTo(P[a])))); Q[a].Plane(n, d, w); Q[b].Plane(n, d, w); Q[c].Plane(n, d, w); } // 细长条按边长算分量，不然机翼、尾翼的薄边没人管，整片会缩掉
                 for (int k = 0; k < 3; k++) { int q = tp[t * 3 + k]; next[t * 3 + k] = -1; if (tail[q] < 0) head[q] = t * 3 + k; else next[tail[q]] = t * 3 + k; tail[q] = t * 3 + k; int r = tp[t * 3 + (k + 1) % 3]; long ek = (long)Math.Min(q, r) << 32 | (uint)Math.Max(q, r); edge[ek] = edge.TryGetValue(ek, out var o) ? (o.t, o.n + 1, o.seam || Differ(V[tv[o.t * 3]], V[tv[t * 3]])) : (t, 1, false); }
             }
         // 边界和换颜色的缝：加一块垂直的平面，让它只沿着自己缩

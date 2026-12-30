@@ -106,13 +106,13 @@ void fragment() {
 	}
 	switch (m) {
 	case 0: { // 刷漆的铁皮：铆钉、板缝、倒角先磨掉、锈、雨痕
-		ro = .58; float e = 9., rv = 9.;
+		ro = .70; sp = .35; float e = 9., rv = 9.;
 #ifndef FAR
 		if (vU.z > 0.) { vec2 q = min(vU.xy, vU.zw - vU.xy); e = min(q.x, q.y); vec2 t = q.x < q.y ? vec2(q.x - .032, vU.y) : vec2(q.y - .032, vU.x); rv = length(vec2(t.x, (fract(t.y / .078) - .5) * .078)); }
 		else if (vU.z > -.5) { vec2 q = abs(fract(vU.xy / vec2(1.04, 1.6) + .5) - .5) * vec2(1.04, 1.6); e = min(q.x, q.y); vec2 t = q.x < q.y ? vec2(abs(q.x) - .034, vU.y) : vec2(abs(q.y) - .034, vU.x); rv = length(vec2(t.x, (fract(t.y / .078) - .5) * .078)); }
 		if (vU.z > -.5) { float dome = 1. - smoothstep(.006, .013, rv); h += dome * .004; c *= 1. + .22 * dome * k1 - .35 * k1 * (1. - smoothstep(.013, .022, rv)) * (1. - dome); c *= 1. - .45 * (1. - smoothstep(0., .006, e)) * k1; }
 #endif
-		float wr = smoothstep(.56, .70, fin * .6 + mid * .4 + (1. - smoothstep(0., .03, e)) * .13), met = min(1., vS.z * 3.); if (vU.w < -6.5) { wr = max(wr, smoothstep(.40, .62, fin * .55 + mid * .45) * .95); c *= 1.10; ro = .46; }
+		float wr = smoothstep(.56, .70, fin * .6 + mid * .4 + (1. - smoothstep(0., .03, e)) * .13), met = min(1., vS.z * 3.); if (vU.w < -6.5) { wr = max(wr, smoothstep(.40, .62, fin * .55 + mid * .45) * .95); c *= 1.10; ro = .56; }
 		c = mix(c, vec3(.10, .095, .088), wr * .6 * k1); me = wr * .5 * k1; c *= .80 + .42 * mid; c = mix(c, vec3(.13, .058, .026), smoothstep(.60, .76, big * .45 + fin * .55) * .55 * met); c *= 1. - mix(.08, .22, met) * smoothstep(.55, .75, texture(nz, vec2(vL.x + vL.z, vL.y * .13) * 1.7).g) * (1. - abs(ml.y)); mud = 1.;
 		if (cm.x > 2.5 && max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)) < .05 && c.g > .14) { float pn = h2(floor(vU.xy / vec2(1.04, 1.6) + .5) + 3.); c *= .84 + .30 * pn; ro = .36 + .16 * fin + .10 * pn; me = .55; } // 不刷漆的铝皮
 		break; }
@@ -132,13 +132,14 @@ void fragment() {
 	case 14: ro = .6; break;
 	case 18: c *= .62 + .7 * mid; c *= .85 + .3 * fin; ro = .9; h += fin * .012; mud = .3; break;
 	case 19: { c *= (.62 + .55 * mid) * (.9 + .2 * fin); c *= 1. - .45 * smoothstep(.55, .85, texture(nz, vec2(vL.x + vL.z, vL.y * .14) * .37).g) * (1. - abs(ml.y)); c = mix(c, vec3(.085, .105, .045), smoothstep(.56, .72, big * .5 + fin * .5) * .5 * max(ml.y, 0.)); ro = .93; h += fin * .006; mud = .7; break; }
+	case 22: { float g = texture(nz, vec2(vL.x * 9. + vL.y * 7., vL.z * .7 + vL.y * .3)).g; c *= .74 + .26 * mid + .22 * g; c = mix(c, vec3(.11, .075, .045), smoothstep(.60, .72, fin * .6 + mid * .4) * .5 * k1); ro = .55 + .2 * fin; mud = .7; break; } // 上过漆的木头，磨破处露出木色
 	case 20: c = mix(g_soil.rgb * .10, vec3(.020, .020, .014), .4); ro = .06; break;
 	}
 	if (vT.y > 0) { vec4 b = badge(vD.xy, vD.z, vT.y, vS.x); c = mix(c, b.rgb * (.72 + .5 * mid), b.a * (1. - .25 * smoothstep(.55, .75, fin))); }
 	{ float lo = smoothstep(1.5, .1, vH) * .55 + smoothstep(.55, 0., vH) * .5, z = clamp((lo + (big - .5) * 1.2 + (fin - .5) * .6) * mud * vS.z, 0., .93); c = mix(c, mix(g_soil.rgb * .42, g_dust.rgb * .42, .35) * (.7 + .6 * fin), z); ro = mix(ro, .95, z); me *= 1. - z; } // 泥和土：越低越多
 	if (vE.x > 0.) { float z = vE.x * (1. - .5 * step(.9, ro)); c *= 1. - .30 * z; ro = mix(ro, ro * .45, z * (.5 + .5 * max(vUp, 0.))); }
 	if (vE.y > 0. && m != 2) { float z = vE.y * smoothstep(.55, .85, vUp + (fin - .5) * .5 + (mid - .5) * .4) * (1. - min(1., vS.y * 1.5)); c = mix(c, vec3(.72, .75, .80), z); ro = mix(ro, .9, z); me *= 1. - z; } // 朝上的面积雪
-	if (vS.y > 0.) { float z = smoothstep(.75 - vS.y, 1.05 - vS.y * .9, big * .4 + mid * .6 + .25) * min(1., vS.y * 1.3); c = mix(c, mix(vec3(.012, .011, .010), vec3(.10, .045, .022), smoothstep(.5, .72, fin)), z); ro = mix(ro, .95, z); me *= 1. - z; } // 烧黑、返锈
+	if (vS.y > 0.) { float z = smoothstep(.75 - vS.y, 1.05 - vS.y * .9, big * .4 + mid * .6 + .25) * min(1., vS.y * 1.3); vec3 b = mix(vec3(.014, .013, .012), vec3(.062, .034, .021), smoothstep(.46, .78, fin * .5 + mid * .2 + big * .3) * .8); b = mix(b, vec3(.12, .115, .105), smoothstep(.52, .70, mid * .6 + fin * .4) * smoothstep(.2, .8, vUp) * .7); c = mix(c, b * (.7 + .6 * fin), z); ro = mix(ro, .95, z); me *= 1. - z; } // 烧黑、返锈
 #ifndef FAR
 	if (k1 > .01 && h > 0.) N = normalize(mix(N, grain(N, VERTEX, h), k1 * .9));
 #endif

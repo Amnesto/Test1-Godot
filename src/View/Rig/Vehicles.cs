@@ -60,7 +60,7 @@ public sealed partial class RigPart
             for (float r = dt; r > 0; r -= .01f) { float e = MathF.Min(r, .01f); st.Vp += (-60 * (st.Sp - acc * .0055f * soft) - 7 * st.Vp) * e; st.Vr += (-60 * st.Sr - 7 * st.Vr) * e; st.Sp += st.Vp * e; st.Sr += st.Vr * e; } st.Sp = Math.Clamp(st.Sp, -.06f, .06f); st.Sr = Math.Clamp(st.Sr, -.06f, .06f);
         }
         float jl = b.Immobile && MathF.Abs(speed) < .05f && b.Hp < .5f ? 0 : (.0025f + .004f * MathF.Min(1, MathF.Abs(speed) * .3f)) * MathF.Sin(_now * 41 + b.Un), soot = Math.Clamp((1 - b.Hp) * .22f, 0, .25f) + (b.Burning ? .3f : 0); st.Burn += (soot - st.Burn) * MathF.Min(1, dt * .8f);
-        var m = M34.Pose(X, st.Y - sink * .05f, Z, A, st.P - sink * .025f, st.R + sink * ((bl ? -1 : 0) + (br ? 1 : 0)) * .075f); st.M = m; var H = M34.At(0, .7f, 0) * M34.Pose(0, jl, 0, 0, st.Sp, st.Sr) * M34.At(0, -.7f, 0); float ang0 = Wrap(a.Tur[0]) + Wrap(b.Tur[0] - a.Tur[0]) * _s.Al; var tm = H; int ti = M.Find(Bone.Tur); if (ti >= 0) tm = H * M.Bones[ti].Rest * M34.Pose(0, 0, 0, ang0);
+        var m = M34.Pose(X, st.Y - M.Foot - .025f - sink * .05f, Z, A, st.P - sink * .025f, st.R + sink * ((bl ? -1 : 0) + (br ? 1 : 0)) * .075f); st.M = m; var H = M34.At(0, .7f, 0) * M34.Pose(0, jl, 0, 0, st.Sp, st.Sr) * M34.At(0, -.7f, 0); float ang0 = Wrap(a.Tur[0]) + Wrap(b.Tur[0] - a.Tur[0]) * _s.Al; var tm = H; int ti = M.Find(Bone.Tur); if (ti >= 0) tm = H * M.Bones[ti].Rest * M34.Pose(0, 0, 0, ang0);
         float ol = Lerp(a.OdoL, b.OdoL), or = Lerp(a.OdoR, b.OdoR), ps = M.PlateSign; if (Put(st.V, m, st.Burn, st.Mud + (_s.Rain > 0 ? .25f : 0), st.Seed, ps * ol / M.Step, ps * or / M.Step, ps * MathF.Min(.012f, MathF.Abs(speed) * .003f), out var bo))
         {
             for (int q = 0; q < bo.Length; q++)
@@ -98,7 +98,7 @@ public sealed partial class RigPart
     void Wreck(VehState st, in VSnap b)
     {
         float age = _now - b.DeadT; var D = st.D; var M = st.V.M; bool blown = st.TossT >= 0; if (!st.Init) { st.Init = true; (st.Y, st.P, st.R) = Ride(b.X, b.Z, b.Dir, D.Len, D.Wid); }
-        float set = Sm(age / 1.2f), sg = (b.Un & 1) == 0 ? .05f : -.05f; var m = M34.Pose(b.X, st.Y - .10f * set, b.Z, b.Dir, st.P + .03f * set, st.R + sg * set); st.M = m; st.X = b.X; st.Z = b.Z;
+        float set = Sm(age / 1.2f), sg = (b.Un & 1) == 0 ? .05f : -.05f; var m = M34.Pose(b.X, st.Y - M.Foot - .025f - .08f * set, b.Z, b.Dir, st.P + .03f * set, st.R + sg * set); st.M = m; st.X = b.X; st.Z = b.Z;
         float want = b.Burning || blown ? MathF.Min(1, .30f + age * .016f + (blown ? .35f : 0)) : .16f + (1 - b.Hp) * .10f; st.Burn += (want - st.Burn) * (age > 4 && st.Burn < .1f ? 1 : MathF.Min(1, _dt * 1.5f)); int ti = M.Find(Bone.Tur); M34 tw = default; bool own = false;
         if (blown && ti >= 0) { tw = Toss(st, b, m, ti); own = true; }
         if (!Put(st.V, m, st.Burn, st.Mud, st.Seed, M.PlateSign * b.OdoL / M.Step, M.PlateSign * b.OdoR / M.Step, 0, out var bo)) return; var inv = m.Inv();

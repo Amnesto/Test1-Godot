@@ -33,7 +33,7 @@ public static class RigLib
     public static void Free() { foreach (var l in _m.Values) if (l.IsValueCreated) l.Value.Free(); _m.Clear(); _pk.Clear(); lock (_lk) { _mats.Clear(); _bones = default; } }
 
     // ---------- 每件的五档网格 ----------
-    sealed class Parts(Pak pk, float k)
+    sealed class Parts(Pak pk, float k, bool air = false)
     {
         readonly RMesh[] _all = RMesh.Split(pk.Get("M")); readonly Dictionary<(string, int), RigMesh.Soup> _s = []; readonly Dictionary<(string, int), int> _ix = pk.Json.GetProperty("parts").EnumerateArray().ToDictionary(e => (e.GetProperty("k").GetString(), e.GetProperty("q").GetInt32()), e => e.GetProperty("m").GetInt32());
         public bool Has(string p) => _ix.ContainsKey((p, 0)) || _ix.ContainsKey((p, 1));
@@ -46,7 +46,7 @@ public static class RigLib
                 // 误差（米）：中远 1.2 厘米、远 4 厘米、很远 13 厘米；大飞机按个头放大
                 bool trk = p.Contains("/trk"), gun = p.EndsWith("/gun") || p.Contains("/gun/") || p == "tube"; var b = Get(p, l - 1);
                 if (trk && l > 2) { s = Decim.Band(Get(p, 1), l == 3 ? 14 : 8); if (s.Tris == 0) s = b; }
-                else { float e = l switch { 2 => .012f, 3 => .040f, _ => .13f } * k; if (gun) e *= .4f; s = Decim.Run(b, e, trk || p.Contains("/tb") ? 0 : gun ? e * 2 : e * 3.2f, Math.Max(l == 4 ? 60 : 200, b.Tris * (l == 2 ? 40 : 30) / 100)); }
+                else { float e = l switch { 2 => .012f, 3 => .040f, _ => air ? .06f : .13f } * k; if (gun) e *= .4f; s = Decim.Run(b, e, trk || p.Contains("/tb") ? 0 : gun ? e * 2 : e * 3.2f, Math.Max(l == 4 ? air ? 260 : 60 : air ? 600 : 200, b.Tris * (l == 2 ? 40 : 30) / 100)); }
             }
             return _s[(p, l)] = s;
         }
@@ -68,7 +68,7 @@ public static class RigLib
         var m = new RigModel { Json = js, Step = 1 }; var camo = js.GetProperty("camo"); var P = new Parts(pk, 1); var B = new List<RBone>(); var L = new List<(string, Func<Vector3, int>, Color?, byte)>(); var pos = r.GetProperty("parts").EnumerateArray().Select(e => (k: e[0].GetString(), m: M34.From(e[1]), mud: e[3].GetSingle())).ToList();
         if (rig.TryGetProperty(nat + "|b", out var br)) foreach (var e in br.GetProperty("parts").EnumerateArray()) { var k = e[0].GetString(); if (k.Contains("/tbl") || k.Contains("/tbr")) pos.Add((k, M34.From(e[1]), 1)); }
         bool v2 = js.TryGetProperty("V2", out var V); if (v2) m.V2 = V; var lay = new List<(int i, bool tu)>(); if (v2) { int n = 0; foreach (var e in V.GetProperty("lay").EnumerateArray()) { if (e[1][1].GetSingle() >= -5) lay.Add((n, e[2].GetInt32() != 0)); n++; } }
-        JsonElement T = default; bool trk = v2 && V.TryGetProperty("T", out T) && T.ValueKind == JsonValueKind.Object; if (trk) m.Step = T.TryGetProperty("st", out var st) && st.ValueKind == JsonValueKind.Number && st.GetSingle() > 0 ? st.GetSingle() : .15f; else if (!v2) m.Step = key switch { "ft" or "ftm" => .21f, "sch" => .20f, "a7v" => .25f, _ => .19f }; m.PlateSign = v2 ? -1 : 1;
+        JsonElement T = default; bool trk = v2 && V.TryGetProperty("T", out T) && T.ValueKind == JsonValueKind.Object; if (trk) m.Step = T.TryGetProperty("st", out var st) && st.ValueKind == JsonValueKind.Number && st.GetSingle() > 0 ? st.GetSingle() : .15f; else if (!v2) m.Step = key switch { "ft" or "ftm" => .21f, "sch" => .20f, "a7v" => .25f, _ => .19f }; m.PlateSign = -1;
         int gi = 0, ti = 0, ax = 0; var turs = new List<M34>(); JsonElement cm = default;
         foreach (var (k, M, mud) in pos)
         {
@@ -109,20 +109,22 @@ public static class RigLib
             for (int i = 0; i < t.Verts; i++)
             {
                 var (x, y, z) = MeshTier.UnOct(t.N[i * 2], t.N[i * 2 + 1], MeshCodec.NB); (r.N[i * 2], r.N[i * 2 + 1]) = MeshTier.Oct(x, y, z, 10); r.X[i * 8 + 2] = none; var c = new Color(t.C[i * 4] / 255f, t.C[i * 4 + 1] / 255f, t.C[i * 4 + 2] / 255f); float mx = MathF.Max(c.R, MathF.Max(c.G, c.B)), mn = MathF.Min(c.R, MathF.Min(c.G, c.B));
-                int mat = c.R > .36f && c.B < c.R * .48f && c.G > c.R * .6f ? 7 : mx < .20f || mx - mn < .035f && mx < .30f ? 1 : 3; c = c.SrgbToLinear(); if (mat == 3) c *= 1.28f; else if (mat == 1) c *= 1.5f; for (int k = 0; k < 3; k++) r.B[i * 4 + k] = (byte)MathF.Min(255, MathF.Round(MathF.Sqrt(c[k]) * 255)); r.B[i * 4 + 3] = (byte)mat; bo[i] = t.J[i * 4];
+                int mat = c.R > .36f && c.B < c.R * .48f && c.G > c.R * .6f ? 7 : mx < .20f || mx - mn < .035f && mx < .30f ? 1 : c.R > c.G * 1.22f && c.R > c.B * 1.5f ? 3 : 22; c = c.SrgbToLinear(); if (mat == 3) c *= 1.28f; else if (mat == 1) c *= 1.5f; for (int k = 0; k < 3; k++) r.B[i * 4 + k] = (byte)MathF.Min(255, MathF.Round(MathF.Sqrt(c[k]) * 255)); r.B[i * 4 + 3] = (byte)mat; bo[i] = t.J[i * 4];
             }
             // 轮子的顶点换到以轮轴为原点；一个三角形按第一个角的骨头走
             var s = RigMesh.Read(r); var V = CollectionsMarshal.AsSpan(s.V); for (int i = 0; i < V.Length; i++) { V[i].B = (uint)bo[i] | 160u << 16; if (bo[i] == 1) V[i].P.Y -= ax; } return s;
         }
         // 简化要按骨头分开做，否则两套坐标会混
         RigMesh.Soup Less(RigMesh.Soup s, float e, float cull, int cap) { var o = new RigMesh.Soup(); for (uint b = 0; b < 2; b++) { var a = new RigMesh.Soup(); var map = new Dictionary<int, int>(); foreach (int i in s.I) { if ((s.V[i].B & 255) != b) continue; if (!map.TryGetValue(i, out int q)) { q = a.V.Count; map[i] = q; a.V.Add(s.V[i]); } a.I.Add(q); } var d = Decim.Run(a, e, cull, cap); int n0 = o.V.Count; o.V.AddRange(d.V); foreach (int i in d.I) o.I.Add(n0 + i); } return o; }
-        var k0 = u.Tiers.ContainsKey("k1") ? Conv("k1") : Conv("k0"); m.Cpu[0] = k0; m.Cpu[1] = Less(k0, .004f, .012f, 4500); m.Cpu[2] = Less(m.Cpu[1], .012f, .04f, 900); m.Cpu[3] = Conv("l2"); m.Cpu[4] = Conv("l3"); return m;
+        // 包里最远两档的颜色是平均过的，铁箍不见了：照近一档最近的顶点重新上色
+        RigMesh.Soup Tint(RigMesh.Soup s, RigMesh.Soup by) { var V = CollectionsMarshal.AsSpan(s.V); var W = CollectionsMarshal.AsSpan(by.V); for (int i = 0; i < V.Length; i++) { float bd = 1e9f; int bi = -1; for (int j = 0; j < W.Length; j++) { if (((V[i].B ^ W[j].B) & 255) != 0) continue; float d = V[i].P.DistanceSquaredTo(W[j].P); if (d < bd) { bd = d; bi = j; } } if (bi >= 0) V[i].C = W[bi].C; } return s; }
+        var k0 = u.Tiers.ContainsKey("k1") ? Conv("k1") : Conv("k0"); m.Cpu[0] = k0; m.Cpu[1] = Less(k0, .004f, .012f, 4500); m.Cpu[2] = Less(m.Cpu[1], .012f, .04f, 900); m.Cpu[3] = Tint(Conv("l2"), m.Cpu[2]); m.Cpu[4] = Tint(Conv("l3"), m.Cpu[2]); return m;
     }
 
     // ---------- 飞机、直升机 ----------
     static RigModel Air(string key, bool cut)
     {
-        var pk = Pk("air_" + key); var js = pk.Json; var m = new RigModel { Json = js, Cloth = true }; float span = GameDb.Get.Air.TryGetValue(key, out var d) ? MathF.Max(d.Span, d.Len) : 12; var P = new Parts(pk, Math.Clamp(span / 12, .7f, 3)); var B = new List<RBone>(); var L = new List<(string, Func<Vector3, int>, Color?, byte)>(); var cj = js.GetProperty("camo"); var ca = CamoA(cj); if (cj.TryGetProperty("k", out _)) m.Camo = cj;
+        var pk = Pk("air_" + key); var js = pk.Json; var m = new RigModel { Json = js, Cloth = true }; float span = GameDb.Get.Air.TryGetValue(key, out var d) ? MathF.Max(d.Span, d.Len) : 12; var P = new Parts(pk, Math.Clamp(span / 12, .7f, 3), true); var B = new List<RBone>(); var L = new List<(string, Func<Vector3, int>, Color?, byte)>(); var cj = js.GetProperty("camo"); var ca = CamoA(cj); if (cj.TryGetProperty("k", out _)) m.Camo = cj;
         void Add(string p, Bone k, M34 r, int i = 0, float R = 0, int side = 0, Color? c = null) { int b = B.Count; B.Add(new RBone { K = k, I = (byte)i, Side = (sbyte)side, Rest = r, Loc = r, R = R }); L.Add((p, To(b), c, 0)); }
         if (cut) { if (!P.Has("core")) throw new Exception(key + " 没有断开的模型"); Add("core", Bone.Body, M34.Id, c: ca); foreach (var (p, k) in new[] { ("cut1", Bone.WingL), ("cut2", Bone.WingR), ("cut4", Bone.Tail) }) if (P.Has(p)) Add(p, k, M34.Id, c: ca); }
         else Add("body", Bone.Body, M34.Id, c: ca);
@@ -160,6 +162,7 @@ public static class RigLib
         var s = m.Cpu[1]; if (m.V2.ValueKind != JsonValueKind.Undefined || m.Bones[0].K == Bone.Hull || m.Bones[0].K == Bone.Body) { var a = new List<Vector3>(s.I.Count); var b = new List<byte>(s.Tris); for (int i = 0; i < s.I.Count; i += 3) { var v = s.V[s.I[i]]; if (RigMesh.IsBlend(v) || RigMesh.Mat(v.C) == 2) continue; for (int k = 0; k < 3; k++) a.Add(s.V[s.I[i + k]].P); b.Add((byte)v.B); } m.Solid = a.ToArray(); m.SolidB = b.ToArray(); }
         m.Lo2 = new Vector3[m.Bones.Length]; m.Hi2 = new Vector3[m.Bones.Length]; Array.Fill(m.Lo2, Vector3.One * 1e9f); Array.Fill(m.Hi2, Vector3.One * -1e9f); foreach (var v in s.V) { int b = (int)(v.B & 255); m.Lo2[b] = m.Lo2[b].Min(v.P); m.Hi2[b] = m.Hi2[b].Max(v.P); } // 每根骨头自己的包围盒
         int tu = m.Find(Bone.Tur); if (tu >= 0) { m.TurR = MathF.Max(m.Hi2[tu].X, MathF.Max(-m.Lo2[tu].Z, m.Hi2[tu].Z)) * .95f; m.TurH = m.Hi2[tu].Y; }
+        float ft = 9; for (int q = 0; q < m.Bones.Length; q++) if (m.Bones[q].K is Bone.TrackL or Bone.TrackR) ft = MathF.Min(ft, m.Lo2[q].Y + m.Bones[q].Rest.Oy); else if (m.Bones[q].K == Bone.Tyre) ft = MathF.Min(ft, m.Bones[q].Rest.Oy + MathF.Min(m.Lo2[q].Y, m.Lo2[q].Z)); m.Foot = ft < 9 ? ft : 0;
         for (int l = 0; l < RigModel.NL; l++) { (m.Mesh[l], m.Blend[l], m.Tris[l]) = RigMesh.Upload(m.Cpu[l], l >= 3); m.Cpu[l] = null; }
         m.MatNear = Material(m, "near"); m.MatFar = Material(m, "far"); m.MatBlend = Material(m, "blend");
     }
