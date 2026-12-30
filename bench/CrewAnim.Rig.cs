@@ -48,7 +48,7 @@ public static partial class CrewAnim
             sb.Append("}}}"); var j = Encoding.UTF8.GetBytes(sb.ToString()); using var w = new BinaryWriter(File.Create(f)); w.Write(Encoding.ASCII.GetBytes("ANM1")); w.Write(j.Length); w.Write(j); w.Write(s * Bones * 24); foreach (var k in Order) w.Write(Clips[k].Raw);
         }
     }
-    static AnimFile _an; static Vector3[] RJ; public static string AnimPath => Path.Combine(Era.Sim.Paths.Data, "anim", "anim-wwi.anim");
+    static AnimFile _an; static Vector3[] RJ; public static string AnimPath => _o != null && _o.TryGetValue("anim", out var ap) ? ap : Path.Combine(Era.Sim.Paths.Data, "anim", "anim-wwi.anim");
 
     // 烘好的一帧 [R | p − R·关节] 还原成朝向和关节位置
     static Frm Decode(ClipData c, int k)
@@ -78,18 +78,16 @@ public static partial class CrewAnim
         RJ = J; if (worst > .02f) Console.WriteLine($"关节位置还原得不准：差 {worst * 100:0.0} 厘米");
     }
 
-    // ---- 手：握拳的轴（拇指那侧）、手指方向、掌心离手腕多远。从现成的动作里反推：机枪、火炮那几段握在哪儿写在 sets5.py 里 ----
+    // ---- 手：握拳的轴（拇指那侧）、手指方向、掌心离手腕多远。拳轴从现成的动作里反推；掌心是照最早那份动作文件里机枪握把的位置量好写死的：机枪那几段 make 会重写，拿它们现量，每 make 一回手就偏一截 ----
     struct Palm { public Vector3 Kn, Fd, Pn, Off; } static readonly Palm[] _hand = new Palm[2];
     static void Hands()
     {
         for (int s = 0; s < 2; s++)
         {
-            int h = s == 0 ? 8 : 12, fa = h - 1; float sx = s == 0 ? 1 : -1; var off = new List<Vector3>(); void Add(string c, Vector3 g) { foreach (var f in Get(c)) off.Add(f.R[h].T * (g - f.P[h])); }
-            Add("mgS", new(sx * .085f, 1.12f, .46f)); Add("mgG", new(sx * .085f, .60f, -.16f)); var o = Med(off); var kn = Vector3.Zero; foreach (var c in new[] { "walk", "jog", "cwalk", "crun", "idle", "cidle" }) foreach (var f in Get(c)) kn += f.R[h].T * f.R[Wpn].Y; kn = Nz(kn);
+            int h = s == 0 ? 8 : 12, fa = h - 1; float sx = s == 0 ? 1 : -1; var o = new Vector3(sx * .01286f, -.06762f, .06388f); var kn = Vector3.Zero; foreach (var c in new[] { "walk", "jog", "cwalk", "crun", "idle", "cidle" }) foreach (var f in Get(c)) kn += f.R[h].T * f.R[Wpn].Y; kn = Nz(kn);
             var u = Nz(RJ[h] - RJ[fa]); var per = o - kn * Vector3.Dot(o, kn); float l = per.Length(), a = MathF.Asin(Math.Clamp(.037f / l, 0, .9f)); M3 r1 = M3.Rot(kn, a), r2 = M3.Rot(kn, -a); var f1 = Nz(r1 * per); var f2 = Nz(r2 * per); var fd = Vector3.Dot(f1, u) > Vector3.Dot(f2, u) ? f1 : f2; var pn = Nz(per - fd * Vector3.Dot(per, fd));
-            _hand[s] = new Palm { Kn = kn, Fd = fd, Pn = pn, Off = o }; if (_talk) Console.WriteLine($"手{(s == 0 ? "左" : "右")} 拳轴 {kn:0.00} 指 {fd:0.00} 掌 {pn:0.00} 掌心 {o:0.000} 前臂 {u:0.00}");
+            _hand[s] = new Palm { Kn = kn, Fd = fd, Pn = pn, Off = o }; if (_talk) Console.WriteLine($"手{(s == 0 ? "左" : "右")} 拳轴 {kn:0.00000} 指 {fd:0.00} 掌 {pn:0.00} 掌心 {o:0.00000} 前臂 {u:0.00}");
         }
     }
-    static Vector3 Med(List<Vector3> L) { float M(Func<Vector3, float> f) { var a = L.Select(f).Order().ToArray(); return a[a.Length / 2]; } return new(M(v => v.X), M(v => v.Y), M(v => v.Z)); }
     static bool _talk; static void Open() { if (_an != null) return; _an = AnimFile.Read(AnimPath); Joints(); Hands(); }
 }

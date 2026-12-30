@@ -14,15 +14,15 @@ public static partial class CrewAnim
         public Vector3 Hip = new(0, .897f, 0), HipR, SpR, Head; public readonly Foot[] F = [new(.085f, 0, 0, 10, 0), new(-.085f, 0, 0, -10, 0)]; public readonly Grip[] H = new Grip[2]; public Vector3 ClL, ClR; public bool HeadChest;
         public Pz Copy() { var o = new Pz { Hip = Hip, HipR = HipR, SpR = SpR, Head = Head, ClL = ClL, ClR = ClR, HeadChest = HeadChest }; for (int s = 0; s < 2; s++) { o.F[s] = F[s]; o.H[s] = H[s]; } return o; }
         public Pz With(Action<Pz> f) { var o = Copy(); f(o); return o; }
-        public static Pz Mix(Pz a, Pz b, float t) { var o = new Pz { Hip = Vector3.Lerp(a.Hip, b.Hip, t), HipR = Vector3.Lerp(a.HipR, b.HipR, t), SpR = Vector3.Lerp(a.SpR, b.SpR, t), Head = Vector3.Lerp(a.Head, b.Head, t), ClL = Vector3.Lerp(a.ClL, b.ClL, t), ClR = Vector3.Lerp(a.ClR, b.ClR, t), HeadChest = a.HeadChest }; for (int s = 0; s < 2; s++) { o.F[s] = Foot.Mix(a.F[s], b.F[s], t); o.H[s] = a.H[s].On && b.H[s].On ? new Grip { On = true, C = Mixc(a.H[s], b.H[s], t), A = a.H[s], B = b.H[s], K = t, Two = true, P = Vector3.Lerp(a.H[s].P, b.H[s].P, t), Ax = Vector3.Lerp(a.H[s].Ax, b.H[s].Ax, t), Fd = Vector3.Lerp(a.H[s].Fd, b.H[s].Fd, t), Po = Vector3.Lerp(a.H[s].Po, b.H[s].Po, t) }.Flat(a.H[s], b.H[s]) : a.H[s].On ? a.H[s] : b.H[s]; } return o; }
+        public static Pz Mix(Pz a, Pz b, float t) { var o = new Pz { Hip = Vector3.Lerp(a.Hip, b.Hip, t), HipR = Vector3.Lerp(a.HipR, b.HipR, t), SpR = Vector3.Lerp(a.SpR, b.SpR, t), Head = Vector3.Lerp(a.Head, b.Head, t), ClL = Vector3.Lerp(a.ClL, b.ClL, t), ClR = Vector3.Lerp(a.ClR, b.ClR, t), HeadChest = a.HeadChest }; for (int s = 0; s < 2; s++) { o.F[s] = Foot.Mix(a.F[s], b.F[s], t); o.H[s] = a.H[s].On && b.H[s].On ? new Grip { On = true, C = Mixc(a.H[s], b.H[s], t), A = a.H[s], B = b.H[s], K = t, Fx = a.H[s].Fx + (b.H[s].Fx - a.H[s].Fx) * t, Two = true, P = Vector3.Lerp(a.H[s].P, b.H[s].P, t), Ax = Vector3.Lerp(a.H[s].Ax, b.H[s].Ax, t), Fd = Vector3.Lerp(a.H[s].Fd, b.H[s].Fd, t), Po = Vector3.Lerp(a.H[s].Po, b.H[s].Po, t) }.Flat(a.H[s], b.H[s]) : a.H[s].On ? a.H[s] : b.H[s]; } return o; }
         static bool Mixc(in Grip a, in Grip b, float t) => t < .5f ? a.C : b.C;
         // 左右互换
         public Pz Mirror() { static Vector3 M(Vector3 v) => new(-v.X, v.Y, v.Z); static Vector3 E(Vector3 v) => new(-v.X, v.Y, -v.Z); var o = new Pz { Hip = M(Hip), HipR = E(HipR), SpR = E(SpR), Head = E(Head), ClL = E(ClR), ClR = E(ClL), HeadChest = HeadChest }; for (int s = 0; s < 2; s++) { var f = F[1 - s]; o.F[s] = new Foot(-f.X, f.Y, f.Z, -f.Yaw, f.Pit) { Kn = -f.Kn, Ku = f.Ku }; var h = H[1 - s]; h.P = M(h.P); h.Ax = M(h.Ax); h.Fd = M(h.Fd); h.Po = M(h.Po); o.H[s] = h; } return o; }
     }
     public struct Foot(float x, float y, float z, float yaw, float pit) { public float X = x, Y = y, Z = z, Yaw = yaw, Pit = pit, Kn, Ku; public static Foot Mix(Foot a, Foot b, float t) { float L(float p, float q) => p + (q - p) * t; return new Foot(L(a.X, b.X), L(a.Y, b.Y), L(a.Z, b.Z), L(a.Yaw, b.Yaw), L(a.Pit, b.Pit)) { Kn = L(a.Kn, b.Kn), Ku = L(a.Ku, b.Ku) }; } }     // Kn 膝盖往外几度，Ku 膝盖往上翘
-    // 手握住的点：P 掌心在哪，Ax 拇指那侧朝哪，Fd 手指朝哪，Po 胳膊肘往哪边去；C 为真时按胸口的坐标给
+    // Fx 手指的方向不许转开（搭着、按着、撑着的手），0 是随手腕舒服。手握住的点：P 掌心在哪，Ax 拇指那侧朝哪，Fd 手指朝哪，Po 胳膊肘往哪边去；C 为真时按胸口的坐标给
     public class GripRef { public Grip A, B; }
-    public struct Grip { public bool On, C, Two; public Vector3 P, Ax, Fd, Po; public float K; GripRef _r; public Grip A { set => (_r ??= new()).A = value; } public Grip B { set => (_r ??= new()).B = value; } public readonly Grip Flat(in Grip a, in Grip b) { var o = this; if (a.C == b.C) { o.Two = false; o._r = null; o.C = a.C; } return o; } public readonly GripRef Ref => _r; }
+    public struct Grip { public bool On, C, Two; public Vector3 P, Ax, Fd, Po; public float K, Fx; GripRef _r; public Grip A { set => (_r ??= new()).A = value; } public Grip B { set => (_r ??= new()).B = value; } public readonly Grip Flat(in Grip a, in Grip b) { var o = this; if (a.C == b.C) { o.Two = false; o._r = null; o.C = a.C; } return o; } public readonly GripRef Ref => _r; }
     static Grip Hd(float x, float y, float z, Vector3 ax, Vector3 fd, Vector3 po, bool chest = false) => new() { On = true, C = chest, P = new(x, y, z), Ax = ax, Fd = fd, Po = po };
     static Vector3 V(float x, float y, float z) => new(x, y, z);
 
@@ -40,8 +40,8 @@ public static partial class CrewAnim
     // 握法里的点、方向换到人自己的坐标
     static Grip World(Frm f, in Grip g)
     {
-        if (g.Two) { var a = World(f, g.Ref.A); var b = World(f, g.Ref.B); return new Grip { On = true, P = Vector3.Lerp(a.P, b.P, g.K), Ax = Vector3.Lerp(a.Ax, b.Ax, g.K), Fd = Vector3.Lerp(a.Fd, b.Fd, g.K), Po = Vector3.Lerp(a.Po, b.Po, g.K) }; }
-        if (!g.C) return g; var R = f.R[Chest]; return new Grip { On = true, P = R * (g.P - RJ[Chest]) + f.P[Chest], Ax = R * g.Ax, Fd = R * g.Fd, Po = R * g.Po };
+        if (g.Two) { var a = World(f, g.Ref.A); var b = World(f, g.Ref.B); return new Grip { On = true, P = Vector3.Lerp(a.P, b.P, g.K), Ax = Vector3.Lerp(a.Ax, b.Ax, g.K), Fd = Vector3.Lerp(a.Fd, b.Fd, g.K), Po = Vector3.Lerp(a.Po, b.Po, g.K), Fx = g.Fx }; }
+        if (!g.C) return g; var R = f.R[Chest]; return new Grip { On = true, P = R * (g.P - RJ[Chest]) + f.P[Chest], Ax = R * g.Ax, Fd = R * g.Fd, Po = R * g.Po, Fx = g.Fx };
     }
     // 手腕：掌心位置不动，绕着握把转 th、手肘外摆 ps，算出整条胳膊
     static void Hold(Frm f, int s, in Grip g, float th, float ps)
@@ -61,7 +61,7 @@ public static partial class CrewAnim
     {
         for (int s = 0; s < 2; s++)
         {
-            if (!Q[0].H[s].On) continue; int n = L.Count, m = Ths.Length * Pss.Length; var G = new Grip[n]; for (int i = 0; i < n; i++) G[i] = World(L[i], Q[i].H[s]); var C = new float[n, m]; System.Threading.Tasks.Parallel.For(0, n, i => { var f = L[i].Copy(); for (int k = 0; k < m; k++) { float th = Ths[k / Pss.Length], ps = Pss[k % Pss.Length]; Hold(f, s, G[i], th, ps); C[i, k] = Awk(f, s, th, ps, G[i].P); } });
+            if (!Q[0].H[s].On) continue; int n = L.Count, m = Ths.Length * Pss.Length; var G = new Grip[n]; for (int i = 0; i < n; i++) G[i] = World(L[i], Q[i].H[s]); var C = new float[n, m]; System.Threading.Tasks.Parallel.For(0, n, i => { var f = L[i].Copy(); for (int k = 0; k < m; k++) { float th = Ths[k / Pss.Length], ps = Pss[k % Pss.Length]; Hold(f, s, G[i], th, ps); C[i, k] = Awk(f, s, th, ps, G[i].P) + G[i].Fx * th * th * 7; } });
             int N = loop ? n * 3 : n; var bk = new int[N, m]; var F = new float[m]; for (int k = 0; k < m; k++) F[k] = C[0, k]; const float r30 = MathF.PI / 6; for (int t = 1; t < N; t++) { var Z = new float[m]; for (int k = 0; k < m; k++) { float b = 1e30f; int bi = 0; for (int j = 0; j < m; j++) { float dt = (Ths[k / Pss.Length] - Ths[j / Pss.Length]) / r30, dp = (Pss[k % Pss.Length] - Pss[j % Pss.Length]) / r30, z = F[j] + 5 * (dt * dt + dp * dp); if (z < b) { b = z; bi = j; } } Z[k] = b + C[t % n, k]; bk[t, k] = bi; } F = Z; }
             var seq = new int[N]; int q = Array.IndexOf(F, F.Min()); for (int t = N - 1; t >= 0; t--) { seq[t] = q; q = bk[t, q]; } var th0 = new float[n]; var ps0 = new float[n]; for (int i = 0; i < n; i++) { int k = seq[loop ? n + i : i]; th0[i] = Ths[k / Pss.Length]; ps0[i] = Pss[k % Pss.Length]; } th0 = Soft(th0, loop); ps0 = Soft(ps0, loop);
             for (int i = 0; i < n; i++) { Hold(L[i], s, G[i], th0[i], ps0[i]); int a = s == 0 ? 6 : 10; var d = Nz(L[i].P[a + 2] - L[i].P[a + 1]); float tw = Math.Clamp(Vector3.Dot((L[i].R[a + 2] * L[i].R[a + 1].T).Log(), d), -1.6f, 1.6f); L[i].R[a + 1] = M3.Rot(d, tw * .5f) * L[i].R[a + 1]; } // 前臂分担一半扭转
