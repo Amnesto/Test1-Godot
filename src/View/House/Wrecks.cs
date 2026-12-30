@@ -36,7 +36,7 @@ public sealed partial class HousePart
             if (H != null)
             {
                 j.C = H.C; j.S = H.S; j.M = Stuff.Has(H.Mat.K) || H.Mat.K == "frame" ? H.Mat.K : "brick"; j.T = H.Ruined && H.K != "ruin" || H.Rooms is { Hull: true } ? H.Mat.T * .5f - .01f : H.Mat.T; /* 只剩空壳的里外两面都有皮 */ j.Solid = H.Mat.Solid; j.Core = H.Cored; j.Heap = r.Heap; j.Y = H.By; j.N = (int)((H.K != null ? 820 : 460) * _dn * far); j.Max = (H.K != null ? 1.35f : .8f / MathF.Sqrt(_dn)) / MathF.Sqrt(far); bool round = H.K == null && H.St is "zulu" or "yurt" or "celt" or "tent";
-                if (!H.Mat.Solid && !H.Ruined && !round && !H.Cored) { if (H.Rooms is { Hull: false } && far > .5f) { j.Inner = Interior.Build(H, _h._town.Keys, out var wc); j.Wall = wc; } else if (H.Rooms is null or { Hull: false }) j.Fl = (H.W, H.D, H.H); }
+                if (!H.Mat.Solid && !H.Ruined && !round && !H.Cored) { if (H.Rooms is { Hull: false } && far > .5f) { j.Inner = Interior.Build(H, _h._town.Keys, out var wc); j.Wall = wc; } else if (H.Rooms is null or { Hull: false } && H.K is not ("windmill" or "wagon" or "tentb" or "wreck" or "rock" or "pile" or "tomb" or "ship" or "hog" or "termite")) /* 架空的、圆的、没有屋里的东西不配一块方地板 */ j.Fl = (H.W, H.D, H.H); }
             }
             else { j.M = Stuff.Has(F.Mat) ? F.Mat : "stone"; j.T = F.T * .5f - .01f; /* 院墙里外两层皮各切各的 */ j.Y = g.Y(x, z) + .02f; j.N = (int)(1250 * _dn * far); j.Max = 1.35f; }
             float rr = MathF.Max(6, MathF.Max(MathF.Max(ab.End.X - x, x - ab.Position.X), MathF.Max(ab.End.Z - z, z - ab.Position.Z))); j.Gn = 20; j.Gd = rr * 2 / 19; j.Gx = x - rr; j.Gz = z - rr; j.Gh = new float[400]; for (int b = 0; b < 20; b++) for (int a = 0; a < 20; a++) j.Gh[b * 20 + a] = g.Bare(j.Gx + a * j.Gd, j.Gz + b * j.Gd);

@@ -27,7 +27,7 @@ public sealed partial class HousePart
                 var (s, c) = MathF.SinCos(i * MathF.Tau / n); Vector3 R(float x, float y, float z = 0) => V3(x * c - y * s, x * s + y * c, z);
                 void Cloth(params Vector3[] p) => g.Face("sack", p, cloth);
                 g.Beam("plank", R(0, 0), R(0, len), med ? .09f : .22f, med ? .09f : .18f, wood);
-                if (med) { Cloth(R(.05f, .7f, .05f), R(.05f, len * .96f, .05f), R(1.15f, len * .62f, .30f), R(.95f, 1.1f, .2f)); g.Beam("", R(.05f, len * .96f, .05f), R(.95f, 1.1f, .2f), .02f, .02f, wood); }
+                if (med) { Cloth(R(.95f, 1.1f, .2f), R(1.15f, len * .62f, .30f), R(.05f, len * .96f, .05f), R(.05f, .7f, .05f)); g.Beam("", R(.05f, len * .96f, .05f), R(.95f, 1.1f, .2f), .02f, .02f, wood); }
                 else
                 {
                     for (int k = 0; k < 13; k++) { float y = 1.5f + k * .55f; g.Beam("plank", R(-.35f, y, .05f), R(1.75f, y, .05f), .05f, .04f, wood, 1, false); } foreach (float x in new[] { .55f, 1.15f, 1.75f }) g.Beam("plank", R(x, 1.5f, .05f), R(x, 8.1f, .05f), .05f, .04f, wood, 1, false);
