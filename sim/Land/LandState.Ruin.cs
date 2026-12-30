@@ -17,13 +17,13 @@ public sealed partial class LandState
     const float SigJ = 1.7e6f;                                                           // 钝撞：打掉一整块一米厚方石墙板要多少牛秒；按 100 公斤石弹 45 米/秒约 80 发开一米厚的墙定的
     const float WoodA = 1.15e7f, WoodB = 2e-5f, ConA = 1.4e8f, ConB = 1.2e-5f;           // 木头；钢筋混凝土（review C11）
     public int ByMan = -1, ByUnit = -1; public byte ByFac = 255;                         // 是谁打的：结算前由弹道模块填，压死的人记在他账上
-    int _rn, _sn; int[] _mark = []; readonly List<int> _near = [], _slot = []; readonly List<Box> _mk = []; readonly List<Vector3> _touch = []; bool? _mud, _wetc; WallMat[] _fm;
+    int _rn, _sn; int[] _mark = [], _hm; readonly List<int> _near = [], _slot = []; readonly List<Box> _mk = []; readonly List<Vector3> _touch = []; WallMat[] _fm;
 
     Rand Dice(Battle b) => b.Rng(_rn++, Use.Ruin);
     void Do(Battle b, Ev e) { e.Time = b.T; Set(e); b.Say(e); }
     void Touch(float x, float z, float r) { for (int i = 0; i < _touch.Count; i++) { var q = _touch[i]; if (M0.Hyp(q.X - x, q.Z - z) + r <= q.Y) return; } _touch.Add(new(x, r, z)); }
     static bool Truthy(System.Text.Json.JsonElement d, string k) => d.TryGetProperty(k, out var v) && v.ValueKind is not (System.Text.Json.JsonValueKind.False or System.Text.Json.JsonValueKind.Null or System.Text.Json.JsonValueKind.Undefined) && !(v.ValueKind == System.Text.Json.JsonValueKind.Number && v.GetSingle() == 0);
-    float Damp(Battle b) => (_mud ??= Truthy(D.Desc, "mud")) || b.Setup.Sky == Sky.Rain ? 1 : 0; // 1 地上房上都是湿的
+    float Damp(Battle b) => _mud || b.Setup.Sky == Sky.Rain ? 1 : 0; // 1 地上房上都是湿的
     WallMat FMat(int f) => (_fm ??= new WallMat[D.Forts.Length])[f] ??= LandData.MatOf(LandData.Common(Path.Combine(Paths.Data, "land")), D.Forts[f].Mat);
 
     // ---- 侵彻：庞赛莱公式。口径小于 60 毫米的有尺寸效应（review C10），不再乘别的系数 ----
@@ -36,16 +36,16 @@ public sealed partial class LandState
     // N 朝外；速度顺着 N 就是从里往外撞（配合 RayOut）。filler 是装药（TNT 千克），0 是实心的
     public bool Smack(Battle b, in LandHit h, ref Vector3 p, ref Vector3 v, float mass, float cal, float filler, bool elongated, out bool inside)
     {
-        inside = false; float sp = v.Length(); p = h.P; if (sp < 1 || h.What is not (HitWhat.Box or HitWhat.Trunk)) return true; var dir = v / sp;
+        inside = false; float sp = v.Length(); p = h.P; if (!(sp >= 1) || h.What is not (HitWhat.Box or HitWhat.Trunk)) return true; var dir = v / sp;
         if (h.What == HitWhat.Trunk) return Bole(b, h, ref p, ref v, sp, dir, mass, cal, filler);
-        if (h.Id < 0) { HitFort(b, -1 - h.Id, p, v, mass, cal, filler); return true; }
-        var q = Boxes[h.Id]; if (q.Gone) return false; if (q.Pill >= 0) { Bunker(b, q, p, v, mass, cal); return true; } if (q.Thin) return Pales(b, h.Id, p, ref v, sp, dir, mass, cal, filler); if (q.Hs.Length == 0) return true;
+        if (h.Id < 0) return HitFort(b, -1 - h.Id, ref p, ref v, h.N, mass, cal, filler);
+        var q = Boxes[h.Id]; if (q.Gone || !q.Has(p.X, p.Z, .3f)) return false; if (q.Pill >= 0) { Bunker(b, q, p, v, mass, cal); return true; } if (q.Thin) return Pales(b, h.Id, p, ref v, sp, dir, mass, cal, filler); if (q.Hs.Length == 0) return true; // 同一刻里先结算的那发可能已经把这儿打塌、盒子换成了别处的
         int hi = HouseOf(q, p.X, p.Z); var H = D.Houses[hi]; if (H.Hard) return true; var d = Houses[hi]; bool outw = Vector3.Dot(dir, h.N) > 0, he = filler > 0, top = h.N.Y > .5f; if (d is { Razed: true }) return false;
         H.Local(p.X, p.Z, out float X, out float Z); float nx = H.C * h.N.X - H.S * h.N.Z, nz = H.S * h.N.X + H.C * h.N.Z, y = p.Y - H.By, cos = MathF.Max(.35f, MathF.Abs(Vector3.Dot(dir, h.N)));
         // 屋顶、山尖
         if (!H.Cored && (top || y > H.H))
         {
-            if (d is { RoofGone: true }) { inside = !outw; return false; } bool tile = H.Pr > 0; float t = (tile ? .12f : MathF.Min(.25f, H.Mat.T * .6f)) / cos, dep = Depth(mass, cal, sp, tile ? WoodA : H.Mat.A, tile ? WoodB : H.Mat.B); if (he) dep = MathF.Min(dep, 4 * cal);
+            if (H.Ruined || d is { RoofGone: true }) { inside = !outw; return false; } bool tile = H.Pr > 0; float t = (tile ? .12f : MathF.Min(.25f, H.Mat.T * .6f)) / cos, dep = Depth(mass, cal, sp, tile ? WoodA : H.Mat.A, tile ? WoodB : H.Mat.B); if (he) dep = MathF.Min(dep, 4 * cal);
             float ls = (top ? .03f : .05f) * MathF.Min(1, cal * cal / .0064f); if (Tick(b, ref ls)) { Do(b, new Ev { T = EvT.WallHit, A = hi, B = -1, C = -1, P = p, V = v, F = MathF.Min(.35f, 3.5f * cal), G = MathF.Max(0, (d?.Roof ?? 1) - ls) }); Lid(b, hi); if (Houses[hi].Razed) return true; }
             if (dep <= t) { inside = outw; return true; } v *= MathF.Sqrt(MathF.Max(.02f, 1 - t / dep)); if (he && !outw) { p = Into(H, p, dir, 1.2f + 1.6f * Dice(b).F()); inside = true; return true; } if (he || v.Length() < 20) return true; p += dir * MathF.Min(t, .5f); inside = !outw; return false;
         }
@@ -148,13 +148,13 @@ public sealed partial class LandState
     // w 是 TNT 当量千克。半径按装药立方根走；屋里炸更狠：气浪出不去，四面墙一起往外推
     public void Blast(Battle b, Vector3 p, float w, bool inside, int house)
     {
-        if (!(w > .02f)) return; float c = MathF.Cbrt(w), small = MathF.Min(1, w * 5), gy = D.Bare(p.X, p.Z), h0 = p.Y - gy; Near(p.X, p.Z, c * 4.5f);
+        if (!(w > .02f) || !float.IsFinite(p.X + p.Y + p.Z)) return; float c = MathF.Cbrt(w), small = MathF.Min(1, w * 10), gy = D.Bare(p.X, p.Z), h0 = p.Y - gy; Near(p.X, p.Z, c * 4.5f);
         for (int e = 0; e < _near.Count; e++)
         {
             int id = _near[e]; var q = Boxes[id]; if (q.Gone) continue; float a = p.X - q.X, z = p.Z - q.Z, bx = MathF.Max(0, MathF.Abs(q.C * a - q.S * z) - q.W), bz = MathF.Max(0, MathF.Abs(q.S * a + q.C * z) - q.D), bd = M0.Hyp(bx, bz);
             if (q.Thin) { if (bd < 1.5f * c && h0 < q.H + c) Post(b, id, (.6f * w + .25f) * small, new(a == 0 && z == 0 ? 1 : -a, 0, -z), p); continue; }
             if (q.Pill >= 0) { if (w > 8 && bd < 4 * c) { float R = .55f * c / MathF.Max(1.2f, bd); PillHurt(b, q, MathF.Min(100, 40 * R * R), p); } continue; }                // 只有大炸弹、炸药包伤得着混凝土；炮弹直接打中的在 Bunker 里算
-            for (int o = 0; o < q.Hs.Length; o++) Quake(b, q.Hs[o], p, w, c, small, inside, house, MathF.Max(0, h0));
+            foreach (int hi in q.Hs) if (_hm[hi] != _sn) { _hm[hi] = _sn; Quake(b, hi, p, w, c, small, inside, house); }                                                                // 城墙塌得高低不平以后一段墙有好几个盒子，也只算一次
         }
         for (int f = 0; f < D.Forts.Length; f++) { var F = D.Forts[f]; if (p.X < F.X0 - 3 || p.X > F.X1 + 3 || p.Z < F.Z0 - 3 || p.Z > F.Z1 + 3 || h0 > 6 + c) continue; var M = FMat(f); FortWear(b, f, p.X, p.Z, 0, M.Bl * c * MathF.Sqrt(small)); if ((Forts[f]?.Fire ?? 0) <= 0 && M.Fi > 0 && Dice(b).P(.05f * .7f * (1 + c) * small * (Damp(b) > 0 ? .3f : 1))) Alight(b, f); }
         if (h0 < 3 + c)                                                                      // 树：炸倒直径 D 米的树贴着要 17.6·D² 千克（工兵手册里的估算式），离远了按距离平方加
@@ -165,13 +165,13 @@ public sealed partial class LandState
     }
     // 附近的盒子，每个一次
     void Near(float x, float z, float r) { _near.Clear(); if (_mark.Length < Boxes.Count) _mark = new int[Boxes.Count + 64]; _sn++; for (int j = Math.Max(0, Bc(z - r)); j <= Math.Min(BN - 1, Bc(z + r)); j++) for (int i = Math.Max(0, Bc(x - r)); i <= Math.Min(BN - 1, Bc(x + r)); i++) for (int k = _bs[j * BN + i]; k < _bs[j * BN + i + 1]; k++) { int q = _bi[k]; if (_mark[q] == _sn) continue; _mark[q] = _sn; _near.Add(q); } }
-    void Quake(Battle b, int hi, Vector3 p, float w, float c, float small, bool inside, int house, float h0)
+    void Quake(Battle b, int hi, Vector3 p, float w, float c, float small, bool inside, int house)
     {
         var H = D.Houses[hi]; if (H.Hard || Houses_(hi)) return; H.Local(p.X, p.Z, out float X, out float Z); bool on = MathF.Abs(X) < H.W / 2 && MathF.Abs(Z) < H.D / 2, inn = inside && (house == hi || house < 0 && on); var M = H.Mat; float R = M.Bl * c * (inn ? 1.35f : 1), y = p.Y - H.By;
         float ox = MathF.Max(0, MathF.Abs(X) - H.W / 2), oz = MathF.Max(0, MathF.Abs(Z) - H.D / 2), oy = MathF.Max(0, y - H.H - 2), o = MathF.Sqrt(ox * ox + oz * oz + oy * oy); if (o > R * 1.15f) return; var v = new Vector3(H.X - p.X, 0, H.Z - p.Z); if (v.LengthSquared() > 1e-4f) v = Vector3.Normalize(v);
         if (H.Cored) { Erode(b, hi, X, Z, y, 2.1f * R * R * R * MathF.Max(0, 1 - o / R) * (on ? 1 : .7f) * small, R, v.X, v.Z); return; }
         float up = MathF.Max(0, y - H.H); for (int s = 0; s < 4; s++) { float L = HouseHurt.Len(H, s); int n = Math.Max(1, (int)MathF.Floor(L / 2.2f + .5f)); for (int i = 0; i < n; i++) { float u = ((i + .5f) / n - .5f) * L, ex = ((s & 1) == 0 ? u : s == 1 ? H.W / 2 : -H.W / 2) - X, ez = ((s & 1) == 1 ? u : s == 0 ? H.D / 2 : -H.D / 2) - Z, d2 = MathF.Max(.36f, ex * ex + ez * ez + up * up), ls = MathF.Min(1, R * R / d2 * .62f) * small; if (ls < .01f || Houses[hi] is { } q && q.K[s][i] <= 0) continue; Wear(b, hi, s, i, ls, p, v, 0); if (Houses_(hi)) return; } }
-        float ry = R / MathF.Max(1.2f, H.H - y), rl = MathF.Min(.6f, ry * ry * .5f * 20 / (20 + .4f * H.W * H.D)) * small; if (rl > .01f && Houses[hi] is not { RoofGone: true }) { Do(b, new Ev { T = EvT.WallHit, A = hi, B = -1, C = -1, P = p, V = v, G = MathF.Max(0, (Houses[hi]?.Roof ?? 1) - rl) }); Lid(b, hi); if (Houses_(hi)) return; }
+        float ry = R / MathF.Max(1.2f, H.H - y), rl = MathF.Min(.6f, ry * ry * .5f * 20 / (20 + .4f * H.W * H.D)) * small; if (rl > .01f && !H.Ruined && Houses[hi] is not { RoofGone: true }) { Do(b, new Ev { T = EvT.WallHit, A = hi, B = -1, C = -1, P = p, V = v, G = MathF.Max(0, (Houses[hi]?.Roof ?? 1) - rl) }); Lid(b, hi); if (Houses_(hi)) return; }
         if ((Houses[hi]?.Fire ?? 0) <= 0 && Dice(b).P(M.Fi * .7f * (inn ? 1.5f : .7f) * small * (Damp(b) > 0 ? .3f : 1))) Kindle(b, hi);                                              // 碎木、干草、灶火
     }
 
@@ -179,7 +179,7 @@ public sealed partial class LandState
     // r、d 是坑的半径和深（米）。水里、桥上、屋里不留坑；战壕挨了重炮有六成机会塌方
     public void Dig(Battle b, float x, float z, float r, float d)
     {
-        if (r < .35f || MathF.Abs(x) > 590 || MathF.Abs(z) > 590 || At(x, z) is 3 or 4 or 7 || InBox(x, z) >= 0) return; int cave = r > 1.3f && D.TrenchId != null && Deep(x, z) > .9f && Dice(b).P(.6f) ? 1 : 0; Do(b, new Ev { T = EvT.Crater, P = new(x, Y(x, z), z), F = r, G = d > 0 ? d : .36f * r + .12f, C = cave }); Touch(x, z, r * 1.8f);
+        if (!(r >= .35f && MathF.Abs(x) <= 590 && MathF.Abs(z) <= 590) || At(x, z) is 3 or 4 or 7 || InBox(x, z) >= 0) return; int cave = r > 1.3f && D.TrenchId != null && Deep(x, z) > .9f && Dice(b).P(.6f) ? 1 : 0; Do(b, new Ev { T = EvT.Crater, P = new(x, Y(x, z), z), F = r, G = d > 0 ? d : .36f * r + .12f, C = cave }); Touch(x, z, r * 1.8f);
     }
     static float Hs(int x, int y) { unchecked { uint h = (uint)(x * 374761393 + y * 668265263 + 7 * 144269); h = (h ^ h >> 13) * 1274126177; h = (h ^ h >> 16) * 2246822519; return ((h ^ h >> 15) & 0xffffff) / 16777216f; } }
     static float Noise(float x, float y) { int i = (int)MathF.Floor(x), j = (int)MathF.Floor(y); float f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (Hs(i, j) * (1 - u) + Hs(i + 1, j) * u) * (1 - v) + (Hs(i, j + 1) * (1 - u) + Hs(i + 1, j + 1) * u) * v; }
@@ -192,7 +192,8 @@ public sealed partial class LandState
                 float d2 = d * d, v = d < 1 ? -dep * (1 - d2) * (1 - .25f * d) + dep * .26f * d2 * d2 * d2 : dep * .26f * MathF.Exp(-(d - 1) * (d - 1) / .1024f), n = v < 0 ? cave && o < -60 ? o * .45f : MathF.Min(o, o * .45f + v * 100) : o < -60 ? o : MathF.Max(o, o * .6f + v * 100); o = (short)Math.Clamp(n, -230, 90); // 塌方：土把沟填浅
             }
         float e = r * 1.8f; if (ReferenceEquals(Crop, D.Crop)) Crop = (byte[])D.Crop.Clone(); for (int j = Math.Max(0, (int)((z - e + 700) / 4)); j <= Math.Min(LandData.NN - 1, (int)((z + e + 700) / 4)); j++) for (int i = Math.Max(0, (int)((x - e + 700) / 4)); i <= Math.Min(LandData.NN - 1, (int)((x + e + 700) / 4)); i++) { _dm[j * LandData.NN + i] = true; Crop[j * LandData.NN + i] = 0; }
-        Craters.Add(new Crater(x, z, r, dep, r > 1.3f && (At(x, z) == 5 || (_wetc ??= Truthy(D.Desc, "wetc")) && r > 2))); Version++;
+        if (r > .87f) { float kg = MathF.Pow(r / .6f, 1 / .34f); for (int i = 0; i < BagGone.Length; i++) { var g = D.Bags[i]; if (!BagGone[i] && M0.Hyp(g.X - x, g.Z - z) < r + .35f * g.L && Hs(i, Craters.Count) < kg / 14) BagGone[i] = true; } } // 沙袋、拒马：3 千克以上的弹才掀得动，14 千克的必定掀掉。两份状态的坑数一样，所以抽签也一样
+        Craters.Add(new Crater(x, z, r, dep, r > 1.3f && (At(x, z) == 5 || _wetc && r > 2))); Version++;
     }
     // 离 (x,z) 走一步要慢多少：1 平地；弹坑的坡、坑底的泥水会拖慢。战壕不算，进出战壕由步兵自己掌握
     public float Going(float x, float z, float x1, float z1)
@@ -200,7 +201,7 @@ public sealed partial class LandState
         if (_dm == null) return 1; int c = LandData.Cell(x1, z1); if (c < 0 || !_dm[c] || D.TrenchId != null && Trench(x1, z1)) return 1; float a = Dt(x, z), b = Dt(x1, z1), l = MathF.Max(.02f, M0.Hyp(x1 - x, z1 - z)), s = (b - a) / l, k = 1 / (1 + 1.6f * MathF.Max(0, s > 0 ? s - .15f : -.5f * s - .15f)); if (b < -.45f && Soggy(x1, z1)) k *= .5f; return MathF.Max(.3f, k);
     }
     bool Trench(float x, float z) { int i = (int)((x + 600) / 4), j = (int)((z + 600) / 4); return i >= 0 && j >= 0 && i < LandData.TN && j < LandData.TN && D.TrenchId[j * LandData.TN + i] >= 0; }
-    bool Soggy(float x, float z) => At(x, z) == 5 || (_wetc ??= Truthy(D.Desc, "wetc"));
+    bool Soggy(float x, float z) => At(x, z) == 5 || _wetc;
 
     // 铁丝网：r 米以内的几段断开
     public void CutWire(Battle b, float x, float z, float r)
@@ -255,9 +256,12 @@ public sealed partial class LandState
         return best <= 1;
     }
     public bool FortOpen(int fort, int side, float u) { var F = D.Forts[fort]; if ((side & 1) == 0 && MathF.Abs(u) < 1.9f) return true; var d = Forts[fort]; if (d == null) return false; var K = d.K[side]; float L = (side & 1) == 0 ? F.X1 - F.X0 : F.Z1 - F.Z0; return K[Math.Clamp((int)((u / L + .5f) * K.Length), 0, K.Length - 1)] <= 0; }
-    public void HitFort(Battle b, int fort, Vector3 p, Vector3 v, float mass, float cal, float filler)
+    // 打在院墙上：返回值同 Smack。打穿了接着飞，炮弹钻进去一两米才炸；枪弹打不坏墙，可是布帐、木板挡不住它
+    bool HitFort(Battle b, int fort, ref Vector3 p, ref Vector3 v, Vector3 n, float mass, float cal, float filler)
     {
-        if (cal < .03f) return; var M = FMat(fort); float T = D.Forts[fort].T, d = Depth(mass, cal, v.Length(), M.A, M.B); if (filler > 0) d = MathF.Min(d, 4 * cal); bool thru = d > T; float rk = cal * .5f + (thru ? M.Sp * MathF.Min(T, 1) : MathF.Min(d, 1) * M.Sp * .8f); FortWear(b, fort, p.X, p.Z, MathF.Min(.8f, C.PI * rk * rk / 4.5f * 3 * M.Cr * (thru ? 1 : .5f)), 0);
+        var M = FMat(fort); float sp = v.Length(), d = Depth(mass, cal, sp, M.A, M.B); var dir = v / sp; float T = D.Forts[fort].T / MathF.Max(.35f, MathF.Abs(Vector3.Dot(dir, n))); if (filler > 0) d = MathF.Min(d, 4 * cal); bool thru = d > T;
+        if (cal >= .03f) { float rk = cal * .5f + (thru ? M.Sp * MathF.Min(T, 1) : MathF.Min(d, 1) * M.Sp * .8f); FortWear(b, fort, p.X, p.Z, MathF.Min(.8f, C.PI * rk * rk / 4.5f * 3 * M.Cr * (thru ? 1 : .5f)), 0); }
+        if (!thru) return true; v *= MathF.Sqrt(MathF.Max(.02f, 1 - T / d)); p += dir * T; if (filler <= 0) return v.Length() < 20; p += dir * (1.2f + 1.6f * Dice(b).F()); p.Y = MathF.Max(p.Y, D.Bare(p.X, p.Z) + .1f); return true;
     }
     void FortWear(Battle b, int f, float x, float z, float k, float R)
     {
@@ -292,7 +296,7 @@ public sealed partial class LandState
     }
     partial void StepX(Battle b)
     {
-        if (b.Tick % C.HZ == 7) Burn(b); if (_touch.Count == 0) return; foreach (var q in _touch) { Nav?.Touch(q.X, q.Z, q.Y); Cover?.Ruined(q.X, q.Z, q.Y); } _touch.Clear();
+        ByMan = ByUnit = -1; ByFac = 255; if (b.Tick % C.HZ == 7) Burn(b); if (_touch.Count == 0) return; foreach (var q in _touch) { Nav?.Touch(q.X, q.Z, q.Y); Cover?.Ruined(q.X, q.Z, q.Y); } _touch.Clear();
     }
 
     // ================ 事件 → 状态（模拟和画面共用，这里不许有随机数，也不许看事件以外会变的东西） ================
@@ -343,7 +347,7 @@ public sealed partial class LandState
     public bool WindowOk(int house, RoomPlan.Win w) => Houses[house] is not { } d || !d.Razed && !Breached(house, w.S, w.U) && Room(house, w.R) != RoomSt.Gone;
     public RoomSt Room(int house, int room)
     {
-        var d = Houses[house]; if (d == null) return RoomSt.Ok; if (d.Razed) return RoomSt.Gone; if (d.Fire is > .55f and < 1.9f) return RoomSt.Burn; var P = d.H.Rooms; if (P == null || room < 0 || room >= P.Rm.Length) return d.RoofGone ? RoomSt.Open : RoomSt.Ok; var r = P.Rm[room]; bool top = r.F == P.Fl.Length - 1; if (d.RoofGone && top && r.F > 0) return RoomSt.Gone; // 屋顶砸穿了顶层楼板
+        var d = Houses[house]; if (d == null) return D.Houses[house].Ruined ? RoomSt.Open : RoomSt.Ok; if (d.Razed) return RoomSt.Gone; if (d.Fire is > .55f and < 1.9f) return RoomSt.Burn; var P = d.H.Rooms; if (P == null || room < 0 || room >= P.Rm.Length) return d.RoofGone ? RoomSt.Open : RoomSt.Ok; var r = P.Rm[room]; bool top = r.F == P.Fl.Length - 1; if (d.RoofGone && top && r.F > 0) return RoomSt.Gone; // 屋顶砸穿了顶层楼板
         int n = 0, f = 0; for (int s = 0; s < 4; s++) { if (s == 0 ? r.Z1 < P.Iz - .1f : s == 1 ? r.X1 < P.Ix - .1f : s == 2 ? r.Z0 > -P.Iz + .1f : r.X0 > -P.Ix + .1f) continue; var K = d.K[s]; float L = HouseHurt.Len(d.H, s), a = (s & 1) == 0 ? r.X0 : r.Z0, b = (s & 1) == 0 ? r.X1 : r.Z1; for (int i = 0; i < K.Length; i++) { float u = ((i + .5f) / K.Length - .5f) * L; if (u < a || u > b) continue; n++; if (K[i] <= 0) f++; } }
         return r.F > 0 && n > 0 && f * 3 > n * 2 ? RoomSt.Gone : d.RoofGone && top || n > 0 && f * 2 > n ? RoomSt.Open : RoomSt.Ok;                                          // 楼上三面墙倒了两面，楼板也没了
     }
@@ -359,7 +363,7 @@ public sealed partial class LandState
         ulong h = 14695981039346656037; void U(ulong v) { h = (h ^ v) * 1099511628211; } void F(float v) => U(BitConverter.SingleToUInt32Bits(v)); void Fs(float[] a) { if (a == null) { U(9); return; } foreach (float v in a) F(v); } void By(ReadOnlySpan<byte> a) { var q = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ulong>(a); foreach (ulong v in q) U(v); for (int i = q.Length * 8; i < a.Length; i++) U(a[i]); }
         if (Det != null) By(System.Runtime.InteropServices.MemoryMarshal.AsBytes<short>(Det)); By(Code); if (Wire != null) By(Wire); By(Crop); U((ulong)Boxes.Count); foreach (var b in Boxes) { F(b.X); F(b.Z); F(b.C); F(b.S); F(b.W); F(b.D); F(b.H); F(b.R); F(b.Y); F(b.Lo); foreach (int i in b.Hs) U((ulong)i); }
         for (int n = 0; n < Houses.Length; n++) { var d = Houses[n] ?? new HouseHurt(D.Houses[n]); foreach (var k in d.K) Fs(k); Fs(d.Hot); F(d.Roof); F(d.Fire); F(d.T0); U((d.RoofGone ? 1u : 0) + (d.Razed ? 2u : 0)); foreach (var q in d.Holes) { F(q.X); F(q.Y); F(q.Z); F(q.W); } Fs(d.A); Fs(d.B); }
-        for (int n = 0; n < Forts.Length; n++) { var d = Forts[n] ?? new FortHurt(D.Forts[n]); foreach (var k in d.K) Fs(k); F(d.Core); F(d.Ruin); F(d.Fire); } Fs(PillHp); Fs(Stake); foreach (var c in Craters) { F(c.X); F(c.Z); F(c.R); F(c.D); U(c.Wet ? 1u : 0); } foreach (var c in Cuts) { F(c.x); F(c.z); F(c.r); } foreach (var c in Gaps) { F(c.x); F(c.z); F(c.r); } foreach (var c in Felled) { U((ulong)c.trunk); F(c.t); F(c.dx); F(c.dz); } foreach (int i in Burning) U((ulong)i); if (TrunkGone != null) foreach (bool q in TrunkGone) U(q ? 1u : 0); foreach (bool q in WireGone) U(q ? 1u : 0); return h;
+        for (int n = 0; n < Forts.Length; n++) { var d = Forts[n] ?? new FortHurt(D.Forts[n]); foreach (var k in d.K) Fs(k); F(d.Core); F(d.Ruin); F(d.Fire); } Fs(PillHp); Fs(Stake); foreach (var c in Craters) { F(c.X); F(c.Z); F(c.R); F(c.D); U(c.Wet ? 1u : 0); } foreach (var c in Cuts) { F(c.x); F(c.z); F(c.r); } foreach (var c in Gaps) { F(c.x); F(c.z); F(c.r); } foreach (var c in Felled) { U((ulong)c.trunk); F(c.t); F(c.dx); F(c.dz); } foreach (int i in Burning) U((ulong)i); if (TrunkGone != null) foreach (bool q in TrunkGone) U(q ? 1u : 0); foreach (bool q in WireGone) U(q ? 1u : 0); foreach (bool q in BagGone) U(q ? 1u : 0); return h;
     }
 }
 

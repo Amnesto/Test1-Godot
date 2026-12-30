@@ -22,7 +22,7 @@ public sealed partial class Bodies
     {
         for (int k = 0; k < _bn; k++) _bigHead[_bnCell[k]] = -1; _bn = 0; _bigN = 0; var M = B.M; var L = B.L; foreach (var u in B.Units)
         {
-            byte tm = _uTeam[u.Id]; if (u.Big != BigK.No) for (int i = u.O; i < u.O + u.N0; i++) { if (!M.Here(i) || M.Mnt[i] is not (Mount.Elephant or Mount.Chariot)) continue; bool el = M.Mnt[i] == Mount.Elephant; var q = B.Ph.Bodies[M.Body[i] < B.Ph.Bodies.Length ? M.Body[i] : 0]; Add(new Big { T = el ? BigT.Elephant : BigT.Chariot, Id = i, Man = i, Unit = u.Id, Team = tm, X = M.X[i], Z = M.Z[i], S = MathF.Sin(M.Dir[i]), C = MathF.Cos(M.Dir[i]), Hw = el ? .95f : 1.15f, Hl = el ? 2.2f : 2.7f, V = M.V[i], Mass = q.Mount == M.Mnt[i] && q.Mass > 300 ? q.Mass : el ? 4000 : 900, Pinc = el ? .40f : .35f, Blade = u.K.Scy ? .9f : 0, Mad = M.Alive[i] == 2 }); }
+            if (u.State == UState.Wait) continue; byte tm = _uTeam[u.Id]; if (u.Big != BigK.No) for (int i = u.O; i < u.O + u.N0; i++) { if (!M.Here(i) || M.Mnt[i] is not (Mount.Elephant or Mount.Chariot)) continue; bool el = M.Mnt[i] == Mount.Elephant; var q = B.Ph.Bodies[M.Body[i] < B.Ph.Bodies.Length ? M.Body[i] : 0]; Add(new Big { T = el ? BigT.Elephant : BigT.Chariot, Id = i, Man = i, Unit = u.Id, Team = tm, X = M.X[i], Z = M.Z[i], S = MathF.Sin(M.Dir[i]), C = MathF.Cos(M.Dir[i]), Hw = el ? .95f : 1.15f, Hl = el ? 2.2f : 2.7f, V = M.V[i], Mass = q.Mount == M.Mnt[i] && q.Mass > 300 ? q.Mass : el ? 4000 : 900, Pinc = el ? .40f : .35f, Blade = u.K.Scy ? .9f : 0, Mad = M.Alive[i] == 2 }); }
             if (u.Veh is { } v && v.Hw > 0) { bool tr = B.Db.Veh.TryGetValue(v.Key ?? "", out var d) && d.Trk; float vx = (v.X - v.Px) / C.DT, vz = (v.Z - v.Pz) / C.DT, s = MathF.Sin(v.Dir), c = MathF.Cos(v.Dir); Add(new Big { T = tr ? BigT.Track : BigT.Wheel, Id = 1000000 + u.Id * 64, Man = -1, Unit = u.Id, Team = tm, X = v.X, Z = v.Z, S = s, C = c, Hw = v.Hw, Hl = v.Hl, V = v.Dead ? 0 : vx * s + vz * c, Mass = MathF.Max(500, v.Mass), Pinc = tr ? .97f : .6f }); }
             if (u.Air != null) for (int p = 0; p < u.Air.Planes.Count; p++) { var a = u.Air.Planes[p]; if (a.Gone || a.V > 15 || a.Y - L.Y(a.X, a.Z) > 1.5f) continue; float len = B.Db.Air.TryGetValue(u.Air.Key ?? "", out var d) && d.Len > 0 ? d.Len : 14; Add(new Big { T = BigT.Plane, Id = 1000000 + u.Id * 64 + 1 + p, Man = -1, Unit = u.Id, Team = tm, X = a.X, Z = a.Z, S = MathF.Sin(a.H), C = MathF.Cos(a.H), Hw = 1.2f, Hl = len * .45f, V = M0.Hyp(a.X - a.Px, a.Z - a.Pz) / C.DT, Mass = 5000, Pinc = .6f }); }
             if (u.Guns != null) for (int g = 0; g < u.Guns.Length; g++) { var a = u.Guns[g]; if (a.Dead && a.Crew < 0) continue; if (a.X != a.Px || a.Z != a.Pz) Keep(u.O, a.Px, a.Pz, ref a.X, ref a.Z, 1.1f); Add(new Big { T = BigT.Gun, Id = 1000000 + u.Id * 64 + 32 + g, Man = -1, Unit = u.Id, Team = tm, X = a.X, Z = a.Z, S = MathF.Sin(a.Dir), C = MathF.Cos(a.Dir), Hw = .6f, Hl = .8f, Mass = 1000 }); }
@@ -39,7 +39,7 @@ public sealed partial class Bodies
         {
             ref var p = ref Bigs_[a]; if (p.Man >= 0) { int i = p.Man; if (p.X != _okX[i] || p.Z != _okZ[i] || _okV[i] != L.Version) { float ox = p.X, oz = p.Z; Keep(i, M.Px[i], M.Pz[i], ref p.X, ref p.Z, p.T == BigT.Elephant ? 1.7f : 1.9f); if (M0.Hyp(p.X - ox, p.Z - oz) > .05f) M.V[i] *= .8f; _okX[i] = p.X; _okZ[i] = p.Z; _okV[i] = L.Version; } M.X[i] = p.X; M.Z[i] = p.Z; _v0[i] = M.V[i]; }
             float r = p.Hl + p.Hw + 1.3f; int i0 = Math.Clamp((int)((p.X - r + 720) / 4), 0, Grid.W - 1), i1 = Math.Clamp((int)((p.X + r + 720) / 4), 0, Grid.W - 1), j1 = Math.Clamp((int)((p.Z + r + 720) / 4), 0, Grid.W - 1); for (int j = Math.Clamp((int)((p.Z - r + 720) / 4), 0, Grid.W - 1); j <= j1; j++) for (int i = i0; i <= i1; i++) { if (_bn == _bnBig.Length) { Array.Resize(ref _bnBig, _bn * 2); Array.Resize(ref _bnNext, _bn * 2); Array.Resize(ref _bnCell, _bn * 2); } int c = j * Grid.W + i; _bnBig[_bn] = a; _bnNext[_bn] = _bigHead[c]; _bnCell[_bn] = c; _bigHead[c] = _bn++; }
-            if (p.V > 1.2f && p.T <= BigT.Plane) Dodge(p);
+            if (MathF.Abs(p.V) > 1.2f && p.T <= BigT.Plane) Dodge(p);
         }
     }
     static float Rad(BigT t) => t == BigT.Elephant ? 1.7f : 1.6f;
@@ -48,11 +48,11 @@ public sealed partial class Bodies
     // 看见大家伙冲过来往两边躲：散兵多半躲得掉，挤成一团的躲不开，长枪阵站着不动；对车辆人人都躲
     void Dodge(in Big b)
     {
-        var M = B.M; float t = B.T, reach = b.V * 1f + .6f, r = b.Hl + reach; foreach (int i in B.Grid.Around(b.X + b.S * r * .5f, b.Z + b.C * r * .5f, r * .5f + 1))
+        var M = B.M; float t = B.T, V = MathF.Abs(b.V), sg = b.V < 0 ? -1 : 1, S = b.S * sg, C = b.C * sg, reach = V * 1f + .6f, r = b.Hl + reach; foreach (int i in B.Grid.Around(b.X + S * r * .5f, b.Z + C * r * .5f, r * .5f + 1)) // 倒车的，车尾就是前头
         {
-            if (!M.Here(i) || M.Mnt[i] != Mount.Foot || M.In[i] >= 0 || _dgTry[i] > t || M.Stun[i] > t || M.Alive[i] == 0) continue; float dx = M.X[i] - b.X, dz = M.Z[i] - b.Z, w = dx * b.S + dz * b.C, u = dx * b.C - dz * b.S; if (w < b.Hl * .5f || w > b.Hl + reach || MathF.Abs(u) > b.Hw + b.Blade + .5f) continue;
+            if (!M.Here(i) || M.Mnt[i] != Mount.Foot || M.In[i] >= 0 || _dgTry[i] > t || M.Stun[i] > t || M.Alive[i] == 0) continue; float dx = M.X[i] - b.X, dz = M.Z[i] - b.Z, w = dx * S + dz * C, u = dx * C - dz * S; if (w < b.Hl * .5f || w > b.Hl + reach || MathF.Abs(u) > b.Hw + b.Blade + .5f) continue;
             var e = B.Units[M.Un[i]]; bool formed = _uForm[e.Id] != 0; float p = _uTeam[e.Id] == b.Team && !b.Mad ? .95f : b.T >= BigT.Track ? .9f : e.Pike && formed ? 0 : e.Form is Form.Skirm or Form.Loose ? .8f : !formed ? .35f : e.Form == Form.Line && e.Still > 2.5f && e.Morale > 52 && e.MoraleMax >= 90 ? .55f : .05f; _dgTry[i] = t + 1.5f; var q = B.Rng(i, Use.Trample, 77); if (!q.P(p)) continue;
-            float s = u == 0 ? M.Rnd[i] < .5f ? 1 : -1 : MathF.Sign(u); _dgT[i] = t + .5f + .2f * q.F(); _dgX[i] = b.C * s; _dgZ[i] = -b.S * s;
+            float s = u == 0 ? M.Rnd[i] < .5f ? 1 : -1 : MathF.Sign(u); _dgT[i] = t + .5f + .2f * q.F(); _dgX[i] = C * s; _dgZ[i] = -S * s;
         }
     }
 
@@ -61,10 +61,10 @@ public sealed partial class Bodies
     {
         if (first) _bigHit[i] = false; if (_in[p] != 0) return; int c = Grid.Cell(x, z); for (int k = _bigHead[c]; k >= 0; k = _bnNext[k])
         {
-            int bi = _bnBig[k]; ref var b = ref Bigs_[bi]; if (b.T == BigT.Gun && (b.Unit == _un[p] || down)) continue; bool horse = (_fl[p] & F_HORSE) != 0, foe = b.Team != _tm[p] || b.Mad; float dx = x - b.X, dz = z - b.Z, w = dx * b.S + dz * b.C, u = dx * b.C - dz * b.S, r = horse ? .60f : RF, hw = b.Hw + r, hl = b.Hl + r, bl = b.V > 3 && foe ? b.Blade : 0, au = MathF.Abs(u), aw = MathF.Abs(w); if (au >= hw + bl || aw >= hl) continue;
+            int bi = _bnBig[k]; ref var b = ref Bigs_[bi]; if (b.T == BigT.Gun && (b.Unit == _un[p] || down)) continue; bool horse = (_fl[p] & F_HORSE) != 0, foe = b.Team != _tm[p] || b.Mad; float dx = x - b.X, dz = z - b.Z, w = dx * b.S + dz * b.C, u = dx * b.C - dz * b.S, r = horse ? .60f : RF, hw = b.Hw + r, hl = b.Hl + r, V = MathF.Abs(b.V), wf = b.V < 0 ? -w : w, bl = V > 3 && foe ? b.Blade : 0, au = MathF.Abs(u), aw = MathF.Abs(w); if (au >= hw + bl || aw >= hl) continue;
             if (b.T is BigT.Track or BigT.Wheel && B.M.Deep[i] > 1.1f) continue;                                                                       // 蹲在深壕里，车从头上过去
-            if (first && (down ? b.V > .8f && w <= 0 && w + b.V * C.DT > 0 && (foe || b.Man < 0) && Tread(b, au) : b.V > 2 && foe && w > 0 && Fresh(i, b.Id))) { _imp[i] = -2 - bi; _impV[i] = b.V; }
-            if (down || au >= hw) continue; _bigHit[i] = true; float du = hw - au, dw = hl - aw, su = u == 0 ? (i & 1) == 0 ? 1 : -1 : MathF.Sign(u); if (b.V > 1 && w > 0 && du > .1f) { x += b.C * su * MathF.Min(du, .10f); z -= b.S * su * MathF.Min(du, .10f); if (dw < .8f) { x += b.S * dw; z += b.C * dw; } } else if (du <= dw) { x += b.C * su * du; z -= b.S * su * du; } else { float sw = w >= 0 ? 1 : -1, sl = first ? .6f * M0.Hyp(_x0[p] - _px[p], _z0[p] - _pz[p]) : 0; x += b.S * sw * dw + b.C * su * sl; z += b.C * sw * dw - b.S * su * sl; }                   // 正面顶住的往近的一边滑过去
+            if (first && (down ? V > .8f && wf <= 0 && wf + V * C.DT > 0 && (foe || b.Man < 0) && Tread(b, au) : V > 2 && foe && wf > 0 && Fresh(i, b.Id))) { _imp[i] = -2 - bi; _impV[i] = V; } // wf：往车走的方向数
+            if (down || au >= hw) continue; _bigHit[i] = true; float du = hw - au, dw = hl - aw, su = u == 0 ? (i & 1) == 0 ? 1 : -1 : MathF.Sign(u); if (V > 1 && wf > 0 && du > .1f) { x += b.C * su * MathF.Min(du, .10f); z -= b.S * su * MathF.Min(du, .10f); if (dw < .8f) { float q = w < 0 ? -dw : dw; x += b.S * q; z += b.C * q; } } else if (du <= dw) { x += b.C * su * du; z -= b.S * su * du; } else { float sw = w >= 0 ? 1 : -1, sl = first ? .6f * M0.Hyp(_x0[p] - _px[p], _z0[p] - _pz[p]) : 0; x += b.S * sw * dw + b.C * su * sl; z += b.C * sw * dw - b.S * su * sl; }                   // 正面顶住的往近的一边滑过去
         }
     }
     // 躺着的人（横竖不定，平均占半米到一米宽）会不会正在轮子、履带底下；大象的脚另按落脚的稀密折算

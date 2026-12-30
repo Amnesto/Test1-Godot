@@ -39,7 +39,7 @@ public sealed partial class Bodies
     // 树干和石头：圆。正对着撞上去的往旁边滑一点，免得顶在那儿不动
     bool Round(int man, float px, float pz, ref float x, ref float z, float r)
     {
-        var L = B.L; var D = L.D; bool moved = false; float e = .75f * r; int i0 = Cl((x - 1.2f + 700) / 4), i1 = Cl((x + 1.2f + 700) / 4), j0 = Cl((z - 1.2f + 700) / 4), j1 = Cl((z + 1.2f + 700) / 4);
+        var L = B.L; var D = L.D; bool moved = false; float e = .75f * r, g = e + .45f; int i0 = Cl((x - g + 700) / 4), i1 = Cl((x + g + 700) / 4), j0 = Cl((z - g + 700) / 4), j1 = Cl((z + g + 700) / 4); // 最粗的树干半径 .42
         for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) for (int k = D.TrunkHead[j * LandData.NN + i]; k >= 0; k = D.TrunkNext[k]) if (!L.Down(k)) moved |= Disc(man, px, pz, ref x, ref z, D.Trunk[k * 3], D.Trunk[k * 3 + 1], D.Trunk[k * 3 + 2] + e);
         int c = LandData.Cell(x, z); if (c >= 0) for (int k = _rkHead[c]; k >= 0; k = _rkNext[k]) { var q = D.Rocks[_rkId[k]]; moved |= Disc(man, px, pz, ref x, ref z, q.X, q.Z, q.R * .8f + e); } return moved;
     }
