@@ -74,8 +74,8 @@ public sealed partial class Battle
     // 院子归谁：有编队进驻就归它；没有的话，里头只剩一队的人（六个以上）就归那一队。unit 返回进驻的编队，没有是 −1
     int Holder(int fort, out int unit)
     {
-        unit = -1; var f = L.D.Forts[fort]; foreach (var u in Units) if (u.Form == Form.Garrison && u.State == UState.Ok && u.N > 0 && u.X > f.X0 && u.X < f.X1 && u.Z > f.Z0 && u.Z < f.Z1) { unit = u.Id; return u.Fac; }
-        Per8 n = default; foreach (var u in Units) if (u.Fac < 8 && u.State == UState.Ok && u.N > 0 && u.RideIn < 0 && u.Cls != Cls.Air && M0.Hyp(u.X - f.X, u.Z - f.Z) < f.W + f.D + u.Hw + u.Hd) for (int i = u.O; i < u.O + u.N0; i++) if (M.Here(i) && M.X[i] > f.X0 && M.X[i] < f.X1 && M.Z[i] > f.Z0 && M.Z[i] < f.Z1) n[u.Fac]++;
+        unit = -1; var f = L.D.Forts[fort]; foreach (var u in Units) if (u.Form == Form.Garrison && u.State == UState.Ok && u.N > 0 && !Fac[u.Fac].Out && u.X > f.X0 && u.X < f.X1 && u.Z > f.Z0 && u.Z < f.Z1) { unit = u.Id; return u.Fac; }
+        Per8 n = default; foreach (var u in Units) if (u.Fac < 8 && u.State == UState.Ok && u.N > 0 && !Fac[u.Fac].Out && u.RideIn < 0 && u.Cls != Cls.Air && M0.Hyp(u.X - f.X, u.Z - f.Z) < f.W + f.D + u.Hw + u.Hd) for (int i = u.O; i < u.O + u.N0; i++) if (M.Here(i) && M.X[i] > f.X0 && M.X[i] < f.X1 && M.Z[i] > f.Z0 && M.Z[i] < f.Z1) n[u.Fac]++;
         int b = -1; foreach (var g in Fac) if (First(g)) { float s = Sum(n, Fac, g.Team); if (s <= 0) continue; if (b >= 0 || s < 6) return -1; b = Top(n, g.Team); } return b;
     }
     void Mark(Goal g, int what, int fac) => Say(new Ev { T = EvT.Goal, A = g.I, B = what, Fac = (byte)(fac < 0 ? 255 : fac), F = g.Cap, G = g.Hold, S = g.Name, P = new(g.X, L.Y(g.X, g.Z), g.Z) });

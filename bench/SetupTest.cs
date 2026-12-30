@@ -11,14 +11,16 @@ namespace Era.Bench;
 
 // 开战前后的规矩：买兵、摆阵和网页版录下来的对不对得上；127 张地图上有没有站不得的地方；胜负。
 // setuptest [gold] [maps] [mixed] [many] [rules] [war] [-v]，不写就全跑：gold 和网页版的记录比；maps 127 张图的名仗；mixed 127 张图上两支随机年代的军队；many 127 张图上 2 对 2、1 对 3、4 对 4、三队、八方混战；rules 占点、胜负、战果、给界面的查询；war 用替身打完整场
-public static class SetupTest
+public static partial class SetupTest
 {
     static readonly ParallelOptions P4 = new() { MaxDegreeOfParallelism = 4 }; static int _bad; static void Ok(bool ok, string s) { if (!ok) _bad++; Console.WriteLine((ok ? "  行  " : "  错  ") + s); }
 
     public static int Run(string[] a)
     {
         _bad = 0; bool v = a.Contains("-v"); var w = a.Where(s => !s.StartsWith('-')).ToArray(); bool On(string s) => w.Length == 0 || w.Contains(s); var sw = Stopwatch.StartNew();
-        if (On("gold")) Gold(v); if (On("maps")) Maps(v); if (On("mixed")) Mixed(v); if (On("many")) Many(v); if (On("rules")) SetupRules.Run(Ok); if (On("war")) SetupRules.War(Ok); Console.WriteLine(_bad == 0 ? $"全部通过，{sw.Elapsed.TotalSeconds:f1} 秒" : $"{_bad} 项没过，{sw.Elapsed.TotalSeconds:f1} 秒"); return _bad == 0 ? 0 : 1;
+        if (On("gold")) Gold(v); if (On("maps")) Maps(v); if (On("mixed")) Mixed(v); if (On("many")) Many(v);
+        if (On("rules")) { SetupRules.Run(Ok); LastSecond(); }
+        if (On("war")) SetupRules.War(Ok); Console.WriteLine(_bad == 0 ? $"全部通过，{sw.Elapsed.TotalSeconds:f1} 秒" : $"{_bad} 项没过，{sw.Elapsed.TotalSeconds:f1} 秒"); return _bad == 0 ? 0 : 1;
     }
 
     // 网页版录数据用的随机数（_stat.js 的 rnd）
