@@ -60,7 +60,7 @@ sealed class Species
     // 颜色和透明度合成一张；缩小各级把透明度放大到覆盖面积不变，远处的树冠才不会变稀
     static (ImageTexture, ImageTexture) Make(string n)
     {
-        var c = Webp($"tex/leaf/{n}_c.webp"); var a = Webp($"tex/leaf/{n}_a.webp"); c.Convert(Image.Format.Rgba8); a.Convert(Image.Format.L8); int S = c.GetWidth(); var d = c.GetData(); var al = a.GetData(); Pierce(d, al, S); for (int i = 0; i < al.Length; i++) d[i * 4 + 3] = al[i]; c = Image.CreateFromData(S, S, false, Image.Format.Rgba8, d); c.GenerateMipmaps(); d = c.GetData();
+        var c = Webp($"tex/leaf/{n}_c.webp"); var a = Webp($"tex/leaf/{n}_a.webp"); c.Convert(Image.Format.Rgba8); a.Convert(Image.Format.L8); int S = c.GetWidth(); var d = c.GetData(); var al = a.GetData(); if (n is "fir" or "pine" or "sugi") Comb(d, al, S, n == "fir"); else Pierce(d, al, S); for (int i = 0; i < al.Length; i++) d[i * 4 + 3] = al[i]; c = Image.CreateFromData(S, S, false, Image.Format.Rgba8, d); c.GenerateMipmaps(); d = c.GetData();
         const int cut = 117; int o = 0; double want = 0; Span<int> hist = stackalloc int[256]; for (int s = S; s >= 1; s >>= 1) { hist.Clear(); int m = s * s; for (int i = 0; i < m; i++) hist[d[o + i * 4 + 3]]++; if (s == S) { int k = 0; for (int i = cut; i < 256; i++) k += hist[i]; want = k / (double)m; } else { int k = 0, t = 255; while (t > 1 && (k += hist[t]) < want * m) t--; float g = Math.Clamp(cut / (float)t, .6f, 4); for (int i = 0; i < m; i++) { ref byte b = ref d[o + i * 4 + 3]; b = (byte)Math.Min(255, b * g); } } o += m * 4; }
         var nm = Webp($"tex/leaf/{n}_n.webp"); nm.Convert(Image.Format.Rgba8); nm.GenerateMipmaps(); return (ImageTexture.CreateFromImage(Image.CreateFromData(S, S, true, Image.Format.Rgba8, d)), ImageTexture.CreateFromImage(nm));
     }
@@ -71,6 +71,16 @@ sealed class Species
         const int Q = 4; int n = S / Q; var lum = new float[n * n]; Span<int> hist = stackalloc int[256]; int all = 0; hist.Clear(); for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { int s = 0, w = 0; for (int j = 0; j < Q; j++) for (int i = 0; i < Q; i++) { int k = (y * Q + j) * S + x * Q + i; if (al[k] < 117) continue; w++; s += d[k * 4] * 3 + d[k * 4 + 1] * 6 + d[k * 4 + 2]; } float v = lum[y * n + x] = w == 0 ? 0 : s / (10f * w); if (w > 0) { hist[(int)v]++; all++; } }
         float cov = all / (float)(n * n), cut = Math.Clamp((cov - .26f) * 1.25f, 0, .42f) * all; if (cut <= 0) return; int c = 0, t = 0; while (t < 255 && (c += hist[t]) < cut) t++; for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) { int k = y * S + x; if (al[k] == 0) continue; float u = Math.Clamp((x + .5f) / Q - .5f, 0, n - 1.001f), v = Math.Clamp((y + .5f) / Q - .5f, 0, n - 1.001f); int i = (int)u, j = (int)v, o = j * n + i; u -= i; v -= j; float l = (lum[o] * (1 - u) + lum[o + 1] * u) * (1 - v) + (lum[o + n] * (1 - u) + lum[o + n + 1] * u) * v; al[k] = (byte)(al[k] * Math.Clamp((l - t) * .25f + .5f, 0, 1)); }
     }
+
+    // 针叶原图的针密成一块实心，十几米外就像阔叶：沿小枝的走向梳出缝来，缝越往外越宽。杉是中轴两边分叉，松和柳杉从根上散开
+    static void Comb(byte[] d, byte[] al, int S, bool feather) => Parallel.For(0, S, y =>
+    {
+        for (int x = 0; x < S; x++)
+        {
+            int k = y * S + x; if (al[k] == 0) continue; float u = (x + .5f) / S - .5f, v = (y + .5f) / S, a = MathF.Abs(u), p, g; if (feather) { p = (v + a * (1.25f - 1.15f * Math.Clamp((v - .08f) / .8f, 0, 1))) * 7.5f + (u < 0 ? .45f : 0); g = Math.Clamp((a - .02f) * 4.2f, 0, .74f); } else { float h = .97f - v, r = MathF.Sqrt(u * u + h * h); p = MathF.Atan2(u, h) * 4.6f + .35f * MathF.Sin(r * 9 + u * 4); g = Math.Clamp((r - .26f) * 1.5f, 0, .60f); }
+            float w = MathF.Abs(p - MathF.Floor(p) - .5f) * 2 + (d[k * 4 + 1] - 62) * .007f; al[k] = (byte)(al[k] * Math.Clamp((w - g) * 9 + .5f, 0, 1));
+        }
+    });
 
     public static string Env => FileAccess.FileExists("res://shaders/globals.gdshaderinc") ? "#define ENVG\n" : ""; // 天空部件的公用天光在不在
     static readonly Dictionary<string, Shader> _sh = []; public static Rid Sh(string def) { if (!_sh.TryGetValue(def, out var s)) _sh[def] = s = new Shader { Code = "shader_type spatial;\n" + Env + string.Concat(def.Split(' ').Select(x => "#define " + x + "\n")) + "#include \"res://shaders/tree.gdshaderinc\"\n" }; return s.GetRid(); }
