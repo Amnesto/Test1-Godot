@@ -70,7 +70,7 @@ public sealed partial class VehBrain : Brain
     // 进攻：每四秒看一次，开到合适的距离停下来打
     void Hunt(in Order o)
     {
-        var e = B.Units[o.Target]; if (!e.Here || e.RideIn >= 0) { if (!e.Here || !B.Units[e.RideIn].Here) { Hold(); return; } e = B.Units[e.RideIn]; } if ((_atT -= C.DT) > 0) return; _atT = 4; float d = M0.Hyp(e.X - R.X, e.Z - R.Z), r = U.Charge ? 0 : Range(e); bool see = false; foreach (var c in U.Near) if (c.E == e) { see = c.L; break; }
+        var e = B.Units[o.Target]; if (!e.Here || e.RideIn >= 0) { if (!e.Here || !B.Units[e.RideIn].Here) { Hold(); return; } e = B.Units[e.RideIn]; } if ((_atT -= C.DT) > 0) return; _atT = 4; float d = M0.Hyp(e.X - R.X, e.Z - R.Z), r = U.Charge ? e.Veh != null ? 25 : 0 : Range(e); bool see = false, arm = false; foreach (var p in R.Wp) arm |= !p.Ko; if (!arm && !(U.Charge && e.Veh == null)) { Msg("武器都坏了，打不了"); Hold(); return; } foreach (var c in U.Near) if (c.E == e) { see = c.L; break; }
         if (d <= r) { if (see || d < 25) { if (R.Way != null && !Covered(e)) return; Stop(); } else GoNear(e, d, d * .7f); return; }       // 够近了却看不见：再往前挪
         if (d < r * 1.4f && see && U.Order.T == Ord.Attack && !U.Charge) { if (R.Way != null && U.Tgt == e && Covered(e)) Stop(); if (R.Way == null) return; }
         GoNear(e, d, r * .85f);

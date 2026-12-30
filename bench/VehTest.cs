@@ -24,11 +24,11 @@ public static class VehTest
     }
     static string Name(string veh) => GameDb.Get.Kind[Of(veh)].Label;
     static string Of(string veh) { foreach (var k in GameDb.Get.Kinds) if (k.Vh == veh && k.Cls == Cls.Veh && k.Men == 1) return k.Id; throw new KeyNotFoundException("没有兵种开这种车：" + veh); }
-    static void Steps(Battle b, float sec, Action each = null) { int n = (int)MathF.Round(sec * C.HZ); for (int i = 0; i < n; i++) { b.Step(); each?.Invoke(); b.Events.Clear(); } }
+    static void Steps(Battle b, float sec, Action each = null, Func<bool> stop = null) { int n = (int)MathF.Round(sec * C.HZ); for (int i = 0; i < n && stop?.Invoke() != true; i++) { b.Step(); each?.Invoke(); b.Events.Clear(); } }
 
     public static int Run(string[] a)
     {
-        _bad = 0; if (a.Length > 0 && a[0] == "list") return List(a.Length > 1 ? a[1] : null); var all = new (string, Action)[] { ("drive", Drive), ("turn", Turns), ("ground", Ground), ("path", Paths_), ("pen", Pens), ("duel", Duels), ("mg", Mgs), ("crush", Crush), ("crowd", Crowd), ("cargo", Cargo), ("mine", Mines), ("wreck", Wrecks), ("time", Times), ("same", Same) };
+        _bad = 0; if (a.Length > 2 && a[0] == "one") return One(a[1], a[2], a.Length > 3 ? float.Parse(a[3]) : 160, a.Length > 4 ? int.Parse(a[4]) : 1020, a.Length > 5 ? float.Parse(a[5]) : 60); if (a.Length > 0 && a[0] == "list") return List(a.Length > 1 ? a[1] : null); var all = new (string, Action)[] { ("drive", Drive), ("turn", Turns), ("ground", Ground), ("path", Paths_), ("pen", Pens), ("duel", Duels), ("mg", Mgs), ("crush", Crush), ("crowd", Crowd), ("cargo", Cargo), ("mine", Mines), ("wreck", Wrecks), ("time", Times), ("same", Same) };
         var want = a.Length > 0 ? a[0].Split(',') : null; foreach (var (n, f) in all) if (want == null || want.Any(q => n.Contains(q))) { var sw = Stopwatch.StartNew(); Console.WriteLine($"{n}"); f(); Console.WriteLine($"  用时 {sw.Elapsed.TotalSeconds:f1} 秒"); } Console.WriteLine(_bad == 0 ? "全部通过" : $"{_bad} 项失败"); return _bad == 0 ? 0 : 1;
     }
 
@@ -40,6 +40,16 @@ public static class VehTest
             for (int i = 0; i < v.W.Length; i++) { var f = i < T.Fits.Length ? T.Fits[i] : null; if (f == null) { Console.WriteLine($"    {i} 没有物理数据"); continue; } string P(AmmoDef m) => m == null ? "" : $"{m.Key} V{m.V0:0} 穿 {S.Pen(m, 100):0}/{S.Pen(m, 500):0}/{S.Pen(m, 1000):0}/{S.Pen(m, 1500):0}"; Console.WriteLine($"    {i} {v.W[i].K} {v.W[i].G ?? v.W[i].M ?? v.W[i].Sd} 程 {v.W[i].R:0} 装 {v.W[i].C:0.0} 向 {v.W[i].A:0.0}±{v.W[i].H:0.0} 塔 {v.W[i].Tur}{(v.W[i].Tie ? " 同轴" : "")} | " + string.Join(" | ", Enum.GetValues<Rd>().Where(r => f[r] != null).Select(r => r + " " + P(f[r].Ammo))) + (f.Main == null ? "（没有弹药）" : "")); }
         }
         return 0;
+    }
+
+    // 看一场单挑的经过：vehtest one 甲 乙 [距离] [种子] [秒]
+    static int One(string x, string y, float d, int seed, float sec)
+    {
+        var b = Mk(Desert, (uint)seed, new Who(x, 0, OX, OZ + d / 2, C.PI), new Who(y, 1, OX, OZ - d / 2, 0)); var U = b.Units; b.Cmd(U[0], Order.Attack(1, true, true)); var cnt = new Dictionary<string, int>(); Steps(b, sec, () =>
+        {
+            foreach (var e in b.Events) { string s = e.T switch { EvT.Msg => e.S, EvT.Gun => $"{U[e.A].Name} 开炮 {b.Ph.Ammo[e.C].Key}", EvT.Launch => $"{U[e.A].Name} 发射导弹", EvT.HullPen => $"{U[e.A].Name} 被打穿 部位 {e.C} 面 {e.G} 口径 {e.F:0}", EvT.HullHit => $"{U[e.A].Name} 挨了一下 部位 {e.C} 面 {e.G} 口径 {e.F:0}", EvT.HullDead => $"{U[e.A].Name} 完了 原因 {e.C}", EvT.Bail => $"{U[e.A].Name} 弃车 {e.B} 人", EvT.Fire => "起火", _ => null }; if (s != null) Console.WriteLine($"{b.T,6:0.00} {s}"); if (e.T == EvT.Shot) { string k = $"{e.A} {b.Ph.Ammo[e.C].Key}"; cnt[k] = cnt.GetValueOrDefault(k) + 1; } }
+            if (b.Tick % 100 == 0) { string S(Unit u) { var r = u.Veh; if (r == null) return $"{u.N} 人 {u.State} 士气 {u.Morale:0}"; return $"{r.X:0},{r.Z:0} 速 {r.Sp:0.0} 人 {string.Join("", r.Cs)} 炮 {string.Join("", r.Wp.Select(w => w.Ko ? "x" : w.Tgt >= 0 ? "o" : "-"))} 转 {r.Tur[0]:0.00} 塔 {r.Ring} 履 {r.TrackL}{r.TrackR} 机 {r.Eng}{r.Trn} 镜 {r.Opt} 懵 {r.Stun:0.0} 士气 {u.Morale:0} 压 {u.Sup:0} {u.Order.T} {(r.Immobile ? "不能动 " + r.Halt : "")}"; } Console.WriteLine($"{b.T,6:0.00} | {S(U[0])} | {S(U[1])}"); }
+        }, () => !U[0].Here || !U[1].Here); foreach (var q in cnt) Console.WriteLine($"  {q.Key} {q.Value} 发"); return 0;
     }
 
     // ---------- 开车 ----------

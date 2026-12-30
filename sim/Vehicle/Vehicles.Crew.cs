@@ -35,7 +35,7 @@ public sealed partial class Vehicles
     // 顶班：要紧的座位先补，从最不要紧的座位上抽人。在车里爬过去要 5 到 10 秒，车身和炮塔之间更慢
     void Fill(VehRec v, ref Rand r)
     {
-        var T = v.Ty; int n = v.Hd.Length; for (int k = 1; k <= 12; k++) for (int s = 0; s < n; s++)
+        var T = v.Ty; int n = v.Hd.Length; for (int k = 0; k <= 12; k++) for (int s = 0; s < n; s++)
             {
                 if (T.S[s].K != k || !T.Needed[s] || v.Hd[s] >= 0 && v.Cs[v.Hd[s]] > 0) continue; if (!T.S[s].Drv && !T.S[s].Cmd) { bool use = false; for (int i = 0; i < v.Wp.Length; i++) if ((T.SeatOf[i] == s || T.Loader[i] == s) && !v.Wp[i].Ko) use = true; if (!use) continue; }
                 int b = -1; for (int q = 0; q < n; q++) { int c = v.Hd[q]; if (q == s || c < 0 || v.Cs[c] == 0 || T.S[q].K <= k) continue; if (b < 0 || T.S[q].K > T.S[b].K) b = q; } if (b < 0) continue; int m = v.Hd[b]; v.Hd[b] = -1; v.Hd[s] = (sbyte)m; v.At[m] = (sbyte)s; v.Rdy[s] = B.T + (T.S[b].Tu >= 0 == T.S[s].Tu >= 0 ? 5 : 9) + r.F() * 5;
@@ -108,10 +108,10 @@ public sealed partial class Vehicles
     {
         var r = B.Rng(q, Use.Crew, 7); int c = -1; float cd = 30 * 30; foreach (int i in B.Grid.Around(o.X, o.Z, 30)) { if (!B.Foe(o.Fac, B.Units[B.M.Un[i]].Fac) || B.M.In[i] >= 0) continue; float dx = B.M.X[i] - o.X, dz = B.M.Z[i] - o.Z, d = dx * dx + dz * dz; if (d < cd) { cd = d; c = i; } }
         if (c >= 0) { cd = MathF.Sqrt(cd); if (cd < 1.8f && r.P(.55f)) { Drop(o, ref r); return; } if (o.N < 14 && (o.St == 1 || o.Rn < .45f || cd < 5) && Pistol(o) is { } w) { var from = new Vector3(o.X, o.Y + (o.St == 1 ? 1 : 1.4f), o.Z); var to = new Vector3(B.M.X[c], B.M.Y[c] + 1.1f, B.M.Z[c]); if (B.L.LosY(from.X, from.Z, from.Y, to.X, to.Z, to.Y) && B.Phys.Aim(w.Ammo, from, to, default, false, out var v, out _)) { float s = r.P(w.Pa * .8f) ? w.Sa : w.Su, sp = v.Length(); v = Vector3.Normalize(v) + new Vector3(r.Gauss(), r.Gauss(), r.Gauss()) * s; v = Vector3.Normalize(v) * sp; B.Phys.Fire(new Shot { P = from + Vector3.Normalize(v) * .6f, V = v, Ammo = (short)w.Ammo.Id, Man = -1, Un = o.Un, Tgt = B.M.Un[c], Fac = o.Fac, SkipVeh = o.Un, SkipBox = -1 }); o.ShotT = B.T; o.N++; o.V = 0; o.Dir = MathF.Atan2(to.X - o.X, to.Z - o.Z); B.Say(new Ev { T = EvT.Shot, P = from, V = v, A = o.Un, B = -100 - q, C = w.Ammo.Id, Fac = o.Fac }); } } }
-        foreach (var e in B.Units) { if (!B.Foe(o.Fac, e.Fac) || !e.Fights || e.Cls is Cls.Air or Cls.Gen || e.Guns != null && !e.K.Mg || e.Sup > 70 || !e.Will || e.RideIn >= 0 || e.K.Range <= 0) continue; float d = M0.Hyp(e.X - o.X, e.Z - o.Z); if (d > MathF.Min(200, e.K.Range)) continue; if (r.P(1 - MathF.Pow(1 - .022f * MathF.Exp(-d / 75) * (e.K.Mg ? 2.2f : 1) * (o.St == 1 ? .35f : 1) * (e.Cover > .3f || d < 120 ? 1 : .7f), 1)) && B.L.LosY(e.X, e.Z, B.L.Y(e.X, e.Z) + 1.4f, o.X, o.Z, o.Y + 1)) { Drop(o, ref r); return; } }
+        foreach (var e in B.Units) { if (!B.Foe(o.Fac, e.Fac) || !e.Fights || e.Cls is Cls.Air or Cls.Gen || e.Guns != null && !e.K.Mg || e.Sup > 70 || !e.Will || e.RideIn >= 0 || e.K.Range <= 0) continue; float d = M0.Hyp(e.X - o.X, e.Z - o.Z); if (d > MathF.Min(200, e.K.Range)) continue; if (r.P(.022f * MathF.Exp(-d / 75) * (e.K.Mg ? 2.2f : 1) * (o.St == 1 ? .35f : 1) * (e.Cover > .3f || d < 120 ? 1 : .7f)) && B.L.LosY(e.X, e.Z, B.L.Y(e.X, e.Z) + 1.4f, o.X, o.Z, o.Y + 1)) { Drop(o, ref r); return; } }
     }
-    readonly WeaponDef[] _pst = new WeaponDef[8]; readonly bool[] _pstQ = new bool[8];
-    WeaponDef Pistol(Bailer o) { int f = o.Fac & 7; if (!_pstQ[f]) { _pstQ[f] = true; _pst[f] = B.Ph.ArmWeapon("pst", B.Units[o.Un].K.Nat ?? PhysDb.NatOf(B.Units[o.Un].K)); } return _pst[f]; }
+    readonly WeaponDef[] _pst = new WeaponDef[256]; readonly bool[] _pstQ = new bool[256];
+    WeaponDef Pistol(Bailer o) { int f = o.Fac; if (!_pstQ[f]) { _pstQ[f] = true; _pst[f] = B.Ph.ArmWeapon("pst", B.Units[o.Un].K.Nat ?? PhysDb.NatOf(B.Units[o.Un].K)); } return _pst[f]; }
     void Drop(Bailer o, ref Rand r) { if (o.St > 1) return; o.St = r.P(.5f) ? 2 : 3; o.T = B.T; o.V = 0; B.Say(new Ev { T = EvT.Scream, P = new(o.X, o.Y, o.Z), A = o.Un, Fac = o.Fac }); }
     void Shake(Vector3 p, float R, float w) { for (int q = 0; q < Bail.Count; q++) { var o = Bail[q]; if (o.St is not (0 or 1)) continue; float d = M0.Hyp(o.X - p.X, o.Z - p.Z); if (d >= R) continue; var r = B.Rng(q, Use.Crew, 11); if (r.P(.7f * (1 - d / R))) Drop(o, ref r); } }
 }
