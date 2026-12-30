@@ -70,14 +70,37 @@ public sealed partial class Chief
         }
         _seen = false; foreach (var e in E) if (Is(e, Q.Fight)) { _seen = true; break; } if (Steel.Count > 0) _seen = true; if (_foe < 0 || B.Fac[_foe].Out || _st % 5 == F.I % 5) Pick();
     }
+    // 用本队已发现的敌人判断盟友是否需要帮忙，玩家亲自指挥时也能得到支援。
+    bool Pressed(Faction ally, byte enemy)
+    {
+        int n = 0;
+        for (int pass = 0; pass < 2; pass++)
+            foreach (var e in pass == 0 ? E : Steel)
+            {
+                if (e.Fac != enemy || !Is(e, Q.Fight | Q.NoGar)) continue;
+                foreach (var v in Pals)
+                    if (v.Fac == ally.I && v.Fights && D(v, e) < 130)
+                    {
+                        if (++n >= 3) return true;
+                        break;
+                    }
+            }
+        return false;
+    }
     void Pick()
     {
         int b = -1; float bs = 1e9f; float my = MathF.Max(.05f, F.Str * F.Str0); foreach (var g in B.Fac)
         {
             if (!B.Foe(F.I, g.I) || g.Out || g.I > 7) continue; ref var r = ref _rv[g.I]; float dc = M0.Hyp(r.X - _mX, r.Z - _mZ), s = .6f * dc + .6f * MathF.Min(r.N > 0 ? r.Near : dc, 420); if (B.Fac.Count == 2) { b = g.I; break; }
             s += 150 * Cl(g.Str * g.Str0 / my - 1, -.6f, 1) - 60 * MathF.Min(3, r.Press) - 90 * r.Busy; if (B.Brawl && _pt != null && B.Same(_pt.Owner, g.I)) s -= _pt.Hold > 40 ? 260 : _pt.Hold > 12 ? 120 : 40; // 先打近的、弱的、正压着我打的、顾着别处的；占着正中央快赢了的非打不可
-            int same = 0, free = 0; foreach (var o in B.Fac) if (o != F && o.Team == F.Team && !o.Out && o.Cmd is Chief c && c._foe >= 0) { if (c._foe == g.I) same++; else free++; } if (same > 0) s += 130 * same;                                 // 盟友已经在打它了，就去照顾别的
-            foreach (var o in B.Fac) if (o != F && o.Team == F.Team && !o.Out && o.Cmd is Chief c) { ref var q = ref c._rv[g.I]; if (q.N > 0 && q.Press >= 3 && o.Str < F.Str - .08f) s -= 110; }                                           // 盟友被它压得喘不过气：过去帮一把
+            foreach (var o in B.Fac)
+            {
+                if (o == F || o.Team != F.Team || o.Out) continue;
+                // 受压一路优先增援。有人接应后，其余盟友仍可分头进攻。
+                if (o.Str < F.Str - .08f && Pressed(o, g.I)) s -= 110;
+                else if (o.Cmd is Chief { Auto: true } c && c._foe == g.I) s += 130;
+            }
+
             if (g.I == _foe) s -= 60 + .15f * MathF.Abs(s); s = Off(s); if (s < bs) { bs = s; b = g.I; }
         }
         if (_foe >= 0 && b != _foe && b >= 0 && !B.Fac[_foe].Out && _rv[_foe].Near < 130 && _rv[b].Near > _rv[_foe].Near + 50) return; // 不把背露给贴在跟前的敌人

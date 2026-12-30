@@ -7,8 +7,8 @@ namespace Era.Bench;
 
 public static partial class AiTest
 {
-    // 缩小军费，仍走正式配兵、布阵、索敌和作战。只截取开局，不缩短对局时限，以免提前触发最后冲刺。
-    static void Orders(string only, int seconds, uint seed, int funds, bool log)
+    // 开局检查和整场检查共用真实部队与正常时限，保留末段冲刺时机。
+    static void Orders(string only, int seconds, uint seed, int funds, bool log, bool full = false)
     {
         (string key, string[] sides)[] cases = [
             ("old", [Duo("nap"), Duo("nap", true)]),
@@ -19,17 +19,22 @@ public static partial class AiTest
             ("brawl", ["ro:rr", "fr:nap", "xd:w2"]),
             ("eight", [.. Enumerable.Range(0, 8).Select(i => Duo(Skirmish.Eras[2 * i].Key))])
         ];
-        if (only != "" && only.Split(',').Any(k => !cases.Any(c => c.key == k)) || seconds <= 0 || funds <= 0)
+        if (full) cases = [.. cases,
+            ("hold", ["fr:nap/0", "gb:nap/1", "xb:w2/0", "xd:w2/1"]),
+            ("trio", ["fr:nap/0", "gb:nap/1", "xb:w2/0", "xd:w2/1", "ro:rr/2", Duo("c8") + "/2"])
+        ];
+        if (only == "all") only = "";
+        if (only != "" && only.Split(',').Any(k => !cases.Any(c => c.key == k)) || (full ? funds < 0 : seconds <= 0 || funds <= 0))
         {
-            Ok(false, "case 可选 " + string.Join(",", cases.Select(c => c.key)) + "，s 和 funds 必须为正数"); return;
+            Ok(false, "case 可选 " + string.Join(",", cases.Select(c => c.key)) + (full ? "，funds 不能为负" : "，s 和 funds 必须为正数")); return;
         }
         foreach (var (key, sides) in cases)
         {
             if (only != "" && !only.Split(',').Contains(key)) continue;
-            var o = Opt("", Rule.Meet, 20, seed, sides);
-            foreach (var side in o.Sides) side.Funds = funds;
+            var o = Opt("", key == "hold" ? Rule.Hold : Rule.Meet, 20, seed, sides);
+            if (funds > 0) foreach (var side in o.Sides) side.Funds = funds;
             var b = new Battle(Skirmish.Build(o)) { Serial = true };
-            Console.WriteLine($"{key}  {o.Map.File}  seed={seed}  {string.Join(" ", sides)}  {b.Units.Count} 支部队");
+            Console.WriteLine($"{key}  {o.Map.File}  seed={seed}  funds={o.Sides[0].Funds}  {string.Join(" ", sides)}  {b.Units.Count} 支部队");
             if (b.Fac.Any(f => f.Cmd is not Chief { Auto: true } || !f.Units.Any(u => u.Cls != Cls.Gen)) ||
                 b.Units.Any(u => u.Brain is Bot || u.Brain.GetType().Name == "IdleBrain"))
             {
@@ -41,9 +46,11 @@ public static partial class AiTest
             b.Carriers.Insert(0, watch);
             var eye = new Eye[b.Units.Count];
             int active = 0;
-            while (!b.Over && b.Tick < seconds * C.HZ)
+            var match = full ? new MatchWatch(b) : null;
+            float limit = full ? b.Setup.TimeLimit : seconds;
+            while (!b.Over && b.Tick < limit * C.HZ)
             {
-                b.Step(); b.Events.Clear();
+                b.Step(); match?.Step(); b.Events.Clear();
                 foreach (var c in chiefs)
                 {
                     if (c.Sent > 0 && first[c.F.I] == 0) first[c.F.I] = b.T;
@@ -59,6 +66,7 @@ public static partial class AiTest
                     if (u.Order.T == Ord.Attack) watch.Target(u, u.Order);
                 }
             }
+            match?.Check(key, chiefs);
             float flips = eye.Sum(e => e.Flips) / MathF.Max(1, active / 60f);
             Console.WriteLine($"  {b.T:f0} 秒，各方接受命令 {string.Join("/", chiefs.Select(c => c.Sent))}，步骑炮拒绝 {watch.Rejected}，每队每分钟来回变 {flips:f2} 次");
             Console.WriteLine("  各方首令秒数 " + string.Join("/", first.Select(t => t == 0 ? "未发令" : t.ToString("f2"))));

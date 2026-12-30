@@ -22,8 +22,67 @@ public static partial class AiTest
         return b;
     }
 
+    // 电脑场景两路敌人等距，玩家场景右路更近。比较左翼损失前后援军会选哪一路。
+    static void Reinforce()
+    {
+        foreach (bool player in new[] { false, true })
+        foreach (bool weak in new[] { false, true })
+        {
+            var s = new BattleSetup { MapFile = Skirmish.Map("廊坊").Path };
+            for (int i = 0; i < 4; i++)
+            {
+                float x = i switch { 1 => 0, 3 => player ? 135 : 165, _ => -165 };
+                float z = i switch { 0 => 60, 1 => -130, _ => 140 };
+                var f = new FactionSetup { Nation = "qg", Era = "bx", Human = i == 0 && player, Team = i / 2, Skill = 1.35f,
+                    HomeDir = i < 2 ? 0 : C.PI, HomeX = x, HomeZ = i < 2 ? -680 : 680 };
+                for (int j = -1; j <= 1; j++)
+                    f.Units.Add(new UnitSetup { Kind = "qg_inf", X = x + 45 * j, Z = z, Dir = f.HomeDir });
+                s.Factions.Add(f);
+            }
+            var b = new Battle(s) { Serial = true };
+            var left = (Chief)b.Fac[0].Cmd; var reserve = (Chief)b.Fac[1].Cmd;
+            if (weak) b.Fac[0].Str = .65f;
+            if (!player) left.Step();
+            reserve.Step();
+            int known = b.Fac[2].Units.Count(e => b.Sight.Known(1, e) <= 10);
+            Ok(known == 3 && left.Foe == (player ? -1 : 2) && reserve.Foe == (weak ? 2 : 3),
+                $"{(player ? "玩家" : "电脑")}左翼剩 {b.Fac[0].Str:P0}，援军看见左侧 {known} 支，盟友主攻 {left.Foe}，援军选 {reserve.Foe}（左 2 右 3）");
+        }
+    }
+
+    // 敌人已守住中央 35 秒，留下能在 55 秒内赶到的步兵。双方停火，观察是否主动进圈阻止读秒。
+    static void Contest()
+    {
+        foreach (bool old in new[] { true, false })
+        {
+            var s = new BattleSetup { MapFile = Skirmish.Map("廊坊").Path, Rule = Rule.Brawl, Point = (0, -110, 80, "中央") };
+            var owner = new FactionSetup { Nation = old ? "gz" : "ro", Era = old ? "bx" : "rr", Human = true, HomeZ = 680, HomeDir = C.PI };
+            var ours = new FactionSetup { Nation = old ? "ro" : "xb", Era = old ? "rr" : "w2", HomeZ = -680 };
+            var other = new FactionSetup { Nation = "qg", Era = "bx", Human = true, HomeX = 680 };
+            s.Factions.AddRange([owner, ours, other]);
+            for (int j = -1; j <= 1; j++)
+            {
+                if (old || j == 0) owner.Units.Add(new UnitSetup { Kind = old ? "gz_sea" : "ro_has", X = j * 50, Z = -55, Dir = C.PI });
+                ours.Units.Add(new UnitSetup { Kind = old ? "ro_has" : "xb_rif", X = j * 50, Z = -250 });
+            }
+            other.Units.Add(new UnitSetup { Kind = "qg_inf", X = 510, Z = 470 });
+            var b = StartStation(s); var p = b.Goals[0]; p.Owner = 0; p.Hold = 35;
+            foreach (var u in b.Fac[1].Units) u.Will = false;
+            var chief = (Chief)b.Fac[1].Cmd;
+            bool tactics = false; float bite = 0;
+            while (b.Tick < 55 * C.HZ && p.Have[1] <= 0)
+            {
+                b.Step(); b.Events.Clear(); tactics |= chief.CrossEraTactics; bite = MathF.Max(bite, chief.Odds.bite);
+            }
+            Ok(tactics && p.Have[1] > 0 && p.Hold < b.HoldTime,
+                $"{ours.Era} 争中央，{chief.Mood}，火力估计 {bite:f2}，用过跨代打法 {tactics}，{b.T:f1} 秒在场 {p.Have[1]:f2}，敌方守时 {p.Hold}，最近纵坐标 {b.Fac[1].Units.Max(u => u.Z):f0}");
+        }
+    }
+
     static void Tactics()
     {
+        Reinforce();
+        Contest();
         foreach (bool ancient in new[] { false, true })
         {
             var s = Station(ancient);

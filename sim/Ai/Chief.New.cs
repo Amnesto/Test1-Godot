@@ -89,7 +89,7 @@ public sealed partial class Chief
     void Inf(Unit u, Mode m)
     {
         var a = _a[u.Id]; var e = Eye1(u, out float d); if (Storming(u)) { if (u.Order.House >= 0) return; if (e == null || u.Sup > 70 || u.N < u.N0 * .35f || !e.K.Modern && e.State == UState.Ok && d < 60 && Wt(e) > 2 * Wt(u)) { Halt(u); a.Cd = 4; } return; }   // 正在夺房子：由班长去打，不插手
-        if (Save(u) || _mow && Mow(u, a, m)) return; bool tank = false; foreach (var c in u.Near) { if (c.D > 55) break; if (c.L && c.E.Cls == Cls.Veh) tank = true; } bool sto = u.K.Sto, can = u.Sup < 52 && u.Morale > 34 && !u.K.Snp && !u.K.FoeV && a.Cd <= 0;
+        if (Save(u) || _mow && (BreakHold(u) || Mow(u, a, m))) return; bool tank = false; foreach (var c in u.Near) { if (c.D > 55) break; if (c.L && c.E.Cls == Cls.Veh) tank = true; } bool sto = u.K.Sto, can = u.Sup < 52 && u.Morale > 34 && !u.K.Snp && !u.K.FoeV && a.Cd <= 0;
         // 近了：压住了就投弹冲上去
         if (e != null && d < (sto ? 62 : 42) && can) { int eh = House(e); if (eh >= 0) { if (Raid(u, e, eh, m)) return; } else { float f = 0, g = 0; foreach (var v in I) if (D(v, e) < 70) f += v.N * MathF.Max(.3f, v.K.Atk); foreach (var v in E) if (D(v, e) < 30) g += Wt(v); if (f > g * (m == Mode.Hold ? 1.5f : 1.12f) / (sto ? 1.35f : 1) && (e.Sup > 26 || sto || f > g * 2 || e.State == UState.Rout)) { Hit(u, e); a.Cd = 6; return; } } }
         if (Moving(u) || a.Cd > 0 || u.Sup > 46 || u.Morale < 36) return; if (Easy && _role != Role.Def && T < _prep + a.Late) return;                  // 新手：各班陆陆续续才动身

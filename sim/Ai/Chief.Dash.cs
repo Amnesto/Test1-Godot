@@ -59,7 +59,7 @@ public sealed partial class Chief
         else if (T - _goT > 25) { bool any = false; foreach (var u in M) if (u.Cls is not (Cls.Art or Cls.Gen) && Prey(u, out float d) != null && d < 280) { any = true; break; } if (!any && (_seen || def)) { _go = false; _gT = T; foreach (var u in M) _a[u.Id].Bare = false; } }
         foreach (var u in M)
         {
-            if (u.Form == Form.Garrison || Dull(u)) continue; if (u.Cls == Cls.Gen) { Lurk(u); continue; } if (u.Cls == Cls.Art) { if (Al(u) + 60 < _zf - 30) Art(u); continue; } if (u.Engaged > 0 && u.Charge) continue; if (_go && (!def || D(u, _pt.X, _pt.Z) < 320)) Rush(u); else if (def) Guard(u); else Sneak(u);
+            if (u.Form == Form.Garrison || Dull(u)) continue; if (u.Cls == Cls.Gen) { Lurk(u); continue; } if (u.Cls == Cls.Art) { if (Al(u) + 60 < _zf - 30) Art(u); continue; } if (u.Engaged > 0 && u.Charge) continue; if (BreakHold(u)) continue; if (_go && (!def || D(u, _pt.X, _pt.Z) < 320)) Rush(u); else if (def) Guard(u); else Sneak(u);
         }
     }
     static float Leap(Unit u) => u.Cls == Cls.Cav ? 260 : 125;                                     // 一口气扑得到的距离
@@ -122,6 +122,21 @@ public sealed partial class Chief
     void Lurk(Unit u) { if (_ln.Count == 0 || u.Order.T == Ord.Move && u.Speed > .2f || _st % 6 != 0) return; float a = _zf - 110, l = La(u) + (_mx - La(u)) * .3f; if (MathF.Abs(a - Al(u)) > 45) { float x = Px(a, l), z = Pz(a, l); B.Nav.Snap(Nc(u), ref x, ref z); Go(u, x, z, _fd, false); } }
 
     // ---------- 盟友和几家混战 ----------
+    // 敌军中央守时已满三分之一，附近有余力的步兵要进圈，不能一直隐蔽或停在远射位置。
+    bool BreakHold(Unit u)
+    {
+        if (!B.Brawl || _pt is not { Owner: >= 0 } p || B.Same(p.Owner, F.I) ||
+            p.Hold < B.HoldTime / 3 || p.Contested || !Foot(u) || u.Engaged > 0 ||
+            u.Pinned || u.Sup > 46 || u.Morale < 36 || u.K.Snp || u.K.FoeV) return false;
+        float d = D(u, p.X, p.Z);
+        if (d < p.R || d > p.R + 180 || Any(E, u.X, u.Z, 75, Q.Fight) || Any(Steel, u.X, u.Z, 130, Q.Fight)) return false;
+        if (u.Order.T == Ord.Move && M0.Hyp(u.Order.X - p.X, u.Order.Z - p.Z) < p.R) return true;
+        // 从各自所在一侧进圈，留出侧向间距。
+        float k = p.R * .55f / MathF.Max(1, d), x = p.X + (u.X - p.X) * k, z = p.Z + (u.Z - p.Z) * k;
+        B.Nav.Snap(Nc(u), ref x, ref z);
+        return M0.Hyp(x - p.X, z - p.Z) < p.R && Go(u, x, z, MathF.Atan2(p.X - u.X, p.Z - u.Z), u.Fat < .6f);
+    }
+
     // 和我打同一家的盟友在哪边，我就往另一边让一让：正面分着打，不挡枪口、不抢路
     void Share()
     {

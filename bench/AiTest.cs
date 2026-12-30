@@ -19,6 +19,7 @@ namespace Era.Bench;
 //   aitest skill                        难对易
 //   aitest det                          单线程和多线程、重复跑，结果逐位一致
 //   aitest orders [case=] [s=180] [seed=1] [funds=3000] [log=1]   用真实部队逐方查发令、敌我和命令冲突
+//   aitest full [case=mixed] [seed=1] [funds=0]   真实部队打到结算，0 用游戏默认军费，case=all 跑全组
 //   aitest tactics                      用真实部队查打法选择、攻院和炮组移防
 //   aitest say                          参谋（Advice）给的话对不对
 //   aitest one a=fr:nap b=gb:nap [rule=hold] [map=] [log=1]   打一场，逐分钟看两边在想什么
@@ -31,15 +32,16 @@ public static partial class AiTest
     public static int Run(string[] a)
     {
         var o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); string G(string k, string d) => o.GetValueOrDefault(k, d); int I(string k, int d) => int.Parse(G(k, d.ToString()));
-        _real = a.FirstOrDefault() is "orders" or "tactics" || G("real", "0") == "1"; Registry.Init(); if (!_real) Battle.Brains.Insert(0, (b, u) => new Bot(b, u));
+        _real = a.FirstOrDefault() is "orders" or "full" or "tactics" || G("real", "0") == "1"; Registry.Init(); if (!_real) Battle.Brains.Insert(0, (b, u) => new Bot(b, u));
         var sw = Stopwatch.StartNew();
         switch (a.Length > 0 ? a[0] : "")
         {
             case "odds": OddsTable(I("s", 60)); break; case "ways": Ways(I("from", 0), I("n", 20)); break; case "era": Eras(G("era", ""), (uint)I("seed", 1)); break; case "mixed": Mixed(I("from", 0), I("n", 44)); break; case "team": Teams(I("from", 0), I("n", 9)); break; case "hold": Holds(I("from", 0), I("n", 16)); break; case "skill": Skills(I("n", 12), G("k1", "1.35"), G("k2", ".55"), G("e", "nap,ww,rr,w2,gp,c8,syw,hm")); break; case "det": Det(); break; case "say": Say(); break;
             case "one": { var r = Play(Opt(G("map", ""), G("rule", "meet") == "hold" ? Rule.Hold : Rule.Meet, I("min", 20), (uint)I("seed", 1), G("a", "fr:nap"), G("b", "gb:nap")), G("log", "0") == "1", true, 0, I("who", -1), I("t0", 0)); Console.WriteLine(r.Line()); break; }
             case "orders": Orders(G("case", ""), I("s", 180), (uint)I("seed", 1), I("funds", 3000), I("log", 0) == 1); break;
+            case "full": Orders(G("case", "mixed"), 0, (uint)I("seed", 1), I("funds", 0), I("log", 0) == 1, true); break;
             case "tactics": Tactics(); break;
-            default: Console.WriteLine("aitest odds|era|mixed|team|hold|skill|det|say|one|orders|tactics"); return 1;
+            default: Console.WriteLine("aitest odds|era|mixed|team|hold|skill|det|say|one|orders|full|tactics"); return 1;
         }
         Console.WriteLine($"用时 {sw.Elapsed.TotalSeconds:f1} 秒，{(_bad == 0 ? "全部通过" : _bad + " 项不对")}"); return _bad == 0 ? 0 : 1;
     }
