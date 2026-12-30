@@ -1,31 +1,12 @@
 shader_type sky;
 // 天空照片 + 太阳月亮、霞光、星星、天边的雾。照片只在换天气时换，不随时间动，反射贴图因此不用重算
 global uniform sampler2D g_noise : filter_linear_mipmap, repeat_enable;
-uniform sampler2D pano : filter_linear_mipmap, repeat_enable;
-uniform vec3 sun; uniform vec3 fgc; uniform vec3 glo; uniform vec3 disc; uniform vec3 twa; uniform vec3 twb; uniform vec4 fg; uniform vec3 gnd;
-uniform vec4 tod; // 霞光几成、夜里几成、照片转多少圈、太阳现在的高度（度；照片里是 39）
+#include "res://shaders/sky.gdshaderinc"
+uniform vec3 gnd;
 // 天光校正：照片的低频部分换成规定的天光，这样漫反射的环境光正好等于 g_amb，金属和水面还能映出云
 uniform vec3 c0; uniform vec3 cx; uniform vec3 cy; uniform vec3 cz; uniform vec3 c2;
 
 float h11(float p) { p = fract(p * .1031); p *= p + 33.33; p *= p + p; return fract(p); }
-
-vec3 photo(vec3 d, float lod) {
-	float el = degrees(asin(clamp(d.y, -1., 1.))), az = atan(d.x, -d.z) / 6.2831853 + tod.z; if (el > 0.) el = el < tod.w ? el * 39. / tod.w : mix(39., 90., (el - tod.w) / (90. - tod.w));
-	vec3 c = textureLod(pano, vec2(az, clamp((90. - el) / 94., .002, .998)), lod).rgb; return c;
-}
-// 霞光、夜空：照片只用来分出哪里是云、哪里亮
-vec3 sky_col(vec3 d, float lod, out float cloud) {
-	vec3 p = photo(d, lod), c = p * p * 1.8; float l = dot(c, vec3(.3, .5, .2)); cloud = smoothstep(.58, .90, c.r / max(c.b, 1e-3)); float e = max(d.y, 0.), s = max(dot(d, sun), 0.); vec3 day = c;
-	if (tod.x > 0.) {
-		float a = dot(normalize(d.xz + 1e-4), normalize(sun.xz)) * .5 + .5; vec3 lo = mix(vec3(.25, .23, .30), twa, a * a * a), mi = mix(vec3(.24, .26, .36), twb, a * a), sk = mix(lo, mi, smoothstep(0., .20, e)); sk = mix(sk, vec3(.12, .17, .30), smoothstep(.10, .72, e));
-		vec3 cc = mix(mix(vec3(.15, .145, .19), vec3(.36, .29, .33), smoothstep(.15, 1.2, l)), mix(twb * .42, twa * 1.25 + .10, smoothstep(.12, 1.1, l)), a * a * (1. - .45 * smoothstep(.2, .9, e)));
-		c = mix(c, mix(sk, cc, cloud * .95) + glo * pow(s, 14.) * .22, tod.x);
-	}
-	if (tod.y > 0.) {
-		vec3 sk = mix(vec3(.014, .020, .036), vec3(.0045, .0075, .018), smoothstep(0., .7, e)) + disc * pow(s, 18.) * .10, cl = vec3(.026, .031, .043) * (.25 + l) + disc * l * pow(s, 10.) * .16; c = mix(c, mix(sk, cl, cloud * .92), tod.y);
-	}
-	return mix(c, fgc * (1.12 + .16 * (p.b - .6)), smoothstep(.80, .93, fg.z) * .93);
-}
 
 void sky() {
 	vec3 d = EYEDIR; float cl;
