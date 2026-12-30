@@ -21,7 +21,7 @@ public sealed partial class Chief
 
     void New()
     {
-        if (_st % 5 == 0) Weigh(); if (_st % 20 == 0) _dorm.RemoveAll(h => !Rooms.Livable(L, h)); _look = 0; bool own = _pt != null && B.Same(_pt.Owner, F.I); Mode m; if (_role == Role.Att) m = T < _prep ? Mode.Prep : own ? Mode.Keep : Mode.Adv; else if (_role == Role.Def) m = _pt != null && (!own || _pt.Cap > .15f) ? Mode.Back : Mode.Hold;
+        if (_guessFoe != _foe || _st % 5 == 0) Weigh(); if (_st % 20 == 0) _dorm.RemoveAll(h => !Rooms.Livable(L, h)); _look = 0; bool own = _pt != null && B.Same(_pt.Owner, F.I); Mode m; if (_role == Role.Att) m = T < _prep ? Mode.Prep : own ? Mode.Keep : Mode.Adv; else if (_role == Role.Def) m = _pt != null && (!own || _pt.Cap > .15f) ? Mode.Back : Mode.Hold;
         else if (T < _prep) m = Mode.Prep; else { int p = 0; foreach (var e in E) if (Foot(e) && Loose(e) && e.Speed > .4f && Any(I, e.X, e.Z, 130, Q.None)) p++; m = (_lead < -.14f && T < 900 && Late < .3f || p > I.Count * (Hard ? .25f : Easy ? .8f : .45f)) && !_bored || Patient() ? Mode.Hold : Mode.Adv; }  // 遭遇战：弱的一方或正被人压上来的先守一会儿
         _mode = m; Aim(); if (_st % 3 == 0 || _st < 3) Guns(m); if (HasAir) { Fly(m); Hover(m); } if (_mow && _st % 4 == 0) Escort();
         foreach (var u in M)

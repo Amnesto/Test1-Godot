@@ -41,6 +41,13 @@ public sealed partial class Chief
     readonly Rival[] _rv = new Rival[8]; int _foe = -1; float _mX, _mZ, _sweep = -1; bool _seen;
     // 开战前就知道的：它在哪片布阵
     void Camp(int g, out float x, out float z) { var s = B.Setup.Factions[g]; if (s.Zone is { Length: > 2 } p) { x = z = 0; foreach (var q in p) { x += q.X / p.Length; z += q.Y / p.Length; } } else { x = s.HomeX * .55f; z = s.HomeZ * .55f; } }
+    // 只有看见两边，才知道对手正和别人交战。
+    bool Busy(Unit e, List<Unit> seen)
+    {
+        if (B.Sight.Hidden(e, F.I)) return false;
+        foreach (var o in seen) if (!B.Sight.Hidden(o, F.I) && B.Foe(o, e) && o.Fights && D(o, e) < 120) return true;
+        return false;
+    }
     void Rivals()
     {
         float n = 0; _mX = _mZ = 0; foreach (var u in M) if (u.Cls != Cls.Cav) { _mX += u.X; _mZ += u.Z; n++; } if (n == 0) foreach (var u in M) { _mX += u.X; _mZ += u.Z; n++; } if (n > 0) { _mX /= n; _mZ /= n; }
@@ -48,7 +55,13 @@ public sealed partial class Chief
         for (int pass = 0; pass < 2; pass++) for (int s = 0; s < 2; s++) foreach (var e in s == 0 ? E : Steel)
                 {
                     if (e.Fac > 7 || !Is(e, Q.Fight | Q.NoGar)) continue; ref var r = ref _rv[e.Fac]; bool cav = e.Cls == Cls.Cav; if (pass == 0) { r.Val += Lore.Worth(e); if (!cav) { r.X += e.X; r.Z += e.Z; r.N++; } } // 先看步兵和炮，只看得见骑兵才按骑兵算
-                    else { if (r.N == 0 || r.N < 0) { if (!cav) continue; r.X += e.X; r.Z += e.Z; r.N--; } float d = 1e9f; foreach (var m in M) d = MathF.Min(d, D(m, e)); r.Near = MathF.Min(r.Near, d); if (d < 130) r.Press++; if (B.Fac.Count > 2) foreach (var o in B.Units) if (o.Fac != e.Fac && !B.Same(o.Fac, F.I) && B.Foe(o, e) && o.Fights && D(o, e) < 120) { r.Busy++; break; } }
+                    else
+                    {
+                        if (r.N <= 0) { if (!cav) continue; r.X += e.X; r.Z += e.Z; r.N--; }
+                        float d = 1e9f; foreach (var m in M) d = MathF.Min(d, D(m, e)); r.Near = MathF.Min(r.Near, d);
+                        if (d < 130) r.Press++;
+                        if (B.Fac.Count > 2 && (Busy(e, E) || Busy(e, Steel))) r.Busy++;
+                    }
                 }
         for (int g = 0; g < B.Fac.Count && g < 8; g++)
         {
@@ -67,7 +80,9 @@ public sealed partial class Chief
             foreach (var o in B.Fac) if (o != F && o.Team == F.Team && !o.Out && o.Cmd is Chief c) { ref var q = ref c._rv[g.I]; if (q.N > 0 && q.Press >= 3 && o.Str < F.Str - .08f) s -= 110; }                                           // 盟友被它压得喘不过气：过去帮一把
             if (g.I == _foe) s -= 60 + .15f * MathF.Abs(s); s = Off(s); if (s < bs) { bs = s; b = g.I; }
         }
-        if (_foe >= 0 && b != _foe && b >= 0 && !B.Fac[_foe].Out && _rv[_foe].Near < 130 && _rv[b].Near > _rv[_foe].Near + 50) return; _foe = b;                                  // 不把背露给贴在跟前的敌人
+        if (_foe >= 0 && b != _foe && b >= 0 && !B.Fac[_foe].Out && _rv[_foe].Near < 130 && _rv[b].Near > _rv[_foe].Near + 50) return; // 不把背露给贴在跟前的敌人
+        if (b != _foe) _dash = _mow = _go = false;
+        _foe = b;
     }
 
     // ---- 正面 ----

@@ -8,7 +8,7 @@ using Era.Sim;
 namespace Era.Bench;
 
 // 用校准程序的开局追踪每一队的命令和火力。不写校准表。
-// battletrace 廊坊 1 [采样间隔秒] [最多秒数]。间隔为 0 时只打印结算。
+// battletrace 廊坊 1 [采样间隔秒] [最多秒数] [events]。间隔为 0 时不打印逐队快照。
 public static class BattleTrace
 {
     sealed class Detail
@@ -20,16 +20,19 @@ public static class BattleTrace
 
     public static int Run(string[] a)
     {
-        if (a.Length < 1) { Console.WriteLine("battletrace 地图编号 [种子] [采样间隔秒] [最多秒数]"); return 1; }
-        int Arg(int i, int d) => a.Length > i ? int.Parse(a[i]) : d;
+        bool events = a.Length > 0 && a[^1] == "events";
+        if (events) a = a[..^1];
+        int Arg(int i, int d) => a.Length <= i ? d : int.TryParse(a[i], out int v) ? v : -1;
         int seed = Arg(1, 1), every = Arg(2, 0), limit = Arg(3, 1205);
+        if (a.Length is < 1 or > 4 || seed < 0 || every < 0 || limit < 1 || limit > int.MaxValue / C.HZ || every > int.MaxValue / C.HZ)
+        { Console.WriteLine("battletrace 地图编号 [种子] [采样间隔秒] [最多秒数] [events]"); return 1; }
         foreach (var file in Directory.GetFiles(Path.Combine(Paths.Data, "local", "stat"), "setup_*.json"))
         {
             using var doc = JsonDocument.Parse(File.ReadAllBytes(file));
             foreach (var e in doc.RootElement.EnumerateArray())
                 if (J.S(e, "id") == a[0] && J.I(e, "seed") == seed)
                 {
-                    RunOne(new Battle(Calib.SetupOf(e, (uint)seed * 1013 + 7)) { Serial = true }, every, limit);
+                    RunOne(new Battle(Calib.SetupOf(e, (uint)seed * 1013 + 7)) { Serial = true }, every, limit, events);
                     return 0;
                 }
         }
@@ -37,17 +40,47 @@ public static class BattleTrace
         return 1;
     }
 
-    static void RunOne(Battle b, int every, int limit)
+    static void RunOne(Battle b, int every, int limit, bool events)
     {
         var row = b.Units.Select(u => new Detail()).ToArray();
+        var mood = new string[b.Fac.Count];
+        var orders = b.Units.Select(u => u.Order).ToArray();
         if (every > 0) Console.WriteLine("秒 队 兵种 状态 命令 阵形 x z 余人 士气 压制 目标 距离 累计发射 击倒");
         while (!b.Over && b.Tick < limit * C.HZ)
         {
             b.Step();
+            if (events)
+            {
+                foreach (var f in b.Fac)
+                {
+                    if (f.Cmd is not Chief c || b.Tick % C.HZ != 0 || mood[f.I] == c.Mood) continue;
+                    mood[f.I] = c.Mood;
+                    Console.WriteLine($"{b.T:0.0} 指挥 {f.Name} {mood[f.I]} 预计损失 {c.Odds.grim:0.00} 对方 {c.Odds.bite:0.00}");
+                }
+                foreach (var u in b.Units)
+                {
+                    ref var prev = ref orders[u.Id];
+                    var o = u.Order;
+                    if (u.Fights && (o.T != prev.T || o.Target != prev.Target || o.Charge != prev.Charge || o.Run != prev.Run ||
+                        o.T == Ord.Move && (o.X != prev.X || o.Z != prev.Z)))
+                        Console.WriteLine($"{b.T:0.0} 命令 {u.Id} {u.Kind} {o.T} 目标 {o.Target} 冲锋 {u.Charge} 跑 {u.Run} 位置 {o.X:0},{o.Z:0} 自选目标 {u.Tgt?.Id ?? -1}");
+                    prev = o;
+                }
+            }
             foreach (var ev in b.Events)
             {
                 if (ev.T == EvT.Airburst && ev.A >= 0) row[ev.A].Air++;
                 if (ev.T == EvT.Gun && ev.S == "can") row[ev.A].Can++;
+                if (!events) continue;
+                if (ev.T == EvT.Charge) Console.WriteLine($"{b.T:0.0} 冲击 {ev.A} 对 {ev.B} 士气损失 {ev.F:0.0}");
+                if (ev.T is EvT.General or EvT.Rally) Console.WriteLine($"{b.T:0.0} {ev.T} {ev.A}");
+                if (ev.T == EvT.Break)
+                {
+                    var u = b.Units[ev.A];
+                    var why = u.Ledger.Select((v, i) => (v, i)).Where(p => p.v >= 1).OrderByDescending(p => p.v);
+                    Console.WriteLine($"{b.T:0.0} 溃退 {u.Id} {u.Kind} {u.N}/{u.N0} 近期士气损失 " +
+                        string.Join(' ', why.Select(p => $"{(Why)p.i}={p.v:0.0}")));
+                }
             }
             b.Events.Clear();
             foreach (var u in b.Units)

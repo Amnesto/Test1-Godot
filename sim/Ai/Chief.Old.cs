@@ -33,7 +33,9 @@ public sealed partial class Chief
 
     void Old()
     {
-        _ln.Clear(); foreach (var u in I) if (u.Form != Form.Garrison) _ln.Add(u); if (_st == 2 || _st == 7 || _st == 14) { if (_mode == Mode.Hold) Appraise(); } else if (_st % 5 == 0) Weigh();
+        _ln.Clear(); foreach (var u in I) if (u.Form != Form.Garrison) _ln.Add(u);
+        if ((_st == 2 || _st == 7 || _st == 14) && _mode == Mode.Hold) Appraise();
+        else if (_guessFoe != _foe || _st % 5 == 0) Weigh();
         if (_role == Role.Att) _mode = T > 12 ? Mode.Adv : Mode.Hold;
         else if (_role == Role.Meet)
         {
@@ -139,7 +141,14 @@ public sealed partial class Chief
     void Push(Unit u, Unit n, float nd, Unit v, float vd)
     {
         var a = _a[u.Id]; a.Set = false; bool late = Late > .5f || _bored; if (Easy && T < _wait + a.Late && _role != Role.Def) return; if (a.J == Job.Reserve) { bool line = false; foreach (var m in _ln) line |= _a[m.Id].J == Job.Line; if (Gap(out _, false) || _close < 110 && T > _wait + (_k > 1 ? 70 : 120) || !line || late) a.J = Job.Line; else { float z = _zf - 85; if (z - Al(u) > 12) Go(u, Px(z, a.Lane), Pz(z, a.Lane), _fd, false); return; } }
-        if (_role == Role.Att && _pt?.Fort >= 0 && _pt.Unit >= 0 && B.Units[_pt.Unit] is var g && B.Foe(F.I, g.Fac) && a.J == Job.Line && Rank(u, _pt.X, _pt.Z, true) < 3 && !(v != null && vd < 80)) { Storm(u, g, _pt.Fort); return; }
+        if (_role == Role.Att && _pt?.Fort >= 0 && _pt.Unit >= 0 && B.Units[_pt.Unit] is var g && B.Foe(F.I, g.Fac) && a.J == Job.Line && Rank(u, _pt.X, _pt.Z, true) < 3)
+        {
+            // 枪队隔着敌军前线够不到院子时，先停下打眼前的守军，别跟着刀矛队一路冲到墙根。
+            bool screen = !late && !u.Spent && v != null && vd < u.K.Range * .86f && vd < D(u, g) &&
+                !Blocked(u, u.X, u.Z, v, vd);
+            if (!screen && !(v != null && vd < 80)) { Storm(u, g, _pt.Fort); return; }
+            if (screen && u.Order.T == Ord.Attack && !u.Charge && u.Order.Target == g.Id) Halt(u);
+        }
         bool far = Far(u.K); float fr = far ? u.K.Range * .86f : 118; if (v != null && vd < fr)
         {
             if (u.Form != Form.Line && vd < fr - 6) { Halt(u); Shape(u, Form.Line); u.Want = To(u, v); a.Hold = 0; return; }
@@ -223,7 +232,19 @@ public sealed partial class Chief
     // 火炮：没目标就往前推，打得着就别动
     void Art(Unit u)
     {
-        var a = _a[u.Id]; if (_role == Role.Def && T < 400) return; if (u.Tgt != null || u.Order.T != Ord.Hold || u.Ammo <= 0) { a.Idle = 0; return; } if (++a.Idle <= (_mode == Mode.Adv ? 16 : 45) || !(_zf - Al(u) > -30 || T > 200)) return; a.Idle = 0;
+        var a = _a[u.Id]; if (_role == Role.Def && T < 400) return;
+        // 自行向前找射界时，连续两次看见可打的目标就停下放列。别打断玩家指定的移防。
+        if (u.Order.T == Ord.Move && Near(u.Order, a.Last, 1) && u.Tgt != null && u.Tgt.Fights &&
+            u.TgtD <= u.K.Range && u.Ammo > 0 && u.Will)
+        {
+            a.Idle = 0;
+            if (++a.Hold >= 2) { Halt(u); a.Hold = 0; }
+            return;
+        }
+        a.Hold = 0;
+        if (u.Tgt != null || u.Order.T != Ord.Hold || u.Ammo <= 0) { a.Idle = 0; return; }
+        if (++a.Idle <= (_mode == Mode.Adv ? 16 : 45) || !(_zf - Al(u) > -30 || T > 200)) return;
+        a.Idle = 0;
         var c = Foe1(u, Q.Fight, out float d); if (c == null || d > 230) { float x = u.X + Fx * 62 + Rx * (_eL - La(u)) * .15f, z = u.Z + Fz * 62 + Rz * (_eL - La(u)) * .15f; Go(u, x, z, _fd, false); }
     }
     void Boss(Unit u)

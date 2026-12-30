@@ -9,7 +9,9 @@ public sealed partial class Chief
 {
     // 从 400 米走到 40 米：各段的距离和要走多少秒（快走加小跑，每秒 2.4 米）
     static readonly float[] LegD = [350, 250, 160, 90, 50], LegS = [42, 42, 34, 25, 12]; const float Eff = .3f;                          // Eff：战场上打出来的只有靶场上的三成（找目标、躲子弹、互相挡着；估的）
-    bool _dash, _mow, _go; float _grim, _bite, _prior = -1, _gT, _goT, _side, _pat; int _look; public bool Naive;
+    bool _dash, _mow, _go; float _grim, _bite, _prior, _gT, _goT, _side, _pat; int _look; public bool Naive;
+    int _guessFoe = -1;
+    Unit _guessUnit;
     // Naive：测试用，不用隔代的打法，好比较这些打法有没有用
     public (float grim, float bite) Odds => (_grim, _bite);
 
@@ -25,10 +27,24 @@ public sealed partial class Chief
             {
                 if (!Is(e, Q.Fight) || e.Fac != _foe && _close > 250) continue; float w = Lore.Worth(e); if (e.Fac == _foe) seen += w; float v = e.Cls == Cls.Veh ? 1 : (float)e.N / Math.Max(1, e.N0), q = 0; for (int k = 0; k < 5; k++) q += Lo.Rate(e.K, me.K, LegD[k]) * LegS[k]; g += q * v * full;
             }
-        g = g / mine * Eff; var it = Common(E, _foe) ?? Common(Steel, _foe); float theirs = MathF.Max(1, B.Fac[_foe].Str * B.Fac[_foe].Str0), share = M0.Clamp01(seen / theirs); if (_prior < 0) _prior = Lo.Guess(B.Fac[_foe], me, LegD, LegS); g += (1 - share) * _prior * theirs * full / mine * Eff;                  // 还没看见的，按那个国家那个年代有些什么兵估
+        g = g / mine * Eff; var it = Common(E, _foe) ?? Common(Steel, _foe); float theirs = MathF.Max(1, B.Fac[_foe].Str * B.Fac[_foe].Str0), share = M0.Clamp01(seen / theirs);
+        // 对手或主力变了，上一轮推算的敌方火力不再适用。
+        if (_guessFoe != _foe || _guessUnit != me)
+        {
+            _prior = Lo.Guess(B.Fac[_foe], me, LegD, LegS);
+            _guessFoe = _foe;
+            _guessUnit = me;
+        }
+        g += (1 - share) * _prior * theirs * full / mine * Eff;
         if (it != null) { foreach (var u in M) { if (u.Cls == Cls.Gen) continue; float v = u.Cls == Cls.Veh ? 1 : (float)u.N / Math.Max(1, u.N0), q = 0; for (int k = 0; k < 5; k++) q += Lo.Rate(u.K, it.K, LegD[k]) * LegS[k]; b += q * v * it.Cost; } b = b / theirs * Eff; }
         // worn：打残了不算，比的是家伙好坏，不是谁剩得多
-        float worn = Cl(F.Str / MathF.Max(.05f, B.Fac[_foe].Str), .3f, 3); g *= worn; b /= worn; _grim = g; _bite = b; bool dash = _old && !Naive && g > (_dash ? .3f : .42f) && g > b * (_dash ? 1.8f : 2.6f); if (dash && !_dash) { _go = false; _gT = T; foreach (var u in M) _a[u.Id].Bare = false; } _dash = dash; _mow = !_old && !Naive && it != null && b > (_mow ? .3f : .42f) && b > g * (_mow ? 1.6f : 2.2f) && (!it.K.Modern || it.K.Cls != Cls.Inf);
+        float worn = Cl(F.Str / MathF.Max(.05f, B.Fac[_foe].Str), .3f, 3); g *= worn; b /= worn; _grim = g; _bite = b;
+        // 同代用本时代的阵线和预备队。只有跨代对手才按火力差换打法。
+        bool mixed = !Naive && F.Era != B.Fac[_foe].Era;
+        bool dash = _old && mixed && g > (_dash ? .3f : .42f) && g > b * (_dash ? 1.8f : 2.6f);
+        if (dash && !_dash) { _go = false; _gT = T; foreach (var u in M) _a[u.Id].Bare = false; }
+        _dash = dash;
+        _mow = !_old && mixed && it != null && b > (_mow ? .3f : .42f) && b > g * (_mow ? 1.6f : 2.2f) && (!it.K.Modern || it.K.Cls != Cls.Inf);
     }
 
     // 先躲开对面的眼睛，借着林子、房子、洼地往前摸，摸不过去就趴下等它自己走过来；够得着的占到三成多，或者实在躲不住，就一起扑上去。

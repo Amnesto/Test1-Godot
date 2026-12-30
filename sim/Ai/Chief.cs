@@ -21,6 +21,7 @@ public sealed partial class Chief : Commander
     public bool Auto;                                                       // 归不归电脑管。人控制的阵营默认不管，玩家打开“副官代管”就管
     public readonly bool[] Hands;                                           // 按编队号：玩家自己带着的队伍，副官不碰
     public int Sent;                                                        // 一共下过多少道命令（测试用）
+    public bool CrossEraTactics => _dash || _mow;
     public string Mood => $"{_role} {_mode}{(_dash ? _go ? " 齐冲" : " 摸近" : "")}{(_mow ? " 远远打" : "")} 对手 {(_foe >= 0 ? B.Fac[_foe].Name : "—")}"; // 测试和调试时看它在想什么
     public int Foe => _foe;
 

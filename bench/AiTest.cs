@@ -18,23 +18,28 @@ namespace Era.Bench;
 //   aitest hold  [n=]                   攻守，看攻方到不到得了据点、守方守不守得住
 //   aitest skill                        难对易
 //   aitest det                          单线程和多线程、重复跑，结果逐位一致
+//   aitest orders [case=] [s=180] [seed=1] [funds=3000] [log=1]   用真实部队逐方查发令、敌我和命令冲突
+//   aitest tactics                      用真实部队查打法选择、攻院和炮组移防
 //   aitest say                          参谋（Advice）给的话对不对
 //   aitest one a=fr:nap b=gb:nap [rule=hold] [map=] [log=1]   打一场，逐分钟看两边在想什么
 // 队伍的脑子默认用这个文件里的木偶（整块走路、按 Lore 的火力表换人、会溃散），real=1 用各模块登记的真脑子
-public static class AiTest
+public static partial class AiTest
 {
     static readonly object _lk = new(); static int _bad; static bool _real;
     static void Ok(bool ok, string s) { lock (_lk) { Console.WriteLine((ok ? "  通过 " : "  不对 ") + s); if (!ok) _bad++; } }
 
     public static int Run(string[] a)
     {
-        var o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); string G(string k, string d) => o.GetValueOrDefault(k, d); int I(string k, int d) => int.Parse(G(k, d.ToString())); _real = G("real", "0") == "1"; Registry.Init(); if (!_real) Battle.Brains.Insert(0, (b, u) => new Bot(b, u)); else Battle.Brains.Add((b, u) => u.Cls == Cls.Air ? new Bot(b, u) : null); // 飞机模块还没有的时候，飞机用木偶
+        var o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); string G(string k, string d) => o.GetValueOrDefault(k, d); int I(string k, int d) => int.Parse(G(k, d.ToString()));
+        _real = a.FirstOrDefault() is "orders" or "tactics" || G("real", "0") == "1"; Registry.Init(); if (!_real) Battle.Brains.Insert(0, (b, u) => new Bot(b, u));
         var sw = Stopwatch.StartNew();
         switch (a.Length > 0 ? a[0] : "")
         {
             case "odds": OddsTable(I("s", 60)); break; case "ways": Ways(I("from", 0), I("n", 20)); break; case "era": Eras(G("era", ""), (uint)I("seed", 1)); break; case "mixed": Mixed(I("from", 0), I("n", 44)); break; case "team": Teams(I("from", 0), I("n", 9)); break; case "hold": Holds(I("from", 0), I("n", 16)); break; case "skill": Skills(I("n", 12), G("k1", "1.35"), G("k2", ".55"), G("e", "nap,ww,rr,w2,gp,c8,syw,hm")); break; case "det": Det(); break; case "say": Say(); break;
             case "one": { var r = Play(Opt(G("map", ""), G("rule", "meet") == "hold" ? Rule.Hold : Rule.Meet, I("min", 20), (uint)I("seed", 1), G("a", "fr:nap"), G("b", "gb:nap")), G("log", "0") == "1", true, 0, I("who", -1), I("t0", 0)); Console.WriteLine(r.Line()); break; }
-            default: Console.WriteLine("aitest odds|era|mixed|team|hold|skill|det|say|one"); return 1;
+            case "orders": Orders(G("case", ""), I("s", 180), (uint)I("seed", 1), I("funds", 3000), I("log", 0) == 1); break;
+            case "tactics": Tactics(); break;
+            default: Console.WriteLine("aitest odds|era|mixed|team|hold|skill|det|say|one|orders|tactics"); return 1;
         }
         Console.WriteLine($"用时 {sw.Elapsed.TotalSeconds:f1} 秒，{(_bad == 0 ? "全部通过" : _bad + " 项不对")}"); return _bad == 0 ? 0 : 1;
     }
@@ -59,15 +64,28 @@ public static class AiTest
     // 命令来回变：十二秒内掉头去相反的方向，或者两个目标换来换去，又没挨打、跟前也没有敌人。每秒看一次
     struct Eye
     {
-        public int Flips; float _x, _z, _t, _ta; int _a, _b; public void Look(Battle b, Unit u)
+        public int Flips; bool _started; float _x, _z, _t, _ta; int _a, _b; public void Look(Battle b, Unit u)
         {
+            if (!_started) { _started = true; _a = _b = -1; _t = _ta = -99; } // 目标 0 是合法编队，不能把初次命令当成折返
             float t = b.T; if (t - u.LastHit < 15 || u.Near.Count > 0 && u.Near[0].D < 130) { _t = _ta = -99; _a = _b = -1; return; } var o = u.Order; if (o.T == Ord.Move && (MathF.Abs(o.X - _x) > 1 || MathF.Abs(o.Z - _z) > 1)) { float ax = _x - u.X, az = _z - u.Z, bx = o.X - u.X, bz = o.Z - u.Z; if (t - _t < 12 && M0.Hyp(ax, az) > 20 && M0.Hyp(bx, bz) > 20 && MathF.Abs(M0.Wrap(MathF.Atan2(ax, az) - MathF.Atan2(bx, bz))) > 1.8f) Flips++; _x = o.X; _z = o.Z; _t = t; }
             if (o.T == Ord.Attack && o.Target != _a) { if (o.Target == _b && t - _ta < 14) Flips++; _b = _a; _a = o.Target; _ta = t; }
         }
     }
+    static Battle Match(Skirmish.Options o, bool serial)
+    {
+        var b = new Battle(Skirmish.Build(o)) { Serial = serial };
+        if (!_real)
+        {
+            // 木偶自带简化的车体和上下车逻辑，不能把它的空车壳交给实车模块。
+            b.Carriers.Clear();
+            b.Hulls.Clear();
+            b.Hulls.Add(new Tin(b));
+        }
+        return b;
+    }
     static Res Play(Skirmish.Options o, bool log = false, bool serial = true, int naive = 0, int who = -1, int t0 = 0)
     {
-        var b = new Battle(Skirmish.Build(o)) { Serial = serial }; if (!_real || b.Hulls.Count == 0) { b.Hulls.Clear(); b.Hulls.Add(new Tin(b)); } var r = new Res { Name = string.Join(" 对 ", o.Sides.Select(s => $"{s.Nation}:{s.Era}{(s.Team >= 0 ? "/" + s.Team : "")}")) + " " + o.Map.File + (o.Rule == Rule.Hold ? " 攻守" : ""), Side = [.. o.Sides.Select(s => s.Nation + ":" + s.Era)], Units = b.Units.Count, Def = b.DefTeam };
+        var b = Match(o, serial); var r = new Res { Name = string.Join(" 对 ", o.Sides.Select(s => $"{s.Nation}:{s.Era}{(s.Team >= 0 ? "/" + s.Team : "")}")) + " " + o.Map.File + (o.Rule == Rule.Hold ? " 攻守" : ""), Side = [.. o.Sides.Select(s => s.Nation + ":" + s.Era)], Units = b.Units.Count, Def = b.DefTeam };
         for (int f = 0; f < b.Fac.Count && naive > 0; f++) if ((naive >> f & 1) != 0 && b.Fac[f].Cmd is Chief q0) q0.Naive = true; var eye = new Eye[b.Units.Count]; int lost = 0; float near = 1e9f, still = 0, up = 0; int max = (int)((o.Minutes * 60 + 5) * C.HZ); double ms = 0; var C0 = b.Fac.Select(f => f.Cmd as Chief).ToArray(); double[] was = new double[C0.Length]; for (int i = 0; i < max && !b.Over; i++)
         {
             b.Step(); b.Events.Clear(); if (b.Tick % C.HZ != 0) continue; int l = 0; double s = 0; foreach (var f in b.Fac) l += f.Lost; for (int k = 0; k < C0.Length; k++) if (C0[k] != null) s += C0[k].Spent - was[k] is var q && (was[k] = C0[k].Spent) > 0 ? q : 0; ms += s; r.MsMax = Math.Max(r.MsMax, b.T > 3 ? s : 0); foreach (var u in b.Units) if (u.Fights) { up++; eye[u.Id].Look(b, u); }
@@ -117,12 +135,12 @@ public static class AiTest
     static void Det() { foreach (var s in new[] { new[] { "fr:nap", "gb:nap" }, ["ro:rr", "xd:w2"], ["fr:nap/1", "xb:w2/2", "eg:bz/2", "za:c8/1"] }) { var o = Opt("", Rule.Meet, 5, 77, s); var x = Play(o); var y = Play(o, false, false); var z = Play(o); Ok(x.Hash == y.Hash && x.Hash == z.Hash, $"{x.Name}：打 5 分钟，单线程、多线程、再来一次，结果一样（{x.Hash:x16} {y.Hash:x16} {z.Hash:x16}，{x.Orders} 道命令）"); } }
     static void OddsTable(int sec)
     {
-        var E = Skirmish.Eras; Console.WriteLine($"开打 {sec} 秒时横行军队的估计：走过去丢几成 / 能打掉对面几成。D 摸近再齐冲，M 远远地打"); Console.WriteLine("        " + string.Join(" ", E.Select(e => $"{e.Key,10}"))); var S = new string[18, 18]; var Fl = new char[18, 18]; Parallel.For(0, 18, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i => { for (int j = i; j < 18; j++) { var b = new Battle(Skirmish.Build(Opt(MapFor(1, E[i].Modern || E[j].Modern), Rule.Meet, 20, 5, Duo(E[i].Key), Duo(E[j].Key, true)))) { Serial = true }; b.Hulls.Clear(); b.Hulls.Add(new Tin(b)); for (int k = 0; k < sec * C.HZ && !b.Over; k++) { b.Step(); b.Events.Clear(); } for (int f = 0; f < 2; f++) { var c = (Chief)b.Fac[f].Cmd; char m = c.Mood.Contains("摸近") || c.Mood.Contains("齐冲") ? 'D' : c.Mood.Contains("远远打") ? 'M' : ' '; int x = f == 0 ? i : j, y = f == 0 ? j : i; S[x, y] = $"{c.Odds.grim,4:f1}/{c.Odds.bite,4:f1}{m}"; Fl[x, y] = m; } } });
+        var E = Skirmish.Eras; Console.WriteLine($"开打 {sec} 秒时横行军队的估计：走过去丢几成 / 能打掉对面几成。D 摸近再齐冲，M 远远地打"); Console.WriteLine("        " + string.Join(" ", E.Select(e => $"{e.Key,10}"))); var S = new string[18, 18]; var Fl = new char[18, 18]; Parallel.For(0, 18, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i => { for (int j = i; j < 18; j++) { var b = Match(Opt(MapFor(1, E[i].Modern || E[j].Modern), Rule.Meet, 20, 5, Duo(E[i].Key), Duo(E[j].Key, true)), true); for (int k = 0; k < sec * C.HZ && !b.Over; k++) { b.Step(); b.Events.Clear(); } for (int f = 0; f < 2; f++) { var c = (Chief)b.Fac[f].Cmd; char m = c.Mood.Contains("摸近") || c.Mood.Contains("齐冲") ? 'D' : c.Mood.Contains("远远打") ? 'M' : ' '; int x = f == 0 ? i : j, y = f == 0 ? j : i; S[x, y] = $"{c.Odds.grim,4:f1}/{c.Odds.bite,4:f1}{m}"; Fl[x, y] = m; } } });
         for (int i = 0; i < 18; i++) Console.WriteLine($"{E[i].Key,5}   " + string.Join(" ", Enumerable.Range(0, 18).Select(j => $"{S[i, j],10}"))); bool same = true; for (int i = 0; i < 18; i++) same &= Fl[i, i] == ' '; Ok(same, "同代对打不会用隔代的打法");
     }
     static void Say()
     {
-        var b = new Battle(Skirmish.Build(Opt("", Rule.Meet, 20, 9, "fr:nap", "xd:w2"))) { Serial = true }; b.Hulls.Clear(); b.Hulls.Add(new Tin(b)); for (int i = 0; i < 6000 && !b.Over; i++) { b.Step(); b.Events.Clear(); if (b.Units.Any(u => u.Fac == 0 && u.Cls == Cls.Inf && u.Fights && u.Near.Any(c => c.L && c.E.Cls == Cls.Veh))) break; } var l = new List<Tip>(); int n = 0; bool tank = false, order = true; foreach (var u in b.Units)
+        var b = Match(Opt("", Rule.Meet, 20, 9, "fr:nap", "xd:w2"), true); for (int i = 0; i < 6000 && !b.Over; i++) { b.Step(); b.Events.Clear(); if (b.Units.Any(u => u.Fac == 0 && u.Cls == Cls.Inf && u.Fights && u.Near.Any(c => c.L && c.E.Cls == Cls.Veh))) break; } var l = new List<Tip>(); int n = 0; bool tank = false, order = true; foreach (var u in b.Units)
         {
             if (!u.Fights || u.Cls is Cls.Gen or Cls.Air) continue; Advice.For(b, u, l, 5); for (int i = 1; i < l.Count; i++) order &= l[i - 1].Odds <= l[i].Odds; if (l.Count == 0) continue; n++; if (n <= 8 || u.Cls == Cls.Veh && n < 30) Console.WriteLine($"  {b.Fac[u.Fac].Name} {u.Name}：" + string.Join("；", l.Select(t => $"{t.E.Name} {t.Odds} {t.Dist:f0} 米 给 {t.Give:f2} 挨 {t.Take:f2} {t.Say}"))); foreach (var e in b.Units) if (e.Cls == Cls.Veh && b.Foe(u, e) && u.Cls == Cls.Inf && !u.K.Modern && !e.Veh.Dead) tank |= Advice.On(b, u, e).Odds == Odds.Useless;
         }
