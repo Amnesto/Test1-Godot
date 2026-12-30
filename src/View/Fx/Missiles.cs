@@ -68,7 +68,7 @@ public sealed partial class FxPart
     public string LookName(int id) { var l = _look[id]; string n = "-"; foreach (var (k, m) in _mesh) if (m == l.Mesh) { n = k; break; } return $"{PhysDb.Get.Ammo[id].Key}={(l.K == 0 ? "不画" : l.K == 2 ? l.Lit ? "曳光" : "机枪曳光" : n + (l.K == 3 ? "+曳光" : ""))}×{l.Scale:0.##}"; }
     void LoadProj(Stage s)
     {
-        var A = PhysDb.Get.Ammo; _look = new Look[A.Length]; for (int i = 0; i < A.Length; i++) _look[i] = Of(A[i]); _psh = GD.Load<Shader>("res://shaders/fx_proj.gdshader"); _pmat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_pmat, _psh.GetRid()); _pm = new Rid[_raw.Count]; _proj = new Row16<Row>[_raw.Count]; foreach (var l in _look) if (l.Mesh >= 0) Need(l.Mesh);
+        var A = PhysDb.Get.Ammo; _look = new Look[A.Length]; for (int i = 0; i < A.Length; i++) _look[i] = Of(A[i]); _psh = Assets.Gd("fx_proj"); _pmat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_pmat, _psh.GetRid()); _pm = new Rid[_raw.Count]; _proj = new Row16<Row>[_raw.Count]; foreach (var l in _look) if (l.Mesh >= 0) Need(l.Mesh);
         int n = Lv(1200, 3000, 6000, 12000); _stk = new Stk[n]; _sh = _sn = 0; for (int i = 0; i < _trk.Length; i++) _trk[i].Id = -1;
     }
     void Need(int m) { if (_proj[m] != null) return; var (v, n, c, i) = _raw[m]; _pm[m] = FxMesh.Make(v, i, null, n, c); _proj[m] = new Row16<Row>(_pm[m], _pmat, _s.Scenario, 64); RenderingServer.InstanceGeometrySetCastShadowsSetting(_proj[m].Ins, _raw[m].i.Length > 300 ? RenderingServer.ShadowCastingSetting.Off : RenderingServer.ShadowCastingSetting.On); }
@@ -136,7 +136,7 @@ public sealed class Chunks
     static readonly V4[] Col = [new(.26f, .185f, .115f, 0), new(.36f, .17f, .11f, 0), new(.42f, .40f, .37f, 0), new(.27f, .185f, .11f, 0), new(.07f, .07f, .07f, 0)];
     public void Load(Rid sc)
     {
-        _sh = GD.Load<Shader>("res://shaders/fx_chunk.gdshader"); _mat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_mat, _sh.GetRid()); var v = new Vector3[24]; var n = new Vector3[24]; var ix = new int[36]; var q = new[] { Vector3.Right, Vector3.Left, Vector3.Up, Vector3.Down, Vector3.Back, Vector3.Forward }; var r = new Rnd(3); var jit = new Vector3[8]; for (int i = 0; i < 8; i++) jit[i] = new Vector3(r.C(), r.C(), r.C()) * .34f;
+        _sh = Assets.Gd("fx_chunk"); _mat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_mat, _sh.GetRid()); var v = new Vector3[24]; var n = new Vector3[24]; var ix = new int[36]; var q = new[] { Vector3.Right, Vector3.Left, Vector3.Up, Vector3.Down, Vector3.Back, Vector3.Forward }; var r = new Rnd(3); var jit = new Vector3[8]; for (int i = 0; i < 8; i++) jit[i] = new Vector3(r.C(), r.C(), r.C()) * .34f;
         for (int f = 0; f < 6; f++) { var a = q[f]; var b = MathF.Abs(a.Y) > .5f ? Vector3.Right : Vector3.Up; var c = a.Cross(b); for (int k = 0; k < 4; k++) { var w = a + b * (k is 0 or 3 ? -1 : 1) + c * (k < 2 ? -1 : 1); int id = (w.X > 0 ? 1 : 0) + (w.Y > 0 ? 2 : 0) + (w.Z > 0 ? 4 : 0); v[f * 4 + k] = w * .5f + jit[id]; n[f * 4 + k] = a; } int o = f * 4; new[] { o, o + 1, o + 2, o, o + 2, o + 3 }.CopyTo(ix, f * 6); }
         _mesh = FxMesh.Make(v, ix, null, n); _b[0] = new Row16<Row>(_mesh, _mat, sc, _cap); RenderingServer.InstanceGeometrySetCastShadowsSetting(_b[0].Ins, RenderingServer.ShadowCastingSetting.On);
     }

@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode skip_vertex_transform, cull_disabled;
 // 炸飞、打落的碎块：土块、砖、石、木片。A 起点+时刻；B 初速+落地要多久；C 三个方向的尺寸+随机数；D 颜色+留多久
-global uniform sampler2D g_noise : filter_linear_mipmap, repeat_enable;
+#include "res://shaders/shade.gdshaderinc"
 uniform float tm; varying flat vec3 vc; varying vec3 vq;
 mat3 rot(vec3 a, float t) { float c = cos(t), s = sin(t), k = 1. - c; return mat3(vec3(c + a.x * a.x * k, a.y * a.x * k + a.z * s, a.z * a.x * k - a.y * s), vec3(a.x * a.y * k - a.z * s, c + a.y * a.y * k, a.z * a.y * k + a.x * s), vec3(a.x * a.z * k + a.y * s, a.y * a.z * k - a.x * s, c + a.z * a.z * k)); }
 void vertex() {
@@ -12,4 +12,4 @@ void vertex() {
 	float s = 1. - smoothstep(D.w - 1.5, D.w, t); if (t < 0. || t > D.w) s = 0.; vec3 l = VERTEX * C.xyz * s; vq = VERTEX * C.xyz + r * 7.; vec3 w = p + M * l;
 	VERTEX = (VIEW_MATRIX * vec4(w, 1.)).xyz; NORMAL = normalize((VIEW_MATRIX * vec4(M * (NORMAL / max(C.xyz, vec3(.01)) * .1), 0.)).xyz); vc = D.rgb * D.rgb;
 }
-void fragment() { vec3 m = normalize(NORMAL); NORMAL = dot(m, VIEW) < 0. ? -m : m; float n = texture(g_noise, vq.xz * 1.7 + vq.y).g; ALBEDO = vc * (.65 + .7 * n); ROUGHNESS = .95; SPECULAR = .2; }
+void fragment() { vec3 m = normalize(NORMAL); NORMAL = dot(m, VIEW) < 0. ? -m : m; float n = texture(g_noise, vq.xz * 1.7 + vq.y).g; ALBEDO = vc * (.65 + .7 * n); ROUGHNESS = .95; SPECULAR = .2; SHADE }

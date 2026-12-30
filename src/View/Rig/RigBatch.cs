@@ -39,11 +39,11 @@ public sealed class BonePool
         if (rows <= _rows) return; var old = (_tex, _rd); _rows = (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(4, rows)); if (_d.Length < _rows * Row) Array.Resize(ref _d, _rows * Row);
         using var f = new RDTextureFormat { Width = Row * 3, Height = (uint)_rows, Format = RenderingDevice.DataFormat.R32G32B32A32Sfloat, UsageBits = RenderingDevice.TextureUsageBits.SamplingBit | RenderingDevice.TextureUsageBits.CanUpdateBit }; using var v = new RDTextureView(); _rd = _dev.TextureCreate(f, v); _tex = RenderingServer.TextureRdCreate(_rd); RigLib.SetBones(_tex); if (old._tex.IsValid) { RenderingServer.FreeRid(old._tex); _dev.FreeRid(old._rd); }
     }
-    public void Begin(float wet, float snow) { N = 2; _d[1] = new M34 { Xx = wet, Yx = snow }; }
+    public void Begin(float wet, float snow) { RigLib.SetBones(_tex); N = 2; _d[1] = new M34 { Xx = wet, Yx = snow }; }
     public int Take(int n) { int o = N; N += n; if (N > _d.Length) Array.Resize(ref _d, Math.Max(N, _d.Length * 2)); return o; }
     public Span<M34> At(int o, int n) => _d.AsSpan(o, n);
     public void Flush() { Room((N + Row - 1) / Row); if (_d.Length < _rows * Row) Array.Resize(ref _d, _rows * Row); _dev.TextureUpdate(_rd, 0, MemoryMarshal.AsBytes(_d.AsSpan(0, _rows * Row))); }
-    public void Free() { RigLib.SetBones(default); if (_tex.IsValid) RenderingServer.FreeRid(_tex); if (_rd.IsValid) _dev.FreeRid(_rd); }
+    public void Free() { RigLib.DropBones(_tex); if (_tex.IsValid) RenderingServer.FreeRid(_tex); if (_rd.IsValid) _dev.FreeRid(_rd); }
 }
 
 // 一种模型的五档网格和三档影子

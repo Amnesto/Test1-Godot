@@ -89,7 +89,7 @@ public sealed partial class HousePart
         static float Dist(Stage s, int i) { var q = s.Land.Houses[i]; q.Local(s.Eye.X, s.Eye.Z, out float x, out float z); return new Vector3(MathF.Max(0, MathF.Abs(x) - q.W / 2), MathF.Max(0, s.Eye.Y - q.By - q.H), MathF.Max(0, MathF.Abs(z) - q.D / 2)).Length(); }
         public bool Idle => _job == null; public int N => _o.Count;
         public void Close(int id) { if (!_o.Remove(id, out var o)) return; if (h._wrecks.Of(id) == null) h._town.Set(o.R, false, 0, false); foreach (var r in new[] { o.I, o.Gi, o.M, o.Gm }) if (r.IsValid) RenderingServer.FreeRid(r); }
-        public void Free() { foreach (var id in new List<int>(_o.Keys)) Close(id); if (_job is { } j) try { j.t.Wait(); } catch (AggregateException e) { GD.PrintErr(e.InnerException); } }
+        public void Free() { foreach (var id in new List<int>(_o.Keys)) Close(id); if (_job is { } j && !Assets.Join(j.t)) GD.PrintErr(j.t.Exception?.InnerException); }
 
         static (Geo, Geo) Make(House H, List<Poly> G, string[] keys, Skin sk)
         {

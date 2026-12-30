@@ -57,7 +57,8 @@ public partial class Main : Node3D
 
     public override void _Process(double dt)
     {
-        if (_dead) return; _n++; ulong c0 = Time.GetTicksUsec(); _dev?.Frame(dt); if (Stage != null) Stage.Frame(dt); double mine = (Time.GetTicksUsec() - c0) / 1000.0; int first = (int)Num("wait", 45); var vp = GetViewport().GetViewportRid();
+        if (_dead) return; if (Args.TryGetValue("quit", out var qs) && Time.GetTicksMsec() > double.Parse(qs, CultureInfo.InvariantCulture) * 1000) { Args.Remove("quit"); GD.Print($"退出 {DateTime.Now:HH:mm:ss.fff}"); GetTree().Quit(); } // quit=秒：开机后过这么久退出，反复开关检查用
+        _n++; ulong c0 = Time.GetTicksUsec(); _dev?.Frame(dt); if (Stage != null) Stage.Frame(dt); double mine = (Time.GetTicksUsec() - c0) / 1000.0; int first = (int)Num("wait", 45); var vp = GetViewport().GetViewportRid();
         if (_n == first) { _t0 = Time.GetTicksUsec(); _worst = 0; } if (_n > first) { _tm[0] += mine; _tm[1] += RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp); _tm[2] += RenderingServer.ViewportGetMeasuredRenderTimeCpu(vp); _worst = Math.Max(_worst, dt * 1000); }
         if (!_busy && _n >= first && Args.TryGetValue("shot", out var s)) { _busy = true; GetViewport().GetTexture().GetImage().SavePng(s); if (!Args.ContainsKey("bench")) GetTree().Quit(); }
         if (_n >= first && Args.TryGetValue("tour", out var tf)) Tour(tf, first);

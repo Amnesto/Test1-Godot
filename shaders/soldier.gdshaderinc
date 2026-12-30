@@ -11,7 +11,7 @@ uniform vec4 plate = vec4(0.0);
 uniform vec3 dc[7]; uniform vec3 dt[7]; uniform vec4 db = vec4(0.0);
 uniform float moust = 0.0; uniform float iron = 0.0; uniform float strap = 0.0; uniform float trou = 0.45; uniform float bones = 99.0; // trou 白裤子按人变旧变色的程度；bones 动作里有几根骨头，多出来的（通条）归到武器那根
 uniform float wet = 0.0; uniform float snow = 0.0; uniform vec3 fac[8];
-global uniform sampler2D g_noise : filter_linear_mipmap, repeat_enable;
+#include "res://shaders/shade.gdshaderinc"
 global uniform vec4 g_soil; global uniform vec4 g_dust; // w：身上的土、衣服旧的程度
 
 varying vec3 vb; varying vec3 vnb; varying vec4 vc; varying vec4 vm; varying flat vec2 vi; varying flat vec4 vk; // vk：血、泥 0..1，倒下，臂章号
@@ -197,5 +197,5 @@ void fragment() {
 	if (wet > 0.0) { float k = wet * (1.0 - me); c *= 1.0 - 0.32 * k * (1.0 - sk); ro = mix(ro, max(ro * 0.52, 0.16), k * 0.75); }
 	if (snow > 0.0) { float up = (INV_VIEW_MATRIX * vec4(N0, 0.0)).y, q = smoothstep(0.42, 0.80, up + (texture(g_noise, vb.xz * 5.0 + vi.y).g - 0.5) * 0.5) * snow * (vk.z > 0.5 ? 0.95 : 0.62) * (1.0 - sk); c = mix(c, vec3(0.70, 0.73, 0.78), q); ro = mix(ro, 0.9, q); me *= 1.0 - q; }
 	c *= 1.0 + 0.55 * pow(1.0 - clamp(dot(N, VIEW), 0.0, 1.0), 3.5) * (1.0 - me); // 毛呢和皮毛边缘的一圈柔光
-	ALBEDO = clamp(c, 0.0, 1.0); METALLIC = me; ROUGHNESS = clamp(ro, 0.08, 1.0); SPECULAR = 0.45; AO = ao; AO_LIGHT_AFFECT = 0.35; NORMAL = N;
+	ALBEDO = clamp(c, 0.0, 1.0); METALLIC = me; ROUGHNESS = clamp(ro, 0.08, 1.0); SPECULAR = 0.45; AO = ao; AO_LIGHT_AFFECT = 0.35; NORMAL = N; SHADE
 }

@@ -15,8 +15,7 @@ static class BitMesh
     public static Rid Quad() => Make([new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)], [0, 2, 1, 0, 3, 2]);
     // 三棱细管，z 从 0 到 1
     public static Rid Tube(int n) { var p = new Vector3[(n + 1) * 3]; var q = new List<int>(); for (int i = 0; i <= n; i++) for (int j = 0; j < 3; j++) { float a = j * MathF.Tau / 3; p[i * 3 + j] = new Vector3(MathF.Cos(a), MathF.Sin(a), (float)i / n); } for (int i = 0; i < n; i++) for (int j = 0; j < 3; j++) { int a = i * 3 + j, b = i * 3 + (j + 1) % 3; q.AddRange([a, a + 3, b, b, a + 3, b + 3]); } return Make(p, q.ToArray()); }
-    static readonly Dictionary<string, Shader> _sh = [];
-    public static Rid Mat(string f) { if (!_sh.TryGetValue(f, out var s)) _sh[f] = s = ResourceLoader.Load<Shader>($"res://shaders/{f}.gdshader"); var m = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(m, s.GetRid()); return m; }
+    public static Rid Mat(string f) { var m = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(m, Assets.Gd(f).GetRid()); return m; }
 }
 
 public sealed class Marks

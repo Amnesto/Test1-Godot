@@ -97,5 +97,9 @@ sealed class Trees
     }
 
     public string Stat() { long tr = 0; var n = new int[4]; for (int i = 0; i < _sp.Count; i++) for (int l = 0; l < 4; l++) { n[l] += _v[i][l].N; tr += _v[i][l].N * (l < 3 ? _sp[i].Tris[l] : 2L); } return $"树 {_t.Length} 棵 各档 {string.Join('/', n)} 影 {string.Join('/', Enumerable.Range(0, 3).Select(l => _sd.Sum(q => q[l].N)))} 三角 {tr / 1e6:F2} M"; }
-    public void Free() { if (_v != null) foreach (var a in _v.Concat(_sd)) foreach (var b in a) b.Free(); foreach (var q in _sp) q.Free(); _sp.Clear(); Species.Clear(); _snag?.Free(); if (_quad.IsValid) { RenderingServer.FreeRid(_quad); _quad = default; } }
+    public void Free() { if (_v != null) foreach (var a in (_v ?? []).Concat(_sd ?? [])) foreach (var b in a ?? []) b.Free(); foreach (var q in _sp) q.Free(); _sp.Clear(); _snag?.Free(); }
+    // 叶子贴图、庄稼网格、公告板方片是几份画面共用的：数着几家在用，最后一家走了才放
+    static int _use; static readonly object _uk = new();
+    public static void Open() { lock (_uk) _use++; }
+    public static void Close() { lock (_uk) { _use = Math.Max(0, _use - 1); if (_use > 0) return; Species.Clear(); CropMesh.Clear(); if (_quad.IsValid) { RenderingServer.FreeRid(_quad); _quad = default; } } }
 }

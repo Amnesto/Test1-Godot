@@ -36,7 +36,7 @@ sealed class Grass
         var p = new Vector3[blades * (seg * 2 + 1)]; var x = new int[blades * (seg * 2 - 1) * 3]; int o = 0, i = 0; for (int b = 0; b < blades; b++) { int a = o; for (int s = 0; s < seg; s++) { p[o++] = new(-1, (float)s / seg, b); p[o++] = new(1, (float)s / seg, b); } p[o++] = new(0, 1, b); for (int s = 0; s < seg - 1; s++, a += 2) { x[i++] = a; x[i++] = a + 1; x[i++] = a + 3; x[i++] = a; x[i++] = a + 3; x[i++] = a + 2; } x[i++] = a; x[i++] = a + 1; x[i++] = a + 2; }
         var q = new Godot.Collections.Array(); q.Resize((int)Mesh.ArrayType.Max); q[(int)Mesh.ArrayType.Vertex] = p; q[(int)Mesh.ArrayType.Index] = x; var m = RenderingServer.MeshCreate(); RenderingServer.MeshAddSurfaceFromArrays(m, RenderingServer.PrimitiveType.Triangles, q); return m;
     }
-    Rid Mat(string file, string def) { var m = new ShaderMaterial { Shader = new Shader { Code = "shader_type spatial;\n" + Species.Env + def + $"#include \"res://shaders/{file}\"\n" } }; _mat.Add(m); return m.GetRid(); }
+    Rid Mat(string file, string def) { var m = new ShaderMaterial { Shader = Assets.Code("shader_type spatial;\n" + Species.Env + def + $"#include \"res://shaders/{file}\"\n") }; _mat.Add(m); return m.GetRid(); }
 
     public void Load(Stage s, Soil soil, Wear wear)
     {
@@ -83,5 +83,5 @@ sealed class Grass
 
     // 开发用：每一批实际画了几丛
     public string Stat() { var D = Gpu.D; string N(Batch b) => BitConverter.ToUInt32(D.BufferGetData(b.Cmd, 4, 4)).ToString(); var a = new List<string>(); foreach (var g in _ring) a.Add(N(g.B)); foreach (var w in _row) a.Add($"{w.Kind}:{N(w.Near)}+{N(w.Far)}"); return "草 " + string.Join(' ', a); }
-    public void Free() { var D = Gpu.D; foreach (var g in _ring) { D.FreeRid(g.Set); g.B.Free(); RenderingServer.FreeRid(g.Mesh); } foreach (var w in _row) { D.FreeRid(w.Set); w.Near.Free(); w.Far.Free(); } _ring.Clear(); _row.Clear(); foreach (var r in (Rid[])[_setG, _setR, _ppG, _ppR, _shG, _shR, _rep]) if (r.IsValid) D.FreeRid(r); _mat.Clear(); _noise = null; CropMesh.Clear(); }
+    public void Free() { var D = Gpu.D; foreach (var g in _ring) { D.FreeRid(g.Set); g.B.Free(); RenderingServer.FreeRid(g.Mesh); } foreach (var w in _row) { D.FreeRid(w.Set); w.Near.Free(); w.Far.Free(); } _ring.Clear(); _row.Clear(); foreach (var r in (Rid[])[_setG, _setR, _ppG, _ppR, _shG, _shR, _rep]) if (r.IsValid) D.FreeRid(r); foreach (var m in _mat) m.Dispose(); _mat.Clear(); _noise?.Dispose(); _noise = null; }
 }

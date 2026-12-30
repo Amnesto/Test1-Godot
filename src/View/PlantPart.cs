@@ -11,11 +11,11 @@ namespace Era.View;
 // 草、庄稼、树、灌木、石头
 public sealed partial class PlantPart : IPart
 {
-    Trees _trees; Soil _soil; Grass _grass; Wear _wear; Rocks _rocks; ImageTexture _bark; Pak _view; internal Soil Ground => _soil;
+    Trees _trees; Soil _soil; Grass _grass; Wear _wear; Rocks _rocks; ImageTexture _bark; Pak _view; bool _open; internal Soil Ground => _soil;
 
     public void Prepare(Stage s)
     {
-        var f = Path.ChangeExtension(s.Setup.MapFile, ".view"); _view = File.Exists(f) ? Pak.Read(File.ReadAllBytes(f)) : null; _bark = Assets.Tex("tex/bark.webp"); _trees = new Trees(); _soil = new Soil(); _grass = new Grass(); _wear = new Wear(); _rocks = new Rocks();
+        Trees.Open(); _open = true; var f = Path.ChangeExtension(s.Setup.MapFile, ".view"); _view = File.Exists(f) ? Pak.Read(File.ReadAllBytes(f)) : null; _bark = Assets.Tex("tex/bark.webp"); _trees = new Trees(); _soil = new Soil(); _grass = new Grass(); _wear = new Wear(); _rocks = new Rocks();
         Parallel.Invoke(() => _trees.Prepare(s, _view), () => _soil.Prepare(s, _view), () => _grass.Prepare(s), () => _wear.Prepare(s), () => _rocks.Prepare(s)); _view = null;
     }
     public void Load(Stage s)
@@ -39,5 +39,5 @@ public sealed partial class PlantPart : IPart
     // 房子烧旺了，旁边的树烤焦，墙根的草烧光
     bool[] _hot = []; void Burnt(Stage s, bool grass, float t0) { var H = s.Ground.Houses; for (int i = 0; i < _hot.Length; i++) { if (_hot[i] || H[i] is not { Fire: > .5f } h) continue; _hot[i] = true; float r = h.H.R; _trees.Hurt(h.H.X, h.H.Z, r + 5, 1, true); if (grass) _wear.Ignite(h.H.X, h.H.Z, r + 1.5f, t0); } }
     public string Stat() => _trees.Stat() + "  " + _grass.Stat() + "  " + _rocks.Stat(); public int ForceLod { set => _trees.Force = value; }
-    public void Unload(Stage s) { _trees?.Free(); _grass?.Free(); _wear?.Free(); _soil?.Free(); _rocks?.Free(); _rocks = null; _trees = null; _grass = null; _wear = null; _soil = null; _bark = null; }
+    public void Unload(Stage s) { if (!_open) return; _open = false; _trees?.Free(); _grass?.Free(); _wear?.Free(); _soil?.Free(); _rocks?.Free(); _rocks = null; _trees = null; _grass = null; _wear = null; _soil = null; _bark?.Dispose(); _bark = null; Trees.Close(); }
 }

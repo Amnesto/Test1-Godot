@@ -6,6 +6,10 @@ render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_burley, specular
 #else
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #endif
+#ifdef NEAR_AIR
+#define SHADE_BACK
+#endif
+#include "res://shaders/shade.gdshaderinc"
 uniform sampler2D bones : filter_nearest, repeat_disable;
 uniform sampler2D nz : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 ca; uniform vec3 cb; uniform vec3 cc; uniform vec4 cm;      // 迷彩底色、两种色块；cm = 种类 大小 黑边 错开
@@ -148,4 +152,5 @@ void fragment() {
 #endif
 	ALBEDO = c; ROUGHNESS = max(ro, mix(.1, .45, smoothstep(8., 60., D))); METALLIC = me; SPECULAR = sp; NORMAL = N;
 #endif
+	SHADE
 }

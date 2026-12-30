@@ -17,7 +17,7 @@ public sealed partial class HousePart
         public static readonly float[] Sc = [2.4f, 2.6f, 3, 3.4f, 1.9f, 3, 3, 2.3f, 2, 2, 2.4f, 2.2f, 2.1f, 2, 2.2f, 2, 2, 3, 4.5f, 3, 3]; // 一格贴图几米
         public const byte None = 31; public static int K(string k) => Array.IndexOf(Keys, k);
 
-        public readonly byte[] Layer = new byte[Keys.Length]; Rid _c, _n; readonly Vector4[] _mean = new Vector4[32]; readonly List<Rid> _mats = []; static readonly Dictionary<string, Shader> _sh = []; float _snow = -1, _wet = -1, _night = -1;
+        public readonly byte[] Layer = new byte[Keys.Length]; Rid _c, _n; readonly Vector4[] _mean = new Vector4[32]; readonly List<Rid> _mats = []; float _snow = -1, _wet = -1, _night = -1;
 
         // 需要哪几种就读哪几种
         public void Load(IEnumerable<string> want)
@@ -32,7 +32,7 @@ public sealed partial class HousePart
         // 各种材质共用一份着色器源码，用宏区分：PIECE 碎块（位置查表），TWO 双面
         public Rid Mat(string def = "")
         {
-            Shader s; lock (_sh) if (!_sh.TryGetValue(def, out s)) { var d = ""; foreach (var q in def.Split(' ', StringSplitOptions.RemoveEmptyEntries)) d += $"#define {q}\n"; _sh[def] = s = new Shader { Code = $"shader_type spatial;\n{d}#include \"res://shaders/house.gdshaderinc\"\n" }; }
+            var d = ""; foreach (var q in def.Split(' ', StringSplitOptions.RemoveEmptyEntries)) d += $"#define {q}\n"; var s = Assets.Code($"shader_type spatial;\n{d}#include \"res://shaders/house.gdshaderinc\"\n");
             var m = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(m, s.GetRid()); RenderingServer.MaterialSetParam(m, "ca", _c); RenderingServer.MaterialSetParam(m, "na", _n); RenderingServer.MaterialSetParam(m, "mean", _mean); if (_snow >= 0) Env(m); _mats.Add(m); return m;
         }
         void Env(Rid m) { RenderingServer.MaterialSetParam(m, "env", new Vector4(_snow, _wet, _night, 0)); }

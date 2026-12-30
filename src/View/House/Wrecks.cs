@@ -149,10 +149,9 @@ public sealed partial class HousePart
             _cb = new Bit[n]; _cm = new Mote[n]; _ci = new int[n]; ReadOnlySpan<Vector3> v = [new(-1.05f, -.55f, -.6f), new(.8f, -1, -.75f), new(1.05f, -.7f, .6f), new(-.55f, -.95f, 1), new(-.6f, .7f, -.95f), new(.95f, .6f, -.4f), new(.5f, 1, .85f), new(-.95f, .55f, .5f)]; int[] q = [0, 1, 2, 3, 7, 6, 5, 4, 4, 5, 1, 0, 5, 6, 2, 1, 6, 7, 3, 2, 7, 4, 0, 3]; var P = new List<Vector3>(); var N = new List<Vector3>();
             for (int f = 0; f < 6; f++) { Vector3 a = v[q[f * 4]] / 2, b = v[q[f * 4 + 1]] / 2, c = v[q[f * 4 + 2]] / 2, d = v[q[f * 4 + 3]] / 2; var nn = (b - a).Cross(c - a).Normalized(); if (nn.Dot(a + b + c + d) < 0) { nn = -nn; (b, d) = (d, b); } foreach (var x in new[] { a, c, b, a, d, c }) { P.Add(x); N.Add(nn); } }
             var A = new Godot.Collections.Array(); A.Resize((int)Mesh.ArrayType.Max); A[(int)Mesh.ArrayType.Vertex] = P.ToArray(); A[(int)Mesh.ArrayType.Normal] = N.ToArray(); _cme = RenderingServer.MeshCreate(); RenderingServer.MeshAddSurfaceFromArrays(_cme, RenderingServer.PrimitiveType.Triangles, A);
-            _cmt = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_cmt, (_crumb ??= new Shader { Code = "shader_type spatial;\n#include \"res://shaders/debris.gdshaderinc\"\n" }).GetRid()); _cmm = RenderingServer.MultimeshCreate(); RenderingServer.MultimeshSetMesh(_cmm, _cme); RenderingServer.MultimeshAllocateData(_cmm, n, RenderingServer.MultimeshTransformFormat.Transform3D, true, true); RenderingServer.MultimeshSetVisibleInstances(_cmm, 0); _crd = RenderingServer.MultimeshGetBufferRdRid(_cmm);
+            _cmt = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_cmt, Assets.Code("shader_type spatial;\n#include \"res://shaders/debris.gdshaderinc\"\n").GetRid()); _cmm = RenderingServer.MultimeshCreate(); RenderingServer.MultimeshSetMesh(_cmm, _cme); RenderingServer.MultimeshAllocateData(_cmm, n, RenderingServer.MultimeshTransformFormat.Transform3D, true, true); RenderingServer.MultimeshSetVisibleInstances(_cmm, 0); _crd = RenderingServer.MultimeshGetBufferRdRid(_cmm);
             _cin = RenderingServer.InstanceCreate2(_cmm, _h._s.Scenario); RenderingServer.InstanceGeometrySetMaterialOverride(_cin, _cmt); RenderingServer.InstanceSetCustomAabb(_cin, new Aabb(-700, -200, -700, 1400, 900, 1400)); RenderingServer.InstanceSetVisible(_cin, false);
         }
-        static Shader _crumb;
         // len 形状：1 石子 >2 木刺 <0 碎瓦
         public void Crumb(Vector3 x, Vector3 v, float s, Vector3 c, float len)
         {
@@ -170,6 +169,6 @@ public sealed partial class HousePart
         }
         void Send(RenderingDevice dev) { _cup = _ca > 0; RenderingServer.InstanceSetVisible(_cin, _cn > 0); RenderingServer.MultimeshSetVisibleInstances(_cmm, _cn); dev.BufferUpdate(_crd, 0, (uint)(_cn * 80), MemoryMarshal.AsBytes(_cb.AsSpan(0, _cn))); }
 
-        public void Free() { foreach (var q in _jobs) try { q.t.Wait(); if (q.t.Result.Mesh.IsValid) RenderingServer.FreeRid(q.t.Result.Mesh); } catch (AggregateException e) { GD.PrintErr(e.InnerException); } _jobs.Clear(); foreach (var w in _all) w.Free(); _all.Clear(); foreach (var r in new[] { _cin, _cmm, _cme, _cmt }) if (r.IsValid) RenderingServer.FreeRid(r); }
+        public void Free() { foreach (var q in _jobs) if (!Assets.Join(q.t)) GD.PrintErr(q.t.Exception?.InnerException); else if (q.t.Result.Mesh.IsValid) RenderingServer.FreeRid(q.t.Result.Mesh); _jobs.Clear(); foreach (var w in _all) w.Free(); _all.Clear(); foreach (var r in new[] { _cin, _cmm, _cme, _cmt }) if (r.IsValid) RenderingServer.FreeRid(r); }
     }
 }

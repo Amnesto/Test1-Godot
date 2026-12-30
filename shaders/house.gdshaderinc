@@ -14,7 +14,7 @@ uniform vec4 mean[32];                                                          
 uniform vec4 env = vec4(0.0);                                                              // 雪、湿、夜、亮灯的窗户占几成
 uniform float litw = 0.3;
 uniform float dim = 0.30;                                                                  // 屋里的面只吃到三成天光；屋顶没了就亮了
-global uniform sampler2D g_noise : filter_linear_mipmap, repeat_enable;
+#include "res://shaders/shade.gdshaderinc"
 #ifdef PIECE
 uniform sampler2D pt : filter_nearest, repeat_disable, hint_default_black;                 // 一行 64 块，每块三格：原位+焦黑、现位+状态（0 没了 1 立着 2 动过）、朝向
 uniform vec4 hu[24]; uniform vec4 hv[24]; uniform int hc = 0;                              // 炮弹洞：中心+半径；朝外的方位角、墙厚、毛边相位
@@ -99,4 +99,5 @@ void fragment() {
 	#ifdef GLASS
 	ALPHA = mix(0.30, 0.92, pow(1.0 - abs(dot(N, normalize(VIEW))), 3.0)); ALBEDO = vec3(0.05, 0.06, 0.06); ROUGHNESS = 0.05; EMISSION = vec3(0.0); // 门窗真挖了洞的房子：玻璃透明
 	#endif
+	SHADE
 }

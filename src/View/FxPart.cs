@@ -97,7 +97,7 @@ public sealed partial class FxPart : IPart
             case EvT.Bomb: break;                                                // 落下的炸弹由 Fly 画
             case EvT.Flare: Flare(P, V, e.F); break;
             case EvT.Eject: for (int i = 0; i < 9; i++) Smoke.Add(P + Rv(.6f), new Vector3(C() * 3, 1 + R() * 3, C() * 3), 1.2f + R(), .25f, 1.2f, i % 3 == 0 ? Puffs.Flame : Puffs.White, .5f, _t); break;
-            case EvT.Chip: Chips(P, V, 6); break;
+            case EvT.Chip: break;                                                // 界面在编队头上冒的字，没有地点
             case EvT.Door: case EvT.Kick: if (Eye(P) < 200) { int n = e.T == EvT.Kick ? 2 : 9; for (int i = 0; i < n; i++) Smoke.Add(P + new Vector3(C() * .8f, .9f + C() * 1.4f, C() * .8f), new Vector3(C() * 1.6f, R() * .8f, C() * 1.6f), .7f + R() * .8f, .10f, n == 2 ? .35f : .8f, Puffs.Dust, .22f, _t); if (n > 2) Chips(P + new Vector3(0, 1, 0), V, 5); } break;
             case EvT.TreeFall: TreeFall(e, V); break;
             case EvT.Neigh: case EvT.Scream: break;                              // 只有声音

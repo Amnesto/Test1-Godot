@@ -47,7 +47,7 @@ public sealed partial class TroopPart : IPart
         var need = new HashSet<string>(); foreach (var u in s.Units) { foreach (var k in Models(u.K)) need.Add(k); } _need = need.ToArray();
         var arms = new HashSet<string>(); foreach (var u in s.Units) { var nat = HeldLib.Nat(u.Kind); foreach (var a in ArmsOf(u.K)) Want(a); if (u.K.Modern) { Want("pst"); } void Want(string a) { if (a == null) return; arms.Add(HeldLib.MeshKey(a, nat)); if (HeldLib.BayKey(a) is { } b) arms.Add(b); } }
         for (int i = 0; i < s.B.Arm.Length; i++) if (KeyOf(s.B.Arm[i]) is { } a) { var nat = HeldLib.Nat(s.Units[UnitOf(s, i)].Kind); arms.Add(HeldLib.MeshKey(a, nat)); if (HeldLib.BayKey(a) is { } b) arms.Add(b); }
-        _hl = new HeldLib(); bool ww = s.Units.Any(u => u.K.Modern); var t1 = Task.Run(() => { if (ww) _hl.Load(arms); }); FlagLib.Read(); Task.WaitAll(_need.Select(k => (Task)Assets.Kind(k)).Append(t1).ToArray());
+        _hl = new HeldLib(); bool ww = s.Units.Any(u => u.K.Modern); var t1 = Task.Run(() => { if (ww) _hl.Load(arms); }); FlagLib.Read(); Task.WaitAll(need.Select(k => (Task)Assets.Hold(k)).Append(t1).ToArray());
     }
     static IEnumerable<string> Models(Kind k) { if (Assets.Has(k.Model)) yield return k.Model; if (k.Crew != null && Assets.Has(k.Crew)) yield return k.Crew; if (k.Pilot != null && Assets.Has(k.Pilot)) yield return k.Pilot; foreach (var m in RigPart.Men(k)) if (Assets.Has(m)) yield return m; }
     static IEnumerable<string> ArmsOf(Kind k) => k.Modern ? k.Arms.Append(k.ArmKey).Where(a => a != null) : [];
@@ -200,7 +200,7 @@ public sealed partial class TroopPart : IPart
 
     public void Unload(Stage s)
     {
-        if (_s == null) return; StillFree(); FlagFree(); foreach (var h in _held) h.Free(); _held.Clear(); _hl?.Free(); _hl = null; _t?.Free(); _t = null; _arms.Clear(); _armBy.Clear(); _dirty.Clear(); _wait.Clear(); Extras.Clear(); _loose.Clear(); _m = []; _u = []; _job = []; _sunNode = null; _lo = _pack = null; _s = null; Assets.Sweep();
+        if (_need == null) return; foreach (var k in _need) Assets.Release(k); _need = null; StillFree(); FlagFree(); foreach (var h in _held) h.Free(); _held.Clear(); _hl?.Free(); _hl = null; _t?.Free(); _t = null; _arms.Clear(); _armBy.Clear(); _dirty.Clear(); _wait.Clear(); Extras.Clear(); _loose.Clear(); _m = []; _u = []; _job = []; _sunNode = null; _lo = _pack = null; _s = null; Assets.Sweep();
     }
 
     // ---- 给特效和声音用 ----

@@ -18,7 +18,7 @@ public struct Seat { public M34 M; public string Kind, Set, Clip; public float T
 public sealed partial class RigPart : IPart
 {
     public readonly List<Seat> Seats = [];
-    Stage _s; Rid _sc; BonePool _bp; readonly Dictionary<string, RigView> _rv = []; readonly Dictionary<string, Task<RigModel>> _wait = []; static readonly Dictionary<string, string> _nw = []; float _l0, _l1, _l2, _l3; float _now, _dt;
+    Stage _s; Rid _sc; bool _open; BonePool _bp; readonly Dictionary<string, RigView> _rv = []; readonly Dictionary<string, Task<RigModel>> _wait = []; static readonly Dictionary<string, string> _nw = []; float _l0, _l1, _l2, _l3; float _now, _dt;
     VehState[] _veh = []; AirState[] _air = []; readonly List<GunState> _gun = []; Marks _mk; Ropes _ro; Discs _dc;
 
     // 兵种属于哪国哪个时期：决定用哪套漆和标志。缴获的车涂德军的
@@ -50,7 +50,7 @@ public sealed partial class RigPart : IPart
 
     public void Prepare(Stage s)
     {
-        var need = new HashSet<string>(); foreach (var u in s.Units) foreach (var k in Needs(u.K)) need.Add(k);
+        RigLib.Open(); _open = true; var need = new HashSet<string>(); foreach (var u in s.Units) foreach (var k in Needs(u.K)) need.Add(k);
         foreach (var a in s.Host.Battle.Ph.Ammo) if (a != null && RigLib.IsShell(a.Look)) need.Add("s/" + a.Look); foreach (var g in s.B.Guns) if (g.Model != null && GunKey(g.Model) is { } q) need.Add(q);
         Parallel.ForEach(need, new ParallelOptions { MaxDegreeOfParallelism = 8 }, k => RigLib.Get(k)); foreach (var k in need) _wait[k] = Task.FromResult(RigLib.Get(k));
     }
@@ -106,6 +106,6 @@ public sealed partial class RigPart : IPart
 
     public void Unload(Stage s)
     {
-        foreach (var v in _rv.Values) v?.Free(); _rv.Clear(); _mk?.Free(); _ro?.Free(); _dc?.Free(); _bp?.Free(); foreach (var t in _wait.Values) if (!t.IsCompleted) try { t.Wait(); } catch (AggregateException e) { GD.PrintErr(e.InnerException); } _wait.Clear(); RigLib.Free(); _gun.Clear(); Seats.Clear(); _s = null;
+        if (!_open) return; _open = false; foreach (var v in _rv.Values) v?.Free(); _rv.Clear(); _mk?.Free(); _ro?.Free(); _dc?.Free(); _bp?.Free(); foreach (var (k, t) in _wait) if (!Assets.Join(t)) GD.PrintErr($"模型 {k}: {t.Exception?.InnerException}"); _wait.Clear(); RigLib.Close(); _gun.Clear(); Seats.Clear(); _s = null;
     }
 }

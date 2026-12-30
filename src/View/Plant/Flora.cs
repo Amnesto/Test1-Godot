@@ -55,7 +55,8 @@ sealed class Species
 
     static readonly Dictionary<string, Task<(ImageTexture, ImageTexture)>> _tw = [];
     static (ImageTexture, ImageTexture) Twig(string n) { Task<(ImageTexture, ImageTexture)> t; lock (_tw) if (!_tw.TryGetValue(n, out t)) _tw[n] = t = Task.Run(() => Make(n)); return t.Result; }
-    public static void Clear() { lock (_tw) _tw.Clear(); } // 收场时放掉叶子贴图，免得一仗一仗越攒越多
+    // 收场时放掉叶子贴图，免得一仗一仗越攒越多。当场释放，不留给垃圾回收：那边的线程可能到引擎关门以后才动手
+    public static void Clear() { lock (_tw) { foreach (var t in _tw.Values) try { var (a, b) = t.Result; a?.Dispose(); b?.Dispose(); } catch (AggregateException e) { GD.PrintErr(e.InnerException); } _tw.Clear(); } }
     static Image Webp(string f) { var im = new Image(); if (im.LoadWebpFromBuffer(File.ReadAllBytes(Assets.D(f))) != Error.Ok) throw new Exception("贴图读不出来 " + f); return im; }
     // 颜色和透明度合成一张；缩小各级把透明度放大到覆盖面积不变，远处的树冠才不会变稀
     static (ImageTexture, ImageTexture) Make(string n)
@@ -83,7 +84,7 @@ sealed class Species
     });
 
     public static string Env => FileAccess.FileExists("res://shaders/globals.gdshaderinc") ? "#define ENVG\n" : ""; // 天空部件的公用天光在不在
-    static readonly Dictionary<string, Shader> _sh = []; public static Rid Sh(string def) { if (!_sh.TryGetValue(def, out var s)) _sh[def] = s = new Shader { Code = "shader_type spatial;\n" + Env + string.Concat(def.Split(' ').Select(x => "#define " + x + "\n")) + "#include \"res://shaders/tree.gdshaderinc\"\n" }; return s.GetRid(); }
+    public static Rid Sh(string def) => Assets.Code("shader_type spatial;\n" + Env + string.Concat(def.Split(' ').Select(x => "#define " + x + "\n")) + "#include \"res://shaders/tree.gdshaderinc\"\n").GetRid();
 
     // 主线程：材质、替身
     public void Upload(Texture2D bark, Vector3 tint, float snow)

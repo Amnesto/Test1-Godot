@@ -45,6 +45,7 @@ public sealed class SimHost
     public readonly List<Ev> Past = [];                                         // 接手以前就发生了的事（建战场、预演）。Stage.Open 照着补上地形状态和痕迹，不再当新事件播一遍
     public SimHost(Battle b) { Battle = b; A.Take(b); Past.AddRange(A.Events); A.Events.Clear(); B.Take(b); }
     public bool Quiet => Paused && (_job == null || _job.IsCompleted) && _acc < _batch * C.DT; // 停稳了：在下一次取消暂停以前 A、B 两份快照不会再换
+    public bool Idle => _job == null || _job.IsCompleted; public Exception Fault; // 后台没有在算；Fault：模拟出错停下来了
     // 收场：等正在算的那一刻算完，不留线程在后面跑
     public void Stop() { Paused = true; if (_job is { IsCompleted: false } j) try { j.Wait(); } catch (AggregateException e) { Console.Error.WriteLine("模拟线程：" + e.GetBaseException()); } }
     public void Post(Action<Battle> f) => _q.Enqueue(f);                         // 下命令：在下一刻开始之前执行
@@ -52,7 +53,7 @@ public sealed class SimHost
     void Drain() { while (_q.TryDequeue(out var f)) try { f(Battle); } catch (Exception e) { Console.Error.WriteLine(e); } }
     public void Frame(float dt)
     {
-        NewEvents.Clear(); while (_done.TryDequeue(out var d)) d(); if (_job is { IsFaulted: true }) throw new Exception("模拟线程出错", _job.Exception); bool idle = _job == null || _job.IsCompleted;
+        NewEvents.Clear(); while (_done.TryDequeue(out var d)) d(); if (_job is { IsFaulted: true } j) { _job = null; Paused = true; Fault = j.Exception.GetBaseException(); throw new Exception("模拟线程出错", j.Exception); } bool idle = _job == null || _job.IsCompleted;
         if (!Paused) _acc += Math.Min(dt, .1f) * Speed; float span = _batch * C.DT;
         if (_acc >= span && idle)
         {

@@ -260,7 +260,7 @@ public sealed partial class HousePart
         public void Flush(RenderingDevice dev) { if (!Up) return; Up = false; dev.TextureUpdate(_txr, 0, MemoryMarshal.AsBytes(_d.AsSpan())); }
         public void Settle() { if (_md && _mj == null) { _md = false; Heave(); } if (!_lined && _holes.Count > 0) Line(); }
         public bool Busy => _mj != null;
-        public void Free() { if (_mj is { } t) { try { t.Wait(); if (t.Result.m.IsValid) RenderingServer.FreeRid(t.Result.m); } catch (AggregateException e) { GD.PrintErr(e.InnerException); } _mj = null; } foreach (var r in new[] { _in, _lin, _min, _cin, _mesh, _liner, _mound, _core, _tx }) if (r.IsValid) RenderingServer.FreeRid(r); if (_mat.IsValid) Hp._skin.Drop(_mat); }
+        public void Free() { if (_mj is { } t) { if (!Assets.Join(t)) GD.PrintErr(t.Exception?.InnerException); else if (t.Result.m.IsValid) RenderingServer.FreeRid(t.Result.m); _mj = null; } foreach (var r in new[] { _in, _lin, _min, _cin, _mesh, _liner, _mound, _core, _tx }) if (r.IsValid) RenderingServer.FreeRid(r); if (_mat.IsValid) Hp._skin.Drop(_mat); }
     }
 
     void Dust(Vector3 p, float s, int n, float a = 1, int c = 0) { for (int i = 0; i < n && Puffs.Count < 600; i++) Puffs.Add(new Puff { P = p + V3(_rnd.S() * s * .8f, _rnd.S() * s * .6f, _rnd.S() * s * .8f), V = V3(_rnd.S() * 2.2f * s, .25f + _rnd.F(), _rnd.S() * 2.2f * s), Life = 3.5f + _rnd.F() * 4.5f, S0 = .28f * s, S1 = 1.7f * s, K = _rnd.F() < .7f ? (byte)3 : (byte)0, A = (.18f + .14f * _rnd.F()) * a, C = c }); }

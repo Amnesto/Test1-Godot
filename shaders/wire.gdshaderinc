@@ -4,11 +4,12 @@
 render_mode blend_mix, depth_draw_never, cull_disabled, shadows_disabled, specular_disabled;
 uniform float fd = 1.0;
 varying float va;
+#define SHADE_FOG_ONLY
 #else
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
-global uniform sampler2D g_noise : filter_linear_mipmap, repeat_enable;
 varying vec3 vb;
 #endif
+#include "res://shaders/shade.gdshaderinc"
 
 float hh(float x, float r) { return fract(sin(x * 78.23 + r * 41.0) * 4375.85); }
 
@@ -39,4 +40,5 @@ void fragment() {
 	#else
 	ALBEDO = vec3(0.095, 0.070, 0.050) * (0.6 + 0.8 * texture(g_noise, vb.xz * 3.0 + vb.y).g); ROUGHNESS = 0.85;
 	#endif
+	SHADE
 }
