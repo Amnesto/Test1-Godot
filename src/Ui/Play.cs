@@ -126,16 +126,17 @@ public sealed partial class Play
             case EvT.AirDead: if (U_(e.A) && S.Shown(e.A)) Msg(Mine(e.A) ? $"{U[e.A].Name} 被打下来一架" : $"打下{Who(e.A)}一架", Friend(e.A) ? 'b' : 'g', e.A); break;
             case EvT.Capture: { bool own = !Obs && SameTeam(e.Fac, Me); Msg($"{(own && e.Fac == Me ? "我军" : FacName(e.Fac))}占住了{e.S}" + (e.F > 0 ? $"，守满 {e.F:0} 秒就赢" : ""), own ? 'g' : 'b', -1, true); break; }
             case EvT.Goal: if (Main is { } g && e.A == 0 && e.Fac < S.Setup.Factions.Count) { bool own = !Obs && SameTeam(e.Fac, Me); if (e.B == 4) Once("cap" + e.Fac, 12, $"{TeamName(Team(e.Fac))}正在夺{g.Name}", Obs ? ' ' : own ? 'g' : 'b'); else if (e.B == 2 && Counts(g)) Once("fight", 15, own ? $"{g.Name}有敌人来夺，读秒停住了" : $"{g.Name}争夺中，对面的读秒停住了", own ? 'b' : 'g'); } break;
+            case EvT.Over: _over = e.S; break;
             case EvT.SideOut: _out1 = e.S; Msg(e.S, Obs ? ' ' : SameTeam(e.A, Me) ? 'b' : 'g', -1, true); break;
         }
     }
-    string Who(int a) => S.Setup.Factions.Count > 2 ? $"{FacName(U[a].Fac)} {U[a].Name}" : "敌军 " + U[a].Name; string _out1; // 刚报过的“谁垮了”：模拟会再发一条一样的平常消息，不重复说
+    string Who(int a) => S.Setup.Factions.Count > 2 ? $"{FacName(U[a].Fac)} {U[a].Name}" : "敌军 " + U[a].Name; string _over, _out1; // 刚报过的“谁垮了”：模拟会再发一条一样的平常消息，不重复说
 
     // ---- 战报 ---- 数字全由模拟记账（Battle.Report），这里配上颜色和叫法
     void Finish() => S.Host.Ask(b => b.Report(), q => Sh.Finish(Make(q)));
     Report Make(Era.Sim.Report q)
     {
-        var R = new Report { Map = Txt.Map(S.Setup.Title), T = q.Time, Step = Era.Sim.Report.Step, Watch = Obs, Why = q.Why ?? "谁也没压倒谁", Many = q.Teams.Length > 2 }; foreach (var t in q.Teams)
+        var R = new Report { Map = Txt.Map(S.Setup.Title), T = q.Time, Step = Era.Sim.Report.Step, Watch = Obs, Why = q.Why ?? _over ?? "谁也没压倒谁", Many = q.Teams.Length > 2 }; foreach (var t in q.Teams)
         {
             var g = new Report.Group { Place = t.Place, Str = t.Str, Name = TeamName(t.Team), Men0 = t.Men, Lost = t.Lost, Kills = t.Kills, Me = !Obs && t.Team == Team(Me) }; foreach (var s in t.Sides.OrderByDescending(s => s.I == Me && !Obs).ThenByDescending(s => s.OutAt < 0 ? 1e9f : s.OutAt).ThenByDescending(s => s.Str)) g.Rows.Add(new Report.Row { I = s.I, Men0 = s.Men, Lost = s.Lost, Kills = s.Kills, Units = s.Units, Routed = s.Broken, Veh = s.VehLost, Air = s.PlaneLost, Own = s.Own, Value = (int)(MathF.Round(s.CostLost / 10) * 10), Name = FacName(s.I), Nation = ShortName(s.I), Era = S.Db.Era[s.Era].Name, C = Col(s.I), Str = s.Str, OutT = s.OutAt, Me = s.I == Me && !Obs, Ally = !Obs && s.I != Me && SameTeam(s.I, Me), Hist = s.Course, Causes = s.Causes }); R.Teams.Add(g);
         }

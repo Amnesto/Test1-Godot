@@ -44,7 +44,7 @@ public sealed partial class Play
         if (L.Count == 0) return; Did("move"); if (Deploy) { Put(L); float px = 0, pz = 0; foreach (var g in L) { px += S.B.U[g.U].X / L.Count; pz += S.B.U[g.U].Z / L.Count; } Ping(px, pz, false); return; }
         float mx = 0, mz = 0; foreach (var g in L)
         {
-            mx += g.X / L.Count; mz += g.Z / L.Count; Order o; if (g.House >= 0 || g.Fort >= 0) { o = Order.Of(Ord.Garrison); o.X = g.X; o.Z = g.Z; o.House = g.House; o.Fort = g.Fort; o.V = FloorV[g.U]; Did("house"); } else { o = Order.Move(g.X, g.Z); o.Dir = g.Dir; o.HasDir = g.HasDir; o.Face = g.Face; o.Files = g.Files; if (g.Face) Did("line"); } o.Run = RunPref[g.U]; Send(g.U, o);
+            mx += g.X / L.Count; mz += g.Z / L.Count; Order o; if (g.House >= 0 || g.Fort >= 0) { o = Order.Of(Ord.Garrison); o.X = g.X; o.Z = g.Z; o.House = g.House; o.Fort = g.Fort; o.V = FloorV[g.U]; Did("house"); } else { o = Order.Move(g.X, g.Z); o.Dir = g.Dir; o.HasDir = g.HasDir; o.Face = g.Face; o.Files = g.Files; if (g.Face) Did("line"); if (g.Form is { } nf && nf != S.B.U[g.U].Form) { var fo = Order.Of(Ord.Form); fo.Form = nf; int k = g.U; S.Host.Post(b => b.Cmd(b.Units[k], fo)); } } o.Run = RunPref[g.U]; Send(g.U, o);
         }
         Ping(mx, mz, false); Flush("过不去，换个地方");
     }
