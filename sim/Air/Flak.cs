@@ -27,7 +27,8 @@ public sealed class Flak : ISystem
 {
     // 一门高炮。K 88 毫米这类大炮，用定时引信
     public sealed class Tube { public SquadBrain.Arty Piece; public Unit U; public int I; public WeaponDef W, He; public bool Big; public AirRec.Plane Sky; public Unit SkyU; public float Dir, El, Tm, Rate, Acc, Ea, Eb; public int N, Left; public bool Busy; }
-    struct Burst { public Unit U, Tu; public int Man, Left; public WeaponDef W; public AirRec.Plane P; public float Acc, Rate, Ea, Eb, Sig; }
+    internal const float GunCal = .030f;                                                           // 弹径用米，30 毫米起按炮号报开火事件
+    struct Burst { public Unit U, Tu; public SquadBrain.Arty Piece; public int Man, Left; public bool Started; public WeaponDef W; public AirRec.Plane P; public float Acc, Rate, Ea, Eb, Sig; }
     public readonly Battle B; readonly List<Tube> _g = []; readonly List<Burst> _b = []; float[] _next = []; Aircraft _a; bool _any;
     public Flak(Battle b) { B = b; }
     public static Flak Of(Battle b) { foreach (var s in b.Systems) if (s is Flak v) return v; return null; }
@@ -52,7 +53,7 @@ public sealed class Flak : ISystem
     {
         if (!_any) return;
         foreach (var g in _g) if (g.Busy) Tube_(g);
-        foreach (var u in B.Units) if ((u.Id + B.Tick) % 10 == 0) Small(u); Bursts();
+        foreach (var u in B.Units) if ((u.Id + B.Tick) % 10 == 0) { if (u.K.Aam && u.Brain is SquadBrain s) s.Skyward(_a); Small(u); } Bursts();
     }
 
     // 朝正在飞的目标打一发。ea eb 这个点射整体偏了多少弧度，sig 每发再散多少
@@ -70,7 +71,7 @@ public sealed class Flak : ISystem
         g.Busy = false;
         if (g.Piece is { } a)
         {
-            if (a.User == null || a.Broken || a.P.Crew <= 0 || !a.P.Set || a.Bn > 0 || a.Rounds <= 0 && g.Left == 0) { g.Sky = null; g.Left = 0; return; }
+            if (a.User == null || a.User.FlakMan < 0 || a.P.Crew <= 0 || a.Bn > 0 || a.Rounds <= 0 && g.Left == 0) { g.Sky = null; g.Left = 0; return; }
             if (g.U != a.User.U) { g.U = a.User.U; g.Sky = null; g.Left = 0; }
         }
         var u = g.U; if (!u.Here || u.State != UState.Ok || u.N < 1 || u.RideIn >= 0) { g.Sky = null; g.Left = 0; return; } var q = u.Guns != null && g.I < u.Guns.Length ? u.Guns[g.I] : null; if (q is { Dead: true } || q != null && (q.Limbered || q.Moving || g.Big && !q.Set)) { g.Sky = null; g.Left = 0; return; }
@@ -83,7 +84,7 @@ public sealed class Flak : ISystem
         var u = g.U; var p = g.Sky; var q = g.Piece?.P ?? (u.Guns != null && g.I < u.Guns.Length ? u.Guns[g.I] : null);
         const float dt = C.DT; float x = q?.X ?? u.X, z = q?.Z ?? u.Z; var from = new Vector3(x, B.L.Y(x, z) + (g.Big ? 1.8f : 1.4f), z); float R = g.Big ? 1000 : g.W.Range;
         if (q != null) { g.Dir = q.Dir; g.Tm = q.Tm; }
-        int crew = q?.Crew > 0 ? q.Crew : u.N; var am = g.W.Ammo; if (!B.Phys.Aim(am, from, p.Pos, p.Vel, false, out var v, out float tof)) return; float h = MathF.Atan2(v.X, v.Z), el = MathF.Atan2(v.Y, M0.Hyp(v.X, v.Z)), k = (g.Big ? .35f : 1.15f) * dt * (.4f + .2f * MathF.Min(3, crew)), e = M0.Wrap(h - g.Dir); g.Dir = M0.Wrap(g.Dir + Math.Clamp(e, -k, k)); g.El += Math.Clamp(el - g.El, -k, k); if (q != null) { q.Dir = g.Dir; q.Pitch = g.El; } u.Engaged = B.T; u.CanFire = true;
+        int crew = q?.Crew > 0 ? q.Crew : u.N; var am = g.W.Ammo; if (!B.Phys.Aim(am, from, p.Pos, p.Vel, false, out var v, out float tof)) return; float h = MathF.Atan2(v.X, v.Z), el = MathF.Atan2(v.Y, M0.Hyp(v.X, v.Z)), k = (g.Big ? .35f : 1.15f) * dt * (.4f + .2f * MathF.Min(3, crew)), e = M0.Wrap(h - g.Dir); g.Dir = M0.Wrap(g.Dir + Math.Clamp(e, -k, k)); g.El += Math.Clamp(el - g.El, -k, k); if (q != null) { q.Dir = g.Dir; q.Pitch = g.El; } u.CanFire = true;
         if (g.Left > 0) { Spit(g, from, p, q); return; } g.Tm -= dt * MathF.Min(1, .3f + .18f * crew); if (q != null) q.Tm = g.Tm; float d = Vector3.Distance(p.Pos, from); if (g.Tm > 0 || MathF.Abs(e) * MathF.Cos(el) > .09f || MathF.Abs(el - g.El) > .10f || u.Sup > 70 || !u.Will || d > R) return;
         var r = B.Rng(u.O + g.I, Use.Fire, 31); g.N++; g.Tm = g.W.Cycle * r.R(.9f, 1.1f) + (!g.Big && g.N % Math.Max(4, g.W.MagN) == 0 ? g.W.Reload : 0); float s = Miss(p, from, g.Big ? .006f : .010f, .035f) * (1 + u.Sup * .008f); g.Ea = s * r.Gauss(); g.Eb = s * r.Gauss();
         if (g.Big) { g.Tm = 3.2f + r.F(); if (!Lead(am, from, p, g.Ea, g.Eb, .003f, ref r, out v, out tof)) return; }
@@ -91,10 +92,10 @@ public sealed class Flak : ISystem
         if (g.Piece != null) g.Piece.Rounds -= g.Big ? 1 : .5f;
         if (g.Big) { Fire(u, g.I, am, from + Vector3.Normalize(v) * 3, v, tof * (1 + .025f * r.Gauss()), -1, g.SkyU, q, true); return; } g.Left = Math.Max(1, g.W.Per); g.Rate = g.W.Per / MathF.Max(.1f, .6f * g.W.Cycle); g.Acc = 1; Spit(g, from, p, q);
     }
-    void Spit(Tube g, Vector3 from, AirRec.Plane p, GunPiece q) { var r = B.Rng(g.U.O + g.I, Use.Fire, 32); g.Acc += g.Rate * C.DT; for (; g.Acc >= 1 && g.Left > 0; g.Acc--, g.Left--) { var a = g.He != null && g.Left % 3 != 0 ? g.He.Ammo : g.W.Ammo; if (!Lead(a, from, p, g.Ea, g.Eb, MathF.Max(.004f, g.W.Sm), ref r, out var v, out float tof)) { g.Left = 0; return; } Fire(g.U, g.I, a, from + Vector3.Normalize(v) * 1.6f, v, a.Burst >= 0 ? MathF.Max(1.5f, tof * 1.6f) : 0, -1, g.SkyU, q, a.Dc >= 30); } }
+    void Spit(Tube g, Vector3 from, AirRec.Plane p, GunPiece q) { var r = B.Rng(g.U.O + g.I, Use.Fire, 32); g.Acc += g.Rate * C.DT; for (; g.Acc >= 1 && g.Left > 0; g.Acc--, g.Left--) { var a = g.He != null && g.Left % 3 != 0 ? g.He.Ammo : g.W.Ammo; if (!Lead(a, from, p, g.Ea, g.Eb, MathF.Max(.004f, g.W.Sm), ref r, out var v, out float tof)) { g.Left = 0; return; } Fire(g.U, g.I, a, from + Vector3.Normalize(v) * 1.6f, v, a.Burst >= 0 ? MathF.Max(1.5f, tof * 1.6f) : 0, g.Piece?.User.FlakMan ?? -1, g.SkyU, q, a.Dc >= GunCal); } }
     void Fire(Unit u, int gun, AmmoDef a, Vector3 p, Vector3 v, float fuse, int man, Unit tu, GunPiece q, bool big)
     {
-        B.Phys.Fire(new Shot { P = p, V = v, Ammo = (short)a.Id, Man = man, Un = u.Id, Tgt = tu?.Id ?? -1, Fac = u.Fac, Fuse = fuse, SkipVeh = -1, SkipBox = -1 }); B.Say(new Ev { T = big ? EvT.Gun : EvT.Shot, P = p, V = Vector3.Normalize(v), A = u.Id, B = man >= 0 ? man : big ? gun : -1 - gun, C = a.Id, F = a.DRef * 1000, Fac = u.Fac }); u.ShotT = B.T; if (q != null) q.T0 = B.T;
+        B.Phys.Fire(new Shot { P = p, V = v, Ammo = (short)a.Id, Man = man, Un = u.Id, Tgt = tu?.Id ?? -1, Fac = u.Fac, Fuse = fuse, SkipVeh = -1, SkipBox = -1 }); B.Say(new Ev { T = big ? EvT.Gun : EvT.Shot, P = p, V = Vector3.Normalize(v), A = u.Id, B = big ? gun : man, C = a.Id, F = a.DRef * 1000, Fac = u.Fac }); u.ShotT = B.T; if (man >= 0) B.M.ShotT[man] = B.T; if (q != null) q.T0 = B.T;
     }
 
     // ---------- 步兵、机枪组 ----------
@@ -103,7 +104,13 @@ public sealed class Flak : ISystem
     {
         if (!u.Here || u.State != UState.Ok || u.N < 1 || u.RideIn >= 0 || u.Cls is Cls.Veh or Cls.Air || u.Sup > 62 || !u.Will || u.K.Aag) return; bool mod = u.K.Modern; if (u.Tgt != null && u.TgtD < (u.K.Mg ? 250 : 170) && u.TgtD > 0 || u.Engaged > B.T - .3f && u.Speed > 1) return; var M = B.M; if (!mod && u.K.Range <= 0) return;
         var from = new Vector3(u.X, B.L.Y(u.X, u.Z) + 1.5f, u.Z); float reach = mod ? 520 : MathF.Min(130, u.K.Range * .6f); var p = _a.SkyTgt(u, from, 5, reach, mod ? 345 : 70, null, out var tu); if (p == null) return; float d = Vector3.Distance(p.Pos, from); if (!mod && p.Vel.Length() > 32) return; var r = B.Rng(u.Id, Use.Fire, 77);
-        if (u.K.Mg) { if (u.Speed > .5f || !r.P(.6f)) return; var f = B.Ph.GunOf(u.K); if (f?.Main == null) return; for (int i = u.O; i < u.O + u.N0; i++) if (M.Here(i)) { if (B.T < _next[i]) return; _next[i] = B.T + 1.3f; float s = Miss(p, from, .014f, .05f); _b.Add(new Burst { U = u, Tu = tu, Man = i, W = f.Main, P = p, Left = 9, Rate = 10, Acc = 1, Sig = .005f, Ea = s * r.Gauss(), Eb = s * r.Gauss() }); return; } return; }
+        if (u.Brain is SquadBrain { Piece: { Mg: true } a } team)
+        {
+            // 同一挺机枪共用一条弹带和一次点射的间隔。正在打地面、收架、装填或换射手时不能另开一梭。
+            int i = team.FlakMan; if (a.Ags || i < 0 || a.Rounds <= 0 || a.Bn > 0 || a.P.Tm > .2f || u.Speed > .5f || B.T < _next[i] || !r.P(.6f)) return;
+            _next[i] = B.T + 1.3f; float s = Miss(p, from, .014f, .05f);
+            _b.Add(new Burst { U = u, Tu = tu, Man = i, Piece = a, W = a.F.Main, P = p, Left = 9, Rate = 10, Acc = 1, Sig = .005f, Ea = s * r.Gauss(), Eb = s * r.Gauss() }); return;
+        }
         int n = 0; for (int i = u.O; i < u.O + u.N0 && n < 14; i++)
         {
             if (!M.Here(i) || M.Stun[i] > B.T || B.T < _next[i] || M.In[i] >= 0 || M.Arm[i] < 0 || M.Foe[i] >= 0 || M.Alive[i] != 1) continue; var w = B.Ph.Weapons[M.Arm[i]]; if (w.Ammo == null || w.Ammo.V0 < 35 || w.Ammo.Guide != Guide.None || w.Ammo.Kind == Contact2.Jet) continue; bool lmg = w.Auto && w.Range >= 350; if (mod) { if (w.Range < 150 || B.T - M.ShotT[i] < w.Cycle || d > (lmg ? 520 : 230) || !r.P(lmg ? .5f : .3f)) continue; } else if (!r.P(.10f)) continue;
@@ -114,7 +121,16 @@ public sealed class Flak : ISystem
     {
         var M = B.M; for (int k = _b.Count - 1; k >= 0; k--)
         {
-            var b = _b[k]; if (!b.P.On || !M.Here(b.Man) || M.Stun[b.Man] > B.T || b.Left <= 0) { _b.RemoveAt(k); continue; } b.Acc += b.Rate * C.DT; var r = B.Rng(b.Man, Use.Fire, 78); float y = M.Y[b.Man] + (M.Sta[b.Man] == Pose.Stand ? 1.5f : M.Sta[b.Man] == Pose.Crouch ? 1.1f : .6f); var from = new Vector3(M.X[b.Man], y, M.Z[b.Man]); while (b.Acc >= 1 && b.Left > 0) { b.Acc--; b.Left--; if (!Lead(b.W.Ammo, from, b.P, b.Ea, b.Eb, b.Sig, ref r, out var v, out _)) { b.Left = 0; break; } var n = Vector3.Normalize(v); if (b.U.Still > .4f) M.Dir[b.Man] = MathF.Atan2(n.X, n.Z); M.ShotT[b.Man] = B.T; Fire(b.U, 0, b.W.Ammo, from + n * .7f, v, 0, b.Man, b.Tu, null, false); }
+            var b = _b[k];
+            if (!b.P.On || b.Piece != null && (b.Piece.User?.FlakMan != b.Man || b.Piece.Bn > 0) || !M.Here(b.Man) || M.Stun[b.Man] > B.T || b.Left <= 0) { _b.RemoveAt(k); continue; }
+            b.Acc += b.Rate * C.DT; var r = B.Rng(b.Man, Use.Fire, 78); float y = M.Y[b.Man] + (M.Sta[b.Man] == Pose.Stand ? 1.5f : M.Sta[b.Man] == Pose.Crouch ? 1.1f : .6f); var from = new Vector3(M.X[b.Man], y, M.Z[b.Man]);
+            while (b.Acc >= 1 && b.Left > 0)
+            {
+                b.Acc--; b.Left--; if (!Lead(b.W.Ammo, from, b.P, b.Ea, b.Eb, b.Sig, ref r, out var v, out _)) { b.Left = 0; break; }
+                if (b.Piece != null && !b.Started) { b.Started = true; b.Piece.Rounds -= .5f; b.Piece.P.Tm = 1.3f; }
+                var n = Vector3.Normalize(v); if (b.U.Still > .4f) M.Dir[b.Man] = MathF.Atan2(n.X, n.Z);
+                Fire(b.U, 0, b.W.Ammo, from + n * .7f, v, 0, b.Man, b.Tu, b.Piece?.P, false);
+            }
             _b[k] = b;
         }
     }

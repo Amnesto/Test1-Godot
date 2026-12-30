@@ -25,6 +25,7 @@ public sealed partial class SquadBrain
     }
     Arty A; int _g0 = -1, _g1 = -1; float _packT;                                                // 炮手、副炮手（兵的编号）
     bool Armed => A != null && A.User == this; bool Mine => Armed && A.Own == this; public Arty Piece => A;
+    internal int FlakMan => Armed && !A.Broken && A.P.Set && !A.P.Moving && !A.P.Limbered && There(_g0) && M.Here(_g0) && M.Up[_g0] != 0 ? _g0 : -1;
     // 炮手各站哪儿：炮的坐标里 (左, 前) 米
     static readonly (float a, float b)[] SMg = [(0, -.75f), (-.72f, -.35f), (1.3f, -1.6f), (-1.6f, -1.7f), (.3f, -3.2f), (-1.2f, -3.6f)], SMo = [(-.75f, -.25f), (.78f, -.1f), (1.6f, -1.4f), (-1.7f, -1.5f), (.6f, -2.8f), (-1.1f, -3)], SGun = [(-.75f, -1.05f), (.85f, -1.15f), (1.1f, -2.6f), (-1.2f, -2.9f), (2, -3.9f), (-.1f, -4.4f)], SPush = [(.45f, -2.35f), (-.45f, -2.35f), (1.15f, -.35f), (-1.15f, -.35f), (1.75f, -1.5f), (-1.75f, -1.5f)];
 

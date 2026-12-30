@@ -16,7 +16,7 @@ public sealed partial class SquadBrain
         if (U.RideIn >= 0 || U.State is not (UState.Ok or UState.Rout)) return; float t = B.T; bool rout = U.State == UState.Rout; if (Armed && !rout) GunAct(); for (int j = 0; j < N0; j++)
         {
             int i = O + j; var s = S[j]; if (!Up(i)) { s.Bn = 0; s.Th = 0; continue; } if (M.Stunned(i, t)) continue; if (s.Th != 0) { if (s.ThW != null && t - s.ThT >= .62f) Toss(i, s); continue; } if (M.In[i] >= 0) Eyes(i, s); else s.Hf = -1; if (s.Th != 0 || rout && s.Hf < 0) continue; if (s.Pass == 0 && Blade(i, s)) continue;
-            if (s.Bn > 0 && B.Tick % Math.Max(1, s.G.Gap) == 0) Round(i, s); if (s.G == null) continue; if (s.G.Sky && M.Mag[i] > 0 && M.Tm[i] <= 0 && t > s.RgT) { Skyward(i, s); continue; }
+            if (s.Bn > 0 && B.Tick % Math.Max(1, s.G.Gap) == 0) Round(i, s); if (s.G == null || s.G.Sky) continue;
             if (s.Exp) { if (M.V[i] > .3f) { Striding(i, s); if (s.Gr > 0 && (U.Charge || K.Sto) && U.Will && (B.Tick + i * 7) % 40 == 0) Bombs(i, s); } else Shoot(i, s); }
             else if (M.V[i] < .1f && U.Will && M.Dk[i] < .4f && (M.St[i] is Do.Ready or Do.Aim) && s.Pass == 0 && s.Hf < 0) { if (s.Rg > 0 && s.G.T == Arms.Launcher && M.Dk[i] <= 0 && t > s.RgT && M.Sta[i] == Pose.Crouch && Lob(i, s)) continue; if (s.Gr > 0 && (B.Tick + i * 7) % 50 == 0) Bombs(i, s); }
         }
@@ -149,11 +149,24 @@ public sealed partial class SquadBrain
         float e = MathF.Sqrt(w.Sa * w.Sa + w.Sm * w.Sm) * k * (1 + U.Sup * .01f) / MathF.Max(.3f, Kp.PaK), h = M0.Hyp(v.X, v.Z), er = w.Er * .35f * k; if (w.Ammo.Guide == Guide.None) v = Off(v, e * r.Gauss(), e * r.Gauss() + er * r.Gauss() * MathF.Abs(v.Y) / MathF.Max(1, h)); M.St[i] = Do.Fire; M.T0[i] = B.T; M.ShotT[i] = U.ShotT = B.T;
         U.Out.Evs.Add(new Ev { T = EvT.Launch, P = p, V = v, A = U.Id, B = i, C = w.Ammo.Id, F = 1, Fac = U.Fac }); U.Out.Shots.Add(new Shot { P = p, V = v, Ammo = (short)w.Ammo.Id, Man = i, Un = U.Id, Fac = U.Fac, Tgt = tgt });
     }
-    // 肩扛防空导弹：每秒找一次看得见的飞机
-    void Skyward(int i, Sol s)
+    // 肩扛防空导弹：全组共用备弹，射手各自装填。由 Flak 在串行阶段每半秒问一次，锁住同一架才能发射。
+    AirRec.Plane _lock; float _lockT, _aaT; int _aaI = -1, _aaN = -1;
+    internal void Skyward(Aircraft air)
     {
-        s.RgT = B.T + 1; if (M.In[i] >= 0 || M.V[i] > .3f || U.Sup > 60 || !U.Will) return; var w = s.G.W; float r0 = MathF.Max(60, Db.MinRange(w)), bd = w.Range; Vector3 to = default; int id = -1; float y = B.Sight.EyeY(i); foreach (var u in B.Units) { if (u.Air == null || !B.Foe(U, u) || !u.Here || (u.SeenBy >> U.Fac & 1) == 0) continue; foreach (var q in u.Air.Planes) { if (q.Dead || q.Gone) continue; float d = MathF.Sqrt((q.X - M.X[i]) * (q.X - M.X[i]) + (q.Z - M.Z[i]) * (q.Z - M.Z[i]) + (q.Y - y) * (q.Y - y)) - (u.Id == U.Order.Target ? 300 : 0); if (d < bd && d > r0 - 300) { bd = d; to = new(q.X, q.Y, q.Z); id = u.Id; } } }
-        if (id < 0 || !L.LosY(M.X[i], M.Z[i], y, to.X, to.Z, to.Y)) return; var r = B.Rng(i, Use.Fire, 4); float a = MathF.Atan2(to.X - M.X[i], to.Z - M.Z[i]); Face2(i, a, 60); var p = Muzzle(i, a, .9f); Away(i, Vector3.Normalize(to - p) * w.Ammo.V0, p, w, id, 1, ref r); M.Mag[i]--; M.Tm[i] = w.Cycle * (.85f + .3f * r.F());
+        float t = B.T;
+        if (_aaN < 0) _aaN = J.I(K.Raw, "aan", 5);
+        if (_aaN == 0 || t < _aaT || !U.Here || U.State != UState.Ok || U.RideIn >= 0 || U.Sup > 58 || !U.Will) { _lock = null; return; }
+        bool Ready(int j) => j >= O && M.Here(j) && Up(j) && !M.Stunned(j, t) && M.Foe[j] < 0 && M.In[j] < 0 && M.V[j] < .6f && S[j - O].G?.Sky == true && M.Mag[j] > 0 && M.Tm[j] <= 0;
+        int i = _aaI;
+        if (!Ready(i)) { _lock = null; for (i = O; i < O + N0 && !Ready(i); i++) { } if (i == O + N0) return; }
+        var w = S[i - O].G.W; var m = Missiles.Of(B).DefOf(w.Ammo.Id); if (m == null) return;
+        var from = new Vector3(M.X[i], B.Sight.EyeY(i), M.Z[i]);
+        var q = air.SkyTgt(U, from, m.R0, m.R1, 420, _lock, out var e, m.Asp, m.G == "ir" ? .05f : .01f, true);
+        if (q == null) { _lock = null; return; }
+        var r = B.Rng(i, Use.Fire, 4); float a = MathF.Atan2(q.X - from.X, q.Z - from.Z); Face2(i, a, 60);
+        if (q != _lock) { _lock = q; _aaI = i; _lockT = t + 1.4f + 1.8f * r.F(); return; }
+        if (t < _lockT || !Missiles.Launch(B, U, i, m.Key, Muzzle(i, a, .9f), e.Id, q.I)) return;
+        _lock = null; _aaN--; _aaT = t + .35f * w.Cycle; M.SetPose(i, Pose.Stand, t); M.Set(i, Do.Fire, t); M.Mag[i]--; M.Tm[i] = w.Reload * r.R(.9f, 1.2f);
     }
     // 步兵贴身打战车：一次性火箭筒、“铁拳”、反坦克手雷、集束手榴弹
     void Tackle()

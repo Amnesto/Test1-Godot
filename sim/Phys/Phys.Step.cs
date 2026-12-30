@@ -114,7 +114,19 @@ public sealed partial class Phys
             }
             p = q; v = u; t = te; if (fz) { h.What = WFuse; h.T = t; h.P = p; f.P = p; f.V = v; return; }
         }
-        f.P = p; f.V = v; if (MathF.Abs(p.X) > 720 || MathF.Abs(p.Z) > 720 || p.Y < -80 || start - f.T0 > 90) { h.What = WGone; h.T = C.DT; }
+        f.P = p; f.V = v;
+        if (p.Y < -80 || start - f.T0 > 90 || (MathF.Abs(p.X) > 720 || MathF.Abs(p.Z) > 720) && !InboundBomb(f)) { h.What = WGone; h.T = C.DT; }
+    }
+    // 重轰炸机在场外就得松弹。只保留正飞回战场的航弹；两轴都越界时，要看较晚越过边线那一刻还能不能进来。
+    bool InboundBomb(in Flying f)
+    {
+        var p = f.P; var v = f.V;
+        if (f.State != 1 || MathF.Abs(p.X) > 2400 || MathF.Abs(p.Z) > 2400 || (uint)f.Un >= (uint)B.Units.Count || B.Units[f.Un].Air is not { } a) return false;
+        var fit = a.Ty.Fit; var m = Db.Ammo[f.Ammo];
+        if (m != fit.Bomb && m != fit.Bomb2 && m != fit.Napalm) return false;
+        static float Enter(float x, float v) => MathF.Abs(x) <= 720 ? 0 : x * v >= 0 ? float.PositiveInfinity : (MathF.Abs(x) - 720) / MathF.Abs(v);
+        float t = MathF.Max(Enter(p.X, v.X), Enter(p.Z, v.Z));
+        return t <= 90 && MathF.Abs(p.X + v.X * t) <= 720.001f && MathF.Abs(p.Z + v.Z * t) <= 720.001f;
     }
     // 实心弹在地上滚：每秒慢 4 米，烂泥里慢 14 米；慢过每秒 6 米就停
     bool Roll(ref Vector3 p, ref Vector3 v, float dt, float cal)

@@ -28,7 +28,7 @@ public sealed partial class VehBrain
     }
     void Spit(Vector3 pv, AirRec.Plane q, int g)
     {
-        var r = B.Rng(U.Id * 8 + g, Use.Fire, 42); _skAcc += _skRate * C.DT; for (; _skAcc >= 1 && _skLeft > 0; _skAcc--, _skLeft--) { var a = _aa[Rd.He] != null && _skLeft % 3 != 0 ? _aa[Rd.He].Ammo : _aa.Main.Ammo; if (!Up(a, pv, q, _skA, _skB, MathF.Max(.004f, _aa.Main.Sm), ref r, _skyU, g, a.Dc >= 30)) { _skLeft = 0; return; } } R.ShotT[g] = U.ShotT = B.T;
+        var r = B.Rng(U.Id * 8 + g, Use.Fire, 42); _skAcc += _skRate * C.DT; for (; _skAcc >= 1 && _skLeft > 0; _skAcc--, _skLeft--) { var a = _aa[Rd.He] != null && _skLeft % 3 != 0 ? _aa[Rd.He].Ammo : _aa.Main.Ammo; if (!Up(a, pv, q, _skA, _skB, MathF.Max(.004f, _aa.Main.Sm), ref r, _skyU, g, a.Dc >= Flak.GunCal)) { _skLeft = 0; return; } } R.ShotT[g] = U.ShotT = B.T;
     }
     bool Up(AmmoDef a, Vector3 pv, AirRec.Plane q, float ea, float eb, float sig, ref Rand r, Unit e, int g, bool big)
     {

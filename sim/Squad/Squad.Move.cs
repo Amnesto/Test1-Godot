@@ -89,6 +89,12 @@ public sealed partial class SquadBrain
         bool can = U.Will && (e != null && e.N > 0 && eD < w.Range || area) && (!kv || k.Fire) && !(inT && !kv), calm = !U.Danger && e == null && !area && !_rush; float q = s.Q;
         Pose low = kv ? Mode == 3 && k.Hide < Pose.Prone && !inT ? Pose.Prone : k.Hide : Mode == 3 ? Pose.Prone : Mode == 2 ? Pose.Crouch : Mode == 1 ? U.Pinned ? Pose.Prone : Pose.Stand : U.Low ? Pose.Prone : U.Sup > 5 || q > .6f ? Pose.Crouch : Pose.Stand;
         Pose high = kv ? k.Shoot : Mode == 3 ? Pose.Prone : Mode == 2 ? Pose.Crouch : Mode == 1 ? U.Pinned ? Pose.Prone : Pose.Stand : U.Low ? Pose.Prone : U.TgtD > 70 || q < .4f ? Pose.Crouch : Pose.Stand; if (_rush && !kv) low = high = q < .5f ? Pose.Crouch : Pose.Stand;
+        if (s.G.Sky)
+        {
+            // 防空弹不占反坦克弹的库存；装填计时由发射时启动，平静时也照常完成。
+            if (_aaN == 0) { Swap(i, s); return; }
+            if (M.Mag[i] == 0) { if (M.Tm[i] > 0) { Act(i, Do.Reload); return; } M.Mag[i] = 1; Act(i, Do.Ready); }
+        }
         if (calm)                                                                                // 没有敌情：站着，弹坑土坎后面的蹲几个；悄悄把弹匣换满
         {
             M.Up[i] = 0; Pos(i, Mode == 3 ? Pose.Prone : Mode == 2 ? Pose.Crouch : Mode == 1 || U.Still < 2 ? Pose.Stand : kv && q < (k.Hide == Pose.Prone ? .6f : .3f) ? Pose.Crouch : Pose.Stand); Act(i, Do.Idle); Face2(i, MathF.Atan2(s.Fx, s.Fz) + (q - .5f) * .5f, 2.5f); if (M.Mag[i] < w.MagN && M.Tm[i] < -2 && !Spent(s)) { M.Mag[i] = (short)w.MagN; M.Tm[i] = 0; } return;
