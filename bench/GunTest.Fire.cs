@@ -97,6 +97,30 @@ public static partial class GunTest
             Check(bursts >= 4 && shots > bursts * 10 && u.Ammo == 48 - bursts * .125f, $"蜂窝机枪分时连射 {bursts} 轮 {shots} 发，余弹 {u.Ammo:0.###}");
         }
         {
+            // 窄纵队让炮口无需大幅左右转动，单测点射和换弹的间隔。
+            var b = Range("qg_gat", 250, Form.Column, men: 6);
+            var u = b.Units[0];
+            var w = b.Ph.GunOf(u.K).Main;
+            var times = new List<float>();
+            int shots = 0;
+            RunFor(b, 60, () =>
+            {
+                shots += u.Out.Shots.Count;
+                if (u.Out.Evs.Any(e => e.T == EvT.Shot)) times.Add(b.T);
+            });
+            bool ok = times.Count > w.MagN;
+            for (int i = 1; i < times.Count; i++)
+            {
+                float expected = w.Cycle + (i % w.MagN == 0 ? w.Reload : 0);
+                float elapsed = times[i] - times[i - 1];
+                if (MathF.Abs(elapsed - expected) >= .11f) { Console.WriteLine($"格林炮第 {i+1} 轮间隔 {elapsed:0.00}，期望 {expected:0.00}"); ok = false; }
+            }
+            Check(ok && shots > (times.Count - 1) * w.Per && shots <= times.Count * w.Per &&
+                u.Ammo == 48 - times.Count * .5f, $"格林炮 60 秒 {times.Count} 轮 {shots} 发，每 {w.MagN} 轮换弹");
+            var side = b.Report().Sides[1];
+            Check(side.Lost > 0 && side.Causes[0] == side.Lost, $"格林炮的子弹仍归枪弹 {side.Causes[0]}/{side.Lost}");
+        }
+        {
             var b = VehTest.Mk("阿拉曼", 1, new Who("fr_art", 0, 450, 150, 0),
                 new Who("fr_line", 0, 450, 182, 0, 200, Form.Line), new Who("fr_line", 1, 450, 400, C.PI, 100, Form.Line));
             foreach (var u in b.Units.Skip(1)) u.Brain = new Stand(b, u);

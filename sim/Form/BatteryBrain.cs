@@ -9,7 +9,7 @@ public sealed partial class BatteryBrain : Brain, ISystem
 {
     sealed class Detail
     {
-        public int Hands, Gunner, Remaining, Target = -1, Captor = -1;
+        public int Hands, Gunner, Remaining, InMag, Target = -1, Captor = -1;
         public float Next;
         public Vector3 Point;
     }

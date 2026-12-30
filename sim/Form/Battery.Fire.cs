@@ -190,10 +190,17 @@ public sealed partial class BatteryBrain
         if (a.Remaining == 0)
         {
             g.T0 = B.T;
-            g.Tm = K.Reload * KP.ReloadK * r.R(.85f, 1.15f);
+            // 机枪的 Cycle 已含本轮点射。每门独立供弹，打完 MagN 轮才另外换弹。
+            if (Fit.Mg)
+            {
+                g.Tm = w.Cycle;
+                if (++a.InMag >= w.MagN) { a.InMag = 0; g.Tm += w.Reload * KP.ReloadK; }
+                a.Remaining = w.Per;
+                a.Next = B.T;
+            }
+            else g.Tm = K.Reload * KP.ReloadK * r.R(.85f, 1.15f);
             U.Ammo = MathF.Max(0, U.Ammo - (Fit.Mg ? .5f : 1) / _crew.Length);
             U.Spent = U.Ammo <= 0;
-            if (Fit.Mg) { a.Remaining = w.Per; a.Next = B.T; }
             U.Out.Evs.Add(new Ev { T = Fit.Mg ? EvT.Shot : EvT.Gun, A = U.Id, B = Fit.Mg ? a.Gunner : j,
                 C = ammo.Id, Fac = U.Fac, P = from, V = v, S = can ? "can" : null,
                 F = can ? B.Ph.Bursts[ammo.Burst].BallN : Fit.Mg ? w.Per : ammo.DRef,
