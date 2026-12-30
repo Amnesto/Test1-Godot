@@ -60,7 +60,7 @@ public static class Terminal
     {
         float e = t.E - Skin; if (e <= 0) { t.E = 0; t.V = 0; depth = 0; return 0; }
         if (t.Kind == Contact2.Jet) { depth = 9; float j = t.P * 25; Cut(ref t, t.E * .5f); return j + t.E; }                                              // 射流加上弹体
-        if (t.Kind <= Contact2.Edge || t.Kind == Contact2.Blunt && t.Ammo == null) { float d = MathF.Min(e, 400); depth = d > 25 ? .2f : .03f; Cut(ref t, e - d); return d; }
+        if (t.Kind <= Contact2.Edge || t.Kind == Contact2.Blunt && t.Ammo == null) { float d = MathF.Min(e, 400); depth = d / 150; Cut(ref t, e - d); return d; }   // 刃尖在肉里大约 150 牛的阻力：30 焦扎进 20 厘米，不到 6 焦只是皮外伤。PhysDb.Calc 的 Est 用同一条
         Cut(ref t, e); float v = t.V, L = Path[(int)z] * path, dep = Deposit(t.M, t.AFlesh, t.Dc, L, ref v, out depth); t.V = v; t.E = .5f * t.M * v * v; return dep;
     }
 

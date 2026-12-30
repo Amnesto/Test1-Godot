@@ -54,7 +54,7 @@ public sealed partial class Phys
         // 2 新弹丸出膛：按编队号，再按各系统登记的先后
         foreach (var u in B.Units) foreach (var o in u.Out.Shots) Spawn(o); foreach (var o in _late) Spawn(o); _late.Clear(); int ns = _shots.Count; for (int i = 0; i < ns; i++) Spawn(_shots[i]); foreach (var o in _balls) Spawn(o); _balls.Clear();
         // 3 飞
-        BuildBod(); int n = Live.Count; if (n > 0)
+        SyncGaps(); BuildBod(); int n = Live.Count; if (n > 0)
         {
             if (_hit.Length < n) { _hit = new Hit[_ax.Length]; _hh = new HullHit[_ax.Length]; }
             int nc = (n + CH - 1) / CH; if (B.Serial || nc < 2) for (int c = 0; c < nc; c++) _flyJob(c); else Parallel.For(0, nc, _flyJob);
@@ -62,10 +62,12 @@ public sealed partial class Phys
             while (_q.TryDequeue(out int i, out _)) if (Settle(i) && ++_ax[i].Hits < 60) { Fly(i, _hit[i].T); if (_hit[i].What != 0) _q.Enqueue(i, Key(i)); }
             Press();
         }
-        // 4 近战 → 爆炸 → 火。结算中途新登记的也在同一阶段里做完
-        foreach (var u in B.Units) foreach (var o in u.Out.Blows) Melee(o); foreach (var o in _lateW) Melee(o); _lateW.Clear(); for (int i = 0; i < _blows.Count; i++) Melee(_blows[i]); int nb = _blows.Count;
+        // 4 近战 → 爆炸 → 火。结算中途新登记的也在同一阶段里做完。同一刻出手的算同时：先看清谁还站着，再挨个结算，不然编队号小的总占便宜
+        foreach (var u in B.Units) foreach (var o in u.Out.Blows) Ready(o); foreach (var o in _lateW) Ready(o); foreach (var o in _blows) Ready(o); int na = _blows.Count;
+        foreach (var u in B.Units) foreach (var o in u.Out.Blows) Melee(o); foreach (var o in _lateW) Melee(o); _lateW.Clear(); for (int i = 0; i < _blows.Count; i++) { if (i >= na) Ready(_blows[i]); Melee(_blows[i]); } int nb = _blows.Count;
         foreach (var u in B.Units) foreach (var o in u.Out.Booms) Queue(o); foreach (var o in _lateB) Queue(o); _lateB.Clear(); int no = 0; Timed(); for (int i = 0; i < _bx.Count || no < _booms.Count; i++) { while (no < _booms.Count) Queue(_booms[no++]); if (i < _bx.Count) Burst(_bx[i]); }
         _bx.Clear(); foreach (var u in B.Units) foreach (var o in u.Out.Heats) AddHeat(o); foreach (var o in _lateH) AddHeat(o); _lateH.Clear(); int nh = _heats.Count; for (int i = 0; i < nh; i++) AddHeat(_heats[i]); Flames();
+        By(-1, -1, 255);                                                                                 // 以后自己烧塌的房子不算在最后开炮的人头上
         // Step() 接着会清空登记表，来不及做的留到下一刻
         for (int i = ns; i < _shots.Count; i++) _late.Add(_shots[i]); for (int i = no; i < _booms.Count; i++) _lateB.Add(_booms[i]); for (int i = nb; i < _blows.Count; i++) _lateW.Add(_blows[i]); for (int i = nh; i < _heats.Count; i++) _lateH.Add(_heats[i]);
     }
@@ -73,7 +75,7 @@ public sealed partial class Phys
 
     void Spawn(in Shot s, byte state = 1)
     {
-        if (s.Ammo < 0 || s.Ammo >= _am.Length) throw new ArgumentException($"没有这种弹药：{s.Ammo}"); ref readonly var m = ref _am[s.Ammo]; var own = s.Un >= 0 && s.Un < B.Units.Count ? B.Units[s.Un] : null; if (m.Can) { Spray(s, Db.Ammo[s.Ammo].Burst, true); return; }
+        if (s.Ammo < 0 || s.Ammo >= _am.Length) throw new ArgumentException($"没有这种弹药：{s.Ammo}"); if (!float.IsFinite(s.V.LengthSquared() + s.P.LengthSquared())) throw new ArgumentException($"弹丸的位置或速度不是数：{Db.Ammo[s.Ammo].Key} {s.P} {s.V}"); ref readonly var m = ref _am[s.Ammo]; var own = s.Un >= 0 && s.Un < B.Units.Count ? B.Units[s.Un] : null; if (m.Can) { Spray(s, Db.Ammo[s.Ammo].Burst, true); return; }
         int n = Live.Count; if (_ax.Length <= n) Array.Resize(ref _ax, n * 2); float sp = s.V.Length();
         // 0 是结构的默认值，分不清是“0 号”还是没填，所以自己的车、自己站的房子在这里查
         int sv = own != null && (own.Veh != null || own.Air != null) ? own.Id : own != null && own.RideIn >= 0 ? own.RideIn : s.SkipVeh > 0 ? s.SkipVeh : -1, sb = B.L.InBox(s.P.X, s.P.Z, .05f); if (sb >= 0 && s.P.Y > B.L.Boxes[sb].Y + B.L.Boxes[sb].H) sb = -1; if (sb < 0 && s.SkipBox > 0) sb = s.SkipBox;
@@ -115,6 +117,8 @@ public sealed partial class Phys
         {
             int skip = x.In >= 0 ? x.In : f.SkipBox; var up = f.State == 3 ? new Vector3(0, .5f, 0) : default;
             if (L.Ray(a + up, b + up, out var lh, skip, !m.Small)) { any = true; best = lh.T; h.What = (byte)lh.What; h.S = lh.T; h.P = lh.P - up; h.N = lh.N; h.Id = lh.Id; h.Depth = lh.Depth; if (f.State == 3 && lh.What == HitWhat.Ground) h.What = WRest; }
+            if (x.In >= 0 && L.Boxes[x.In].R < 0) x.In = -1;                                                          // 房子已经塌了
+            if (L.D.Forts.Length > 0 && L.RayFort(a, b, out var fh) && fh.T < best && !Loop(fh, x.O, (uint)f.Id, m.Cal)) { any = true; best = fh.T; h.What = WBox; h.S = best; h.P = fh.P; h.N = Vector3.Dot(d, fh.N) > 0 ? -fh.N : fh.N; h.Id = fh.Id; h.Depth = fh.Depth; }
             if (x.In >= 0 && Leave(L.Boxes[x.In], a, d, out float te, out var nn) && te < best) { any = true; best = te; h.What = WOut; h.S = te; h.P = a + d * te; h.N = nn; h.Id = x.In; h.Depth = 0; }
             int ob = ObRay(a, d, x.O, (uint)f.Id, ref best, out var on); if (ob >= 0) { any = true; h.What = WObst; h.S = best; h.P = a + d * best; h.N = on; h.Id = ob; }
             if (m.Small && f.State != 3) { float mx = a.X + d.X * .5f, mz = a.Z + d.Z * .5f; int c = L.At(mx, mz); if (c is 1 or 14 && lo < L.Bare(mx, mz) + 10) { float s = -MathF.Log(1 - B.Rng(f.Id, Use.Cover, x.Cnt++).F()) / ((c == 1 ? .013f : .004f) * MathF.Max(.01f, d.Length())); if (s < best) { any = true; best = s; h.What = WTrunk; h.S = s; h.P = a + d * s; h.N = -Vector3.Normalize(d); h.Id = -1; h.Depth = .15f + .35f * Dice(f.Id, 0, B.Tick); } } }

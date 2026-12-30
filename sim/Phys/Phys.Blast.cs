@@ -5,7 +5,7 @@ using System.Numerics;
 namespace Era.Sim;
 
 // 爆炸（冲击波、破片、弹坑、压制）和火（喷火、燃油、着火的人）。见 docs/spec/physics.md 第 8、11 节
-// Boom 事件：P 地点，A=弹种（−1 不是弹丸，比如殉爆、手榴弹）B=BurstDef 号 C=0 地面 1 空中 2 屋里 3 水里 4 埋在土里，F=当量千克，G=弹坑半径（0 没有坑）
+// 撒钢珠的（榴霰弹、定向雷）已经报过 Airburst，装药不到 0.3 千克就不再报 Boom，免得画两遍、响两声。Boom 事件：P 地点，A=弹种（−1 不是弹丸，比如殉爆、手榴弹）B=BurstDef 号 C=0 地面 1 空中 2 屋里 3 水里 4 埋在土里，F=当量千克，G=弹坑半径（0 没有坑）
 public sealed partial class Phys
 {
     struct Bx { public Vector3 P, V; public short Burst, Ammo; public int Man, Un, In; public byte Fac, Mode; public float Due, Depth; }
@@ -31,10 +31,10 @@ public sealed partial class Phys
             float top = mt switch { Mount.Horse => 2.4f, Mount.Elephant => 3.2f, Mount.Chariot => 2.2f, _ => flat ? .35f : low ? 1.05f : 1.72f }, y = M.Y[i], dy = Math.Clamp(P.Y, y + .1f, y + top) - P.Y, dist = MathF.Max(.3f, MathF.Sqrt(rh * rh + dy * dy)); if (dist < _ud[un]) { if (_ud[un] > 1e8f) _ul.Add(un); _ud[un] = dist; }
             float area = mt switch { Mount.Horse => 1.3f, Mount.Elephant => 5, Mount.Chariot => 3, _ => flat ? air ? .20f : .12f : low ? .35f : .55f }, fr = 1, fp = 1;
             if (inside != M.In[i] >= 0 || inside && M.In[i] != b.In) { fr = .08f; fp = .15f; }                                                                // 隔着外墙，只有门窗漏一点
-            else if (inside && !hall && M.Rm[i] != room) { bool lvl = MathF.Abs(y - (P.Y - h * 0) + .9f) < 1.9f; fr = (lvl ? .25f : .08f) * (w > 1 ? 2 : 1); fp = (lvl ? .35f : .15f) * (w > 1 ? 1.5f : 1); }   // 隔壁、楼上楼下
+            else if (inside && !hall && M.Rm[i] != room) { bool lvl = MathF.Abs(y - P.Y + .9f) < 1.9f; fr = (lvl ? .25f : .08f) * (w > 1 ? 2 : 1); fp = (lvl ? .35f : .15f) * (w > 1 ? 1.5f : 1); }   // 隔壁、楼上楼下
             float dp = Terminal.Kpa(wg, dist) * fp * (flat ? .7f : 1) * (inside && fp == 1 ? 1.6f : 1) * (mt == Mount.Elephant ? .4f : mt != Mount.Foot ? .8f : 1), mu = rf > 0 && dist < rf ? frag * area * fr / (4 * C.PI * dist * dist) : 0;
             float sh = 1; if (mu > 0 && !inside && h < 2.5f && rh > .5f) sh = Shade(dx, dz, rh, mt == Mount.Foot ? .24f : .6f, flat ? .25f : low ? .5f : .8f); mu *= sh; if (mu < .003f && dp < 24) continue;
-            bool part0 = false; if (!inside && M.In[i] < 0 && rh > .9f) { var q = new Vector3(M.X[i], y + top * .8f, M.Z[i]); if (Block(eye, q, b.Un)) { mu = 0; dp *= .35f; } else { q.Y = y + top * .3f; if (Block(eye, q, b.Un)) { mu *= .45f; part0 = true; } } if (mt == Mount.Foot) mu *= Cov[L.At(M.X[i], M.Z[i]) & 15]; }
+            bool part0 = false; if (!inside && M.In[i] < 0 && rh > .9f) { var q = new Vector3(M.X[i], y + top * .8f, M.Z[i]); if (Block(eye, q)) { mu = 0; dp *= .35f; } else { q.Y = y + top * .3f; if (Block(eye, q)) { mu *= .45f; part0 = true; } } if (mt == Mount.Foot) mu *= Cov[L.At(M.X[i], M.Z[i]) & 15]; }
             if (mu < .003f && dp < 24) continue; var o = Outcome.None; var z = Zone.Thorax; var by = Cause.Blast; float x = r.F(), dead = Terminal.Ramp(dp, 250, 600), dis = MathF.Max(dead, Terminal.Ramp(dp, 120, 350)); if (x < dead) o = Outcome.Dead; else if (x < dis) o = Outcome.Disabled; else if (x < dis + Terminal.Ramp(dp, 25, 70)) o = Outcome.Stunned;
             if (mt is Mount.Elephant or Mount.Chariot) { if (dis > 0) { var q = new Wound { O = Outcome.Disabled, P = MathF.Max(dis, .1f) }; Harm(i, PBeast, q, Cause.Blast, b.Man, b.Un, b.Fac, fx, fz, z, 1, ref r); } }
             if (o < Outcome.Disabled && mu > 0)
@@ -52,10 +52,10 @@ public sealed partial class Phys
         }
         foreach (int u in _ul) { float q = _ud[u]; _ud[u] = 1e9f; float v = sup * (1 - q / (1.9f * R)); if (v > .2f) B.Units[u].Brain.OnPress(v, w > .02f || d.BallN > 60, P.X, P.Z, b.Un); }
         if (w > 0) foreach (var k in B.Hulls) k.Blast(P, w, d.NFrag, b.Un, b.Fac, ref r); float crater = 0;
-        if (w > .02f) Wreck(P, w, inside, b.In); if (w > .3f) ObBlast(P, w);
+        By(b.Man, b.Un, b.Fac); if (w > .02f) Wreck(P, w, inside, b.In); if (w > .3f) ObBlast(P, w); if (d.BallN > 0 && b.Ammo < 0) Spray(new Shot { P = P, V = b.V, Ammo = -1, Man = b.Man, Un = b.Un, Fac = b.Fac, SkipVeh = -1, SkipBox = -1 }, b.Burst, false);  // 不是弹丸带来的（地雷）也要把钢珠撒出去
         if (!inside && w >= .3f && b.Mode != 3 && h < 1.2f * cb) { int c = L.At(P.X, P.Z); if (c is not (3 or 4 or 7)) { crater = 1.35f * MathF.Pow(w, .25f) * (b.Mode == 4 ? 1.2f : 1) * (1 - .5f * M0.Clamp01(h / (1.2f * cb))); Dig(P.X, P.Z, crater, .36f * crater + .12f); } }
         if (d.Fire > 0) { Ignite(P, MathF.Min(1, d.Fire)); if (d.Fire > 1) AddHeat(new HeatSrc { P = P, R = MathF.Sqrt(d.Fire), Kw = 60, Dur = 10, Un = b.Un, Fac = b.Fac }); }        // Fire：0..1 是点着房子的本事；大于 1 表示带油，地上烧 10 秒，半径是它的平方根
-        if (d.BallN <= 0 || d.W >= .02f) B.Say(new Ev { T = EvT.Boom, P = P, V = b.V, A = b.Ammo, B = b.Burst, C = b.Mode, F = d.W, G = crater, Fac = b.Fac });
+        if (d.BallN <= 0 || d.W >= .3f) B.Say(new Ev { T = EvT.Boom, P = P, V = b.V, A = b.Ammo, B = b.Burst, C = b.Mode, F = d.W, G = crater, Fac = b.Fac });
     }
     int _bseq;
     // 前面的人替后面的人挡破片：四周分 72 个方向，每个方向记还剩几成。返回这个人那边现在剩几成，然后把他自己挡掉的扣掉
@@ -64,7 +64,7 @@ public sealed partial class Phys
         float a = MathF.Atan2(dx, dz) * (SEC / C.TAU), e = MathF.Min(SEC / 2f - 1, MathF.Atan(half / r) * (SEC / C.TAU)), sum = 0, wt = 0; int i0 = (int)MathF.Floor(a - e), i1 = (int)MathF.Floor(a + e);
         for (int i = i0; i <= i1; i++) { float c = MathF.Min(a + e, i + 1) - MathF.Max(a - e, i); ref float s = ref _sec[((i % SEC) + SEC) % SEC]; sum += s * c; wt += c; s *= 1 - c * dense; } return wt > 0 ? sum / wt : 1;
     }
-    bool Block(Vector3 a, Vector3 b, int skip) { if (B.L.Ray(a, b, out var h) && h.T < .97f) return true; float best = .97f; return ObRay(a, b - a, new Vector3(1e6f, 0, 1e6f), 1, ref best, out _) is >= 0 and var k && _obs[k].Id != FenceK; }
+    bool Block(Vector3 a, Vector3 b) { if (B.L.Ray(a, b, out var h) && h.T < .97f || B.L.RayFort(a, b, out h) && h.T < .97f && h.Depth > .05f) return true; float best = .97f; return ObRay(a, b - a, new Vector3(1e6f, 0, 1e6f), 0, ref best, out _) >= 0; }
 
     // ---- 火 ----
     struct Fl0 { public HeatSrc H; public float End, Rate; public int In, N; } readonly List<Fl0> _fl = []; float[] _burnT; readonly List<int> _burn = [];
@@ -84,7 +84,7 @@ public sealed partial class Phys
             foreach (int i in B.Grid.Around(m.X, m.Z, rr))
             {
                 if (!M.Here(i)) continue; var p = new Vector3(M.X[i], M.Y[i] + 1, M.Z[i]); float q; if (h.Len > 0) { float t = Math.Clamp(Vector3.Dot(p - h.P, h.Dir), 0, h.Len), w = .4f + (h.R - .4f) * t / h.Len; q = (p - h.P - h.Dir * t).Length() / w; if (t < .5f) continue; } else { if (MathF.Abs(p.Y - 1 - h.P.Y) > 2.5f) continue; q = M0.Hyp(p.X - h.P.X, p.Z - h.P.Z) / h.R; }
-                if (q > 1.5f || M.In[i] != f.In && M.In[i] >= 0 | f.In >= 0) continue; Bake(i, f.Rate * (q < 1 ? 1 : .16f) * C.DT, h.Un, h.Fac, h.P); if (q < 1) { if (_burnT[i] <= B.T) _burn.Add(i); _burnT[i] = B.T + 4; }   // 出了火，衣服还要烧 4 秒
+                if (q > 1.5f || M.In[i] != f.In && M.In[i] >= 0 | f.In >= 0) continue; Bake(i, f.Rate * (q < 1 ? 1 : .16f) * C.DT, h.Un, h.Fac, h.P); if (q < 1) { if (_burnT[i] == 0) _burn.Add(i); _burnT[i] = B.T + 4; }   // 出了火，衣服还要烧 4 秒
             }
             if (f.N % 5 == 0) { var r = new Rand(B.Seed, B.Tick, s, Use.Burn, 9); var e = h.P + h.Dir * h.Len; foreach (var q in B.Hulls) q.Burn(e, h.R, h.Kw, MathF.Min(.25f, MathF.Max(C.DT, h.Dur)), h.Un, h.Fac, ref r); } f.N++; if (f.End > B.T + 1e-4f) _fl[k++] = f;
         }

@@ -43,22 +43,25 @@ public sealed partial class Phys
         if (slow || m.Solid && (r.P(p) || hot && sp < 80))                                                               // 实心弹弹跳、手榴弹蹦两下滚开
         {
             float cl = vt.Length(); var o = slow ? vt * .5f + vn * .28f : vt * .62f + vn * .32f + h.N * (.022f * cl); Say(EvT.Ricochet, i, h.P, o, 1, 0); f.V = o; f.P = h.P + h.N * .03f; x.Bounce++; float up = Vector3.Dot(o, h.N);
-            if (up < .9f || x.Bounce > 6) { if (o.Length() < 6 || slow && x.Bounce > 2) { f.V = default; f.State = 4; if (!hot) f.Fuse = 0; return false; } f.State = 3; f.P = new Vector3(h.P.X, B.L.Y(h.P.X, h.P.Z) + m.Cal * .5f, h.P.Z); } else f.State = 2; return true;
+            if (m.Boom && m.Fuze == 2 && !hot) { f.Fuse = B.T - C.DT + h.T + .1f - f.T0; hot = true; } if (up < .9f || x.Bounce > 6) { if (o.Length() < 6 || slow && x.Bounce > 2) { f.V = default; f.State = 4; if (!hot) f.Fuse = 0; return false; } f.State = 3; f.P = new Vector3(h.P.X, B.L.Y(h.P.X, h.P.Z) + m.Cal * .5f, h.P.Z); } else f.State = 2; return true;
         }
         if (!m.Solid && a.M < .25f && r.P(p) && sp > 60) { f.V = vt * .5f + vn * .5f; f.P = h.P + h.N * .03f; f.State = 2; Tumble(i, .06f, 3, ref r); if (Vector3.Dot(f.V, h.N) < .5f) f.V += h.N * (.5f - Vector3.Dot(f.V, h.N)); Say(EvT.Ricochet, i, h.P, f.V, water ? 2 : 1, 0); return true; }
-        Say(EvT.Impact, i, h.P, v, water ? 2 : 1, 0); if (hot) { f.V = default; f.State = 4; } else Stop(i); return false;
+        Say(EvT.Impact, i, h.P, v, water ? 2 : 1, 0); if (hot) { f.V = default; f.State = 4; } else if (m.Boom && m.Fuze == 2) Detonate(i, h.P + h.N * .05f, water ? (byte)3 : (byte)0, .1f); else Stop(i); return false; // 延期引信的弹停在地面上也要炸
     }
 
-    // 房屋、城墙、碉堡、木栅的盒子
+    float Fill(AmmoDef a) => a.Burst >= 0 && a.Burst < Db.Bursts.Length ? Db.Bursts[a.Burst].W : 0;
+    // 房屋、城墙、碉堡、木栅的盒子；Id 是负数的是院子的围墙（−1−院子号）。
+    // h.N 朝着弹丸来的那一边；Smack 要的 N 一律朝外，所以从屋里往外撞时反过来
     bool Wall(int i)
     {
-        ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; ref readonly var m = ref _am[f.Ammo]; var a = Db.Ammo[f.Ammo]; float fill = a.Burst >= 0 && a.Burst < Db.Bursts.Length ? Db.Bursts[a.Burst].W : 0, sp = f.V.Length(); var v0 = f.V; var p = h.P; var v = f.V; var r = B.Rng(f.Id, Use.House, x.Cnt++); bool exit = h.What == WOut; int box = h.Id;
+        ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; ref readonly var m = ref _am[f.Ammo]; var a = Db.Ammo[f.Ammo]; float sp = f.V.Length(); var v0 = f.V; var p = h.P; var v = f.V; var r = B.Rng(f.Id, Use.House, x.Cnt++); bool exit = h.What == WOut; int box = h.Id;
         if (sp < 12 && a.M > .15f) { f.V = v - 1.3f * Vector3.Dot(v, h.N) * h.N; f.V *= .4f; f.P = h.P + h.N * .05f; return true; }                       // 手榴弹碰墙弹回来
-        var lh = new LandHit { What = HitWhat.Box, T = h.S, P = h.P, N = h.N, Id = box, Depth = h.Depth }; bool stop = Smack(lh, ref p, ref v, a.M, a.Kind == Contact2.Rod ? a.Dc : m.Cal, fill, a.Shape != DragShape.Sphere, out bool inside);
+        var lh = new LandHit { What = HitWhat.Box, T = h.S, P = h.P, N = exit ? -h.N : h.N, Id = box, Depth = h.Depth }; By(f.Man, f.Un, f.Fac); bool stop = Smack(lh, ref p, ref v, a.M, a.Kind == Contact2.Rod ? a.Dc : m.Cal, Fill(a), a.Shape != DragShape.Sphere, out bool inside);
+        if (box < 0 && stop && !m.Boom) { var w = _yard[-1 - box]; float th = h.Depth / MathF.Max(.35f, MathF.Abs(Vector3.Dot(v0, h.N)) / sp), k = Terminal.Pass(a.M, a.Kind == Contact2.Rod ? a.Dc : m.Cal, sp, w.A, w.B, th); if (k * sp > 25) { stop = inside = false; v = v0 * k; p = h.P + v0 / sp * (th + .02f); } }   // 房屋模块只管围墙坏多少；穿不穿得过去在这里算
         if (a.Kind == Contact2.Jet) { stop = true; }
         Say(EvT.Impact, i, h.P, v0, 3, stop ? 0 : 1); if (m.Boom == false && a.Burst >= 0 && Db.Bursts[a.Burst].Fire > 0) Ignite(h.P, Db.Bursts[a.Burst].Fire);
-        if (stop) { if (m.Boom && m.Fuze is 1 or 2 or 4) Detonate(i, h.P + h.N * .15f, exit ? (byte)2 : (byte)0, m.Fuze == 2 ? .1f : 0); else if (f.Fuse > 0) { f.V = default; f.P = h.P + h.N * .1f; f.State = 4; } else Stop(i); return false; }
-        float vv = MathF.Max(.1f, v.Length()); f.P = p; f.V = v; x.In = inside && !exit ? box : -1; f.SkipBox = box; if (vv < 25 && a.M < 1) { Stop(i); return false; }
+        if (stop) { if ((p - h.P).LengthSquared() < .01f) p = h.P + h.N * .15f; if (m.Boom && m.Fuze is 1 or 2 or 4) Detonate(i, p, inside ? (byte)2 : (byte)0, m.Fuze == 2 ? .1f : 0); else if (f.Fuse > 0) { f.V = default; f.P = p; f.State = 4; x.In = inside ? box : -1; } else Stop(i); return false; } // 炮弹钻进屋里才炸的，p 已经在屋里了
+        float vv = MathF.Max(.1f, v.Length()); f.P = p; f.V = v; x.In = inside ? box : -1; f.SkipBox = box; if (vv < 25 && a.M < 1) { if (m.Boom && m.Fuze is 1 or 2 or 4) Detonate(i, p, inside ? (byte)2 : (byte)0, 0); else Stop(i); return false; }
         if (vv < sp * .98f) { if (m.Small) Tumble(i, .09f, 3, ref r); if (m.Boom && m.Fuze is 1 or 2) { float go = r.R(1.2f, 2.8f) / vv, now = B.T - C.DT + h.T; f.Fuse = now + go - f.T0; } }                      // 引信在墙上碰响，钻进去一两米才炸
         return true;
     }
@@ -68,10 +71,13 @@ public sealed partial class Phys
     {
         ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; ref readonly var m = ref _am[f.Ammo]; var a = Db.Ammo[f.Ammo]; var v = f.V; float sp = v.Length(); var r = B.Rng(f.Id, Use.Cover, 500 + x.Cnt++); int kind = h.What; (float a, float b, float t) mt = kind == WTrunk ? (Terminal.Wood.a, Terminal.Wood.b, h.Depth) : kind == WObst ? ObMat[_obs[h.Id].Id] : (Terminal.Stone.a, Terminal.Stone.b, 1.5f);
         if (sp < 12 && a.M > .15f && !a.Sticks) { f.V = (v - 1.3f * Vector3.Dot(v, h.N) * h.N) * .4f; f.P = h.P + h.N * .05f; return true; }
-        if (m.Boom && m.Fuze is 1 or 4 && !(kind == WObst && _obs[h.Id].Id == FenceK)) { Say(EvT.Impact, i, h.P, v, kind, 0); Detonate(i, h.P + h.N * .1f, kind == WTrunk ? (byte)1 : (byte)0, 0); return false; }
-        float k = Terminal.Pass(a.M, a.Kind == Contact2.Rod ? a.Dc : m.Cal, sp, mt.a, mt.b, mt.t); if (a.Sticks && k < .8f) k = 0; Say(EvT.Impact, i, h.P, v, kind, k > 0 ? 1 : 0);
-        if (k * sp < 25) { if (f.Fuse > 0) { f.V = default; f.State = 4; f.P = h.P + h.N * .1f; f.P.Y = B.L.Y(f.P.X, f.P.Z); } else Stop(i); return false; }
-        f.V = v * k; f.P = h.P + v / sp * (mt.t + .02f); if (m.Small) Tumble(i, .09f, 3, ref r); return true;
+        bool stop, fence = kind == WObst && _obs[h.Id].Id == FenceK; var q = h.P; var u = v; float cal = a.Kind == Contact2.Rod ? a.Dc : m.Cal;
+        if (kind == WTrunk && h.Id >= 0) { By(f.Man, f.Un, f.Fac); stop = Smack(new LandHit { What = HitWhat.Trunk, T = h.S, P = h.P, N = h.N, Id = h.Id, Depth = h.Depth }, ref q, ref u, a.M, cal, Fill(a), a.Shape != DragShape.Sphere, out _); }   // 真树干：打断一多半就倒，归房屋模块
+        else { float k = Terminal.Pass(a.M, cal, sp, mt.a, mt.b, mt.t); if (a.Sticks && k < .8f) k = 0; stop = k * sp < 25; u = v * k; q = h.P + v / sp * (mt.t + .02f); }
+        bool boom = m.Boom && (m.Fuze is 1 or 4 && (stop || !fence) || m.Fuze == 2 && stop); Say(EvT.Impact, i, h.P, v, kind, stop || boom ? 0 : 1);                             // 栅栏的薄板碰不响引信
+        if (boom) { Detonate(i, h.P + h.N * .1f, kind == WTrunk ? (byte)1 : (byte)0, m.Fuze == 2 ? .1f : 0); return false; }
+        if (stop) { if (f.Fuse > 0) { f.V = default; f.State = 4; f.P = h.P + h.N * .1f; f.P.Y = B.L.Y(f.P.X, f.P.Z); } else Stop(i); return false; }
+        f.V = u; f.P = q; if (m.Small) Tumble(i, .09f, 3, ref r); if (m.Boom && m.Fuze == 2 && !fence && f.Fuse <= 0) f.Fuse = B.T - C.DT + h.T + r.R(1.2f, 2.8f) / MathF.Max(25, u.Length()) - f.T0; return true;
     }
 
     bool Hull(int i)
@@ -87,15 +93,15 @@ public sealed partial class Phys
     void Fused(int i) { ref var f = ref Fl[i]; ref var x = ref _ax[i]; float g = f.P.Y - B.L.Y(f.P.X, f.P.Z); Detonate(i, f.P, x.In >= 0 || g < 6 && HouseAt(f.P, 0) >= 0 ? (byte)2 : g > 1 ? (byte)1 : (byte)0, 0); }
     void Detonate(int i, Vector3 p, byte mode, float delay)
     {
-        ref var f = ref Fl[i]; var a = Db.Ammo[f.Ammo]; f.State = 4; f.Fuse = 0; f.P = p; if (a.Burst < 0 || a.Burst >= Db.Bursts.Length) return; var b = Db.Bursts[a.Burst];
+        ref var f = ref Fl[i]; var a = Db.Ammo[f.Ammo]; f.State = 4; f.Fuse = 0; f.P = p; if (a.Burst < 0 || a.Burst >= Db.Bursts.Length) return; var b = Db.Bursts[a.Burst]; int room = mode == 2 ? HouseAt(p) : -1; if (mode == 2 && room < 0) mode = p.Y - B.L.Y(p.X, p.Z) > 1.5f ? (byte)1 : (byte)0;   // 连排房屋的盒子比房子大，盒子里不一定是屋里
         if (b.BallN > 0) Spray(new Shot { P = p, V = f.V, Ammo = f.Ammo, Man = f.Man, Un = f.Un, Tgt = f.Tgt, Fac = f.Fac, SkipVeh = -1, SkipBox = -1 }, a.Burst, false);
-        if (b.W > 0 || b.NFrag > 0) Queue(new Bx { P = p, V = f.V, Burst = a.Burst, Ammo = f.Ammo, Man = f.Man, Un = f.Un, Fac = f.Fac, In = mode == 2 ? HouseAt(p) : -1, Mode = mode, Due = delay > 0 ? B.T + delay : 0 });
+        if (b.W > 0 || b.NFrag > 0) Queue(new Bx { P = p, V = f.V, Burst = a.Burst, Ammo = f.Ammo, Man = f.Man, Un = f.Un, Fac = f.Fac, In = room, Mode = mode, Due = delay > 0 ? B.T + delay : 0 });
     }
     // 霰弹出膛散开（正态，Cone 是每个方向的标准差）；榴霰弹在空中把子弹往前推出去（锥内均匀，Cone 是半角），比弹体再快 60 米每秒
     void Spray(in Shot s, short burst, bool muzzle)
     {
         var b = Db.Bursts[burst]; int k = _ballOf[burst], n = (int)(b.BallN + .5f); float sp = s.V.Length(); var d = sp > 1 ? s.V / sp : Vector3.UnitY; if (!muzzle) { sp += 60; B.Say(new Ev { T = EvT.Airburst, P = s.P, V = s.V, A = s.Un, C = s.Ammo, F = b.W, G = n, Fac = s.Fac }); }
-        for (int q = 0; q < n; q++) { var r = new Rand(B.Seed, B.Tick, _id * 7 + s.Un, Use.Frag, q); float x, y; if (muzzle) { x = b.Cone * r.Gauss(); y = b.Cone * r.Gauss(); } else { float u = b.Cone * MathF.Sqrt(r.F()), g = r.F() * C.TAU; x = u * MathF.Cos(g); y = u * MathF.Sin(g); } var o = s; o.V = Turn(d, x, y) * (sp * r.R(.97f, 1.03f)); o.Ammo = (short)k; o.Fuse = 0; if (muzzle) Spawn(o); else _balls.Add(o); }
+        for (int q = 0; q < n; q++) { var r = new Rand(B.Seed, B.Tick, _id + _balls.Count - q, Use.Frag, q); float x, y; if (muzzle) { x = b.Cone * r.Gauss(); y = b.Cone * r.Gauss(); } else { float u = b.Cone * MathF.Sqrt(r.F()), g = r.F() * C.TAU; x = u * MathF.Cos(g); y = u * MathF.Sin(g); } var o = s; o.V = Turn(d, x, y) * (sp * r.R(.97f, 1.03f)); o.Ammo = (short)k; o.Fuse = 0; if (muzzle) Spawn(o); else _balls.Add(o); }
     }
 
     static Cause CauseOf(AmmoDef a) => a.Sticks || a.Kind == Contact2.Blunt && a.M < .3f ? Cause.Arrow : a.Kind == Contact2.Fragment ? Cause.Frag : a.M >= .2f || a.Kind is Contact2.Rod or Contact2.Jet ? Cause.Ball : Cause.Bullet;
@@ -109,16 +115,16 @@ public sealed partial class Phys
         if (h.Shield && body.Shield is { } sd)
         {
             bool through = t.Kind is Contact2.Rod or Contact2.Jet; float mm = t.Kind switch { Contact2.Edge => sd.E, Contact2.Ball or Contact2.Blunt or Contact2.Fragment => sd.B, _ => sd.P }, need = through ? 0 : Terminal.EReq(t.Q, t.Dc, mm, Terminal.Mild, h.Cos2, Terminal.Nx(t.Kind)) * (1 + .08f * r.Gauss()); bool pass = t.E > need && !(mm * .001f > t.TBreak * t.Dc); B.Say(new Ev { T = EvT.HitShield, P = h.P, V = v, A = M.Un[j], B = j, C = f.Ammo, F = t.E, G = pass ? 1 : 0, Fac = f.Fac });
-            if (a.Sticks) { M.Shield[j] *= a.M > .5f ? .9f : .9655f; if (M.Shield[j] < .735f) M.Shield[j] = 0; } else if (a.M > .3f) M.Shield[j] = 0;                    // 盾上扎了三根重标枪或者九支箭就只好扔掉；实心弹直接打碎
-            if (!pass) { if (t.E * .05f > 15 && r.P(.25f * MathF.Min(1, t.E / 2000))) B.Hurt(j, Outcome.Stunned, CauseOf(a), f.Man, f.Un, f.Fac, x.O.X, x.O.Z, Zone.Arms); Stop(i); return false; }
+            if (a.Sticks) { if (a.M > .3f) { M.Shield[j] *= a.M > .5f ? .9f : .9655f; if (M.Shield[j] < .735f) M.Shield[j] = 0; } else if (M.Shield[j] > .8f) M.Shield[j] = MathF.Max(.8f, M.Shield[j] * .9655f); } else if (a.M > .3f) M.Shield[j] = 0; // 扎了三根重标枪或者九根轻标枪只好扔掉；箭轻，只是碍手，最多打八折；实心弹直接打碎
+            if (!pass) { if (m.Boom && m.Fuze == 1) { Detonate(i, h.P, 1, 0); return false; } if (t.E * .05f > 15 && r.P(.25f * MathF.Min(1, t.E / 2000))) B.Hurt(j, Outcome.Stunned, CauseOf(a), f.Man, f.Un, f.Fac, x.O.X, x.O.Z, Zone.Arms); Stop(i); return false; }
             float e = t.E - need; t.V *= MathF.Sqrt(e / t.E); t.E = e; if (part == 255) { f.V = v * (t.V / sp); if (a.Sticks) { Stop(i); return false; } if (m.Small) Tumble(i, .03f, 1.5f, ref r); return t.V > 25; }
         }
         if (part == PCar) { float k = Terminal.Pass(a.M, m.Cal, t.V, Terminal.Wood.a, Terminal.Wood.b, .03f); if (k <= 0) { Stop(i); return false; } t.V *= k; t.E *= k * k; if (a.M > .3f) { M.Hp[j] -= MathF.Min(1, t.E / 80000); if (M.Hp[j] <= .001f) B.Hurt(j, Outcome.Disabled, Cause.Ball, f.Man, f.Un, f.Fac, x.O.X, x.O.Z); } f.V = v * (t.V / sp); return true; }
         bool beast = part is PBeast or PNeck or PLeg; float kg = M.Mnt[j] == Mount.Elephant ? 4000 : 500, scale = beast ? Terminal.Scale(kg, M.Mnt[j] == Mount.Elephant) : M.Wounds[j] > 0 && !big ? .6f : 1, path = beast && M.Mnt[j] != Mount.Elephant ? 1.8f : 1; if (beast && M.Mnt[j] == Mount.Elephant) scale *= Muscle(part, ref r);
         var w = Terminal.Body(ref t, beast ? body.Beast : body.Man, h.Z, h.Rear, h.Cos, scale, path, ref r); if (a.Kind == Contact2.Jet && beast) w.P = MathF.Max(w.P, .92f);        // 射流在牲口身上开一条贯穿的洞
         B.Say(new Ev { T = EvT.HitMan, P = h.P, V = v, A = M.Un[j], B = j, C = f.Ammo, F = w.Dep, G = (int)h.Z, Fac = f.Fac }); Harm(j, part, w, CauseOf(a), f.Man, f.Un, f.Fac, x.O.X, x.O.Z, h.Z, Math.Clamp(a.M * (v0 - t.V) / 80, 0, 7), ref r);
-        if (m.Boom && m.Fuze == 1 && r.P(big ? 1 : beast ? .3f : a.Kind == Contact2.Jet ? .5f : .05f)) { Detonate(i, h.P, 1, 0); return false; }                                    // 碰炸引信打在一个人身上多半不响
-        if (t.E < (a.Sticks ? 120 : 8) || t.V < (a.Sticks ? 15 : 25)) { if (f.Fuse > 0) { f.V = default; f.State = 4; f.P.Y = B.L.Y(f.P.X, f.P.Z); } else { f.V = v; Stop(i); } return false; }
+        if (m.Boom && m.Fuze == 1 && r.P(big || Db.Bursts[a.Burst].Fire > 1 ? 1 : beast ? .3f : a.Kind == Contact2.Jet ? .5f : .05f)) { Detonate(i, h.P, 1, 0); return false; }                                    // 碰炸引信打在一个人身上多半不响；喷火器的油沾上就烧
+        if (t.E < (a.Sticks ? 120 : 8) || t.V < (a.Sticks ? 15 : 25)) { if (m.Boom && m.Fuze == 1) Detonate(i, h.P, 1, 0); else if (f.Fuse > 0) { f.V = default; f.State = 4; f.P.Y = B.L.Y(f.P.X, f.P.Z); } else { f.V = v; Stop(i); } return false; }   // 枪榴弹这类慢的，停在人身上就响
         f.V = v * (t.V / sp); if (m.Small) Tumble(i, .05f, 3, ref r); return true;
     }
 

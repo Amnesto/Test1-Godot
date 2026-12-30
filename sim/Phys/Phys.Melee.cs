@@ -9,13 +9,14 @@ namespace Era.Sim;
 // 这里只管身体上的事：够不够得着、长枪近身没用、侧后挡不住、倒地、居高临下、盾、部位、护甲、冲速、疲劳
 public sealed partial class Phys
 {
+    int[] _rdy = []; void Ready(in Blow b) { if (b.Man >= 0 && B.M.Here(b.Man) && !B.M.Stunned(b.Man, B.T)) _rdy[b.Man] = B.Tick; }            // 这一刻开始结算时还能出手
     float[] _l0 = [];                                                                                 // 每种兵器“打实”的基准机会：让它对没有护甲的人每次出手平均放倒 .15 人，和网页版一样；护甲的差别由物理决定
-    void InitMelee() { _l0 = new float[Db.Melees.Length]; for (int i = 0; i < _l0.Length; i++) _l0[i] = Math.Clamp(.15f / MathF.Max(.01f, Terminal.Mean(Terminal.Blow(Db.Melees[i], 0, .08f, 1), null, Terminal.OnFoot)), .15f, .95f); }
+    void InitMelee() { _rdy = new int[B.M.N]; Array.Fill(_rdy, -1); _l0 = new float[Db.Melees.Length]; for (int i = 0; i < _l0.Length; i++) _l0[i] = Math.Clamp(.15f / MathF.Max(.01f, Terminal.Mean(Terminal.Blow(Db.Melees[i], 0, .08f, 1), null, Terminal.OnFoot)), .15f, .95f); }
     public float LandChance(int mel) => _l0[mel];
 
     void Melee(in Blow b)
     {
-        var M = B.M; int i = b.Man, j = b.Foe; if (i < 0 || !M.Here(i) || M.Stunned(i, B.T) || b.Mel < 0 || b.Mel >= Db.Melees.Length) return; var m = Db.Melees[b.Mel]; var u = B.Units[M.Un[i]]; var r = B.Rng(i, Use.Melee); float str = 1 - .4f * M0.Clamp01(u.Fat); bool braced = m.ReachMin > 0 && M.V[i] < .8f;
+        var M = B.M; int i = b.Man, j = b.Foe; if (i < 0 || _rdy[i] != B.Tick || b.Mel < 0 || b.Mel >= Db.Melees.Length) return; var m = Db.Melees[b.Mel]; var u = B.Units[M.Un[i]]; var r = B.Rng(i, Use.Melee); float str = 1 - .4f * M0.Clamp01(u.Fat); bool braced = m.ReachMin > 0 && M.V[i] < .8f;
         if (j < 0) { Chop(b, m, u, str, ref r); return; } if (!M.Here(j)) return;
         float dx = M.X[j] - M.X[i], dz = M.Z[j] - M.Z[i], d = MathF.Max(.05f, M0.Hyp(dx, dz)), rad = M.Mnt[j] switch { Mount.Horse => .45f, Mount.Elephant => 1.7f, Mount.Chariot => 1.6f, _ => 0 }, dy = M.Y[i] - M.Y[j]; if (d - rad > m.Reach + .8f || MathF.Abs(dy) > 2.6f) return;
         float side = M0.Wrap(MathF.Atan2(-dx, -dz) - M.Dir[j]), rel = MathF.Abs(side); bool down = M.Stunned(j, B.T), rear = rel > 1.9f; float sit = 1;                                                        // side：从挨打的人看，对手在哪一边（正是左）
