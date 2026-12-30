@@ -37,7 +37,7 @@ public static class BattleTrace
             foreach (var e in doc.RootElement.EnumerateArray())
                 if (J.S(e, "id") == a[0] && J.I(e, "seed") == seed)
                 {
-                    var b = new Battle(Calib.SetupOf(e, (uint)seed * 1013 + 7)) { Serial = true };
+                    var b = new Battle(Calib.SetupOf(e, Calib.BattleSeed(seed))) { Serial = true };
                     JsonElement web = default;
                     if (compare)
                     {
