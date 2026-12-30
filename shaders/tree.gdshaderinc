@@ -61,7 +61,7 @@ void fragment() {
 #else
 	al = max(mix(vec3(dot(al, vec3(.3, .6, .1))), al, 1.18), 0.) * .78; // 大叶片少了互相遮挡，压暗一点才和近处接得上
 #endif
-	FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = N; ROUGHNESS = .8; SPECULAR = .0; vA = COLOR.r; vH = m.z; IRRADIANCE = vec4(g_amb(mat3(INV_VIEW_MATRIX) * N) * .55 + g_amb(w0) * .45, 1.); AO = min(1., .30 + 1.02 * COLOR.r);
+	FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = N; ROUGHNESS = .8; SPECULAR = .0; vA = COLOR.r; vH = m.z; IRRADIANCE = vec4(g_amb(mat3(INV_VIEW_MATRIX) * N) * .55 + g_amb(w0) * .45, 1.); AO = min(1., .44 + .88 * COLOR.r);
 	ALPHA = clamp((t.a - .46) / max(fwidth(t.a), .02) + .5, 0., 1.); ALPHA_SCISSOR_THRESHOLD = .04; // 边缘锐化到一个像素宽再交给多重采样，远处才不会变稀
 }
 #else
@@ -102,7 +102,7 @@ if (vI.z != 0.) a -= abs(vI.z) * (.15 + 1.1 * textureLod(g_noise, vW.xz * .13 + 
 	vec4 n4 = im(imn, z0, f0, dx, dy) * vB.x + im(imn, z1, f1, dx, dy) * vB.y + im(imn, z2, f2, dx, dy) * vB.z; float ia = 1. / max(c.a, .02); vec3 al = c.rgb * ia; al *= al; n4 *= ia; vec3 n = n4.xyz * 2. - 1.; float ao = min(length(n), 1.);
 	vec3 N = normalize(vec3(vR.x * n.x - vR.y * n.z, n.y, vR.y * n.x + vR.x * n.z) + 1e-4); al = max(mix(vec3(dot(al, vec3(.3, .6, .1))), al, 1.25), 0.) * tint * (.56 + .24 * fract(vI.x * 7.13)); al = powder(al, vW, N.y, .6); al = mix(al, vec3(.020, .017, .014), smoothstep(0., .8, vI.z)); al *= 1. - .22 * g_wet;
 	vec3 p = vW + vL * (clamp(n4.a, 0., 1.) * 2. - 1.) * vR.z; LIGHT_VERTEX = (VIEW_MATRIX * vec4(p + g_sun.xyz * vR.z * .22, 1.)).xyz;
-	FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = mat3(VIEW_MATRIX) * N; ROUGHNESS = .8; SPECULAR = 0.; vA = ao * .92; vH = .75; IRRADIANCE = vec4(g_amb(N), 1.); AO = min(1., .30 + .94 * ao);
+	FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = mat3(VIEW_MATRIX) * N; ROUGHNESS = .8; SPECULAR = 0.; vA = ao * .92; vH = .75; IRRADIANCE = vec4(g_amb(N), 1.); AO = min(1., .42 + .84 * ao);
 	ALPHA = clamp((a - .42) / max(fwidth(a), .02) + .5, 0., 1.); ALPHA_SCISSOR_THRESHOLD = .04;
 #endif
 }
