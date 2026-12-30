@@ -51,7 +51,7 @@ public sealed partial class Nav
         }
         // 出发点离得远（在屋里、墙根）：先走到能走的地方
         var from = new Vector2(x0, z0); if (M0.Hyp(ax - x0, az - z0) > 1.5f && (Wall(x0, z0, P[0].X, P[0].Y) || Wet(x0, z0, P[0].X, P[0].Y))) { R.Add(new(ax, az, 99, null, 0)); from = new(ax, az); }
-        if (R.Count == 0) { var f = from; if (Lane(k, ref f.X, ref f.Y) && Vector2.Distance(f, from) > 1.2f) { R.Add(new(f.X, f.Y, 99, null, 0)); from = f; } } foreach (var e0 in P) { var p = e0; Lane(k, ref p.X, ref p.Y); Through(k, R, from, p); R.Add(new(p.X, p.Y, 99, null, 0)); from = p; }
+        if (R.Count == 0) { var f = from; if (Lane(k, ref f.X, ref f.Y) && Vector2.Distance(f, from) > 1.2f) { R.Add(new(f.X, f.Y, 99, null, 0)); from = f; } } NavPass via = null; for (int i = 0; i < P.Count; i++) { var p = P[i]; var g = i < P.Count - 1 ? Within(k, p.X, p.Y) : null; Lane(k, ref p.X, ref p.Y); Through(k, R, from, p, via, g); if (g == null) R.Add(new(p.X, p.Y, 99, null, 0)); from = p; via = g; } // 折点正好在桥上、门洞里的不写出来，换成入口和出口
         Mend(k, R, x0, z0, clr, hw, T);
         // 去掉离得太近的折点；最后一点尽量落在点的地方
         for (int i = R.Count - 2; i >= 0; i--) if (R[i].G == null && (i > 0 ? M0.Hyp(R[i].X - R[i - 1].X, R[i].Z - R[i - 1].Z) < 3 : M0.Hyp(R[i].X - x0, R[i].Z - z0) < 1) && C[Idx(R[i].X, R[i].Z)] < Inf && !Blocked(k, i > 0 ? R[i - 1].X : x0, i > 0 ? R[i - 1].Z : z0, R[i + 1].X, R[i + 1].Z)) R.RemoveAt(i);
@@ -115,20 +115,22 @@ public sealed partial class Nav
         while (a < n - 1) { int b = a + 1; float g = T.A[Q[a]].G; for (int s = Math.Min(n - 1, a + 48); s > a + 1; s -= s - a > 20 ? 3 : 1) if (Seg(C, clr, hw, T, X(a), Z(a), X(s), Z(s)) <= (T.A[Q[s]].G - g) * 1.03f + .6f) { b = s; break; } P.Add(new(X(b), Z(b))); a = b; }
     }
     static float Reach(string k) => k switch { "桥" => 4.5f, "坝" => 2.5f, _ => 3.5f };
+    // (x,z) 在哪个窄处卡人的那一段里
+    NavPass Within(int k, float x, float z) { foreach (var p in Passes) { if (!p.Open || p.W < Need[k] || p.K == "渡口" || p.K == "坝" && k <= (int)NavC.Skirm) continue; float u = p.Along(x, z); if (u > p.Lo && u < p.Hi && MathF.Abs(p.Side(x, z)) <= p.W / 2 + Reach(p.K)) return p; } return null; }
     // 折点落在桥边、门框里：挪到能走的那一条里
     bool Lane(int k, ref float x, ref float z)
     {
         bool m = false; foreach (var p in Passes) { if (!p.Open || p.W < Need[k] || p.K == "渡口" || p.K == "坝" && k <= (int)NavC.Skirm) continue; float u = p.Along(x, z), h; if (u <= p.Lo || u >= p.Hi) continue; float v = p.Side(x, z); if (MathF.Abs(v) > p.W / 2 + Reach(p.K) || MathF.Abs(v) <= (h = MathF.Max(0, p.W / 2 - .7f))) continue; float d = Math.Clamp(v, -h, h) - v; x += p.Nz * d; z -= p.Nx * d; m = true; } return m;
     }
-    // 过桥、过门、过渡口：对准中线，加上入口和出口两个点。起点或终点就在桥上的，只加一个
-    void Through(int k, List<NavWay> R, Vector2 a, Vector2 b)
+    // 过桥、过门、过渡口：对准中线，加上入口和出口两个点。起点或终点就在桥上的，只加一个。ga、gb：a、b 是落在这个窄处里的折点，一定要加
+    void Through(int k, List<NavWay> R, Vector2 a, Vector2 b, NavPass ga, NavPass gb)
     {
         Span<int> id = stackalloc int[16]; Span<float> at = stackalloc float[16], sd = stackalloc float[16]; int n = 0;
         foreach (var p in Passes)
         {
             if (!p.Open || p.W < Need[k] || p.K == "坝" && k <= (int)NavC.Skirm) continue; float ua = p.Along(a.X, a.Y), ub = p.Along(b.X, b.Y); if (ua == ub || MathF.Min(ua, ub) >= p.Hi || MathF.Max(ua, ub) <= p.Lo) continue; bool ia = ua > p.Lo && ua < p.Hi, ib = ub > p.Lo && ub < p.Hi; if (ia && ib) continue;
             float va = p.Side(a.X, a.Y), vb = p.Side(b.X, b.Y), v = ia ? va : ib ? vb : va + (vb - va) * ua / (ua - ub); if (!ia && !ib && p.K == "桥") { float v0 = va + (vb - va) * (ua - p.Lo) / (ua - ub), v1 = va + (vb - va) * (ua - p.Hi) / (ua - ub); v = v0 * v1 <= 0 ? 0 : MathF.Abs(v0) < MathF.Abs(v1) ? v0 : v1; } if (MathF.Abs(v) > p.W / 2 + (p.K == "渡口" ? 1 : Reach(p.K)) || n == 16 || p.K == "渡口" && (ia || ib)) continue;
-            if (ia || ib) { float e = ub > ua == ia ? p.Hi : p.Lo, o = va + (vb - va) * (ua - e) / (ua - ub); if (MathF.Abs(o) < p.W / 2 - .6f) continue; }          // 斜着走也没出桥面
+            if ((ia || ib) && p != ga && p != gb) { float e = ub > ua == ia ? p.Hi : p.Lo, o = va + (vb - va) * (ua - e) / (ua - ub); if (MathF.Abs(o) < p.W / 2 - .6f) continue; }          // 斜着走也没出桥面
             float t = Math.Clamp(ua / (ua - ub), 0, 1); int i = n++; while (i > 0 && at[i - 1] > t) { at[i] = at[i - 1]; id[i] = id[i - 1]; sd[i] = sd[i - 1]; i--; } at[i] = t; id[i] = p.Id; sd[i] = v;
         }
         for (int i = 0; i < n; i++)

@@ -27,7 +27,7 @@ public static class NavTest
             if (v) foreach (var s in Bad.Skip(bad0).Take(12)) Console.WriteLine("    " + s);
         }
         per.Sort(); sub.Sort(); if (per.Count > 0) Console.WriteLine($"路线用时（微秒，单线程）：中位 {per[per.Count / 2]:f0}，九成 {per[per.Count * 9 / 10]:f0}，最长 {per[^1]:f0}。比最优多走：平均 {(sub.Average() - 1) * 100:f1}%，九成 {(sub[sub.Count * 9 / 10] - 1) * 100:f1}%，最多 {(sub[^1] - 1) * 100:f1}%");
-        Typical(); Same(ms); Many(); Trenches(); Flee();
+        Typical(); Column(); Same(ms); Many(); Trenches(); Flee();
         foreach (var s in Bad.Take(25)) Console.WriteLine("  ✗ " + s); Console.WriteLine(Bad.Count == 0 ? "寻路：全部通过" : $"寻路：{Bad.Count} 处不对"); return Bad.Count == 0 ? 0 : 1;
     }
     static void Check(bool ok, string s) { if (!ok) Bad.Add(s); }
@@ -80,6 +80,12 @@ public static class NavTest
             var n = new Nav(new LandState(LandData.Load(Skirmish.Map(f).Path))); var r = new Random(3); var sw = new Stopwatch(); double t = 0, tw = 0; int cnt = 0; for (int q = 0; q < 400 && cnt < 120; q++) { var a = Spot(n, NavC.Foot, r); var b = Spot(n, NavC.Foot, r); float d = M0.Hyp(a.x - b.x, a.z - b.z); if (d < 520 || d > 680) continue; cnt++; sw.Restart(); n.Path(NavC.Foot, a.x, a.z, b.x, b.z); t += sw.Elapsed.TotalMilliseconds; if (cnt == 1) n.Route(NavC.Foot, a.x, a.z, b.x, b.z, 30); sw.Restart(); n.Route(NavC.Foot, a.x, a.z, b.x, b.z, 30); tw += sw.Elapsed.TotalMilliseconds; }
             Console.WriteLine($"  {f} 600 米左右的步兵路线 {cnt} 条：单人 {t / cnt:f3} 毫秒，半宽 30 米的编队 {tw / cnt:f3} 毫秒"); Check(t / cnt < .8, $"{f} 600 米路线平均 {t / cnt:f2} 毫秒，太慢");
         }
+    }
+    // 编队过桥：路线告诉他在哪儿收成纵队、能并排走几路、在哪儿展开；房子塌了以后头一次问路要多久
+    static void Column()
+    {
+        foreach (var f in new[] { "m116", "m046" }) { var n = new Nav(new LandState(LandData.Load(Skirmish.Map(f).Path))); foreach (var p in n.Passes.Where(p => p.K is "桥" or "门").Take(1)) { float d = p.L + 70, x0 = p.X - p.Nx * d + p.Nz * 25, z0 = p.Z - p.Nz * d - p.Nx * 25, x1 = p.X + p.Nx * d, z1 = p.Z + p.Nz * d; var w = n.Route(NavC.Foot, x0, z0, x1, z1, 40); Console.WriteLine($"  {f} 横宽 80 米的营从 {x0:f0},{z0:f0} 去 {x1:f0},{z1:f0}，过{p.K}宽 {p.W:f1} 米（步兵 {p.Files(.78f)} 路、骑兵 {p.Files(1.55f)} 路）：{string.Join(" → ", w.Select(q => $"{q.X:f0},{q.Z:f0}{(q.End == 1 ? "[收拢]" : q.End == 2 ? "[展开]" : "")}宽{q.W:f0}"))}"); Check(w.Any(q => q.End == 1 && q.G == p) && w.Any(q => q.End == 2 && q.G == p) && w.First(q => q.End == 2).W <= p.W, f + " 编队过窄处没有收拢展开"); } }
+        var L = new LandState(LandData.Load(Skirmish.Map("m084").Path)); var m = new Nav(L); m.Route(NavC.Foot, -300, 0, 300, 0, 20); int c = 0; double a = 0, b = 0; var sw = new Stopwatch(); foreach (var h in L.D.Houses.Where(h => h.Rooms != null).Take(30)) { L.Hurt(h.I).Razed = true; m.Touch(h.X, h.Z, h.R + 2); sw.Restart(); m.Open(NavC.Foot, 0, 0); a += sw.Elapsed.TotalMilliseconds; sw.Restart(); m.Width(NavC.Foot, 0, 0); b += sw.Elapsed.TotalMilliseconds; c++; } Console.WriteLine($"  柏林塌一座房子以后头一次问路：重标连通 {a / c:f2} 毫秒，重算宽度 {b / c:f2} 毫秒"); Check((a + b) / c < 12, "重算连通和宽度太慢");
     }
     // 破坏以后只重算一圈，要和整张图重算一样
     static void Same(string[] ms)
