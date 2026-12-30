@@ -92,7 +92,7 @@ public sealed partial class FxPart
             float n = MathF.Min(rate * k * _g, 40); for (; n > R(); n--)
             {
                 if (_budget < 1) break; int i = U.O + _r.I(U.N0); if (B.Alive[i] == 0 || B.St[i] == Do.Off || B.Mnt[i] == Mount.Riding || B.V[i] < .7f) continue; _budget--; var p = s.Man(i); float a = s.ManDir(i), v = B.V[i]; byte at = s.Ground.At(p.X, p.Z); var w = new Vector3(MathF.Sin(a), 0, MathF.Cos(a)); if (at is 3 or 4 or 5) { Wade(p, w * v, cav ? 1.5f : .7f); continue; } if (at == 13 && R() < .8f) { Wade(p, w * v, .5f); continue; }
-                float z = cav ? 1.5f * big : .85f * big; Smoke.Add(p.X + C() * .5f, p.Y + .15f, p.Z + C() * .5f, w.X * v * .22f + C(), .30f + R() * .3f, w.Z * v * .22f + C(), 2.2f + R() * 2.6f, .22f * z, z * (.9f + .5f * R()), Puffs.Dust, (.08f + .24f * dry) * (at == 6 ? 1.25f : 1), t);
+                float z = cav ? 2.1f * big : .85f * big; Smoke.Add(p.X + C() * .5f, p.Y + .15f, p.Z + C() * .5f, w.X * v * .22f + C(), .30f + R() * .3f, w.Z * v * .22f + C(), 2.2f + R() * 2.6f, .22f * z, z * (.9f + .5f * R()), Puffs.Dust, (.08f + .24f * dry) * (at == 6 ? 1.25f : 1) * (cav ? .62f : 1), t);
                 if (cav && d < 130 && R() < .35f) for (int j = 0; j < 2; j++) Smoke.Add(p.X + C() * .4f, p.Y + .1f, p.Z + C() * .4f, C() * 2 - w.X, 1.2f + R() * 2, C() * 2 - w.Z, .5f + R() * .3f, .03f, .07f, Puffs.Clod, .9f, t);
             }
         }

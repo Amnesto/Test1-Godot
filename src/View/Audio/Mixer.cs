@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.Intrinsics;
 using System.Threading;
 using Godot;
 
@@ -17,6 +18,7 @@ public sealed class Mixer
 {
     public const int SR = 44100, BL = 512; const int NV = 512, NL = 72, Slots = NV + NL; public const int Cap = 96, CapPri = 128;       // 同时出声的上限：普通、要紧的
     struct V { public Wave C; public double P; public float Rate, RateT, G, GT, Pan, PanT, Lp, LpT, Wet, WetT, b0, b1, a1, a2, z1, z2, Lvl, Fade, F0; public int Delay, Gen; public byte St; public Bus Bus; public bool Pri; public long Key; }   // St 0 空 1 等着 2 在响 3 正在收
+    const int W8 = 8, NP = 11; readonly float[] _xb = new float[BL * W8], _acc = new float[BL * W8 * 3], _par = new float[NP * W8]; readonly int[] _lane = new int[W8]; readonly bool[] _done = new bool[W8]; int _nl;   // 八个声音一批：采样按道交错放，三路和（左、右、混响）最后才横着加起来
     readonly V[] _v = new V[Slots]; readonly float[] _l = new float[BL], _r = new float[BL], _w = new float[BL]; readonly Lock _lk = new(); Cue[] _pend = new Cue[1024], _in = new Cue[1024]; int _np, _ni, _gen, _live; readonly Verb _rv = new(); readonly Glue _gl = new();
     public readonly float[] Vol = [1, .85f, .8f, 1]; public float Pre = .8f;                                                            // 各路音量；总音量在压缩之前
     // 统计：正在响、被挤掉、一块算多久（毫秒，平滑）、最高电平、超过 0 分贝的采样数
@@ -71,25 +73,50 @@ public sealed class Mixer
     // 算一块。L、R 各 BL 个采样
     public void Block(float[] L, float[] R)
     {
-        long t0 = Stopwatch.GetTimestamp(); Take(); Array.Clear(_l); Array.Clear(_r); Array.Clear(_w); int live = 0;
+        long t0 = Stopwatch.GetTimestamp(); Take(); Array.Clear(_acc); int live = 0;
         for (int i = 0; i < Slots; i++)
         {
             ref var v = ref _v[i]; if (v.St == 0) continue; int a = 0; if (v.St == 1) { if (v.Delay >= BL) { v.Delay -= BL; continue; } if (!Room(i)) { v.St = 0; continue; } a = v.Delay; v.Delay = 0; v.St = 2; v.Lvl = v.G; Coef(ref v); Started++; _live++; }
             live++; float g0 = v.G, g1 = g0; if (v.Key != 0) { float k = 1 - MathF.Exp(-BL / (SR * .13f)); g1 = v.St == 3 ? g0 : g0 + (v.GT - g0) * k; v.Pan += (v.PanT - v.Pan) * k; v.Wet += (v.WetT - v.Wet) * k; v.Rate += (v.RateT - v.Rate) * k * .7f; if (MathF.Abs(v.LpT - v.Lp) > v.Lp * .02f) { v.Lp += (v.LpT - v.Lp) * k; Coef(ref v); } }
-            if (v.St == 3) { if (v.F0 == 0) v.F0 = g0 + 1e-6f; g1 = MathF.Max(0, g0 - v.F0 * BL / SR / v.Fade); } float b = Vol[(int)v.Bus], ang = (v.Pan + 1) * MathF.PI / 4, cl = MathF.Cos(ang) * b, cr = MathF.Sin(ang) * b, cw = v.Wet * b; bool end = Mix(ref v, a, g0, g1, cl, cr, cw); v.G = g1; if (end || v.St == 3 && g1 <= 0 || v.Key == 0 && v.Lvl < 5e-5f) { v.St = 0; v.C = null; }
+            if (v.St == 3) { if (v.F0 == 0) v.F0 = g0 + 1e-6f; g1 = MathF.Max(0, g0 - v.F0 * BL / SR / v.Fade); } float b = Vol[(int)v.Bus], ang = (v.Pan + 1) * MathF.PI / 4, cl = MathF.Cos(ang) * b, cr = MathF.Sin(ang) * b, cw = v.Wet * b; v.G = g1; Put(i, a, g0, g1, cl, cr, cw);
         }
-        _live = live; _rv.Run(_w, _l, _r, .5f); _gl.Run(_l, _r, L, R, Pre); for (int i = 0; i < BL; i++) { float p = MathF.Max(MathF.Abs(L[i]), MathF.Abs(R[i])); if (p > Peak) Peak = p; if (p >= 1) Clipped++; }
+        if (_nl > 0) Batch(); Sum(); _live = live; _rv.Run(_w, _l, _r, .5f); _gl.Run(_l, _r, L, R, Pre); for (int i = 0; i < BL; i++) { float p = MathF.Max(MathF.Abs(L[i]), MathF.Abs(R[i])); if (p > Peak) Peak = p; if (p >= 1) Clipped++; }
         Ms += ((float)Stopwatch.GetElapsedTime(t0).TotalMilliseconds - Ms) * .03f;
     }
-    unsafe bool Mix(ref V v, int a, float g0, float g1, float cl, float cr, float cw)
+    // 取一个声音这一块的采样放进自己那一道；位置用 32.32 定点，先算好能连着取几个，里头就不用判断边界
+    unsafe void Put(int slot, int a, float g0, float g1, float cl, float cr, float cw)
     {
-        var d = v.C.D; int len = d.Length; double p = v.P, rate = v.Rate * v.C.Sr / SR; float b0 = v.b0 / 32768, b1 = v.b1 / 32768, a1 = v.a1, a2 = v.a2, z1 = v.z1, z2 = v.z2, g = g0, dg = (g1 - g0) / BL, pk = 0; bool lp = v.C.Loop && v.Key != 0, end = false;
-        fixed (short* s = d) fixed (float* l = _l, r = _r, w = _w) for (int i = a; i < BL; i++)
+        ref var v = ref _v[slot]; int n = _nl++, i = 0; _lane[n] = slot; var d = v.C.D; int len = d.Length; ulong inc = (ulong)Math.Max(1, (double)v.Rate * v.C.Sr / SR * 4294967296.0), ph = (ulong)(v.P * 4294967296.0), top = (ulong)(len - 1) << 32; bool lp = v.C.Loop && v.Key != 0, end = false;
+        fixed (short* s = d) fixed (float* xb = _xb)
         {
-            int k = (int)p; if (k >= len - 1) { if (!lp) { end = true; break; } if (k >= len) { p -= len; k = (int)p; } } int k1 = k + 1 < len ? k + 1 : 0; float fr = (float)(p - k), x = s[k] + (s[k1] - s[k]) * fr + 1e-12f, y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b0 * x - a2 * y; float q = y * g; g += dg; if (q > pk) pk = q; else if (-q > pk) pk = -q; l[i] += q * cl; r[i] += q * cr; w[i] += q * cw; p += rate;
+            float* x = xb + n; for (; i < a; i++, x += W8) *x = 0;
+            while (i < BL)
+            {
+                if (ph < top) { int m = (int)Math.Min((ulong)(BL - i), (top - ph + inc - 1) / inc); i += m; for (; m > 0; m--, x += W8, ph += inc) { short* q = s + (ph >> 32); int s0 = q[0]; *x = s0 + (q[1] - s0) * ((int)((uint)ph >> 1) * 4.656612873e-10f); } continue; }
+                if (!lp) { end = true; for (; i < BL; i++, x += W8) *x = 0; break; }
+                if (ph >= top + (1UL << 32)) { ph -= top + (1UL << 32); continue; } int e = s[len - 1]; *x = e + (s[0] - e) * ((int)((uint)ph >> 1) * 4.656612873e-10f); i++; x += W8; ph += inc;       // 接缝：最后一个和第一个之间
+            }
         }
-        v.P = p; v.z1 = z1; v.z2 = z2; v.Lvl = MathF.Max(pk, v.Lvl * .7f); return end;
+        v.P = ph / 4294967296.0; _done[n] = end; var p = _par; p[n] = v.b0 / 32768; p[W8 + n] = v.b1 / 32768; p[W8 * 2 + n] = v.a1; p[W8 * 3 + n] = v.a2; p[W8 * 4 + n] = v.z1; p[W8 * 5 + n] = v.z2; p[W8 * 6 + n] = g0; p[W8 * 7 + n] = (g1 - g0) / BL; p[W8 * 8 + n] = cl; p[W8 * 9 + n] = cr; p[W8 * 10 + n] = cw; if (_nl == W8) Batch();
     }
+    // 八道一起过低通、乘音量、加进总和。滤波每个采样要等上一个，八个声音并排等就不浪费
+    unsafe void Batch()
+    {
+        for (int j = _nl; j < W8; j++) for (int k = 0; k < NP; k++) _par[k * W8 + j] = 0;
+        fixed (float* p = _par, xb = _xb, ac = _acc)
+        {
+            Vector256<float> b0 = Vector256.Load(p), b1 = Vector256.Load(p + W8), a1 = Vector256.Load(p + W8 * 2), a2 = Vector256.Load(p + W8 * 3), z1 = Vector256.Load(p + W8 * 4), z2 = Vector256.Load(p + W8 * 5), g = Vector256.Load(p + W8 * 6), dg = Vector256.Load(p + W8 * 7), cl = Vector256.Load(p + W8 * 8), cr = Vector256.Load(p + W8 * 9), cw = Vector256.Load(p + W8 * 10), pk = Vector256<float>.Zero, tiny = Vector256.Create(1e-12f);
+            float* o = ac; for (float* x = xb, e = xb + BL * W8; x < e; x += W8, o += W8 * 3)
+            {
+                var s = Vector256.Load(x) + tiny; var bs = b0 * s; var y = bs + z1; z1 = b1 * s - a1 * y + z2; z2 = bs - a2 * y; var q = y * g; g += dg; pk = Vector256.Max(pk, Vector256.Abs(q));
+                (Vector256.Load(o) + q * cl).Store(o); (Vector256.Load(o + W8) + q * cr).Store(o + W8); (Vector256.Load(o + W8 * 2) + q * cw).Store(o + W8 * 2);
+            }
+            z1.Store(p + W8 * 4); z2.Store(p + W8 * 5); pk.Store(p);
+        }
+        for (int j = 0; j < _nl; j++) { ref var v = ref _v[_lane[j]]; v.z1 = _par[W8 * 4 + j]; v.z2 = _par[W8 * 5 + j]; v.Lvl = MathF.Max(_par[j], v.Lvl * .7f); if (_done[j] || v.St == 3 && v.G <= 0 || v.Key == 0 && v.Lvl < 5e-5f) { v.St = 0; v.C = null; } }
+        _nl = 0;
+    }
+    unsafe void Sum() { fixed (float* ac = _acc) { float* o = ac; for (int i = 0; i < BL; i++, o += W8 * 3) { _l[i] = Vector256.Sum(Vector256.Load(o)); _r[i] = Vector256.Sum(Vector256.Load(o + W8)); _w[i] = Vector256.Sum(Vector256.Load(o + W8 * 2)); } } }
 
     // 卷积混响：降到 22050 赫兹，256 点一段的频域卷积；延迟正好藏在回声开头那 30 毫秒空白里
     sealed class Verb
