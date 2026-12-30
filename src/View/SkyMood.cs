@@ -6,7 +6,7 @@ using Sky = Era.Sim.Sky;
 
 namespace Era.View;
 
-// 某种天气、某个时刻的天光。颜色线性。数值照抄网页版 view.js 的天气表和 tod.js 的早晚夜倍数，中间的时刻连续过渡
+// 某种天气、某个时刻的天光。颜色线性。数值照抄网页版 view.js 的天气表和 tod.js 的早晚夜倍数，中间的时刻连续过渡；傍晚的太阳没有网页版那么红，不然田地像火星
 public readonly struct Mood
 {
     public readonly Vector3 Sun, SunC, Zen, Hor, Gnd, FgC, Glo, Disc, TwA, TwB; public readonly Vector4 Fg; public readonly float Clear, El, Twi, Night, Turn; public readonly string Photo; // El 太阳或月亮的高度，度；Twi 霞光几成；Turn 天空照片转多少圈
@@ -15,7 +15,7 @@ public readonly struct Mood
     static Vector3 V(float a, float b, float c) => new(a, b, c); static readonly Vector3 One = new(1, 1, 1);
     static readonly Tone Day = new(One, One, One, One, One, V(1.05f, .96f, .80f), V(1, .9f, .72f), default, default, 1);
     static readonly Tone Dawn = new(V(1.00f, .74f, .55f), V(.70f, .74f, .86f), V(.98f, .88f, .88f), V(1.02f, .90f, .84f), V(.66f, .66f, .72f), V(1.16f, .86f, .64f), V(1, .70f, .46f), V(.88f, .57f, .42f), V(.50f, .45f, .56f), 2.1f);
-    static readonly Tone Dusk = new(V(1.14f, .54f, .23f), V(.58f, .56f, .65f), V(1.06f, .66f, .50f), V(1.04f, .66f, .48f), V(.60f, .52f, .50f), V(1.28f, .58f, .22f), V(1, .40f, .12f), V(1.0f, .40f, .11f), V(.68f, .33f, .27f), 1.15f);
+    static readonly Tone Dusk = new(V(1.10f, .62f, .36f), V(.58f, .56f, .65f), V(1.06f, .66f, .50f), V(1.04f, .66f, .48f), V(.60f, .52f, .50f), V(1.28f, .58f, .22f), V(1, .40f, .12f), V(1.0f, .40f, .11f), V(.68f, .33f, .27f), 1.15f);
     static readonly Tone Dark = new(V(.118f, .150f, .245f), V(.135f, .150f, .165f), V(.098f, .120f, .155f), V(.060f, .075f, .104f), V(.11f, .12f, .14f), V(.064f, .078f, .108f), V(.135f, .140f, .145f), default, default, 1);
     static readonly float[] Hour = [0, 5, 6.2f, 8, 10, 12, 14, 16, 17.4f, 18.4f, 19.5f, 20.5f, 24], Elev = [-30, -5, 9, 25, 37, 38.99f, 38, 27, 16, 8, -1, -8, -30], Azim = [20, 96, 106.7f, 150, 195, 227.7f, 236, 245, 251, 255.4f, 262, 268, 300];
 
