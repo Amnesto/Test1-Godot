@@ -58,7 +58,7 @@ sealed class Trees
     public void Topple(Stage s, int trunk, float dx, float dz, float t)
     {
         if (trunk < 0 || trunk >= _trunk.Length || _trunk[trunk] < 0) return; int i = _trunk[trunk]; ref var q = ref _t[i]; if (q.State != 0) return; q.State = 1; float l = MathF.Sqrt(dx * dx + dz * dz); if (l < 1e-4f) { var (sn, cs) = MathF.SinCos(q.Rnd * 6.283f); dx = sn; dz = cs; l = 1; } dx /= l; dz /= l;
-        var e = _sp[q.Sp]; float h = e.H * q.S, y1 = s.Land.Bare(q.X + dx * h * .7f, q.Z + dz * h * .7f); _fall.Add(new Fall { I = i, T0 = t, Ax = dx, Az = dz, End = MathF.PI / 2 - MathF.Atan2(y1 - q.Y, h * .7f) - MathF.Atan2(e.Rad * q.S * .42f, h * .75f) }); if (h > 4) _snag.Add(q.X - dx * .1f, q.Y, q.Z - dz * .1f, .5f * MathF.Min(1.6f, h / 13), q.Rnd * 6, 3);
+        var e = _sp[q.Sp]; float h = e.H * q.S, y1 = s.Land.Bare(q.X + dx * h * .7f, q.Z + dz * h * .7f); _fall.Add(new Fall { I = i, T0 = t, Ax = dx, Az = dz, End = MathF.PI / 2 - MathF.Atan2(y1 - q.Y, h * .7f) - MathF.Atan2(e.Rad * q.S * .42f, h * .75f) }); if (h > 4) { float r = MathF.Max(.08f, e.Foot * q.S); _snag.Stump(q.X - dx * r * 2.1f, q.Y, q.Z - dz * r * 2.1f, r, q.Rnd * 6); }
     }
     // 近处爆炸：震掉叶子；大火：烤焦
     public void Hurt(float x, float z, float r, float k, bool fire)

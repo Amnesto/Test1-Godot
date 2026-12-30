@@ -15,7 +15,7 @@ namespace Era.View;
 sealed class Species
 {
     public const int N = 12, Px = 160, Mips = 6;                         // 替身：半球上 12×12 个角度，每格 160 像素
-    public string K; public float H, Cy, Sx, Sy, Rad; public readonly Rid[] Mesh = new Rid[4]; public readonly int[] Tris = new int[4]; public readonly Rid[] Mat = new Rid[3]; public Rid ImpMat, ShMat, ImC, ImN, RdC, RdN; public bool Leafy;
+    public string K; public float H, Cy, Sx, Sy, Rad, Foot; /* 树干半米高处的半径 */ public readonly Rid[] Mesh = new Rid[4]; public readonly int[] Tris = new int[4]; public readonly Rid[] Mat = new Rid[3]; public Rid ImpMat, ShMat, ImC, ImN, RdC, RdN; public bool Leafy;
     ImageTexture _tc, _tn; V[] _vb, _lb; int[] _wi, _li; Vector4 _bark; Vector2 _ring;
     [StructLayout(LayoutKind.Sequential)] struct V { public float X, Y, Z; public sbyte Nx, Ny, Nz, Nw; public float U, W; public byte R, G, B, A; }
 
@@ -41,7 +41,7 @@ sealed class Species
         K = k; var p = Pak.Read(File.ReadAllBytes(Assets.D($"proc/tree_{k}.prc"))); var L = RMesh.Split(p.Get("M")); var j = p.Json; float F(string s) => j.GetProperty(s).GetSingle(); H = F("h"); Cy = F("cy"); Sx = F("sx"); Sy = F("sy"); Rad = MathF.Max(Sx, Sy);
         var wood = new (V[] v, int[] i)[4]; var leaf = new (V[] v, int[] i)[4]; for (int i = 0; i < 4; i++) wood[i] = leaf[i] = ([], []); var done = new Dictionary<int, (V[], int[])>();
         foreach (var e in j.GetProperty("parts").EnumerateArray()) { int m = e.GetProperty("m").GetInt32(), l = e.GetProperty("l").GetInt32(); if (!done.TryGetValue(m, out var q)) done[m] = q = Read(L[m]); (e.GetProperty("leaf").GetInt32() == 1 ? leaf : wood)[l] = q; }
-        (_vb, _wi) = wood[0]; (_lb, _li) = leaf[0]; Leafy = _li.Length > 0;
+        (_vb, _wi) = wood[0]; (_lb, _li) = leaf[0]; Leafy = _li.Length > 0; { float cx = 0, cz = 0, r = 0; int n = 0; foreach (ref readonly var q in _vb.AsSpan()) if (q.Y is > .3f and < .9f && q.X * q.X + q.Z * q.Z < 2) { cx += q.X; cz += q.Z; n++; } if (n > 0) { cx /= n; cz /= n; foreach (ref readonly var q in _vb.AsSpan()) if (q.Y is > .3f and < .9f && q.X * q.X + q.Z * q.Z < 2) r += MathF.Sqrt((q.X - cx) * (q.X - cx) + (q.Z - cz) * (q.Z - cz)); Foot = r / n; } }
         // 拍平档：一张叶片原来 3×3 个点 8 个三角，只留四角。带状的叶子（棕榈、蕨）不是这种排法，用原样
         var flat = _li; if (k is not ("palm" or "fern" or "agave" or "cact") && _li.Length % 24 == 0) { flat = new int[_li.Length / 4]; for (int c = 0, o = 0; c < _li.Length; c += 24) { int a = _li[c], b = _li[c + 7], d = _li[c + 14], e = _li[c + 23]; flat[o++] = a; flat[o++] = b; flat[o++] = d; flat[o++] = d; flat[o++] = b; flat[o++] = e; } }
         for (int i = 0; i < 4; i++)

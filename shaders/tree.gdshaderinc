@@ -59,7 +59,7 @@ void fragment() {
 	float k = 1. - smoothstep(60., 160., length(VERTEX)); if (k > 0.) { vec3 p1 = dFdx(VERTEX), p2 = dFdy(VERTEX); vec2 u1 = dFdx(UV), u2 = dFdy(UV); vec3 q1 = cross(p2, N), q2 = cross(N, p1), T = q1 * u1.x + q2 * u2.x, B = q1 * u1.y + q2 * u2.y; float iv = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12)); vec2 e = (m.xy * 2. - 1.) * 1.25; N = normalize(mix(N, normalize(T * iv * e.x + B * iv * e.y + N * sqrt(max(.05, 1. - dot(e, e)))), k * .9)); }
 #endif
 	vec3 al = t.rgb * tint * (.80 + .40 * COLOR.g); if (COLOR.a < .5) al = mix(al, dot(al, vec3(.33)) * vec3(2.1, 1.45, .80), .85); vec3 w0 = mat3(INV_VIEW_MATRIX) * n0; al = powder(al, vW, w0.y, COLOR.r); al = mix(al, vec3(.020, .017, .014), smoothstep(0., .8, vI.z)); al *= 1. - .22 * g_wet;
-	FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = N; ROUGHNESS = .8; SPECULAR = .0; vA = crown(vE, (COLOR.g - .5) * .5, length(VERTEX)); vH = m.z; LIGHT_VERTEX = VERTEX + n0 * .12 + mat3(VIEW_MATRIX) * g_sun.xyz * .18; IRRADIANCE = vec4(g_amb(mat3(INV_VIEW_MATRIX) * N) * .55 + g_amb(w0) * .45, 1.); AO = min(1., .30 + 1.02 * COLOR.r);
+	FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = N; ROUGHNESS = .8; SPECULAR = .0; vA = crown(vE, (COLOR.g - .5) * .5, length(VERTEX)); vH = m.z; LIGHT_VERTEX = VERTEX + n0 * .12 + mat3(VIEW_MATRIX) * g_sun.xyz * .18; IRRADIANCE = vec4(g_amb(mat3(INV_VIEW_MATRIX) * N) * .55 + g_amb(w0) * .45, 1.); AO = min(1., .38 + .94 * COLOR.r);
 	ALPHA = clamp((t.a - .46) / max(fwidth(t.a), .02) + .5, 0., 1.); ALPHA_SCISSOR_THRESHOLD = .04; // 边缘锐化到一个像素宽再交给多重采样，远处才不会变稀
 }
 #else

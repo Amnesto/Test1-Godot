@@ -8,8 +8,9 @@ namespace Era.View;
 sealed class Snags
 {
     static readonly (float h, float r, uint seed)[] Kind = [(4.6f, .20f, 3), (3.1f, .23f, 9), (6.4f, .21f, 21), (2.0f, .27f, 40)];
-    struct S { public Vector3 P; public float K, Yaw; public int V; } readonly List<S> _s = []; readonly (Vector3[] p, Vector3[] n, Vector2[] u, Color[] c, int[] i)[] _g = new (Vector3[], Vector3[], Vector2[], Color[], int[])[8]; readonly Rid[] _m = new Rid[8]; PBatch[] _v, _sd; Rid _mat;
-    public void Add(float x, float y, float z, float k, float yaw, int v) => _s.Add(new S { P = new(x, y, z), K = k, Yaw = yaw, V = Math.Clamp(v, 0, 3) });
+    struct S { public Vector3 P; public float K, Yaw, Up; public int V; } readonly List<S> _s = []; readonly (Vector3[] p, Vector3[] n, Vector2[] u, Color[] c, int[] i)[] _g = new (Vector3[], Vector3[], Vector2[], Color[], int[])[8]; readonly Rid[] _m = new Rid[8]; PBatch[] _v, _sd; Rid _mat;
+    public void Add(float x, float y, float z, float k, float yaw, int v, float up = 1) => _s.Add(new S { P = new(x, y, z), K = k, Yaw = yaw, Up = up, V = Math.Clamp(v, 0, 3) }); // up 高度另外乘的倍数
+    public void Stump(float x, float y, float z, float r, float yaw) => Add(x, y, z, r / Kind[3].r, yaw, 3, (.45f + .5f * r) / (r / Kind[3].r * Kind[3].h)); // 树倒了留下的桩：和树干一样粗，半米来高
 
     sealed class B
     {
@@ -39,7 +40,7 @@ sealed class Snags
     public void Frame(Stage s)
     {
         if (_s.Count == 0) return; for (int i = 0; i < 8; i++) _v[i].N = _sd[i].N = 0; var eye = s.Eye; float near = 45 * s.Fovk, sf = MathF.Min(s.Q.ShadowFar, 260);
-        foreach (ref readonly var q in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_s)) { float r = 3.6f * q.K, d = (q.P - eye).Length(); var c = q.P + new Vector3(0, r, 0); bool on = s.Sees(c, r * 1.3f); if (!on && (d > sf || !s.Sees(c, r * 4))) continue; int l = (d < near ? 0 : 4) + q.V; var b = new Basis(Vector3.Up, q.Yaw); if (on) { ref var p = ref _v[l].Add(); p.Set(b, q.P, q.K); p.A = q.Yaw; p.B = 1; p.C = 0; p.D = 1; } if (d < sf) { ref var p = ref _sd[4 + q.V].Add(); p.Set(b, q.P, q.K); p.A = q.Yaw; p.B = 1; p.C = 0; p.D = 1; } }
+        foreach (ref readonly var q in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_s)) { float r = 3.6f * q.K, d = (q.P - eye).Length(); var c = q.P + new Vector3(0, r, 0); bool on = s.Sees(c, r * 1.3f); if (!on && (d > sf || !s.Sees(c, r * 4))) continue; int l = (d < near ? 0 : 4) + q.V; var b = new Basis(Vector3.Up, q.Yaw); b.Y *= q.Up; if (on) { ref var p = ref _v[l].Add(); p.Set(b, q.P, q.K); p.A = q.Yaw; p.B = 1; p.C = 0; p.D = 1; } if (d < sf) { ref var p = ref _sd[4 + q.V].Add(); p.Set(b, q.P, q.K); p.A = q.Yaw; p.B = 1; p.C = 0; p.D = 1; } }
         for (int i = 0; i < 8; i++) { _v[i].Flush(); _sd[i].Flush(); }
     }
     public void Free() { if (_v == null) return; for (int i = 0; i < 8; i++) { _v[i].Free(); _sd[i].Free(); RenderingServer.FreeRid(_m[i]); } RenderingServer.FreeRid(_mat); _v = null; }
