@@ -1,0 +1,26 @@
+config_version=5
+
+[application]
+
+config/name="千年战阵"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.8", "C#", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/resizable=true
+window/stretch/mode="disabled"
+
+[dotnet]
+
+project/assembly_name="Game"
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+
+[rendering]
+
+renderer/rendering_method="forward_plus"

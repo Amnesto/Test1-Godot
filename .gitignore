@@ -1,0 +1,9 @@
+.godot/
+.import/
+bin/
+obj/
+*.user
+.vs/
+export/
+/shots/
+/data/local/
