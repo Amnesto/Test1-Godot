@@ -4,7 +4,13 @@ using System.Numerics;
 
 namespace Era.Sim;
 
-public static partial class Registry { static partial void Form() => Battle.Brains.Add((b, u) => !u.K.Modern && u.Big == BigK.No && (u.Cls is Cls.Inf or Cls.Cav or Cls.Gen) ? new FormBrain(b, u) : null); }
+public static partial class Registry
+{
+    static partial void Form() => Battle.Brains.Add((b, u) =>
+        u.K.Modern ? null : u.Big != BigK.No ? new BigBrain(b, u) :
+        u.Cls == Cls.Art ? new BatteryBrain(b, u) :
+        u.Cls is Cls.Inf or Cls.Cav or Cls.Gen ? new FormBrain(b, u) : null);
+}
 
 // 全场共用的：哪里有墙有水（16 米一格），各方溃兵往哪儿跑
 public sealed partial class Battle { internal FormField FormF => _formF ??= new FormField(this); FormField _formF; }

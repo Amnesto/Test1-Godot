@@ -13,6 +13,6 @@ public sealed partial class Phys
     public int Find(int id) { var s = Fl; int a = 0, b = s.Length - 1; while (a <= b) { int m = (a + b) >> 1; int k = s[m].Id; if (k == id) return s[m].State is 0 or 4 ? -1 : m; if (k < id) a = m + 1; else b = m - 1; } return -1; }     // Live 按编号从小到大
     public bool Steer(int id, Vector3 v) { int i = Find(id); if (i < 0) return false; Fl[i].V = v; _ax[i].Steer = true; return true; }
     public bool Aimed(int id, int tgt) { int i = Find(id); if (i < 0) return false; Fl[i].Tgt = tgt; return true; }                                                                   // 换目标：近炸引信认的是 Tgt
-    public bool Detonate(int id) { int i = Find(id); if (i < 0) return false; Fl[i].Fuse = MathF.Max(1e-4f, B.T - Fl[i].T0); return true; }                                           // 下一刻一开始就炸
+    public bool Detonate(int id) { int i = Find(id); if (i < 0 || Fl[i].Dud) return false; Fl[i].Fuse = MathF.Max(1e-4f, B.T - Fl[i].T0); return true; }                          // 下一刻一开始就炸
     public bool Drop(int id) { int i = Find(id); if (i < 0) return false; Fl[i].State = 0; return true; }                                                                            // 哑弹：直接消失
 }

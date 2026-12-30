@@ -1,6 +1,8 @@
 {
 "note": "每个兵种的装备。先按顺序套 rules（条件全满足才套，后面的盖住前面的），再套 kinds 里单独写的，最后乘 cal。条件：nat 国家、cls 兵科、set 模型组、proj 投射物、era 年代、gen 时代档、id~ 和 lb~（兵种名加说明）正则、f 标志（! 表示没有）、parr=a..b。字段：arm 护甲（armour.json sets）、sh 盾、beast 马甲、w 投射武器、mel 近战、mel2 冲锋那一下；值写 - 表示没有。近现代步兵的枪从兵种的 arms 取，这里只定护甲和近战；火炮、机枪、导弹、车、飞机见 guns.json。",
 "calNote": "cal 是调平衡用的乘数，只放人的因素：SkA 攻、SkD 守、PaK 瞄准的比例、SaK 瞄准误差、ReloadK 装填、CasK 伤亡掉士气（乘 1.25）、SupK 压制。程序先算好基础值：SkA=atk，SkD=def×护甲折算，PaK=acc（1914 年以前的火炮改成 SaK=1/acc），ReloadK=reload/武器的 rl。改这里不用动代码。",
+"canNote": "旧式炮班在近距离防御时，来得及精瞄再发射霰弹的比例。每门炮按整发判定，未精瞄沿用武器的仓促射击误差。只影响炮手的瞄准方向，弹丸数量、散布、速度和威力由炮型决定。",
+"canPa": 0.45,
 "cal": {
 "eg_arc": {"PaK":0.7},
 "eg_nub": {"PaK":0.75},

@@ -14,6 +14,14 @@ public sealed class AmmoDef
     public string Key, Name; public int Id; public float M, DRef, F, V0; public DragShape Shape; public Contact2 Kind; public float Dc, Q, P0, Vc, TBreak = 99, AFlesh, Cut = 1;
     public short Burst = -1; public byte Fuze; public float Thrust, BurnT; public Guide Guide;       // Fuze：0 没有 1 碰炸 2 延期 3 定时 4 近炸
     public bool Sticks, Smoke, Tracer; public float Sup; public string Look;                          // 扎在身上和地上；黑火药；曳光；一发给附近敌人多少压制；画面用什么模型
+
+    // 哑弹保留原来的质量和弹道。车、飞机也会读弹药的装药量，所以给它们同一份无装药的副本。
+    internal AmmoDef Inert()
+    {
+        var a = (AmmoDef)MemberwiseClone(); a.Burst = -1; a.Fuze = 0;
+        if (a.Kind == Contact2.Jet) { a.Kind = Contact2.Shot; a.P0 = 0; } // 破甲弹没炸就只有弹体，不产生射流
+        return a;
+    }
 }
 public sealed class BurstDef { public string Key; public int Id; public float W, NFrag, FragEff, BallN, BallM, Cone, Fire; public byte Set; }   // W 是 TNT 当量千克；Set 0 钢 1 铸铁
 public sealed class MeleeDef { public string Key; public int Id; public Contact2 Kind; public float Reach, ReachMin, E, EMax, FMax, Dc, Q, Cut, Cycle; public bool Charge; }
@@ -29,7 +37,7 @@ public sealed class WeaponDef
     // Pa 真正瞄准的比例；Sa 瞄准的误差弧度；Su 没瞄准的散布；Sm 枪本身的散布；Er 估距误差（比例）；WalkF 走着打的精度；Per 一次扣扳机几发
 }
 
-public struct Shot { public Vector3 P, V; public short Ammo; public int Man, Un, Tgt; public byte Fac; public float Fuse; public int SkipVeh, SkipBox; public byte In; public float Sup; } // Man −1：车、炮；Tgt 瞄的编队；Fuse>0 定时；In 从几号房里打出来不需要
+public struct Shot { public Vector3 P, V; public short Ammo; public int Man, Un, Tgt; public byte Fac; public bool Dud; public float Fuse; public int SkipVeh, SkipBox; public byte In; public float Sup; } // Man −1：车、炮；Tgt 瞄的编队；Fuse>0 定时；Dud 这一发哑火，任何引信都无效
 public struct Blow { public int Man, Foe; public short Mel; public float VClose, Skill; public int FoeUnit; }                     // Foe −1 时打 FoeUnit 这辆车
 public struct Boom { public Vector3 P, V; public short Burst; public int Man, Un, In; public byte Fac; public float Delay; }        // In 在哪间房里炸，−1 室外
 public struct HeatSrc { public Vector3 P; public float R, Kw, Dur; public int Un; public byte Fac; public Vector3 Dir; public float Len; }

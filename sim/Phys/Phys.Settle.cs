@@ -26,15 +26,15 @@ public sealed partial class Phys
         }
     }
     void Say(EvT t, int i, Vector3 p, Vector3 v, int a, float g) { ref var f = ref Fl[i]; B.Say(new Ev { T = t, P = p, V = v, A = a, B = f.Id, C = f.Ammo, F = .5f * Db.Ammo[f.Ammo].M * v.LengthSquared(), G = g, Fac = f.Fac }); }
-    void Stop(int i) { ref var f = ref Fl[i]; f.State = 4; if (_am[f.Ammo].Fuze == 1) f.Fuse = 0; }              // 停住的下一刻清掉；引信还没响的留着
-    Threat Make(short ammo, float v) { ref readonly var m = ref _am[ammo]; var a = Db.Ammo[ammo]; return new Threat { Kind = a.Kind, V = v, M = a.M, E = .5f * a.M * v * v, Dc = a.Dc, Q = m.Q, P = a.Kind switch { Contact2.Rod => Terminal.RodP(a, v), Contact2.Jet => a.P0, _ => 0 }, CosT = 1, TBreak = a.TBreak, AFlesh = m.Af, Cut = a.Cut, Ammo = a }; }
+    void Stop(int i) { ref var f = ref Fl[i]; f.State = 4; if (Round(f).Fuze == 1) f.Fuse = 0; }              // 停住的下一刻清掉；引信还没响的留着
+    static Threat Make(in Am m, float v) { var a = m.Ammo; return new Threat { Kind = a.Kind, V = v, M = a.M, E = .5f * a.M * v * v, Dc = a.Dc, Q = m.Q, P = a.Kind switch { Contact2.Rod => Terminal.RodP(a, v), Contact2.Jet => a.P0, _ => 0 }, CosT = 1, TBreak = a.TBreak, AFlesh = m.Af, Cut = a.Cut, Ammo = a }; }
     // 翻滚、偏转：穿过身体或板子以后方向乱一点，阻力大三倍
     void Tumble(int i, float sig, float k, ref Rand r) { ref var f = ref Fl[i]; float s = f.V.Length(); if (s < .1f) return; f.V = Turn(f.V / s, sig * r.Gauss(), sig * r.Gauss()) * s; ref var x = ref _ax[i]; x.Fk = MathF.Min(9, x.Fk * k); }
     static Vector3 Turn(Vector3 d, float a, float b) { var s = MathF.Abs(d.Y) > .9f ? Vector3.UnitX : Vector3.UnitY; var e = Vector3.Normalize(Vector3.Cross(s, d)); var g = Vector3.Cross(d, e); return Vector3.Normalize(d + e * MathF.Tan(Math.Clamp(a, -1.2f, 1.2f)) + g * MathF.Tan(Math.Clamp(b, -1.2f, 1.2f))); }
 
     bool Ground(int i, bool water)
     {
-        ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; ref readonly var m = ref _am[f.Ammo]; var a = Db.Ammo[f.Ammo]; var v = f.V; float sp = MathF.Max(.01f, v.Length()), sn = Math.Clamp(-Vector3.Dot(v, h.N) / sp, 0, 1), b = MathF.Asin(sn); var r = B.Rng(f.Id, Use.Hit, 1000 + x.Cnt++); if (water) Say(EvT.Splash, i, h.P, v, 2, m.Cal);
+        ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; ref readonly var m = ref Round(f); var a = m.Ammo; var v = f.V; float sp = MathF.Max(.01f, v.Length()), sn = Math.Clamp(-Vector3.Dot(v, h.N) / sp, 0, 1), b = MathF.Asin(sn); var r = B.Rng(f.Id, Use.Hit, 1000 + x.Cnt++); if (water) Say(EvT.Splash, i, h.P, v, 2, m.Cal);
         if (m.Boom && m.Fuze is 1 or 4 && sp > 5) { Detonate(i, h.P + h.N * .05f, water ? (byte)3 : (byte)0, 0); return false; }
         if (m.Boom && m.Fuze == 2 && sp > 60 && b > .3f) { float dep = water ? 1 : MathF.Min(3, Terminal.Depth(a.M, a.Dc, sp, Terminal.Earth.a, Terminal.Earth.b) * sn); Say(EvT.Impact, i, h.P, v, 1, 0); Queue(new Bx { P = h.P, V = v, Burst = a.Burst, Ammo = f.Ammo, Man = f.Man, Un = f.Un, Fac = f.Fac, In = -1, Mode = water ? (byte)3 : (byte)4, Depth = dep, Due = B.T + .1f }); f.Fuse = 0; Stop(i); return false; } // 延期引信：钻进土里才炸
         if (a.Sticks) { if (water) { Stop(i); return false; } if (b < .21f && r.P(.7f)) { float n = M0.Hyp(v.X, v.Z), q = r.R(1, 3); f.P = h.P + new Vector3(v.X / n * q, 0, v.Z / n * q); f.P.Y = B.L.Y(f.P.X, f.P.Z); } Say(EvT.Impact, i, f.P, v, 1, 0); f.State = 4; return false; }
@@ -54,7 +54,7 @@ public sealed partial class Phys
     // h.N 朝着弹丸来的那一边；Smack 要的 N 一律朝外，所以从屋里往外撞时反过来
     bool Wall(int i)
     {
-        ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; ref readonly var m = ref _am[f.Ammo]; var a = Db.Ammo[f.Ammo]; float sp = f.V.Length(); var v0 = f.V; var p = h.P; var v = f.V; var r = B.Rng(f.Id, Use.House, x.Cnt++); bool exit = h.What == WOut; int box = h.Id;
+        ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; ref readonly var m = ref Round(f); var a = m.Ammo; float sp = f.V.Length(); var v0 = f.V; var p = h.P; var v = f.V; var r = B.Rng(f.Id, Use.House, x.Cnt++); bool exit = h.What == WOut; int box = h.Id;
         if (sp < 12 && a.M > .15f) { f.V = v - 1.3f * Vector3.Dot(v, h.N) * h.N; f.V *= .4f; f.P = h.P + h.N * .05f; return true; }                       // 手榴弹碰墙弹回来
         var lh = new LandHit { What = HitWhat.Box, T = h.S, P = h.P, N = exit ? -h.N : h.N, Id = box, Depth = h.Depth }; By(f.Man, f.Un, f.Fac); bool stop = Smack(lh, ref p, ref v, a.M, a.Kind == Contact2.Rod ? a.Dc : m.Cal, Fill(a), a.Shape != DragShape.Sphere, out bool inside);
         if (a.Kind == Contact2.Jet) { stop = true; }
@@ -68,7 +68,7 @@ public sealed partial class Phys
     // 树干、石头、矮墙、沙袋、栅栏
     bool Thing(int i)
     {
-        ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; ref readonly var m = ref _am[f.Ammo]; var a = Db.Ammo[f.Ammo]; var v = f.V; float sp = v.Length(); var r = B.Rng(f.Id, Use.Cover, 500 + x.Cnt++); int kind = h.What; (float a, float b, float t) mt = kind == WTrunk ? (Terminal.Wood.a, Terminal.Wood.b, h.Depth) : kind == WObst ? ObMat[_obs[h.Id].Id] : (Terminal.Stone.a, Terminal.Stone.b, 1.5f);
+        ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; ref readonly var m = ref Round(f); var a = m.Ammo; var v = f.V; float sp = v.Length(); var r = B.Rng(f.Id, Use.Cover, 500 + x.Cnt++); int kind = h.What; (float a, float b, float t) mt = kind == WTrunk ? (Terminal.Wood.a, Terminal.Wood.b, h.Depth) : kind == WObst ? ObMat[_obs[h.Id].Id] : (Terminal.Stone.a, Terminal.Stone.b, 1.5f);
         if (sp < 12 && a.M > .15f && !a.Sticks) { f.V = (v - 1.3f * Vector3.Dot(v, h.N) * h.N) * .4f; f.P = h.P + h.N * .05f; return true; }
         bool stop, fence = kind == WObst && _obs[h.Id].Id == FenceK; var q = h.P; var u = v; float cal = a.Kind == Contact2.Rod ? a.Dc : m.Cal;
         if (kind == WTrunk && h.Id >= 0) { By(f.Man, f.Un, f.Fac); stop = Smack(new LandHit { What = HitWhat.Trunk, T = h.S, P = h.P, N = h.N, Id = h.Id, Depth = h.Depth }, ref q, ref u, a.M, cal, Fill(a), a.Shape != DragShape.Sphere, out _); }   // 真树干：打断一多半就倒，归房屋模块
@@ -81,8 +81,8 @@ public sealed partial class Phys
 
     bool Hull(int i)
     {
-        ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; ref readonly var m = ref _am[f.Ammo]; var a = Db.Ammo[f.Ammo]; var v = f.V; float sp = v.Length(), e0; var t = Make(f.Ammo, sp); t.CosT = h.Cos; e0 = t.E; var r = B.Rng(f.Id, Use.Wound, 200 + x.Cnt++);
-        var s = new Shot { P = h.P, V = v, Ammo = f.Ammo, Man = f.Man, Un = f.Un, Tgt = f.Tgt, Fac = f.Fac, SkipVeh = f.SkipVeh, SkipBox = f.SkipBox, Sup = f.Sup }; B.Hulls[h.Id].Hit(_hh[i], ref t, s, ref r); Say(EvT.Impact, i, h.P, v, 8, t.E > 0 ? 1 : 0);
+        ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; ref readonly var m = ref Round(f); var a = m.Ammo; var v = f.V; float sp = v.Length(), e0; var t = Make(m, sp); t.CosT = h.Cos; e0 = t.E; var r = B.Rng(f.Id, Use.Wound, 200 + x.Cnt++);
+        var s = new Shot { P = h.P, V = v, Ammo = f.Ammo, Dud = f.Dud, Man = f.Man, Un = f.Un, Tgt = f.Tgt, Fac = f.Fac, SkipVeh = f.SkipVeh, SkipBox = f.SkipBox, Sup = f.Sup }; B.Hulls[h.Id].Hit(_hh[i], ref t, s, ref r); Say(EvT.Impact, i, h.P, v, 8, t.E > 0 ? 1 : 0);
         if (m.Boom && (m.Fuze is 1 or 4 || m.Fuze == 2 && a.P0 <= 0)) { Detonate(i, h.P + h.N * .1f, 0, 0); return false; }                    // 带装药的穿甲弹（延期引信、有穿深）在车里炸，归载具模块算
         if (t.E < 8 || t.E > e0 * 1.01f || t.V < 25) { if (f.Fuse > 0) { f.State = 4; f.V = default; } else Stop(i); return false; }
         f.V = v * (MathF.Min(t.V, sp) / sp); f.P = h.P; f.SkipVeh = _hh[i].Un; Tumble(i, .09f, 3, ref r); return true;
@@ -92,7 +92,7 @@ public sealed partial class Phys
     void Fused(int i) { ref var f = ref Fl[i]; ref var x = ref _ax[i]; float g = f.P.Y - B.L.Y(f.P.X, f.P.Z); Detonate(i, f.P, x.In >= 0 || g < 6 && HouseAt(f.P, 0) >= 0 ? (byte)2 : g > 1 ? (byte)1 : (byte)0, 0); }
     void Detonate(int i, Vector3 p, byte mode, float delay)
     {
-        ref var f = ref Fl[i]; var a = Db.Ammo[f.Ammo]; f.State = 4; f.Fuse = 0; f.P = p; if (a.Burst < 0 || a.Burst >= Db.Bursts.Length) return; var b = Db.Bursts[a.Burst]; int room = mode == 2 ? HouseAt(p) : -1; if (mode == 2 && room < 0) mode = p.Y - B.L.Y(p.X, p.Z) > 1.5f ? (byte)1 : (byte)0;   // 连排房屋的盒子比房子大，盒子里不一定是屋里
+        ref var f = ref Fl[i]; var a = Round(f).Ammo; f.State = 4; f.Fuse = 0; f.P = p; if (a.Burst < 0 || a.Burst >= Db.Bursts.Length) return; var b = Db.Bursts[a.Burst]; int room = mode == 2 ? HouseAt(p) : -1; if (mode == 2 && room < 0) mode = p.Y - B.L.Y(p.X, p.Z) > 1.5f ? (byte)1 : (byte)0;   // 连排房屋的盒子比房子大，盒子里不一定是屋里
         if (b.BallN > 0) Spray(new Shot { P = p, V = f.V, Ammo = f.Ammo, Man = f.Man, Un = f.Un, Tgt = f.Tgt, Fac = f.Fac, SkipVeh = -1, SkipBox = -1 }, a.Burst, false);
         if (b.W > 0 || b.NFrag > 0) Queue(new Bx { P = p, V = f.V, Burst = a.Burst, Ammo = f.Ammo, Man = f.Man, Un = f.Un, Fac = f.Fac, In = room, Mode = mode, Due = delay > 0 ? B.T + delay : 0 });
     }
@@ -108,8 +108,8 @@ public sealed partial class Phys
     // 打中人或牲口：盾 → 护甲 → 身体。死透了的直接飞过去
     bool Person(int i)
     {
-        ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; ref readonly var m = ref _am[f.Ammo]; var a = Db.Ammo[f.Ammo]; var M = B.M; int j = h.Id; f.P = h.P; x.Last = j; if (!M.Here(j)) return true;
-        var v = f.V; float sp = MathF.Max(.01f, v.Length()), v0 = sp; var body = Db.Bodies[M.Body[j]]; var t = Make(f.Ammo, sp); var r = B.Rng(f.Id, Use.Wound, x.Cnt++); byte part = h.Part; bool big = M.Mnt[j] is Mount.Elephant or Mount.Chariot;
+        ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; ref readonly var m = ref Round(f); var a = m.Ammo; var M = B.M; int j = h.Id; f.P = h.P; x.Last = j; if (!M.Here(j)) return true;
+        var v = f.V; float sp = MathF.Max(.01f, v.Length()), v0 = sp; var body = Db.Bodies[M.Body[j]]; var t = Make(m, sp); var r = B.Rng(f.Id, Use.Wound, x.Cnt++); byte part = h.Part; bool big = M.Mnt[j] is Mount.Elephant or Mount.Chariot;
         if (sp < 12 && a.M > .15f && !a.Sticks) { f.V = v * .2f; return true; }                                                                         // 滚着的手榴弹撞到腿
         if (h.Shield && body.Shield is { } sd)
         {

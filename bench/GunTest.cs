@@ -1,8 +1,5 @@
 using System;
-using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using Era.Sim;
 
@@ -12,10 +9,28 @@ namespace Era.Bench;
 //   guntest kinds      每个炮、象、车兵种的数据
 public static partial class GunTest
 {
+    static int _bad;
+    static void Check(bool ok, string text)
+    {
+        if (!ok) _bad++;
+        Console.WriteLine((ok ? "  OK " : "FAIL ") + text);
+    }
     static string N(float v, string f = "0.##") => float.IsFinite(v) ? v.ToString(f, CultureInfo.InvariantCulture) : "—"; static string P(float v) => float.IsFinite(v) ? (v * 100).ToString("0", CultureInfo.InvariantCulture) : "—";
     public static int Run(string[] a)
     {
-        if (a.Length > 0 && a[0] == "kinds") return Kinds(); return 0;
+        _bad = 0;
+        foreach (var name in a.Length == 0 ? new[] { "gun", "move", "big", "same" } : a)
+            switch (name)
+            {
+                case "kinds": Kinds(); break;
+                case "gun": GunCases(); break;
+                case "move": MoveCases(); break;
+                case "big": BigCases(); break;
+                case "same": SameCases(); break;
+                default: Check(false, $"未知测试 {name}"); break;
+            }
+        if (_bad > 0) Console.Error.WriteLine($"guntest 失败 {_bad} 项");
+        return _bad == 0 ? 0 : 1;
     }
     static int Kinds()
     {

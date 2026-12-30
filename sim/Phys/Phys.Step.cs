@@ -13,7 +13,7 @@ public sealed partial class Phys
     const byte WNone = 0, WGround = 1, WWater = 2, WBox = 3, WTrunk = 4, WRock = 5, WObst = 6, WMan = 7, WHull = 8, WFuse = 9, WOut = 10, WGone = 11, WRest = 12; // 前 6 个和 HitWhat 一致；WOut 从屋里撞到外墙；WRest 滚停了
     struct Hit { public byte What, Part; public Zone Z; public bool Shield, Rear; public float S, T, Cos, Cos2, Depth; public int Id; public Vector3 P, N; }
     // 每种弹药预先算好的数。Small：在树林里按每米几率碰树（枪弹、箭），其余撞真树干；Solid：会弹跳滚动的重弹；Can：出膛就散开的霰弹；Boom：会炸
-    struct Am { public float Kb, Q, Af, Acc, E0, Cal; public DragShape Sh; public bool Small, Solid, Can, Boom; public byte Fuze; public Contact2 Kind; }
+    struct Am { public float Kb, Q, Af, Acc, E0, Cal; public DragShape Sh; public bool Small, Solid, Can, Boom; public byte Fuze; public AmmoDef Ammo; }
     // 弹丸的内部状态，和 Live 同序。O 出发点；Fk 翻滚后阻力变大几倍；P0..3 已经压制过的编队，N0..3 这一刻新擦过的；Last 刚穿过的人；In 正在哪个盒子里面
     struct Aux { public Vector3 O; public float Fk; public ulong P0, P1, P2, P3, N0, N1, N2, N3; public int Last, In, Cnt; public byte Hits, Bounce; public bool Steer, Heavy; }
     Am[] _am; Aux[] _ax = new Aux[1024]; Hit[] _hit = new Hit[1024]; HullHit[] _hh = new HullHit[1024]; int _id = 1; readonly PriorityQueue<int, long> _q = new(256); Action<int> _flyJob; const int CH = 48; uint[] _foe = [];
@@ -28,7 +28,7 @@ public sealed partial class Phys
     Am MakeAm(AmmoDef a)
     {
         var b = a.Burst >= 0 && a.Burst < Db.Bursts.Length ? Db.Bursts[a.Burst] : null; bool ball = b != null && b.BallN > 0;
-        return new Am { Kb = Drag.Kb(a), Sh = a.Shape, Q = Terminal.QOf(a), Af = Terminal.AfOf(a), Acc = a.BurnT > 0 ? a.Thrust / a.M : 0, E0 = .5f * a.M * a.V0 * a.V0, Cal = MathF.Max(a.Dc, a.Kind == Contact2.Rod ? 0 : a.DRef), Small = b == null && a.M < 2.2f && a.DRef < .032f, Solid = a.M >= .25f && !a.Sticks && a.Kind is not (Contact2.Rod or Contact2.Jet), Can = ball && a.Fuze == 0, Boom = b != null && (b.W > 0 || b.NFrag > 0 || ball), Fuze = a.Fuze, Kind = a.Kind };
+        return new Am { Kb = Drag.Kb(a), Sh = a.Shape, Q = Terminal.QOf(a), Af = Terminal.AfOf(a), Acc = a.BurnT > 0 ? a.Thrust / a.M : 0, E0 = .5f * a.M * a.V0 * a.V0, Cal = MathF.Max(a.Dc, a.Kind == Contact2.Rod ? 0 : a.DRef), Small = b == null && a.M < 2.2f && a.DRef < .032f, Solid = a.M >= .25f && !a.Sticks && a.Kind is not (Contact2.Rod or Contact2.Jet), Can = ball && a.Fuze == 0, Boom = b != null && (b.W > 0 || b.NFrag > 0 || ball), Fuze = a.Fuze, Ammo = a };
     }
     // 霰弹和榴霰弹里的子弹也是真弹丸：按重量补一种弹药放在表尾，画面照样能按编号查到。30 克以上算铁的，轻的算铅的
     readonly short[] _ballOf = new short[4096];
@@ -73,13 +73,23 @@ public sealed partial class Phys
     }
     long Key(int i) => (long)(MathF.Max(0, _hit[i].T) * 1e7f) << 32 | (uint)Live[i].Id;
 
+    // 编号仍用原弹种。副本只在串行出膛时按弹种做一次，飞行、碰撞结算共用，不修改弹药库。
+    Am[] _duds;
+    ref readonly Am Round(in Flying f) => ref (f.Dud ? _duds : _am)[f.Ammo];
+
     void Spawn(in Shot s, byte state = 1)
     {
-        if (s.Ammo < 0 || s.Ammo >= _am.Length) throw new ArgumentException($"没有这种弹药：{s.Ammo}"); if (!float.IsFinite(s.V.LengthSquared() + s.P.LengthSquared())) throw new ArgumentException($"弹丸的位置或速度不是数：{Db.Ammo[s.Ammo].Key} {s.P} {s.V}"); ref readonly var m = ref _am[s.Ammo]; var own = s.Un >= 0 && s.Un < B.Units.Count ? B.Units[s.Un] : null; if (m.Can) { Spray(s, Db.Ammo[s.Ammo].Burst, true); return; }
+        if (s.Ammo < 0 || s.Ammo >= _am.Length) throw new ArgumentException($"没有这种弹药：{s.Ammo}"); if (!float.IsFinite(s.V.LengthSquared() + s.P.LengthSquared())) throw new ArgumentException($"弹丸的位置或速度不是数：{Db.Ammo[s.Ammo].Key} {s.P} {s.V}");
+        if (s.Dud)
+        {
+            _duds ??= new Am[_am.Length];
+            if (_duds[s.Ammo].Ammo == null) _duds[s.Ammo] = MakeAm(Db.Ammo[s.Ammo].Inert());
+        }
+        ref readonly var m = ref (s.Dud ? _duds : _am)[s.Ammo]; var own = s.Un >= 0 && s.Un < B.Units.Count ? B.Units[s.Un] : null; if (m.Can) { Spray(s, Db.Ammo[s.Ammo].Burst, true); return; }
         int n = Live.Count; if (_ax.Length <= n) Array.Resize(ref _ax, n * 2); float sp = s.V.Length();
         // 0 是结构的默认值，分不清是“0 号”还是没填，所以自己的车、自己站的房子在这里查
         int sv = own != null && (own.Veh != null || own.Air != null) ? own.Id : own != null && own.RideIn >= 0 ? own.RideIn : s.SkipVeh > 0 ? s.SkipVeh : -1, sb = B.L.InBox(s.P.X, s.P.Z, .05f); if (sb >= 0 && s.P.Y > B.L.Boxes[sb].Y + B.L.Boxes[sb].H) sb = -1; if (sb < 0 && s.SkipBox > 0) sb = s.SkipBox;
-        var f = new Flying { P = s.P, Pp = s.P, V = s.V, Ammo = s.Ammo, Id = _id++, Man = s.Man, Un = s.Un, Fac = s.Fac, State = state, T0 = B.T - C.DT, Fuse = s.Fuse, Sup = MathF.Abs(s.Sup) > 0 ? MathF.Abs(s.Sup) : Db.Ammo[s.Ammo].Sup, SkipVeh = sv, SkipBox = sb, Tgt = s.Tgt };
+        var f = new Flying { P = s.P, Pp = s.P, V = s.V, Ammo = s.Ammo, Id = _id++, Man = s.Man, Un = s.Un, Fac = s.Fac, State = state, T0 = B.T - C.DT, Dud = s.Dud, Fuse = s.Dud ? 0 : s.Fuse, Sup = MathF.Abs(s.Sup) > 0 ? MathF.Abs(s.Sup) : Db.Ammo[s.Ammo].Sup, SkipVeh = sv, SkipBox = sb, Tgt = s.Tgt };
         if (own != null && s.Man >= 0 && MathF.Abs(s.V.Y) < .3f * sp && sb < 0) { float up = 0, h = MathF.Max(1, M0.Hyp(s.V.X, s.V.Z)); for (int i = 1; i <= 8; i++) { float q = i * .5f, x = s.P.X + s.V.X / h * q, z = s.P.Z + s.V.Z / h * q; up = MathF.Max(up, B.L.Y(x, z) + .08f - s.P.Y - s.V.Y / h * q); } if (up < .8f) f.P.Y += up; } // 枪架在胸墙上，不会打进自己面前的土里
         Live.Add(f); _ax[n] = new Aux { O = f.P, Fk = 1, Last = -1, In = -1, Heavy = s.Sup < 0 || m.E0 > 1e4f }; if (Db.Ammo[s.Ammo].Guide != Guide.None) Born.Add((f.Id, s));
     }
@@ -87,7 +97,7 @@ public sealed partial class Phys
     // 从这一刻的 t0 秒飞到刻末，碰到东西就停在那儿，把结果记进 _hit[i]
     void Fly(int i, float t0)
     {
-        ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; h.What = 0; ref readonly var m = ref _am[f.Ammo]; float start = B.T - C.DT, fuse = f.Fuse > 0 ? f.T0 + f.Fuse - start : 9;
+        ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; h.What = 0; ref readonly var m = ref Round(f); float start = B.T - C.DT, fuse = f.Fuse > 0 ? f.T0 + f.Fuse - start : 9;
         if (f.State == 4) { if (fuse <= C.DT) { h.What = WFuse; h.T = MathF.Max(t0, fuse); } return; }
         var p = f.P; var v = f.V; float hs = C.DT / Drag.Sub(v.Length()), t = t0; var w = B.Wind; if (w != default) w *= Drag.Wind(p.Y - B.L.Bare(p.X, p.Z));
         for (int g = 0; t < C.DT - 1e-6f && g < 12; g++)

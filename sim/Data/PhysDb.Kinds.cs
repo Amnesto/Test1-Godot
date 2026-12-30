@@ -51,9 +51,12 @@ public sealed partial class PhysDb
         var rules = J.E(ki, "rules").EnumerateArray().Select(e => Parse(e[0].GetString(), e[1].GetString())).ToArray(); var own = J.E(ki, "kinds"); var cal = J.E(ki, "cal"); foreach (var t in new[] { own, cal }) foreach (var p in Each(t)) if (!_db.Kind.ContainsKey(p.Name)) Bad($"kinds.json 里的 {p.Name} 不是兵种");
         var bare = new BodyDef { Key = "man", Man = ArmourBy.GetValueOrDefault("cloth") ?? new ArmourSet { Key = "none" }, Mass = _mount[0].mass, R = _mount[0].r, Mount = Mount.Foot }; _lbody.Add(bare); _body[bare.Key] = bare; Kinds = new KindPhys[_db.Kinds.Length];
         var naked = new BodyDef { Man = null }; var pb = _ref.Sum(r => r.w * Est.Struck(naked, r.m)); if (_bad.Count > 0 && (_ref.Count == 0 || pb <= 0)) return;
+        float canPa = J.F(ki, "canPa", 1);
+        if (canPa is <= 0 or > 1) Bad("kinds.json 的 canPa 应大于 0 且不超过 1");
         foreach (var k in _db.Kinds)
         {
             var g = new Gear(); foreach (var r in rules) if (r.If.All(f => f(k))) { r.Used++; Apply(g, r.Set, $"规则“{r.Text}”"); } if (J.S(own, k.Id) is { } s) Apply(g, s, k.Id); Kinds[k.I] = Map(k, g, pb, J.E(cal, k.Id));
+            if (!k.Modern && k.Cls == Cls.Art && !k.Mg && k.Can > 0) Kinds[k.I].PaK *= canPa;
         }
         IdleRules = [.. rules.Where(r => r.Used == 0).Select(r => r.Text)]; Bodies = [.. _lbody];
     }

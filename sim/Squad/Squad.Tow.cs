@@ -53,7 +53,7 @@ public sealed partial class SquadBrain
     // ---- 画路 ----
     // 杜宾斯曲线：从一个位置、朝向走到另一个位置、朝向，拐弯不小于半径 R 的最短路
     static readonly sbyte[][] Turns = [[1, 0, 1], [-1, 0, -1], [1, 0, -1], [-1, 0, 1], [-1, 1, -1], [1, -1, 1]];
-    static void Curve(List<Vector2> P, float x0, float z0, float d0, float x1, float z1, float d1, float R)
+    internal static void Curve(List<Vector2> P, float x0, float z0, float d0, float x1, float z1, float d1, float R)
     {
         static float Mod(float a) => (a % C.TAU + C.TAU) % C.TAU; float dx = (z1 - z0) / R, dy = (x1 - x0) / R, D = M0.Hyp(dx, dy), th = D > 1e-6f ? MathF.Atan2(dy, dx) : 0, a = Mod(d0 - th), b = Mod(d1 - th), sa = MathF.Sin(a), sb = MathF.Sin(b), ca = MathF.Cos(a), cb = MathF.Cos(b), cab = MathF.Cos(a - b), best = 1e9f, p2, u, v, W0 = 0, W1 = 0, W2 = 0; int w = 0;
         void Put(float t, float p, float q, int k) { float l = t + p + q + (Turns[k][2] != -1 && p > .2f ? 1.3f : 0); if (l < best) { best = l; W0 = t; W1 = p; W2 = q; w = k; } }             // 差不多长就都往同一边拐，免得相邻两队撞到一处

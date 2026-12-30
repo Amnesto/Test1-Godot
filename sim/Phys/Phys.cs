@@ -5,7 +5,7 @@ using System.Numerics;
 namespace Era.Sim;
 
 // 正在飞的东西。画面直接读
-public struct Flying { public Vector3 P, Pp, V; public short Ammo; public int Id, Man, Un; public byte Fac, State; public float T0, Fuse, Sup; public int SkipVeh, SkipBox, Tgt; public ulong Pressed; } // State：0 空 1 飞 2 弹跳 3 滚动 4 停住（扎住）
+public struct Flying { public Vector3 P, Pp, V; public short Ammo; public int Id, Man, Un; public byte Fac, State; public bool Dud; public float T0, Fuse, Sup; public int SkipVeh, SkipBox, Tgt; public ulong Pressed; } // State：0 空 1 飞 2 弹跳 3 滚动 4 停住（扎住）
 
 // 全年代共用的物理：弹道、穿甲、伤口、近战、爆炸、火焰。这里是接口；实现写在 Phys.*.cs（partial）
 public sealed partial class Phys
