@@ -4,10 +4,10 @@ using System.Numerics;
 
 namespace Era.Sim;
 
-public static partial class Registry { static partial void Squad() => Battle.Brains.Add((b, u) => u.K.Modern && u.Cls is Cls.Inf or Cls.Gen && u.K.Modern ? new SquadBrain(b, u) : null); }
+public static partial class Registry { static partial void Squad() { Battle.Brains.Add((b, u) => u.K.Modern && u.Cls is Cls.Inf or Cls.Gen or Cls.Art && u.K.Modern ? new SquadBrain(b, u) : null); Battle.Mods.Add(b => new GunSys(b)); } }
 
 // 1914 年以后的班：没有队形，每个人自己找掩体、自己瞄准。规矩照 docs/spec/sim_modern.md；谁中弹、谁炸死由物理引擎决定，这里只管人怎么想、怎么动。
-// 分工：Squad.cs 状态和命令，Plan 找位置和走法，Think 每刻的判断、士气、溃散，Move 走位和姿势，Fire 开火、投弹、白刃，House 屋里
+// 分工：Squad.cs 状态和命令，Plan 找位置和走法，Think 每刻的判断、士气、溃散，Move 走位和姿势，Fire 开火、投弹、白刃，House 屋里；机枪组、炮组多出来的事在 Gun（架炮、挪炮、分工）、GunFire（挑目标、开炮）、Tow（套马、挂车）
 // 时序：Think 串行；Men、Act 并行，只写自己班的人。Men 里不许看别人的姿势和房间号（那一刻正在改），要看的都放到 Act
 public sealed partial class SquadBrain : Brain
 {
@@ -27,6 +27,7 @@ public sealed partial class SquadBrain : Brain
         public int Bn; public float Bs; public Vector3 Bv; public bool Exp;                // 这次点射还剩几颗、每颗的压制、瞄准解；Exp 探出身子可以打了
         public RoomWalk W; public byte Pass, Jump; public bool Door; public RoomGate Gate; public int Team, Seat, Hf = -1, Eye = -1, Spot = -1; public bool Same, Drop; public float Wait; // Pass 1 正在进门 2 正在出门；Seat 组里第几个；Hf 屋里盯着的敌人；Same 敌人和我同一间；Eye 隔壁哪间有敌人；Spot 已经分到哪间的站位；Drop 位子作废；Wait 堵在路上多久
         public int Veh = -1;                                                                   // 自己找到的战车（编队号）
+        public sbyte Job = -1;                                                                 // 炮组里干什么：0 炮手 1 副炮手 2 以后的帮手，−1 不管炮
     }
 
     readonly Men M; readonly LandState L; readonly Cover Cv; readonly PhysDb Db; readonly KindPhys Kp; readonly Kind K; readonly int O, N0; readonly Sol[] S; readonly Func<int, bool> _free; readonly bool _hq, _flm;
@@ -46,6 +47,7 @@ public sealed partial class SquadBrain : Brain
         int rg = key == null ? 0 : J.I(J.E(J.E(raw, "RG"), key), "m", 3), left = K.Rg; for (int j = 0; j < N0; j++) { var s = S[j]; s.Q = M.Rnd[O + j] * 13.7f % 1; int wid = Kp.Squad.Length > 0 ? Kp.Squad[j % Kp.Squad.Length] : Kp.Weapon; s.G = wid >= 0 ? g[wid] : null; }
         for (int w = 0; w < 2; w++) for (int j = N0 - 1; j >= 0 && left > 0; j--) if (S[j].Rg == 0 && S[j].G != null && _rgW != null && (w == 0 ? S[j].G.T == Arms.Launcher : S[j].G.T == Arms.Rifle)) { S[j].Rg = rg; left--; }                       // 榴弹先给扛发射器的，剩下的给排在后面的步枪手
         foreach (var s in S) s.Gr = _hg == null ? 0 : Math.Min(K.Gr, s.G?.T is Arms.Lmg or Arms.Tube ? 1 : 99);                             // 扛机枪、火箭筒的手里腾不开，少带
+        Issue();
     }
     bool Up(int i) => M.Alive[i] == 1; WeaponDef Wp(int i) => M.Arm[i] >= 0 ? Db.Weapons[M.Arm[i]] : null;
     bool Open(int c)                                                                             // 这个位置能不能占：别人占着、碉堡里有敌人都不行
@@ -69,15 +71,15 @@ public sealed partial class SquadBrain : Brain
             case Ord.Stance: Mode = Mode == o.V ? 0 : o.V; for (int i = O; i < O + N0; i++) M.Dk[i] = 0; return true;
             case Ord.Floor:
                 if (FloorPref == o.V) return true; FloorPref = o.V; if (_as != null) return true; int h = _hin >= 0 ? _hin : HomeOf(U); if (h < 0 || !Rooms.Livable(L, h)) return true; var q = L.D.Houses[h]; if (_path != null && U.Order.T == Ord.Move) Go(q.X, q.Z, U.Order.HasDir ? U.Order.Dir : float.NaN, U.Run); else { Post(q.X, q.Z, Face); Start(.8f); } return true;
-            case Ord.Hold or Ord.Halt: Quit(); U.Order = Order.Of(Ord.Hold); U.Charge = false; U.Run = false; _path = null; _area = -99; Post(U.X, U.Z, Face, false, 9); Start(.4f); return true;
+            case Ord.Hold or Ord.Halt: Quit(); U.Order = Order.Of(Ord.Hold); U.Charge = false; U.Run = false; _area = -99; if (Mine) { if (_team == null) PostGun(A.P.X, A.P.Z, Face, false, false, true); else Unhitch(); _path = null; Start(.4f); return true; } _path = null; Post(U.X, U.Z, Face, false, 9); Start(.4f); return true;
             case Ord.Attack:
-                if (o.Target < 0 || o.Target >= B.Units.Count) return false; var e = B.Units[o.Target]; if (e.N < 1 && e.Cls != Cls.Veh || !B.Foe(U, e) || e.Cls == Cls.Air && !K.Aam) return false; Quit(); U.Order = o; U.Order.Run |= o.Charge; U.Charge = o.Charge && e.Cls != Cls.Air; _atT = 0; _area = -99; U.Tgt = e; U.TgtD = M0.Hyp(e.X - U.X, e.Z - U.Z); if (e.Cls != Cls.Air) Close(e, true); return true;
+                if (o.Target < 0 || o.Target >= B.Units.Count) return false; var e = B.Units[o.Target]; if (e.N < 1 && e.Cls != Cls.Veh || !B.Foe(U, e) || e.Cls == Cls.Air && !K.Aam) return false; Quit(); U.Order = o; U.Order.Run |= o.Charge; if (Mine) { if (e.Cls == Cls.Air) return false; U.Order.Charge = false; _atT = 3; _area = -99; CloseGun(e, true); return true; } U.Charge = o.Charge && e.Cls != Cls.Air; _atT = 0; _area = -99; U.Tgt = e; U.TgtD = M0.Hyp(e.X - U.X, e.Z - U.Z); if (e.Cls != Cls.Air) Close(e, true); return true;
             case Ord.Move or Ord.Garrison:
                 float x = Math.Clamp(o.X, -C.Edge, C.Edge), z = Math.Clamp(o.Z, -C.Edge, C.Edge); int at = o.House >= 0 && Rooms.Livable(L, o.House) ? o.House : Rooms.At(L, x, z, .6f); if (at >= 0 && o.House >= 0) { x = L.D.Houses[at].X; z = L.D.Houses[at].Z; }
-                Quit(); _area = -99; if (at >= 0 && !_hq && FoesIn(at) > 0 && Storm(at, null)) return true;                                               // 点的房子里有敌人：直接去夺
+                Quit(); _area = -99; if (at >= 0 && !_hq && !Mine && FoesIn(at) > 0 && Storm(at, null)) return true;                                               // 点的房子里有敌人：直接去夺
                 U.Order = o; U.Order.T = Ord.Move; U.Order.X = x; U.Order.Z = z; U.Charge = false; U.Tgt = null; Go(x, z, o.HasDir ? o.Dir : float.NaN, o.Run, false, o.Face && o.HasDir); return true;
             case Ord.Bomb:                                                                       // 压住一块地方、一栋房子：走到打得着的地方，照着那儿打
-                if (_hq || _hg == null && K.Arms.Length == 0) return false; Quit(); U.Charge = false; U.Order = o; float ox = o.X, oz = o.Z; if (o.House >= 0 && o.House < L.D.Houses.Length) { ox = L.D.Houses[o.House].X; oz = L.D.Houses[o.House].Z; } U.Order.X = ox; U.Order.Z = oz; _ax = ox; _az = oz; _ay = L.Y(ox, oz) + (o.House >= 0 ? 1.8f : .5f); _area = B.T + 60;
+                if (_hq || _hg == null && K.Arms.Length == 0) return false; Quit(); U.Charge = false; U.Order = o; float ox = o.X, oz = o.Z; if (o.House >= 0 && o.House < L.D.Houses.Length) { ox = L.D.Houses[o.House].X; oz = L.D.Houses[o.House].Z; } U.Order.X = ox; U.Order.Z = oz; _ax = ox; _az = oz; _ay = L.Y(ox, oz) + (o.House >= 0 ? 1.8f : .5f); _area = B.T + 60; if (Mine) { _area = 1e9f; A.Has = false; float D = M0.Hyp(ox - A.P.X, oz - A.P.Z); if (D > A.Range * .97f || D < A.Near || !A.Lob && !L.LosY(A.P.X, A.P.Z, L.Y(A.P.X, A.P.Z) + 1.2f, ox, oz, _ay + .5f)) { FirePos(ox, oz, D < A.Near ? A.Near * 1.25f : MathF.Min(D, A.Range * .85f), out float gx, out float gz); Go(gx, gz, MathF.Atan2(ox - gx, oz - gz), o.Run, false, true); } return true; }
                 float R = MathF.Min(Reach() * .7f, 260), d = M0.Hyp(ox - U.X, oz - U.Z); if (d > R || !L.LosY(U.X, U.Z, L.Y(U.X, U.Z) + 1.2f, ox, oz, _ay)) { float k = MathF.Max(0, 1 - R * .85f / MathF.Max(1, d)); Go(U.X + (ox - U.X) * k, U.Z + (oz - U.Z) * k, MathF.Atan2(ox - U.X, oz - U.Z), o.Run); } else { _path = null; Post(U.X, U.Z, MathF.Atan2(ox - U.X, oz - U.Z), false, 10); Start(.4f); } return true;
         }
         return false;

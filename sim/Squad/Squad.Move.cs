@@ -8,7 +8,7 @@ public sealed partial class SquadBrain
 {
     public override void Men()
     {
-        if (U.RideIn >= 0 || U.State is not (UState.Ok or UState.Rout)) return; for (int j = 0; j < N0; j++) if (Up(O + j)) Step(O + j, S[j]);
+        if (U.RideIn >= 0 || U.State is not (UState.Ok or UState.Rout)) return; if (Armed && U.State == UState.Ok) Haul(); for (int j = 0; j < N0; j++) if (Up(O + j)) Step(O + j, S[j]);
     }
     float Face2(int i, float a, float rate) { M.Dir[i] = M0.Wrap(M0.To(M.Dir[i], a, rate * DT)); return MathF.Abs(M0.Wrap(a - M.Dir[i])); }
     void Pos(int i, Pose p) => M.SetPose(i, p, B.T); void Act(int i, Do d) => M.Set(i, d, B.T);
@@ -21,7 +21,7 @@ public sealed partial class SquadBrain
         if (s.Th != 0) { if (t - s.ThT > 1.75f) { s.Th = 0; Act(i, Do.Idle); } else { M.V[i] = 0; Pos(i, Pose.Stand); return; } }
         if (M.Foe[i] >= 0 && !rout) { Grapple(i, s); return; }
         if (M.In[i] >= 0) { s.Trn = false; if (Indoor(i, s)) return; } else if (_as != null && !rout && t >= s.Ab && Stacked(i, s)) return;
-        float dp = M.Deep[i]; s.Trn = dp > 1.15f; bool go = !s.On && t >= s.Ab || rout; if (go && !rout)
+        if (s.Job >= 0 && !rout && Armed && (_team != null ? Walking(i, s) : Rolling)) { if (_team == null) Shove(i, s); return; } float dp = M.Deep[i]; s.Trn = dp > 1.15f; bool go = !s.On && t >= s.Ab || rout; if (go && !rout)
         {
             float ds = M0.Hyp(s.Gx - M.X[i], s.Gz - M.Z[i]); if (U.Pinned && !s.Trn && !U.Charge && ds > 3) go = Mode == 0 && ds < 9;                                    // 压得抬不起头：只往近处的掩体爬
             else if (U.Low && !U.Run && !_trp && !U.Charge && Mode == 0 && _path != null && !s.Trn && ds > 6 && !Wired(M.X[i], M.Z[i]) && ((i - O) & 1) != _bd) go = false; // 交替跃进：轮到另一半
@@ -71,7 +71,7 @@ public sealed partial class SquadBrain
         if (last && g == null && d < .28f && !rout) { Arrive(i, s); return false; }
         // 用什么姿势、多快
         bool wired = Wired(x, z), inT = dp > 1.2f; var p = Pose.Stand; float sp; if (rout) sp = Rush * .95f; else if (Mode == 3 && !inT && !_rush) { sp = Crawl; p = Pose.Prone; } else if (Mode == 2 && !inT) { sp = Stoop; p = Pose.Crouch; } else if (U.Pinned && !U.Charge && !inT) { sp = Crawl; p = Pose.Prone; } else if (U.Charge || U.Run) sp = Rush * (U.Charge ? 1.02f : .93f); else if (U.Danger) sp = inT ? Jog * .9f : U.Low ? Rush * .92f : Jog; else sp = Walk;
-        sp *= K.RunK * M.Pc[i] * L.At(x, z) switch { 1 => .82f, 2 => .9f, 3 or 5 => .5f, 10 => K.Hill ? .95f : .72f, 13 => .7f, _ => 1 }; if (wired) { sp = MathF.Min(sp, .42f); if (p != Pose.Prone) p = Pose.Stand; } if (M.Wounds[i] > 0) sp *= 1 - .15f * M.Wounds[i];
+        sp *= K.RunK * M.Pc[i] * L.At(x, z) switch { 1 => .82f, 2 => .9f, 3 or 5 => .5f, 10 => K.Hill ? .95f : .72f, 13 => .7f, _ => 1 }; if (wired) { sp = MathF.Min(sp, .42f); if (p != Pose.Prone) p = Pose.Stand; } if (M.Wounds[i] > 0) sp *= 1 - .15f * M.Wounds[i]; if (Mine && !rout && !A.P.Set) sp = MathF.Min(sp, U.Run || U.Danger && !A.Heavy ? A.Run : A.Walk);
         float ux = dx / d, uz = dz / d, sl = (L.D.Bare(x + ux * 1.5f, z + uz * 1.5f) - L.D.Bare(x, z)) / 1.5f; if (sl > .08f) sp *= MathF.Max(.45f, 1 - (sl - .08f) * (K.Hill ? .6f : 1.5f)); if (L.Dt(x + ux * .6f, z + uz * .6f) - L.Dt(x, z) > .45f) sp = MathF.Min(sp, Climb);   // 爬出战壕、弹坑
         Pos(i, p); if (Shifting(i) && !rout) { M.V[i] = 0; Act(i, Do.Idle); M.WalkT[i] = -1; return true; }
         // 前头挡着自己人就往旁边让
@@ -85,7 +85,7 @@ public sealed partial class SquadBrain
     // ---- 待在位置上 ----
     void Stay(int i, Sol s, float dp)
     {
-        M.WalkT[i] = -1; float t = B.T; M.Tm[i] -= DT; M.Dk[i] -= DT; int c = s.On ? s.Slot : -1; bool kv = c >= 0; var k = kv ? Cover.Kinds[(int)Cv.S[c].K] : default; bool inT = dp > 1.15f; var e = Mark(i, s, out float eD, out bool area); var w = Wp(i); if (w == null) { Pos(i, U.Low ? Pose.Prone : Pose.Crouch); Act(i, Do.Ready); return; }
+        if (s.Job >= 0 && s.On && Armed && Serve(i, s)) return; M.WalkT[i] = -1; float t = B.T; M.Tm[i] -= DT; M.Dk[i] -= DT; int c = s.On ? s.Slot : -1; bool kv = c >= 0; var k = kv ? Cover.Kinds[(int)Cv.S[c].K] : default; bool inT = dp > 1.15f; var e = Mark(i, s, out float eD, out bool area); var w = Wp(i); if (w == null) { Pos(i, U.Low ? Pose.Prone : Pose.Crouch); Act(i, Do.Ready); return; }
         bool can = U.Will && (e != null && e.N > 0 && eD < w.Range || area) && (!kv || k.Fire) && !(inT && !kv), calm = !U.Danger && e == null && !area && !_rush; float q = s.Q;
         Pose low = kv ? Mode == 3 && k.Hide < Pose.Prone && !inT ? Pose.Prone : k.Hide : Mode == 3 ? Pose.Prone : Mode == 2 ? Pose.Crouch : Mode == 1 ? U.Pinned ? Pose.Prone : Pose.Stand : U.Low ? Pose.Prone : U.Sup > 5 || q > .6f ? Pose.Crouch : Pose.Stand;
         Pose high = kv ? k.Shoot : Mode == 3 ? Pose.Prone : Mode == 2 ? Pose.Crouch : Mode == 1 ? U.Pinned ? Pose.Prone : Pose.Stand : U.Low ? Pose.Prone : U.TgtD > 70 || q < .4f ? Pose.Crouch : Pose.Stand; if (_rush && !kv) low = high = q < .5f ? Pose.Crouch : Pose.Stand;

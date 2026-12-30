@@ -13,7 +13,7 @@ public sealed partial class SquadBrain
 
     public override void Act()
     {
-        if (U.RideIn >= 0 || U.State is not (UState.Ok or UState.Rout)) return; float t = B.T; bool rout = U.State == UState.Rout; for (int j = 0; j < N0; j++)
+        if (U.RideIn >= 0 || U.State is not (UState.Ok or UState.Rout)) return; float t = B.T; bool rout = U.State == UState.Rout; if (Armed && !rout) GunAct(); for (int j = 0; j < N0; j++)
         {
             int i = O + j; var s = S[j]; if (!Up(i)) { s.Bn = 0; s.Th = 0; continue; } if (M.Stunned(i, t)) continue; if (s.Th != 0) { if (s.ThW != null && t - s.ThT >= .62f) Toss(i, s); continue; } if (M.In[i] >= 0) Eyes(i, s); else s.Hf = -1; if (s.Th != 0 || rout && s.Hf < 0) continue; if (s.Pass == 0 && Blade(i, s)) continue;
             if (s.Bn > 0 && B.Tick % Math.Max(1, s.G.Gap) == 0) Round(i, s); if (s.G == null) continue; if (s.G.Sky && M.Mag[i] > 0 && M.Tm[i] <= 0 && t > s.RgT) { Skyward(i, s); continue; }

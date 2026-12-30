@@ -9,7 +9,7 @@ public sealed partial class SquadBrain
 {
     public override void Think()
     {
-        if (U.RideIn >= 0) { U.Px = U.X; return; } Mid(); if (U.N < 1) return; _qx = _nx; _qz = _nz; _qt = _nt; if (U.State == UState.Rout) { Routing(); return; } if (U.State != UState.Ok) return; float t = B.T; int slow = (B.Tick + U.Id) % 20;
+        if (U.RideIn >= 0) { U.Px = U.X; return; } Mid(); if (U.N < 1) return; if (Armed) GunThink(); _qx = _nx; _qz = _nz; _qt = _nt; if (U.State == UState.Rout) { Routing(); return; } if (U.State != UState.Ok) return; float t = B.T; int slow = (B.Tick + U.Id) % 20;
         U.Recent *= .99247f; if (slow == 0) Senses(); if (slow % 10 == 5) { Rushed(); Target(); }
         // 压制慢慢消退；军官在旁边、有掩体时退得快。重火力的震荡攒过这个班扛得住的数才趴下，缓过来就起身
         float f = DT * (3.6f + (U.GenNear ? 2 : 0) + (U.Cover > .6f ? 1.6f : 0)), th = 34 + .42f * U.Morale; U.Sup = MathF.Max(0, U.Sup - f); U.Shock = MathF.Max(0, U.Shock - f * .8f); U.Low = U.Low ? U.Shock > th * .3f : U.Shock > th; _pinT = U.Sup > 74 ? _pinT + DT : 0; U.Pinned = U.Sup > 74 && (U.Low || _pinT > 4); _shell *= .9975f;
@@ -18,7 +18,7 @@ public sealed partial class SquadBrain
 
         _mv = 0; if (_path != null) { for (int i = O; i < O + N0; i++) if (Up(i) && !S[i - O].On) _mv++; if (_mv == 0) { _path = null; U.Still = 0; if (U.Order.T == Ord.Move) U.Order = Order.Of(Ord.Hold); U.Run = false; } } else if (_as != null) _mv = 1; if (_mv == 0) U.Still += DT;
         float v = 0; for (int i = O; i < O + N0; i++) if (Up(i)) v += M.V[i]; U.Speed = v / U.N; if (_mv > 0 && U.Low && t > _bdT) { _bd ^= 1; _bdT = t + 3.2f + B.Rng(U.Id, Use.Think).F() * 1.7f; } // 交替跃进：一半人冲，一半人趴下打
-        if (_as != null) Assault(); else Orders(t); if (_as == null && U.Order.T != Ord.Bomb && _area > 0) _area = -99;
+        if (_as != null) Assault(); else if (Mine) GunOrders(t); else Orders(t); if (_as == null && U.Order.T != Ord.Bomb && _area > 0) _area = -99;
         if (_mv == 0 && U.Engaged <= 0 && !U.Charge && _meT > 0 && (_meT -= DT) <= 0) { Post(U.X, U.Z, Face); Start(.3f); } U.Engaged = MathF.Max(0, U.Engaged - DT * 5);
         Doors(); for (int j = 0; j < N0; j++) if (S[j].Ask && Up(O + j)) { var s = S[j]; s.Ask = false; s.Mp = Detour(O + j, s); s.Mi = 0; break; }          // 绕路的一刻只算一个人的
         if (float.IsFinite(Face)) U.Dir = Face;
@@ -60,7 +60,7 @@ public sealed partial class SquadBrain
     void Senses()
     {
         bool hq = false; foreach (var g in B.Units) if (g.Cls == Cls.Gen && g.Fights && !g.GenDead && !B.Foe(U, g) && g != U && M0.Hyp(g.X - U.X, g.Z - U.Z) < 70) { hq = true; break; } U.GenNear = hq; int c = 0, tr = 0; for (int i = O; i < O + N0; i++) if (Up(i)) { bool deep = M.Deep[i] > .8f; if (S[i - O].On && S[i - O].Slot >= 0 || deep) c++; if (M.Deep[i] > 1.15f) tr++; } U.Cover = (float)c / U.N; _halfTr = tr * 2 >= U.N;
-        bool d = U.Sup > 5 || B.T - _hot < 3 || B.T - U.LastHit < 9; if (!d) foreach (var q in U.Near) if (q.L && q.D < 430 && q.E.Cls != Cls.Gen) { d = true; break; } U.Danger = d; for (int k = 0; k < U.Ledger.Length; k++) U.Ledger[k] *= .93f; U.MoraleTrend = U.MoraleTrend * .6f + (U.Morale - _mp) * .4f; _mp = U.Morale;
+        Salvage(); bool d = U.Sup > 5 || B.T - _hot < 3 || B.T - U.LastHit < 9; if (!d) foreach (var q in U.Near) if (q.L && q.D < 430 && q.E.Cls != Cls.Gen) { d = true; break; } U.Danger = d; for (int k = 0; k < U.Ledger.Length; k++) U.Ledger[k] *= .93f; U.MoraleTrend = U.MoraleTrend * .6f + (U.Morale - _mp) * .4f; _mp = U.Morale;
         if (_hin >= 0 && !Rooms.Livable(L, _hin)) { _hin = -1; _gate = null; } int home = HomeOf(U); if (home >= 0) Lodging(home);
     }
     // 骑兵、大象、密密麻麻的方阵朝自己冲过来：近了就都站起来打，不再趴着；人数差得多，心里发慌
@@ -75,7 +75,7 @@ public sealed partial class SquadBrain
     // 打谁：下令打的优先，其次近的、直着身子跑的、打起来划算的、对自己威胁大的
     void Target()
     {
-        Unit b = null; float bs = -1e9f, bd = 0; int want = U.Order.T == Ord.Attack ? U.Order.Target : -1; var w = Main(); float R = MathF.Max(K.Range, 45) * 1.05f; foreach (var q in U.Near)
+        if (Armed) { GunTarget(); if (Mine) return; } Unit b = null; float bs = -1e9f, bd = 0; int want = U.Order.T == Ord.Attack ? U.Order.Target : -1; var w = Main(); float R = MathF.Max(K.Range, 45) * 1.05f; foreach (var q in U.Near)
         {
             var e = q.E; if (!q.L || e.N < 1 || q.D > R + 60) continue; float d = Gap(e); if (d > R) continue; bool veh = e.Cls == Cls.Veh; if (veh && !K.FoeV && d >= 34) continue; float s = 120 - d * .45f + e.Cn * 60 - (e.State == UState.Rout ? 90 : 0) + (e.K.Mg ? 26 : 0);
             if (veh) s += K.FoeV ? 40 + 230 * MathF.Max(.12f, AtBest(e, d)) : -20; else if (!e.K.Modern) s += 70 * MathF.Min(1, B.Phys.ExpectN(w, e, d) * 2.5f) + (e.Big == BigK.Elephant ? 20 : 0) + (e.Charge && d < 160 ? 45 : 0);   // 密集的队形一枪一个，划算
@@ -94,7 +94,7 @@ public sealed partial class SquadBrain
     // ---- 溃散 ----
     void Break()
     {
-        Quit(); U.State = UState.Rout; U.RoutT = 0; U.Order = Order.Of(Ord.Hold); U.Charge = false; U.Run = true; U.Tgt = null; _area = -99; _hin = -1; _gate = null; for (int i = O; i < O + N0; i++) { if (!Up(i)) continue; var s = S[i - O]; var r = B.Rng(i, Use.Rout); Cv.Release(i); s.Slot = -1; s.On = false; s.Mp = null; if (s.Pass == 0) s.W?.Clear(-1); M.Foe[i] = -1; s.Bn = 0; s.Wi = 0; s.Lo = (r.F() - .5f) * 9; s.Ab = B.T + r.F() * .6f; s.Stk = 0; s.Best = 1e9f; s.Exp = false; M.Up[i] = 0; }
+        Quit(); Abandon(); U.State = UState.Rout; U.RoutT = 0; U.Order = Order.Of(Ord.Hold); U.Charge = false; U.Run = true; U.Tgt = null; _area = -99; _hin = -1; _gate = null; for (int i = O; i < O + N0; i++) { if (!Up(i)) continue; var s = S[i - O]; var r = B.Rng(i, Use.Rout); Cv.Release(i); s.Slot = -1; s.On = false; s.Mp = null; if (s.Pass == 0) s.W?.Clear(-1); M.Foe[i] = -1; s.Bn = 0; s.Wi = 0; s.Lo = (r.F() - .5f) * 9; s.Ab = B.T + r.F() * .6f; s.Stk = 0; s.Best = 1e9f; s.Exp = false; M.Up[i] = 0; }
         Away(170); foreach (var f in B.Units) if (f != U && f.Fac == U.Fac && f.Fights && M0.Hyp(f.X - U.X, f.Z - U.Z) < 90) f.Brain.OnBreakFriend(U); B.Say(new Ev { T = EvT.Break, P = new Vector3(U.X, L.Y(U.X, U.Z), U.Z), A = U.Id, Fac = 255 }); B.Say(new Ev { T = EvT.Msg, S = $"{U.Name} 退下去了", A = U.Id, Fac = 255 });
     }
     // 往自家那边跑 far 米；回家的路上有敌人就换个方向，去最近的安全边
@@ -127,7 +127,7 @@ public sealed partial class SquadBrain
         int i = l.Man; var s = S[i - O]; Cv.Release(i); s.Slot = -1; s.Bn = 0; s.Exp = false; var g = s.G; if (g != null && (g.T is Arms.Lmg or Arms.Flame or Arms.Tube || g.Heavy)) for (int k = O; k < O + N0; k++) if (Up(k) && k != i && S[k - O].G is { T: Arms.Rifle or Arms.Pistol, Heavy: false }) { S[k - O].G = g; M.Arm[k] = (short)g.W.Id; M.Mag[k] = (short)g.W.MagN; M.Tm[k] = 3.5f; break; } // 机枪手倒了，旁边的人捡起来接着打
         float rel = MathF.Abs(M0.Wrap(MathF.Atan2(l.FromX - M.X[i], l.FromZ - M.Z[i]) - Face)); bool shot = l.By is Cause.Bullet or Cause.Arrow, blast = l.By is Cause.Ball or Cause.Blast or Cause.Frag, blade = l.By is Cause.Melee or Cause.Trample, fire = l.By == Cause.Fire; float v = 54f / U.N0 * (blast ? 1.25f : blade ? 1.2f : fire ? 1.8f : 1) * (1 + U.Recent * .008f) * (rel > 1.9f && shot ? 1.35f : 1) * (U.GenNear ? .75f : 1) * Kp.CasK / 1.25f; U.Dm(blast ? Why.Gun : blade ? Why.Melee : fire ? Why.Fire : rel > 1.9f ? Why.Rear : Why.Cas, v); U.Recent += 100f / U.N0;
         if (_hq && i == O) { U.GenDead = true; foreach (var f in B.Units) if (f.Fac == U.Fac && f.N > 0 && f.Cls != Cls.Air) f.Brain.OnGeneralDead(U); B.Say(new Ev { T = EvT.General, P = new Vector3(M.X[i], M.Y[i], M.Z[i]), A = U.Id, B = i, Fac = 255 }); B.Say(new Ev { T = EvT.Msg, S = $"{U.Name} 阵亡", A = U.Id, Fac = 255 }); }
-        if (U.N < 1) B.Say(new Ev { T = EvT.Msg, S = $"{U.Name} 全员伤亡", A = U.Id, Fac = 255 });
+        s.Job = -1; if (U.N < 1) Abandon(); else if (Armed) Fill(); if (U.N < 1) B.Say(new Ev { T = EvT.Msg, S = $"{U.Name} 全员伤亡", A = U.Id, Fac = 255 });
     }
     public override void OnHurt(int man, Outcome o, Cause c) { if (o == Outcome.Wounded) { U.Dm(c == Cause.Melee ? Why.Melee : Why.Cas, 8f / U.N0); M.Dk[man] = MathF.Max(M.Dk[man], 2); } if (c == Cause.Fire && M.Dose[man] < 400) U.Dm(Why.Fire, 10f / U.N0); }
     public override void OnBreakFriend(Unit f) { if (M0.Hyp(f.X - U.X, f.Z - U.Z) < 60) U.Dm(Why.Rout, 3.5f); }
