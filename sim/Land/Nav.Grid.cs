@@ -91,7 +91,6 @@ public sealed partial class Nav
     }
     static bool Jammed(NavPass p, float x, float z) { if (p.Jam == null) return false; float u = p.Along(x, z); foreach (var (a, b) in p.Jam) if (u > a && u < b) return true; return false; }
     // 这种走法过不过得了这个窄处。人能从残骸上翻过去
-
     static bool Fits(NavPass p, int k) => p.Open && p.W >= Need[k] && (p.Gap >= Need[k] || k <= (int)NavC.Skirm);
 
     // ---- 一格的过路费 ----
