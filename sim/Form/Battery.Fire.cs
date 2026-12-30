@@ -153,16 +153,11 @@ public sealed partial class BatteryBrain
         // 估距只影响这一次的瞄点，不改初速、阻力或弹丸威力。
         float skill = KP.SaK * (1 + .008f * U.Sup + .25f * U.Fat);
         float error = w.Er * d * skill * r.Gauss();
-        // 定时榴霰弹在队列前上方开花。远处按落角和射程给子弹留足展开距离。
-        float ahead = shr ? Math.Clamp(d * .07f, 13, 32) : 0;
-        error -= ahead;
+        // 沿用网页版的榴霰弹瞄点，队列前 13 米、地上 5 米。引信按实际飞行时间和估距误差设定。
+        if (shr) error -= 13;
         to.X += s * error;
         to.Z += c * error;
-        if (shr)
-        {
-            B.Phys.At(ammo, d, out _, out float slope, out _);
-            to.Y = B.L.Y(to.X, to.Z) + MathF.Max(5, 1 + ahead * slope);
-        }
+        if (shr) to.Y = B.L.Y(to.X, to.Z) + 5;
         else if (!wall && ammo.Burst >= 0 && !can && e?.Veh == null) to.Y = B.L.Y(to.X, to.Z) + .15f;
         Vector3 lead = e == null ? default : new Vector3(e.X - e.Px, 0, e.Z - e.Pz) / C.DT;
         if (lead.LengthSquared() > 2500) lead = default;
