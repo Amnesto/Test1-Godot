@@ -8,7 +8,7 @@ using Era.Sim;
 namespace Era.Bench;
 
 // 物理引擎的回归测试：phystest [只跑名字里带这个字的]。数值来自 docs/spec/physics.md 第 2、5、6、8、13、15、16 节。有一项不对就返回 1
-public static class PhysTest
+public static partial class PhysTest
 {
     static int _bad, _n; static string _only; static PhysDb Db; static readonly Dictionary<string, AmmoDef> A = []; static readonly Dictionary<string, short> Bd = [], Ml = [], Bu = []; static readonly Dictionary<string, ArmourSet> Ar = []; static bool _loud;
     static void Say(string s) => Console.WriteLine(s);
@@ -19,7 +19,7 @@ public static class PhysTest
     public static int Run(string[] a)
     {
         _only = a.Length > 0 && a[0] != "-v" ? a[0] : null; _loud = a.Contains("-v"); Defs(); Registry.Init(); Battle.Commanders = null; Battle.Mods.Clear(); Battle.Brains.Insert(0, (b, u) => new Tb(b, u)); var sw = Stopwatch.StartNew();
-        foreach (var (n, f) in new (string, Action)[] { ("law", Law), ("range", Ranges), ("table", Table), ("wound", Wounds), ("armour", Armour), ("guns", Guns), ("cross", Cross), ("body", BodyT), ("aim", AimT), ("phit", Phit), ("friend", Friend), ("shot", RoundShot), ("canister", Canister), ("blast", BlastT), ("melee", MeleeT), ("fire", FireT), ("expect", ExpectT), ("missile", Missile), ("house", HouseT), ("cover", CoverT), ("hull", HullT), ("sides", Sides), ("edge", Edge), ("nfac", Nfac), ("indoor", Indoor), ("yard", Yard), ("wear", Wear), ("both", Both), ("fuse", Fuse), ("low", LowT), ("maps", MapsT), ("same", Same), ("speed", Speed) })
+        foreach (var (n, f) in new (string, Action)[] { ("law", Law), ("range", Ranges), ("table", Table), ("wound", Wounds), ("armour", Armour), ("guns", Guns), ("cross", Cross), ("body", BodyT), ("aim", AimT), ("phit", Phit), ("friend", Friend), ("shot", RoundShot), ("canister", Canister), ("blast", BlastT), ("blastman", BlastMan), ("melee", MeleeT), ("fire", FireT), ("expect", ExpectT), ("missile", Missile), ("house", HouseT), ("cover", CoverT), ("hull", HullT), ("sides", Sides), ("edge", Edge), ("nfac", Nfac), ("indoor", Indoor), ("yard", Yard), ("wear", Wear), ("both", Both), ("fuse", Fuse), ("low", LowT), ("maps", MapsT), ("same", Same), ("speed", Speed) })
         { if (_only != null && !n.Contains(_only)) continue; int b0 = _bad, n0 = _n; var t = Stopwatch.StartNew(); Say($"[{n}]"); try { f(); } catch (Exception e) { _bad++; Say("  错  抛出异常：" + e); } Say($"  {n}：{_n - n0} 项，{_bad - b0} 项不对，{t.ElapsedMilliseconds} 毫秒"); }
         Say($"共 {_n} 项，{_bad} 项不对，{sw.Elapsed.TotalSeconds:f1} 秒"); return _bad > 0 ? 1 : 0;
     }
@@ -64,7 +64,8 @@ public static class PhysTest
         }
         public void Reset() { var M = B.M; for (int i = U.O; i < U.O + U.N0; i++) { M.Alive[i] = 1; M.Hp[i] = 1; M.Wounds[i] = 0; M.Stun[i] = -1; M.Dose[i] = 0; M.DeadT[i] = -1; M.St[i] = Do.Idle; } U.N = U.N0; U.State = UState.Ok; Lost = Stun = Wound = PressN = 0; Press = 0; Array.Clear(By); Deploy(); }
         public override bool Cmd(in Order o) => false; public override void Think() { }
-        public override void OnLoss(in Loss l) { Lost++; By[(int)l.By]++; } public override void OnHurt(int m, Outcome o, Cause c) { if (o == Outcome.Stunned) Stun++; else Wound++; } public override void OnPress(float v, bool h, float x, float z, int u) { Press += v; PressN++; }
+        public Loss LastLoss;
+        public override void OnLoss(in Loss l) { LastLoss = l; Lost++; By[(int)l.By]++; } public override void OnHurt(int m, Outcome o, Cause c) { if (o == Outcome.Stunned) Stun++; else Wound++; } public override void OnPress(float v, bool h, float x, float z, int u) { Press += v; PressN++; }
     }
     static int[] _teams;                                                                             // 各阵营是哪一队的；null 就是各打各的
     static Battle Make(string map, bool serial, params Plan[] ps)
