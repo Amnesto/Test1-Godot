@@ -10,7 +10,7 @@ namespace Era.View;
 // 石头：四种形状，球面用几刀切平再加起伏，三档精度。大石头脚下散几块碎石，只在近处画
 sealed class Rocks
 {
-    struct K { public Vector3 P; public float R, Yaw, Rnd, Tilt; public byte V, Lod; public bool Chip; }
+    struct K { public Vector3 P; public float R, Yaw, Rnd, Tilt; public byte V; public bool Chip; }
     const int V = 4, Lods = 3; static readonly int[] Div = [15, 7, 2]; K[] _k = []; readonly (Vector3[] p, Vector3[] n, Color[] c, int[] i)[] _g = new (Vector3[], Vector3[], Color[], int[])[V * Lods]; readonly Rid[] _m = new Rid[V * Lods]; PBatch[] _v, _sd; ShaderMaterial _mat; ImageTexture _tc, _tn; Vector3 _stone; float _snow;
 
     static float H(float x, float y, float z) { double s = Math.Sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453; return (float)(s - Math.Floor(s)); }

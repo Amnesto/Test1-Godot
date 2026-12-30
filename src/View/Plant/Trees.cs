@@ -18,7 +18,7 @@ sealed class Trees
     sealed class Fall { public int I; public float T0, Ax, Az, End; }
     public int Force = -1;                                                       // 开发用：全部强制用某一档
 
-    readonly List<Species> _sp = []; readonly Dictionary<string, int> _ix = []; T[] _t = []; Chunk[] _c = []; PBatch[][] _v, _sd; readonly List<Fall> _fall = []; int[] _trunk = []; Snags _snag; int _frame; float _thin = 1; Vector3 _tint = Vector3.One; float _snow; float[] _kh; int[] _ord;
+    readonly List<Species> _sp = []; readonly Dictionary<string, int> _ix = []; T[] _t = []; Chunk[] _c = []; PBatch[][] _v, _sd; readonly List<Fall> _fall = []; int[] _trunk = []; Snags _snag; int _frame; float _thin = 1; Vector3 _tint = Vector3.One; float _snow; float[] _kh;
     public int Count => _t.Length; public Snags Snag => _snag;
 
     static string Name(string k, float yaw, Func<string, bool> has) => k == "haw" ? "bush" : k == "cact" && yaw * 17 % 1 < .38f ? "agave" : has(k) ? k : "oak";
