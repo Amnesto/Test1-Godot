@@ -29,6 +29,18 @@ dotnet build Game.csproj
 godot --path .
 ```
 
+## Windows 离线导出
+
+本机验证使用 Windows x64、PowerShell 7、Godot 4.8 .NET 便携版和 .NET 10 SDK。先准备好官方 Windows 发布模板和项目所需的 NuGet 缓存。导出脚本在独立工程副本中构建，不会改动共享资源。请选择尚未存在的输出目录。
+
+```powershell
+& ./tools/export-windows.ps1 -Editor $GODOT -OfflineSdk $env:DOTNET_ROOT -Destination 'D:\Games\Warfront'
+```
+
+`$GODOT` 为 Godot 控制台版可执行文件路径，模板位于相邻的 `editor_data/export_templates/4.8.stable.mono`。游戏附带运行时。复制整个发布目录，双击 `Warfront.exe`。
+
+本轮实测结果见[交接核验](docs/handoff/land_delivery.md)与[同代复测](docs/handoff/land_balance.md)。
+
 ## 素材来源
 
 沿用网页版的素材：动作来自卡内基梅隆大学动作捕捉库（mocap.cs.cmu.edu），人体来自 MakeHuman（CC0），贴图和天空来自 Poly Haven、ambientCG（CC0），树木来自 ez-tree（MIT），高程来自 AWS Terrain Tiles。
