@@ -17,7 +17,7 @@ public static class CrewTest
     static readonly GameDb Db = GameDb.Get; static readonly PhysDb Ph = PhysDb.Get;
     public static int Run(string[] a)
     {
-        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); Tune(); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "mg" => MgT(), "zone" => Zone1(), "gun" => GunT(), "set" => SetT(), "tows" => Tows(), "tow" => TowT(), _ => 1 };
+        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); Tune(); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "mg" => MgT(), "zone" => Zone1(), "gun" => GunT(), "first" => FirstT(), "set" => SetT(), "tows" => Tows(), "tow" => TowT(), _ => 1 };
     }
 
     // 试校准系数：cal=迫击炮.SaK=1.5,xd_88.ReloadK=1.2（类名或者兵种号），临时乘在 phys/kinds.json 的结果上
@@ -60,6 +60,28 @@ public static class CrewTest
     {
         string pose = G("pose", "stand"); int runs = Gi("runs", 6); Console.WriteLine($"对面的班{pose}着。每格：每分钟几发、每发打倒几个（网页版该是几个）、第 1、2、3、4 发以后的弹着平均离目标中心几米"); foreach (var k in Pickk("ww,w2,c6,c8").Where(k => !k.Mg && !k.Aag && k.Msl == null)) { var line = $"{k.Id,-7}{k.Label,-14}"; foreach (string ds in Gs("d", "150,300,600")) { float d = float.Parse(ds); if (d > k.Range || d < k.Near) continue; int sh = 0, hit = 0; double time = 0, web = 0; var off = new double[4]; var on = new int[4]; object l = new(); Parallel.For(0, runs, new ParallelOptions { MaxDegreeOfParallelism = Gi("n", 4) }, q => { var b = New(Two(k.Id, Foe0(k), d, (uint)(31 + q))); var U = b.Units; int n0 = U[1].N, s = 0, bo = 0; var r = new Rand(5, 0, q, Use.Setup); while (b.T < Gi("t", 90) && U[1].N > n0 / 2) { Meek(b, 1, pose); U[1].Sup = 0; b.Step(); foreach (var e in b.Events) { if (e.T is EvT.Gun or EvT.Launch && e.A == 0) { double v = 0; for (int m = 0; m < 40; m++) v += WebShell(k, b, U[1], d, Math.Min(4, s), ref r); s++; lock (l) web += v / 40; } if (e.T == EvT.Boom && e.F > .02f) { int c = Math.Min(3, bo++); lock (l) { on[c]++; off[c] += Math.Min(60, M0.Hyp(e.P.X - U[1].X, e.P.Z - U[1].Z)); } } } b.Events.Clear(); } lock (l) { sh += s; hit += n0 - U[1].N; time += b.T; } }); line += $" | {d,3} 米 {sh / time * 60,4:0.0} {(double)hit / Math.Max(1, sh):0.00}({web / Math.Max(1, sh):0.00}) {string.Join(" ", off.Select((v, i) => on[i] > 0 ? $"{v / on[i]:0}" : "—"))}"; } Console.WriteLine(line); }
         return 0;
+    }
+    // 网页 sim.js 的 art 开局共用 4～12 秒。只数主武器，警戒兵可以先开枪。
+    static int FirstT()
+    {
+        int n = 0, bad = 0;
+        foreach (var k in Pickk("all").Where(k => k.Modern && k.Cls == Cls.Art))
+        {
+            var b = New(Two(k.Id, k.Msl != null ? "va_113" : Foe0(k), MathF.Min(k.Range * .7f, 500), (uint)(31 + n)));
+            var u = b.Units[0]; var a = ((SquadBrain)u.Brain).Piece; var g = a.P;
+            float wait = g.Tm, rounds = a.Rounds, fire = -1;
+            bool ok = g.Set && wait == 4 + 8 * b.Rng(u.Id, Use.Crew).F();
+            while (b.T < 30 && fire < 0)
+            {
+                Meek(b, 1, "stand"); b.Step();
+                if (a.Rounds < rounds && g.T0 == b.T) fire = b.T;
+                b.Events.Clear();
+            }
+            // 靶子在正前方，炮组满员。火箭炮准许在准备完的下一刻发射第一管。
+            ok &= fire + C.DT >= wait && fire <= wait + 2 * C.DT && g.Set && !g.Moving && !g.Limbered;
+            n++; if (!ok) bad++; Console.WriteLine($"{(ok ? "  " : "! ")}{k.Id,-7}{k.Label,-16} 准备 {wait:0.00} 秒  首发 {fire:0.00} 秒");
+        }
+        Console.WriteLine($"{n} 种，失败 {bad}"); return n == 0 || bad > 0 ? 1 : 0;
     }
     // 挪 40 米再架好：几秒到、几秒架好、几秒打出第一发
     static int SetT()

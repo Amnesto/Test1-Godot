@@ -36,18 +36,25 @@ public static partial class AirTest
     }
     static void Flight()
     {
-        foreach (var (x, y) in new[] { ("va_a1", "vn_zpu"), ("za_ah", "zr_72") })
+        foreach (var (x, y, wait) in new[] { ("va_a1", "vn_zpu", 0), ("va_a1", "vn_zpu", 12), ("za_ah", "zr_72", 0) })
         {
-            var b = Mk(7, W(x, 0, 0, -500), W(y, 1, 60, 80, C.PI)); var u = b.Units[0]; b.Units[1].SeenBy = 1;
+            var b = Mk(7, W(x, 0, 0, -500), W(y, 1, 60, 80, C.PI)); var u = b.Units[0];
+            var target = b.Units[1]; var piece = (target.Brain as SquadBrain)?.Piece;
+            float ready = piece?.P.Tm ?? 0, first = -1, rounds = piece?.Rounds ?? 0;
+            // 首波突袭可能先压制仍在准备的炮手。再让同一门炮完成准备后迎击，两个场景都用正常计时。
+            Steps(b, wait);
+            target.SeenBy = 1;
             bool go = b.Cmd(u, Order.Attack(1)), fly = false, guided = false; int shot = 0, bomb = 0, launch = 0, bad = 0; var ms = Missiles.Of(b);
-            var target = b.Units[1]; var piece = (target.Brain as SquadBrain)?.Piece; float rounds = piece?.Rounds ?? 0; int aa = 0, dup = 0;
+            int aa = 0, dup = 0, tracking = 0; float last = 0;
             Steps(b, 15, () =>
             {
                 foreach (var p in u.Air.Planes) if (p.On && p.Agl(b.L) > 5 && Vector3.DistanceSquared(p.Pos, new(p.Px, p.Py, p.Pz)) > .01f) fly = true;
                 foreach (var e in b.Events) { if (e.T == EvT.Launch && !Shooter(b, e)) bad++; if (e.A != u.Id) continue; if (e.T == EvT.Shot) shot++; if (e.T == EvT.Bomb) bomb++; if (e.T == EvT.Launch) launch++; }
                 if (Flak.Of(b).Busy(target))
                 {
-                    foreach (var e in b.Events) if (e.A == target.Id && e.T is EvT.Shot or EvT.Gun) aa++;
+                    tracking++; last = b.Tick * C.DT;
+                    foreach (var e in b.Events) if (e.A == target.Id && e.T is EvT.Shot or EvT.Gun)
+                    { aa++; if (first < 0) first = b.Tick * C.DT; }
                     foreach (var e in target.Out.Evs) if (e.T is EvT.Shot or EvT.Gun) dup++;
                 }
                 if (ms != null) foreach (var m in ms.Live) if (m.Un == u.Id && b.Phys.Find(m.Id) >= 0) guided = true;
@@ -55,7 +62,13 @@ public static partial class AirTest
             bool hel = u.Air.Ty.D.Hel; int systems = b.Systems.Count(s => s is Missiles);
             Ok(go && fly && launch > 0 && (hel ? guided : shot > 0 && bomb > 0), $"{Nm(x)} 出击：{(fly ? "已飞行" : "未飞行")}，发射 {launch} 次，{(hel ? guided ? "导弹在飞" : "没有在飞的导弹" : $"扫射 {shot} 刻，投弹 {bomb} 枚")}");
             Ok(launch > 0 && bad == 0 && systems == 1, $"发射人号错误 {bad} 次，导弹系统登记 {systems} 次");
-            if (target.K.Aag) Ok(aa > 0 && dup == 0 && piece?.Rounds < rounds, $"高炮对空开火 {aa} 发，小队重复开火 {dup} 次，弹药 {rounds} → {piece?.Rounds}");
+            if (target.K.Aag)
+            {
+                Ok(tracking > 0 && ready >= 4 && ready <= 12 && (first < 0 || first + .001f >= ready) &&
+                    dup == 0 && (aa > 0 ? piece.Rounds < rounds : last < ready && piece.Rounds == rounds),
+                    $"第 {wait} 秒起飞，炮组准备 {ready:f2} 秒，跟踪 {tracking} 刻至 {last:f2} 秒，{(first < 0 ? "未及开火" : $"首发 {first:f2} 秒")}，开火 {aa} 发，重复 {dup} 次，弹药 {rounds} → {piece?.Rounds}");
+                if (wait > 0) Ok(aa > 0, "已完成准备的高炮实际对空射击");
+            }
         }
     }
 

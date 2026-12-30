@@ -44,7 +44,8 @@ public sealed partial class SquadBrain
         }
         else if (!a.Mo || !Pit(ref gx, ref gz)) { B.Nav.Snap(Nc, ref gx, ref gz); Spread(ref gx, ref gz, tx, tz); }
         a.Gx = gx; a.Gz = gz; a.Nx = nx; a.Nz = nz; Face = MathF.Atan2(nx, nz); if (init) U.Dir = Face; bool same = !init && a.P.Set && M0.Hyp(gx - a.P.X, gz - a.P.Z) < .3f; if (!same) { a.P.Set = false; a.Road = null; a.J = -1; a.Has = false; a.Bn = 0; a.Sv = 0; } Places(true); if (!init) return;
-        var g = a.P; g.X = g.Px = gx; g.Z = g.Pz = gz; g.Dir = g.Pdir = Face; g.Set = true; g.Moving = false; g.Tm = .5f + B.Rng(U.Id, Use.Crew).F() * 1.5f; g.Y = g.Py = Rest(); g.Crew = U.N; if (a.T is { } T) { Park(T, gx, gz, Face); T.Set(T.Kx, T.Kz, Face); Show(g, T); }
+        // 网页 sim.js 的 art 开局已架好，还要准备 4～12 秒。转移后重新架设另计。
+        var g = a.P; g.X = g.Px = gx; g.Z = g.Pz = gz; g.Dir = g.Pdir = Face; g.Set = true; g.Moving = false; g.Tm = B.Rng(U.Id, Use.Crew).R(4, 12); g.Y = g.Py = Rest(); g.Crew = U.N; if (a.T is { } T) { Park(T, gx, gz, Face); T.Set(T.Kx, T.Kz, Face); Show(g, T); }
     }
     // 迫击炮先找弹坑：直径 4 米上下、没积水、没别的炮占着
     bool Pit(ref float x, ref float z) { int b = -1; float bs = -.6f; for (int i = 0; i < L.Craters.Count; i++) { var c = L.Craters[i]; if (c.R < 1.9f || c.Wet) continue; float d = M0.Hyp(c.X - x, c.Z - z); if (d > 15) continue; float s = c.R * .4f - d * .12f; foreach (var u in B.Units) if (u != U && u.Guns != null && u.N > 0 && M0.Hyp(u.Guns[0].X - c.X, u.Guns[0].Z - c.Z) < 3) s -= 9; if (s > bs) { bs = s; b = i; } } if (b < 0) return false; x = L.Craters[b].X; z = L.Craters[b].Z; return true; }
