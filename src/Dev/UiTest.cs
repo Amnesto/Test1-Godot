@@ -7,6 +7,8 @@ using Era.View;
 using Godot;
 using Sky = Era.Sim.Sky;
 
+using Report = Era.Ui.Report;
+
 namespace Era.Dev;
 
 // 界面测试：dev=UiTest scene=menu|setup|brawl|pages|input|old|ww|cw|brawl8|flow|words|bench out=目录。假的地面和脑子见 UiDemo.cs

@@ -13,7 +13,7 @@ public sealed partial class RigPart
 {
     sealed class VehState
     {
-        public RigView V; public VehDef D; public string Nat, Crew; public float Seed, Y, P, R, X, Z, A, St, V0, Sp, Sr, Vp, Vr, Burn, Mud = .5f, Hatch = 1, Look, TossT = -1, Rec0 = -99; public bool Init, Left, Tossed; public M34 M, T0, T1; public float TossH, TossD; public JsonElement Sv; public (float x, float y, float z, float r, int k)? Hat; public bool HatTur; public readonly List<Mark> Marks = []; public (bool big, float rec)[] Gun; public float[] Seen = new float[8];
+        public RigView V; public VehDef D; public string Nat, Crew; public float Seed, Y, P, R, X, Z, A, St, V0, Sp, Sr, Vp, Vr, Burn, Mud = .5f, Hatch = 1, Look, TossT = -1, Rec0 = -99; public bool Init, Left, Tossed; public M34 M, T0, T1; public float TossH, TossD; public JsonElement Sv; public (float x, float y, float z, float r, int k)? Hat; public bool HatTur; public readonly List<Scar> Marks = []; public (bool big, float rec)[] Gun; public float[] Seen = new float[8];
     }
 
     VehState MakeVeh(int un, string key)

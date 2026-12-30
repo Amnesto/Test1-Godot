@@ -7,7 +7,7 @@ namespace Era.View;
 
 // 车上的弹痕：贴在哪根骨头上、骨头坐标里的位姿（z 朝外，已经带大小）、哪一种（0 弹孔 1 擦痕 2 麻点）
 // Room：八个方向各能伸到哪（每个方向两位，0 几乎没有 3 整个），伸出板边的不画
-public struct Mark { public int Bone; public M34 M; public byte Kind; public float Seed, Room; }
+public struct Scar { public int Bone; public M34 M; public byte Kind; public float Seed, Room; }
 
 static class BitMesh
 {
@@ -69,7 +69,7 @@ public sealed partial class RigPart
             var p = S[t * 3]; var e1 = S[t * 3 + 1] - p; var e2 = S[t * 3 + 2] - p; var h = dd.Cross(e2); float q = e1.Dot(h); if (MathF.Abs(q) < 1e-9f) continue; float f = 1 / q; var s = oo - p; float x = f * s.Dot(h); if (x < 0 || x > 1) continue; var k = s.Cross(e1); float y = f * dd.Dot(k); if (y < 0 || x + y > 1) continue; float z = f * e2.Dot(k); if (z > .01f && z < best) { best = z; bone = b; at = oo + dd * z; nm = e1.Cross(e2).Normalized(); if (nm.Dot(dd) > 0) nm = -nm; T = tr; }
         }
         if (bone < 0) return; _nt.Clear(); for (int t = 0; t < M.SolidB.Length; t++) if (M.SolidB[t] == bone) { var a = S[t * 3]; var b = S[t * 3 + 1]; var q = S[t * 3 + 2]; const float z = .8f; if (a.X < at.X - z && b.X < at.X - z && q.X < at.X - z || a.X > at.X + z && b.X > at.X + z && q.X > at.X + z || a.Y < at.Y - z && b.Y < at.Y - z && q.Y < at.Y - z || a.Y > at.Y + z && b.Y > at.Y + z && q.Y > at.Y + z || a.Z < at.Z - z && b.Z < at.Z - z && q.Z < at.Z - z || a.Z > at.Z + z && b.Z > at.Z + z && q.Z > at.Z + z) continue; _nt.Add(t * 3); }
-        float c = e.F / 1000, sd = Fr(e.P.X * 7.13f + e.P.Y * 3.7f + e.P.Z * 5.9f); void Add(byte kind, float size, int lift) { var a = MathF.Abs(nm.Y) > .9f ? Vector3.Right : new Vector3(nm.Z, 0, -nm.X).Normalized(); var b = nm.Cross(a); var p = at + nm * (.004f + .003f * lift); var m = new M34 { Xx = a.X * size, Yx = b.X * size, Zx = nm.X * size, Ox = p.X, Xy = a.Y * size, Yy = b.Y * size, Zy = nm.Y * size, Oy = p.Y, Xz = a.Z * size, Yz = b.Z * size, Zz = nm.Z * size, Oz = p.Z }; if (st.Marks.Count >= 90) st.Marks.RemoveAt(0); st.Marks.Add(new Mark { Bone = bone, M = m, Kind = kind, Seed = sd, Room = Room(S, at, nm, a, b, size) }); }
+        float c = e.F / 1000, sd = Fr(e.P.X * 7.13f + e.P.Y * 3.7f + e.P.Z * 5.9f); void Add(byte kind, float size, int lift) { var a = MathF.Abs(nm.Y) > .9f ? Vector3.Right : new Vector3(nm.Z, 0, -nm.X).Normalized(); var b = nm.Cross(a); var p = at + nm * (.004f + .003f * lift); var m = new M34 { Xx = a.X * size, Yx = b.X * size, Zx = nm.X * size, Ox = p.X, Xy = a.Y * size, Yy = b.Y * size, Zy = nm.Y * size, Oy = p.Y, Xz = a.Z * size, Yz = b.Z * size, Zz = nm.Z * size, Oz = p.Z }; if (st.Marks.Count >= 90) st.Marks.RemoveAt(0); st.Marks.Add(new Scar { Bone = bone, M = m, Kind = kind, Seed = sd, Room = Room(S, at, nm, a, b, size) }); }
         // 口径决定大小：打穿是孔；破甲弹、高爆弹另有一圈麻点；没打穿是擦痕。C 记的是弹种的打击方式
         var am = _s.Host.Battle.Ph.Ammo; var kd = e.C > 0 && e.C < am.Length && am[e.C] != null ? am[e.C].Kind : Contact2.Point; bool pen = e.T == EvT.HullPen; if (kd == Contact2.Jet) { Add(2, .16f + c * 1.2f, 0); if (pen) Add(0, MathF.Max(.018f, c * .34f) * 1.7f, 1); } else if (kd == Contact2.Fragment) Add(2, .22f + c * 2.4f, 0); else if (pen) Add(0, MathF.Max(.022f, c * .66f) * 1.7f, 0); else Add(1, MathF.Max(.018f, c * .62f) * 1.6f, 0);
     }
