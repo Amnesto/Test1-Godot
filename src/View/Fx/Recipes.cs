@@ -14,7 +14,9 @@ public sealed partial class FxPart
 
     void ShotFx(in Ev e, Vector3 P, Vector3 d, bool unit)
     {
-        var a = Ammo(e.C); if (a != null && (a.Sticks || a.V0 is > 0 and < 120)) return;        // 弓弩、投石：没有火光
+        var a = Ammo(e.C); if (a?.Look == "flame") { Jet(P, d, 0); return; } if (a is { Look: "rocket" or "missile" } && !(unit && _s.Units[e.A].Cls == Cls.Air)) { Launch(P, d, a); return; }
+        if (a is { Look: "grenade" or "mortar", V0: > 40 }) { Lamps.Flash(P, d, .45f, 10, _t); if (Eye(P) < 260) for (int i = 0; i < 3; i++) Smoke.Add(P, d * (2 + R() * 3) + Rv(1), 1.4f + R(), .10f, .7f, Puffs.White, .24f, _t); return; }   // 枪榴弹、掷弹筒
+        if (a != null && (a.Sticks || a.V0 is > 0 and < 120)) return;                         // 弓弩、投石、手榴弹：没有火光
         float D = Eye(P), dt = R() * .05f; if (D > 2600) return; bool far = D > 220; bool black = a?.Smoke ?? unit && _s.Units[e.A].Era.Gen == Gen.Classic; float cal = a?.DRef ?? .008f;
         if (black) { if (cal > .03f) Jing(P, d, dt); else Musket(P + d * .25f, d, dt, far); return; }
         bool heavy = cal > .0105f, pistol = a is { M: < .0165f, V0: < 480 }; if (_s.Units.Length > e.A && unit && _s.Units[e.A].Cls is Cls.Veh or Cls.Air || heavy || cal > .0145f) { Mg(P, d, dt, cal > .0145f ? 1.5f : 1, far); return; }
@@ -37,7 +39,7 @@ public sealed partial class FxPart
     void GunFx(in Ev e, Vector3 P, Vector3 d, bool unit)
     {
         var a = Ammo(e.C); bool black = a?.Smoke ?? unit && _s.Units[e.A].Era.Gen == Gen.Classic, veh = unit && _s.Units[e.A].Cls == Cls.Veh, air = unit && _s.Units[e.A].Cls == Cls.Air; float cal = a?.DRef ?? .1f, m = a?.M ?? 6; if (a is { V0: < 90, Sticks: true } || a is { V0: < 80, Thrust: 0, Smoke: false, DRef: > .12f }) return;   // 弩炮、投石机
-        if (a is { Thrust: > 0 }) { Launch(P, d, a); return; } bool mortar = !black && d.Y > .70f;
+        if (a?.Look == "flame") { Jet(P, d, 0); return; } if (a is { Thrust: > 0 } or { Look: "rocket" or "missile" }) { Launch(P, d, a); return; } bool mortar = !black && d.Y > .70f;
         if (mortar) { float q = Math.Clamp(cal / .081f, .7f, 2.2f); Lamps.Flash(P, d, 1.2f * q, 16, _t); for (int i = 0; i < 7; i++) Smoke.Add(P, d * (3 + R() * 4) + new Vector3(C() * 2, 0, C() * 2), 1.6f + R() * 1.6f, .18f, 1.0f * q, Puffs.White, .26f, _t); Skirt(P, d, 4, .6f * q); Quake(P, .04f * q, 25); return; }
         if (cal < .026f && !black) { Mg(P, d, 0, 1.6f, Eye(P) > 220); return; }
         if (veh || air) { bool big = cal > .05f; Lamps.Flash(P, d, big ? 2.3f : 1.4f, 15, _t); int n = big ? 11 : 5; for (int i = 0; i < n; i++) Smoke.Add(P + d * (.3f + i * .1f), d * (3 + R() * 8) + new Vector3(C() * 1.4f, .4f + R(), C() * 1.4f), 2 + R() * 2, .25f, 1.3f + R() * .8f, Puffs.White, .26f, _t); if (big && !air) Skirt(P, d, 14, 1.2f); Quake(P, big ? .12f : .05f, 45); return; }
@@ -120,8 +122,13 @@ public sealed partial class FxPart
     {
         float D = Eye(p); if (D > 5000) return; float gy = _s.Ground.Y(p.X, p.Z), h = p.Y - gy, q = MathF.Pow(MathF.Max(kg, .02f) / 6.5f, 1 / 3f), Q = MathF.Sqrt(q), t = _t; byte at = _s.Ground.At(p.X, p.Z); bool wet = at is 3 or 4, room = mode == 2, deep = mode == 4, air = !room && !deep && (mode == 1 || h > 2.5f + 3 * q); wet |= mode == 3; Quake(p, .24f * q, 46 * q);
         float cut = D > 900 ? .45f : D > 450 ? .7f : 1; if (wet && !air) { WaterBlast(p, gy, q); return; } if (room) { RoomBlast(p, q, cut); return; }
+        if (b is { Fire: > 1 } && kg < .45f)                                    // 带油的：装药只管点火，看油泼开多大。一团喷火器的油落地只是一小片火
+        {
+            float r = MathF.Sqrt(b.Fire); if (r > 3) { FireBlast(p, gy, r, dir, cut); return; } if (D > 900) return; for (int i = 0; i < 3; i++) Smoke.Add(p.X + C() * r, gy + .3f, p.Z + C() * r, C() * 2, 1.6f + R() * 2.4f, C() * 2, .7f + R() * .6f, .35f, 1.1f + R() * .7f, Puffs.Flame, .9f, t); if (R() < .35f) Smoke.Add(p.X, gy + 1, p.Z, C(), 2.4f, C(), 4 + R() * 3, .5f, 2.2f, Puffs.Black, .45f, t + .2f); return;
+        }
         if (kg < .45f)
         {
+            if (kg < .06f && !air) { Pop(p, gy, MathF.Cbrt(kg / .08f), D, t); return; }
             for (int i = 0; i < 3; i++) Lamps.Flash(p + new Vector3(0, .25f, 0), new Vector3(C(), .5f + R(), C()), 1.5f, 20, t); if (air) { for (int i = 0; i < 7; i++) Smoke.Add(p, Rv(5), 2.4f + R() * 2, .25f, 1.2f, Puffs.Grey, .42f, t); return; }
             for (int i = 0; i < 16 * cut; i++) { float a = R() * 6.28f, v = 1 + R() * 4; Smoke.Add(p.X, gy + .15f, p.Z, MathF.Cos(a) * v, 2.5f + R() * 5, MathF.Sin(a) * v, .6f + R() * .5f, .05f, .16f, Puffs.Clod, .9f, t); }
             for (int i = 0; i < 9 * cut; i++) { float a = R() * 6.28f, v = 1 + R() * 3.4f; Smoke.Add(p.X + MathF.Cos(a) * .3f, gy + .4f + R() * .5f, p.Z + MathF.Sin(a) * .3f, MathF.Cos(a) * v, .8f + R() * 1.6f, MathF.Sin(a) * v, 2.6f + R() * 2.4f, .28f, 1.25f + R() * .7f, i % 3 != 0 ? Puffs.White : Puffs.Grey, .42f, t); }
@@ -139,6 +146,11 @@ public sealed partial class FxPart
         for (int i = 0; i < 18 * cq; i++) { float a = R() * 6.28f, v = (1.5f + R() * 6) * Q, k = Thin(); if (k > 0) Smoke.Add(p.X + MathF.Cos(a) * .6f, p.Y + .4f + R() * q * 1.5f, p.Z + MathF.Sin(a) * .6f, MathF.Cos(a) * v, (2 + R() * 6 * Q) * (air ? .4f : 1), MathF.Sin(a) * v, 9 + R() * 12, .7f * q, (2.9f + R() * 2.4f) * q * k, i % 2 != 0 ? Puffs.Grey : Puffs.Dust, .40f, t + .08f + R() * .1f); }
         if (!air) for (int i = 0; i < 22 * q * cut; i++) { float a = R() * 6.28f, v = 3 + R() * 10 * q; Smoke.Add(p.X + MathF.Cos(a), gy + .2f + R() * .3f, p.Z + MathF.Sin(a), MathF.Cos(a) * v, .3f + R() * 1.1f, MathF.Sin(a) * v, 3 + R() * 3.4f, .4f * q, (1.3f + R() * 1.2f) * q, Puffs.Dust, .16f + .2f * Env.Dry, t); }
         if (D < 260 && !air) { int n = (int)(16 * MathF.Min(q, 2) * (cq / q)); for (int i = 0; i < n; i++) { float a = R() * 6.28f, v = (2 + R() * 9) * Q; Chunk(new Vector3(p.X, gy + .2f, p.Z), new Vector3(MathF.Cos(a) * v, (5 + R() * 13) * Q, MathF.Sin(a) * v), (.05f + R() * R() * .22f) * Q, at == 10 ? 2 : 0); } Sparks(p, Vector3.Up, 10, 2 * Q); }
+    }
+    // 机关炮弹、四十毫米榴弹：一闪，一把土，一小团灰烟。g 相当于手榴弹的几分之几
+    void Pop(Vector3 p, float gy, float g, float D, float t)
+    {
+        g = Math.Clamp(g, .4f, 1); Lamps.Flash(p + new Vector3(0, .15f, 0), new Vector3(C(), .6f + R(), C()).Normalized(), 1.3f * g, 18, t); if (D > 1400) return; int n = D < 500 ? 6 : 3; for (int i = 0; i < n; i++) { float a = R() * 6.28f, v = (.6f + R() * 3) * g; Smoke.Add(p.X, gy + .1f, p.Z, MathF.Cos(a) * v, (2 + R() * 4) * g, MathF.Sin(a) * v, .45f + R() * .4f, .04f, .14f * g, Puffs.Clod, .9f, t); } for (int i = 0; i < n / 2 + 1; i++) Smoke.Add(p.X + C() * .4f, gy + .25f, p.Z + C() * .4f, C() * 3 * g, .7f + R() * 1.3f, C() * 3 * g, 1.6f + R() * 1.6f, .18f, (1 + R() * .6f) * g, i % 2 == 0 ? Puffs.Grey : Puffs.Dust, .38f, t); if (D < 200) Sparks(p, Vector3.Up, 3, 1);
     }
     // 凝固汽油、燃烧瓶、油箱：一片翻滚的火顺着飞来的方向泼出去，烧成滚滚黑烟。r 泼开的半径（米）
     void FireBlast(Vector3 p, float gy, float r, Vector3 dir, float cut)

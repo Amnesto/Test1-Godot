@@ -12,11 +12,13 @@ namespace Era.View;
 public sealed partial class FxPart
 {
     // 一种样子：网格、缩放、插进去以后中心离尖多远；K 0 不画 1 画网格 2 只画曳光 3 网格加曳光
-    sealed class Look { public int Mesh = -1; public float Scale = 1, Half, Thick; public byte K; public bool Motor; public Vector3 Tr = new(5, 2.6f, .9f); public float Cal; public bool Spin, Every; }
+    sealed class Look { public int Mesh = -1; public float Scale = 1, Half, Thick; public byte K; public bool Motor; public Vector3 Tr = new(5, 2.6f, .9f); public float Cal; public bool Spin, Every, Lit; }                // Every 小口径的子弹，是不是曳光要看谁打的；Lit 弹本身带曳光剂
     struct Stk { public Vector3 P, D; public float T0, Life, Roll; public short Look; public int Man; }
     struct Trk { public int Id; public Vector3 P; public float T; }
     Look[] _look = []; readonly Dictionary<string, int> _mesh = []; readonly List<(Vector3[] v, Vector3[] n, Color[] c, int[] i)> _raw = []; Row16<Row>[] _proj = []; Rid[] _pm = []; Rid _pmat; Shader _psh; Stk[] _stk; int _sh, _sn; readonly Trk[] _trk = new Trk[96]; readonly ulong[] _has = new ulong[65536]; int _tick = -1; int _nBase;
-    static readonly Dictionary<string, string> Alias = new() { ["rpg7"] = "pg7", ["rpg2"] = "pg2", ["cg"] = "hea", ["m67rr"] = "hea", ["law"] = "rkL", ["bazooka"] = "rk0", ["pschreck"] = "rk1", ["piat"] = "rk2", ["faust"] = "fst", ["pf"] = "fst", ["tow2"] = "tow", ["sagger"] = "sag", ["milan"] = "mil", ["dragon"] = "drgm", ["hellfire"] = "hf", ["mav"] = "rapm", ["mortar"] = "mor", ["grenade"] = "mills", ["he40"] = "g40", ["m203"] = "g40", ["agl"] = "g40", ["hydra"] = "ffar", ["rocket"] = "ffar", ["missile"] = "tow", ["stinger"] = "stnm", ["blowpipe"] = "blpm" };
+    // 弹药键、画面模型名 → 网格名。先认键，再认 Look；导弹的网格名写在 game.json 的 MSL 里
+    static readonly Dictionary<string, string> Alias = Map("mills hg_iron hg_mk2 grenade|f1 hg_f1|stk hg_stk hg_cn stick|rg14 hg_rg14|oto hg_it|t97 hg_t97|m67 hg_m67 hg_t82|l2 hg_l2|rgd hg_rgd5|gam vt_gam vt_pas|hhl vt_hhl|rgt vt_m9|rpg vt_rpg43|t99 vt_t99|bnd vt_bnd vt_bnd6|rkg vt_rkg vt_cn|rg rg_mills rg_vb rg_de rg_ber rg_dya rg_ah rg_de2 rg_m17|g40 rg_m406 rg_vog mk19 ags17|mor mortar rg_t89 rg_t27|rk0 baz|rk1 pzs|rk2 piat|fst pzf|hea cg84|pg2 rpg2|pg7 rpg7 rpg69|rkL law72 law72a3 law80 rpg18|r107 rk107|rkA rk_rp3 rk_hvar rk_rs82|s5 rk_57 rk_68 rk_76 rk_80|ffar rk_70 rocket|tow missile|bomb napalm");
+    static Dictionary<string, string> Map(string s) { var d = new Dictionary<string, string>(); foreach (var g in s.Split('|')) { var w = g.Split(' '); for (int i = 1; i < w.Length; i++) d[w[i]] = w[0]; } return d; }
 
     // 自己搭的网格：箭、弩箭、标枪、重标枪、镖、床弩箭、球、炮弹。z 向前，米
     sealed class MB
@@ -35,6 +37,7 @@ public sealed partial class FxPart
         Own("arrow", new MB().Tube(-.38f, .0046f, .33f, .0046f, 5, wood).Fins(-.36f, -.20f, .024f, 3, fea).Tube(-.19f, .006f, -.16f, .006f, 5, red).Tube(.32f, .0075f, .37f, .009f, 5, iron).Tube(.37f, .009f, .43f, .0005f, 5, iron));
         Own("bolt", new MB().Tube(-.20f, .0065f, .13f, .0075f, 6, wood).Fins(-.18f, -.07f, .024f, 2, ash).Tube(.13f, .010f, .16f, .011f, 6, iron).Tube(.16f, .011f, .22f, .0005f, 6, iron)); Own("dart", new MB().Tube(-.25f, .006f, .10f, .006f, 5, wood).Fins(-.24f, -.12f, .028f, 4, fea).Tube(.05f, .012f, .10f, .020f, 6, lead).Tube(.10f, .020f, .14f, .006f, 6, lead).Tube(.14f, .004f, .25f, .0005f, 5, iron));
         Own("jav", new MB().Tube(-.70f, .008f, 0, .011f, 6, ash).Tube(0, .011f, .55f, .010f, 6, ash).Tube(.54f, .013f, .60f, .015f, 6, iron).Tube(.60f, .018f, .75f, .0008f, 4, iron)); Own("pil", new MB().Tube(-1.0f, .012f, .15f, .014f, 6, ash).Tube(.12f, .028f, .24f, .022f, 4, wood).Tube(.24f, .0055f, .82f, .0045f, 5, iron).Tube(.82f, .010f, .90f, .0006f, 4, iron)); Own("bal", new MB().Tube(-.34f, .017f, .16f, .019f, 7, wood).Fins(-.33f, -.10f, .060f, 3, ash).Tube(.15f, .023f, .20f, .025f, 7, iron).Tube(.20f, .025f, .36f, .001f, 4, iron));
+        { var b = new MB(); for (int i = 0; i < 3; i++) { float x = MathF.Cos(i * 2.0944f) * .26f, y = MathF.Sin(i * 2.0944f) * .26f; int o = b.V.Count; b.Ball(.045f, 5, stone); for (int k = o; k < b.V.Count; k++) b.V[k] += new Vector3(x, y, 0); o = b.V.Count; b.Tube(0, .006f, .26f, .006f, 4, wood); for (int k = o; k < b.V.Count; k++) { var q = b.V[k]; b.V[k] = new Vector3(x, y, 0).Normalized() * q.Z + new Vector3(-y, x, 0).Normalized() * q.X + new Vector3(0, 0, q.Y); } } Own("bola", b); }   // 流星索：三个石球用绳子连着，飞起来打转
         Own("ball", new MB().Ball(1, 7, cast)); Own("lead", new MB().Ball(1, 5, lead)); Own("stone", new MB().Ball(1, 6, stone)); Own("shell", new MB().Tube(-1.9f, .42f, -1.7f, .5f, 10, paint).Tube(-1.7f, .5f, -1.35f, .5f, 10, paint).Tube(-1.35f, .515f, -1.22f, .515f, 10, brass).Tube(-1.22f, .5f, .6f, .5f, 10, paint).Tube(.6f, .5f, 1.5f, .30f, 10, paint).Tube(1.5f, .30f, 2.2f, .06f, 10, iron)); Own("rod", new MB().Tube(-3.2f, .12f, 3, .12f, 6, iron).Tube(3, .12f, 3.4f, .01f, 6, iron).Fins(-3.2f, -2.4f, .5f, 6, iron, .1f));
         _nBase = _raw.Count; var f = Assets.D("proc/shell.prc"); if (!File.Exists(f)) return; var pk = Pak.Read(File.ReadAllBytes(f)); var M = RMesh.Split(pk.Get("M"));
         foreach (var e in pk.Json.GetProperty("parts").EnumerateArray())
@@ -49,15 +52,20 @@ public sealed partial class FxPart
     Look Of(AmmoDef a)
     {
         string k = a.Look ?? "", key = a.Key ?? ""; var L = new Look { Cal = MathF.Max(a.DRef, .004f), Motor = a.Thrust > 0 || a.Guide != Guide.None }; Look Me(string n, float scale, float half, float thick) { L.Mesh = _mesh[n]; L.Scale = scale; L.Half = half; L.Thick = thick; L.K = 1; return L; }
-        if (Alias.TryGetValue(k, out var z) || Alias.TryGetValue(key, out z)) k = z; if (k != "" && _mesh.TryGetValue(k, out int q) && q >= _nBase || _mesh.TryGetValue(key, out q) && q >= _nBase) { L.Mesh = q; L.K = 1; L.Thick = -.0011f; L.Spin = a.Guide != Guide.None; return L; }
+        if (k is "none" or "flame") return L;                                    // 霰弹出膛就散成弹丸了；火焰由 Jet 画
+        if (k == "bola") { L.Spin = true; return Me("bola", 1, 0, -.0011f); }
+        string z = Alias.TryGetValue(key, out var z0) ? z0 : key.StartsWith("msl_") && _s.Db.Msl.TryGetValue(key[4..], out var ms) && ms.S != null ? ms.S : _mesh.TryGetValue(key, out int q0) && q0 >= _nBase ? key : Alias.GetValueOrDefault(k, k);
+        if (_mesh.TryGetValue(z, out int q) && q >= _nBase) { L.Mesh = q; L.K = 1; L.Thick = -.0011f; L.Spin = a.Guide != Guide.None || a.Fuze == 3 && a.V0 < 45; L.Scale = z == "bomb" ? Math.Clamp(MathF.Pow(MathF.Max(a.M, 5) / 50, .33f), .6f, 2.4f) : z == "mor" ? a.DRef / .081f : 1; return L; }
         bool H(string s) => k.Contains(s) || key.StartsWith(s);
         if (a.Sticks) { if (H("pil")) return Me("pil", 1, .9f, .018f); if (H("dart") || H("plumb")) return Me("dart", 1, .25f, .04f); if (H("bal") && !H("ball")) return Me("bal", 1, .36f, .02f); if (H("bolt") || H("xbow")) return Me("bolt", 1, .22f, .05f); if (H("jav") || a.M > .25f) return Me("jav", 1, .75f, .018f); return Me("arrow", 1, .43f, .055f); }
         if (L.Motor) { if (a.DRef > .11f) return Me("rod", a.DRef, 0, 0); L.Mesh = _mesh.GetValueOrDefault(a.DRef > .09f ? "tow" : a.DRef > .065f ? "ffar" : "rk0", _mesh["shell"]); L.K = 1; L.Scale = 1; L.Thick = -.0011f; return L; }
-        if (a.Shape == DragShape.Sphere) { bool st = H("stone") || H("sling_st") || H("treb") || H("bal_st") || a.M > 0 && a.DRef > .02f && a.M / (a.DRef * a.DRef * a.DRef * .5236f) < 4500; if (a.DRef < .025f && a.V0 > 150) { L.K = (byte)(a.Tracer ? 2 : 0); L.Every = true; return L; } return Me(st ? "stone" : a.DRef < .03f ? "lead" : "ball", a.DRef * .5f, 0, -.0013f); }
+        if (a.Shape == DragShape.Sphere) { bool st = H("stone") || H("sling_st") || H("treb") || H("bal_st") || a.M > 0 && a.DRef > .02f && a.M / (a.DRef * a.DRef * a.DRef * .5236f) < 4500; if (a.DRef < .025f && a.V0 > 150) { return L; } return Me(st ? "stone" : a.DRef < .03f ? "lead" : "ball", a.DRef * .5f, 0, -.0013f); }
         if (a.V0 < 15 && a.M > 8 || H("bomb")) { L.Mesh = _mesh.GetValueOrDefault("bomb", _mesh["shell"]); L.K = 1; L.Scale = Math.Clamp(MathF.Pow(MathF.Max(a.M, 5) / 50, .33f), .6f, 2.4f); L.Thick = -.0011f; return L; } if (a.V0 < 45 && a.M < 2) { L.Mesh = _mesh.GetValueOrDefault("mills", _mesh["lead"]); L.K = 1; L.Thick = -.0006f; L.Spin = true; return L; }
-        if (a.DRef < .015f) { L.K = (byte)(a.Tracer ? 2 : 0); L.Every = true; return L; } if (a.V0 < 340 && a.DRef is > .045f and < .13f && a.Burst >= 0) { L.Mesh = _mesh.GetValueOrDefault("mor", _mesh["shell"]); L.K = 1; L.Scale = a.DRef / .081f; L.Thick = -.0011f; return L; }
-        Me(a.Kind == Contact2.Rod && a.DRef < .045f ? "rod" : "shell", a.DRef, 0, -.0009f); if (a.Tracer || a.Kind is Contact2.Shot or Contact2.Rod && a.V0 > 500) L.K = 3; return L;
+        if (a.DRef < .0148f) { L.K = (byte)(a.Tracer || a.V0 > 550 && !a.Smoke ? 2 : 0); L.Every = true; L.Lit = a.Tracer; return L; } if (k == "" && a.V0 < 340 && a.DRef is > .045f and < .13f && a.Burst >= 0) { L.Mesh = _mesh.GetValueOrDefault("mor", _mesh["shell"]); L.K = 1; L.Scale = a.DRef / .081f; L.Thick = -.0011f; return L; }
+        Me(a.Kind == Contact2.Rod && a.DRef < .045f ? "rod" : "shell", a.DRef, 0, -.0009f); if (a.Tracer) L.K = 3; return L;
     }
+    // 检查用：这种弹画成什么
+    public string LookName(int id) { var l = _look[id]; string n = "-"; foreach (var (k, m) in _mesh) if (m == l.Mesh) { n = k; break; } return $"{PhysDb.Get.Ammo[id].Key}={(l.K == 0 ? "不画" : l.K == 2 ? l.Lit ? "曳光" : "机枪曳光" : n + (l.K == 3 ? "+曳光" : ""))}×{l.Scale:0.##}"; }
     void LoadProj(Stage s)
     {
         var A = PhysDb.Get.Ammo; _look = new Look[A.Length]; for (int i = 0; i < A.Length; i++) _look[i] = Of(A[i]); _psh = GD.Load<Shader>("res://shaders/fx_proj.gdshader"); _pmat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_pmat, _psh.GetRid()); _pm = new Rid[_raw.Count]; _proj = new Row16<Row>[_raw.Count]; foreach (var l in _look) if (l.Mesh >= 0) Need(l.Mesh);
@@ -81,9 +89,14 @@ public sealed partial class FxPart
     void One(Stage s, in Flying f, Vector3 p, float T)
     {
         var l = _look[f.Ammo]; if (l.K == 0) return; var a = PhysDb.Get.Ammo[f.Ammo]; var V = Stage.G(f.V); float v = V.Length(); var d = v > .1f ? V / v : Vector3.Forward; if (f.State == 4 && a.Sticks) { Stick(p, V, a, -1); return; }
-        float age = T - f.T0; if ((l.K & 2) != 0 && f.State == 1 && v > 60 && (!l.Every || f.Id % 3 == 0)) { float L = MathF.Min(l.Cal > .03f ? 14 : 9, v * age * .8f + .5f); if (s.Sees(p, 12)) Lamps.Streak(p, -d * L, l.Cal > .03f ? .06f : l.Cal > .0145f ? .035f : .018f, l.Cal > .0145f ? 1.5f : 1, l.Tr); }
+        float age = T - f.T0; if ((l.K & 2) != 0 && f.State == 1 && v > 60 && (!l.Every || Traced(s, f, l))) { float L = MathF.Min(l.Cal > .03f ? 14 : 9, v * age * .8f + .5f); if (s.Sees(p, 12)) Lamps.Streak(p, -d * L, l.Cal > .03f ? .06f : l.Cal > .0145f ? .035f : .018f, l.Cal > .0145f ? 1.5f : 1, l.Tr); }
         if (l.Motor) Motor(s, f, p, d, age, a); if ((l.K & 1) == 0 || !s.Sees(p, 2)) return; Draw(l, p, d, l.Spin ? age * 5 : f.Id * 2.4f);
         if (f.State == 3 && l.Cal > .04f && R() < _g * 9 && Eye(p) < 400) Dust(p, 1, .4f);
+    }
+    // 子弹里哪些是曳光：机枪、车载、机载的隔一发一颗，班里的自动枪四发一颗，单发的枪只有本来就是曳光弹才亮
+    bool Traced(Stage s, in Flying f, Look l)
+    {
+        if ((uint)f.Un < (uint)s.Units.Length && s.Units[f.Un] is { } u && (u.Cls is Cls.Veh or Cls.Air || u.K.Mg)) return (f.Id & 1) == 0; var W = PhysDb.Get.Weapons; int w = (uint)f.Man < (uint)s.B.Arm.Length ? s.B.Arm[f.Man] : -1; if ((uint)w < (uint)W.Length && W[w] is { Auto: true }) return (f.Id & 3) == 0; return l.Lit;
     }
     // 发动机点着的时候：尾焰、灯、一路留下的烟
     void Motor(Stage s, in Flying f, Vector3 p, Vector3 d, float age, AmmoDef a)
