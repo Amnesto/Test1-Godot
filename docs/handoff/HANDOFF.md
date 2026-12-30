@@ -4,7 +4,7 @@
 
 先看[陆战版核验和运行方式](land_delivery.md)、[18 个年代的同代复测](land_balance.md)。新记录覆盖爆炸伤亡动作、96 项画面对照、声音、实战流程、整场与万人帧率、稳定性和 Windows x64 独立包。二战时长、冷战伤因、部分画面和偶发卡顿还有差距。海战不在本轮范围内。
 
-主线现在包含运行数据，排除了 `data/local` 和 `data/phys`。发布状态以 `git rev-parse HEAD` 与 `git ls-remote --heads origin refs/heads/main` 的实际结果为准。下文是接手时的记录，保留当时的测试数字、计划和判断以便追溯。
+工程和运行数据已随 `4e3dc22` 推送到[公开仓库](https://github.com/Amnesto/Test1-Godot)的 `main`，排除了 `data/local` 和 `data/phys`。Windows 独立包保存在本机。下文是接手时的记录，保留当时的测试数字、计划和判断以便追溯。
 
 ## 接手时的状态（历史）
 
