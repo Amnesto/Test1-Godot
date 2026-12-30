@@ -63,7 +63,7 @@ public sealed partial class FormBrain
     // 冲锋的气势：接触前就可能打垮对方
     void Shock(Unit e)
     {
-        if (e.State != UState.Ok || e.Big != BigK.No || e.Veh != null) return; var u = U; bool cav = u.Horse; float p = (cav ? 17 : 12) * Math.Clamp((float)u.N / MathF.Max(20, e.N) * (cav ? 2.4f : 1), .5f, 1.6f) * (u.Morale / 85) * (1 - .7f * u.Fat), fl = e.Form == Form.Loose ? 0 : Off(e, u.X, u.Z); var f = Of(e);
+        if (e.State != UState.Ok || e.Big != BigK.No || e.Veh != null) return; var u = U; bool cav = u.Horse; float p = (cav ? 17 : 12) * Math.Clamp((float)u.N / MathF.Max(20, e.N) * (cav ? 2.4f : 1), .5f, 1.6f) * (u.Morale / 85) * (1 - .7f * u.Fat) * (1 - .6f * Sn), fl = e.Form == Form.Loose ? 0 : Off(e, u.X, u.Z); var f = Of(e);
         if (e.Form is not (Form.Square or Form.Garrison)) { if (fl > 1.9f) p *= 1.9f; else if (fl > 1) p *= 1.5f; } else p *= cav ? .15f : .7f;
         if (cav && e.Cls == Cls.Inf && e.Form is Form.Skirm or Form.Loose) p *= 1.6f; if (K.Lance) p *= 1.3f; if (u.Pike) p *= 1.15f; if (e.Pike && fl < 1.05f) p *= cav ? .3f : .75f; else if (SWall(e) && fl < 1.05f) p *= cav ? .4f : .7f; if (cav && e.K.Acav && fl < 1.05f) p *= .6f; if (cav && e.K.NoSq && !e.Spear) p *= 1.15f;
         if (K.Spd > 1.1f && !cav) p *= 1.25f; if (K.Fury) p *= 1.25f; if (f != null && f.Kite > 0) p *= .2f; else if (e.Dis > 1.6f && e.Form != Form.Loose) p *= 1.35f; if (B.L.Y(u.X, u.Z) > B.L.Y(e.X, e.Z) + 1.5f) p *= 1.2f; p *= Dash(e);

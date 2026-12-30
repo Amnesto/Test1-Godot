@@ -10,7 +10,7 @@ public sealed partial class FormBrain
 
     public override void OnLoss(in Loss l)
     {
-        var u = U; var M = B.M; _needForm = true; float rel = MathF.Abs(M0.Wrap(MathF.Atan2(l.FromX - M.X[l.Man], l.FromZ - M.Z[l.Man]) - u.Dir)), n0 = u.N0; bool gun = l.By is Cause.Ball or Cause.Blast or Cause.Frag or Cause.Collapse, side = !Firm && rel > 1.15f && l.By != Cause.Collapse;
+        var u = U; var M = B.M; _needForm = true; float rel = MathF.Abs(M0.Wrap(MathF.Atan2(l.FromX - M.X[l.Man], l.FromZ - M.Z[l.Man]) - u.Dir)), n0 = u.N0; bool gun = l.By is Cause.Blast or Cause.Frag or Cause.Collapse || l.By == Cause.Ball && (l.ByUnit < 0 || l.ByUnit >= B.Units.Count || B.Units[l.ByUnit].Cls is not (Cls.Inf or Cls.Cav)), side = !Firm && rel > 1.15f && l.By != Cause.Collapse;
         if (u.State == UState.Ok) { float s = 100 / n0 * Cas * (gun ? 1.24f : 1) * (1 + u.Recent * .012f); if (side) s *= rel > 2 ? 1.75f : 1.45f; if (u.GenNear) s *= .72f; if (l.By == Cause.Trample) s *= 1.1f; u.Dm(side ? rel > 2 ? Why.Rear : Why.Flank : gun ? Why.Gun : l.By == Cause.Melee ? Why.Melee : l.By == Cause.Trample ? Why.Tram : l.By == Cause.Fire ? Why.Fire : Why.Cas, s); }
         u.Recent += 100 / n0; if (l.By is Cause.Bullet or Cause.Frag or Cause.Blast && Modern(B, l.ByUnit)) u.Sup = MathF.Min(110, u.Sup + 480 / n0);         // 连发火器扫倒的人，旁边的人都看得见
         if (u.Cls == Cls.Gen && l.Man == u.O && !u.GenDead) { u.GenDead = true; foreach (var f in B.Units) if (!B.Foe(u, f) && f.Fac == u.Fac && f != u && f.State == UState.Ok) f.Brain.OnGeneralDead(u); B.Say(new Ev { T = EvT.General, P = new(M.X[l.Man], M.Y[l.Man], M.Z[l.Man]), A = u.Id, B = l.Man, Fac = u.Fac }); Msg($"{u.Name} 阵亡", true); }
@@ -38,7 +38,7 @@ public sealed partial class FormBrain
     // ---------- 每刻的士气 ----------
     void Morale()
     {
-        var u = U; if (u.State == UState.Gone) return; float dt = C.DT, t = B.T;
+        var u = U; if (u.State == UState.Gone) return; float dt = C.DT, t = B.T; if (Sn > 0) Sn = MathF.Max(0, Sn - dt / 16); if (_bola > 0) { var h = Of(_bolaE); if (h != null) h.Sn = MathF.Min(1, h.Sn + _bola * 2.4f / Math.Max(16, _bolaE.N)); _bola = 0; }
         if (B.Tick % 20 == u.Id % 20) { u.MoraleTrend = u.MoraleTrend * .6f + (u.Morale - (float.IsNaN(_mp) ? u.Morale : _mp)) * .4f; _mp = u.Morale; for (int k = 0; k < u.Ledger.Length; k++) u.Ledger[k] *= .93f; bool g = false; foreach (var f in B.Units) if (f.Cls == Cls.Gen && f.State == UState.Ok && !f.GenDead && !B.Foe(u, f) && M0.Hyp(f.X - u.X, f.Z - u.Z) < 115) { g = true; break; } u.GenNear = g; }
         float cap = u.MoraleMax * (1 - .55f * u.Loss); if (u.Morale < cap) u.Morale = MathF.Min(cap, u.Morale + dt * ((t - u.LastHit > 7 ? .55f : .05f) + (u.GenNear ? .45f : 0))); if (Scare > 0) { Scare -= dt; if (u.Cls == Cls.Inf && !u.Pike && !Firm) u.Dm(Why.Cav, 2.2f * dt); }
         if (u.State != UState.Ok) return; if (u.Horse && !Q.Ele[u.Fac] && B.Tick % 20 == u.Id * 3 % 20) Smell(); bool tank = false; if (u.Engaged > 0) { float f = 0, g = u.N * Weight(u); foreach (var c in u.Near) if (c.D < 60 && c.E.Here && c.E.Engaged > 0) f += c.E.N * Weight(c.E); if (f > g * 1.4f) u.Dm(Why.Out, dt * 1.3f * MathF.Min(2.5f, f / g - 1)); }

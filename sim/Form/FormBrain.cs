@@ -41,7 +41,7 @@ public sealed partial class FormBrain : Brain
     struct Slot { public float A, B, Ang; public short R; }                              // 阵位：左 A 前 B，朝向相对全队，第几排
     readonly Fm[] F; Slot[] S = []; int SN; readonly KindPhys P; readonly Kind K; readonly WeaponDef W, Th; readonly FormField Q; readonly bool Bow, Gun, Jav;   // W 远射武器 Th 冲锋前掷的重标枪；Bow 弓弩（能抛射）Gun 火药枪 Jav 投枪
     readonly float Cas; readonly short _sab = -1;                                                       // _sab 枪骑兵贴身以后拔出来的刀
-    internal float ChT, SqT = -99, Kite, PinT = -99, Mt, Scare; internal int PinN, PinU = -1, Fort = -1, House = -1;                                             // ChT 冲锋的劲头还剩几秒；SqT 什么时候结成方阵；Kite 骑射手拉开的时间；PinT 被标枪钉住到什么时候；Mt 萨里沙阵绞杀了多久；Scare 被马队吓着还剩几秒
+    internal float ChT, SqT = -99, Kite, PinT = -99, Mt, Scare, Sn; internal int _bola; Unit _bolaE; internal int PinN, PinU = -1, Fort = -1, House = -1;                                             // ChT 冲锋的劲头还剩几秒；SqT 什么时候结成方阵；Kite 骑射手拉开的时间；PinT 被标枪钉住到什么时候；Mt 萨里沙阵绞杀了多久；Scare 被马队吓着还剩几秒；Sn 马腿被流星索缠住几成；_bola 这一刻自己有几发缠上了 _bolaE
     float _dis, _eng, _lx = float.NaN, _lz, _ld, _wx, _wz, _tc, _gv = 1, _goT, _fa, _kT, _kd, _ndT = -99, _mp = float.NaN, _arrT = -99; bool _going, _mov, _needForm, _snake, _close, _can, _busy, _relay; int _asg, _shrink, _gc, _g0, _shocked = -1, _darts; float _gx = float.NaN, _gz;
 
     public FormBrain(Battle b, Unit u) : base(b, u)

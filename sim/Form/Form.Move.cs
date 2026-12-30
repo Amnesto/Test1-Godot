@@ -33,7 +33,7 @@ public sealed partial class FormBrain
     }
     float MaxV()
     {
-        var u = U; float v = u.Horse ? (u.Charge || Kite > 0) && u.Run ? 8.6f : u.Run ? 5.6f : 2.6f : u.Charge && u.Run ? 3.9f : u.Run ? 3.4f : u.Form == Form.Column ? 2.0f : u.Form == Form.Skirm ? 2.2f : 1.75f; v *= K.Spd > 0 ? K.Spd : 1; if (u.Form == Form.Square) v = .5f; v *= 1 - .35f * u.Fat;
+        var u = U; float v = u.Horse ? (u.Charge || Kite > 0) && u.Run ? 8.6f : u.Run ? 5.6f : 2.6f : u.Charge && u.Run ? 3.9f : u.Run ? 3.4f : u.Form == Form.Column ? 2.0f : u.Form == Form.Skirm ? 2.2f : 1.75f; v *= K.Spd > 0 ? K.Spd : 1; if (u.Form == Form.Square) v = .5f; v *= (1 - .35f * u.Fat) * (1 - .55f * Sn);
         var L = B.L; var (s, c) = MathF.SinCos(u.Dir); float sl = (L.Y(u.X + s * 4, u.Z + c * 4) - L.Y(u.X, u.Z)) / 4; return v * Math.Clamp(1 - 1.6f * sl, .55f, 1.12f) * _gv * (1 - .12f * MathF.Min(1, L.CropAt(u.X, u.Z)));
     }
 
