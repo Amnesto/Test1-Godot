@@ -37,10 +37,11 @@ public sealed partial class SquadBrain
     }
     float Far(int i, int j) => M0.Hyp(M.X[j] - M.X[i], M.Z[j] - M.Z[i]);
     Vector3 Muzzle(int i, float dir, float fwd) => new(M.X[i] + MathF.Sin(dir) * fwd, B.Sight.EyeY(i) - .12f, M.Z[i] + MathF.Cos(dir) * fwd);
+    bool Dug(int j) => M.In[j] >= 0 || Cv.Of(j) >= 0 && M.V[j] < .3f || M.Deep[j] > .4f;        // 躲在什么东西后面
     // 瞄哪儿：露在外面那一截的正中
     Vector3 Spot(int j)
     {
-        var e = B.Units[M.Un[j]]; if (e.Veh != null) return new(e.Veh.X, e.Veh.Y + MathF.Max(.8f, e.Veh.Hh), e.Veh.Z); bool hid = M.In[j] >= 0 || Cv.Of(j) >= 0 && M.V[j] < .3f || M.Deep[j] > .4f; if (hid) return new(M.X[j], B.Sight.EyeY(j) - (M.In[j] >= 0 ? .3f : .08f), M.Z[j]);
+        var e = B.Units[M.Un[j]]; if (e.Veh != null) return new(e.Veh.X, e.Veh.Y + MathF.Max(.8f, e.Veh.Hh), e.Veh.Z); if (Dug(j)) return new(M.X[j], B.Sight.EyeY(j) - (M.In[j] >= 0 ? .3f : .08f), M.Z[j]);
         return new(M.X[j], M.Y[j] + (M.Mnt[j] switch { Mount.Horse => 1.5f, Mount.Elephant => 1.9f, Mount.Chariot => 1.2f, _ => M.Sta[j] switch { Pose.Prone => .18f, Pose.Crouch => .55f, _ => 1 } }), M.Z[j]);
     }
     static Vector3 Off(Vector3 v, float a, float b) { float sp = v.Length(), h = M0.Hyp(v.X, v.Z), yaw = MathF.Atan2(v.X, v.Z) + a, el = MathF.Atan2(v.Y, h) + b; return new(MathF.Sin(yaw) * MathF.Cos(el) * sp, MathF.Sin(el) * sp, MathF.Cos(yaw) * MathF.Cos(el) * sp); }
@@ -54,7 +55,7 @@ public sealed partial class SquadBrain
         if (j < 0) { Act(i, Do.Ready); Face2(i, MathF.Atan2(e.X - M.X[i], e.Z - M.Z[i]), 4); M.Tm[i] = MathF.Max(M.Tm[i], .5f); if (_area > t) Sweep(i, s, ref r); return; }
         float off = Face2(i, MathF.Atan2(M.X[j] - M.X[i], M.Z[j] - M.Z[i]), 5); if (s.Gr > 0 && (B.Tick + i * 7) % 50 == 0 && Bombs(i, s)) return; if (s.Rg > 0 && t > s.RgT && Lob(i, s)) return; if (M.Tm[i] <= 0 && off < .12f && Settled(i)) Trigger(i, s, j, 0, ref r);
     }
-    // 真的瞄准了才扣扳机的机会随距离下降：物理表里的 Pa 是照单个靶子定的，真打起来看不清、估不准，偏了的还会打中旁边的人。除数按网页版每次扣扳机的战果量出来（squadtest fire）
+    // 真的瞄准了才扣扳机的机会随距离下降：物理表里的 Pa 是照单个靶子定的，真打起来看不清、估不准，偏了的还会打中旁边的人；躲着的、趴着的更难看清。除数按网页版每次扣扳机的战果量出来（squadtest fire）
     // how：0 站住瞄着打 1 屋里面对面 2 边走边打 3 白刃战里顶着打
     void Trigger(int i, Sol s, int j, int how, ref Rand r)
     {
@@ -62,7 +63,7 @@ public sealed partial class SquadBrain
         if (g.T == Arms.Flame) { Flame(i, s, j, d, ref r); return; } if (g.T == Arms.Tube) { Launch(i, s, j, e, d, ref r); return; } if (e.Veh != null && !g.Heavy && B.Phys.Expect(w, e, d) < .004f) { M.Tm[i] = 1; M.Aim[i] = -1; return; }     // 步枪打不动的铁家伙，不费那个子弹
         var to = Spot(j); float a = MathF.Atan2(to.X - M.X[i], to.Z - M.Z[i]); var p = Muzzle(i, a, how == 3 || d < 2.2f ? .05f : w.MuzzleF); var vt = e.Veh != null ? new Vector3(e.Veh.X - e.Veh.Px, 0, e.Veh.Z - e.Veh.Pz) / DT : new Vector3(M.Vx[j], 0, M.Vz[j]); float vj = vt.Length(); if (vj < .3f) vt = default;
         if (!B.Phys.Aim(w.Ammo, p, to, vt * .92f, false, out var v, out _)) { M.Tm[i] = .8f; return; } if (!B.Phys.Clear(i, p, to, .03f, MathF.Min(d, 30))) { M.Tm[i] = .3f; M.Aim[i] = -1; return; }
-        float pa = w.Pa * Kp.PaK / (1.25f + d / (K.Snp ? 600 : 130)) * (1 - MathF.Min(.75f, U.Sup * .0075f)) * (how == 2 ? w.WalkF : how == 3 ? .7f : how == 1 ? 1.25f : 1) * (M.Sta[i] == Pose.Prone ? 1.08f : 1) * (vj > 2.2f ? .62f : vj > .8f ? .85f : 1) * (M.Wounds[i] > 0 ? .75f : 1); Open(i, s, v, pa, g.A.Sp * (how == 2 ? .7f : 1) * (d < 60 ? 1.25f : 1) * SupK(pa, w, d), p, how, ref r);
+        float pa = w.Pa * Kp.PaK / (1.25f + d / (K.Snp ? 600 : 130)) * (1 - MathF.Min(.75f, U.Sup * .0075f)) * (how == 2 ? w.WalkF : how == 3 ? .7f : how == 1 ? 1.25f : 1) * (M.Sta[i] == Pose.Prone ? 1.08f : 1) * (vj > 2.2f ? .62f : vj > .8f ? .85f : 1) * (e.Veh != null || how is 1 or 3 ? 1 : Dug(j) ? .5f : M.Sta[j] switch { Pose.Prone => .6f, Pose.Crouch => .72f, _ => 1 }) * (M.Wounds[i] > 0 ? .75f : 1); Open(i, s, v, pa, g.A.Sp * (how == 2 ? .7f : 1) * (d < 60 ? 1.25f : 1) * SupK(pa, w, d), p, how, ref r);
     }
     float[] _bp;                                                                          // 这次点射每颗真正瞄着的机会
     // 扣扳机：第一发现在打，连发的后几发由 Round 接着打
