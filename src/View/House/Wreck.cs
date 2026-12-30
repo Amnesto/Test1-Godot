@@ -257,6 +257,8 @@ public sealed partial class HousePart
         {
             if (_mj is { IsCompleted: true }) Heaved(); if (dt > 0) { if (Dirty && (_dt -= dt) <= 0) { _dt = .12f; Prop(false); } else if (!Dirty && !_lined && _holes.Count > 0) Line(); if (Fire is > 0 and < 1.9f && !Down) Burn(dt, false); if (_md && (_mt -= dt) <= 0 && _mj == null && _m.Mounds-- > 0) { _md = false; _mt = .22f; Heave(); } }
         }
+        // 剖开看屋里：高过 y 的、还立在原处的碎块不画，里层的衬面整个收起来
+        float _cutY = float.PositiveInfinity; public void Cut(float y) { bool on = !float.IsInfinity(y); if (_cutY != y) { _cutY = y; RenderingServer.MaterialSetParam(_mat, "cut", on ? y : 1e6f); } if (_lin.IsValid) RenderingServer.InstanceSetVisible(_lin, !on); }
         public void Flush(RenderingDevice dev) { if (!Up) return; Up = false; dev.TextureUpdate(_txr, 0, MemoryMarshal.AsBytes(_d.AsSpan())); }
         public void Settle() { if (_md && _mj == null) { _md = false; Heave(); } if (!_lined && _holes.Count > 0) Line(); }
         public bool Busy => _mj != null;

@@ -19,6 +19,11 @@ public sealed partial class HousePart : IPart
     public struct Puff { public Vector3 P, V; public float Life, S0, S1, A; public byte K; }              // 一团：出生位置、速度、活几秒、大小从 S0 长到 S1（米）、不透明度。K 0 灰白烟 3 尘土 4 黑烟 7 火苗
     public readonly List<Puff> Puffs = [];                                                               // 每帧开头清空，本帧新出的放进来；特效部件排在后面，当帧取走
 
+    // 剖开看屋里（界面的 H 键）：键是房子编号，值是看到第几层，0 是底层。这一层的墙只留半截，上面的楼层和屋顶都不画；从表里去掉就合上。没有房间布局的房子不管
+    public readonly Dictionary<int, int> Peel = [];
+    // 从多高往上不画（世界高度）；没剖开是正无穷。屋里站得比它高的人也别画
+    public float CutY(int house) => Peel.Count > 0 && Peel.TryGetValue(house, out int f) && _s.Land.Houses[house].Rooms is { Hull: false } r ? _s.Land.Houses[house].By + r.Fl[Math.Clamp(f, 0, r.Fl.Length - 1)] + 1.35f : float.PositiveInfinity;
+
     readonly Skin _skin = new(); readonly Town _town = new(); Wrecks _wrecks; Field _field; Mills _mills; Rooms _rooms; Stage _s; Rand _rnd = new(77);
 
     public void Prepare(Stage s)

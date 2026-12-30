@@ -39,6 +39,11 @@ public sealed class BrawlCfg { public string Map = "", Sky = "Clear"; public int
 // 要开的一仗：设置、玩家是第几方（−1 观战）、颜色
 public sealed class Match
 {
+    // 两家的标记颜色：灰扑扑的国色提鲜一点；两家看着差不多，对面就换成红的（我方本来偏红就换成蓝的），不然旗标和小地图上分不出敌我
+    public static Color[] Pair(Color a, Color b) { a = Viv(a); b = Viv(b); Color red = new("b23c2c"), blue = new("3a62bd"); return [a, Gap(a, b) > .17f ? b : Gap(a, red) > .17f ? red : blue]; }
+    static Color Viv(Color c) { c.ToHsv(out float h, out float s, out float v); return Color.FromHsv(h, s < .08f ? s : MathF.Max(s, .42f), Math.Clamp(v, .5f, .85f)); }
+    // 看上去差多少：OKLab 里的距离，明暗只算一半
+    static float Gap(Color a, Color b) { static Vector3 L(Color c) { c = c.SrgbToLinear(); float l = MathF.Cbrt(.4122f * c.R + .5363f * c.G + .0515f * c.B), m = MathF.Cbrt(.2119f * c.R + .6807f * c.G + .1074f * c.B), s = MathF.Cbrt(.0883f * c.R + .2817f * c.G + .6300f * c.B); return new Vector3(.5f * (.2105f * l + .7936f * m - .0041f * s), 1.978f * l - 2.4286f * m + .4506f * s, .0259f * l + .7828f * m - .8087f * s); } return L(a).DistanceTo(L(b)); }
     public Skirmish.Options O; public int Me; public Color[] Cols; public string Title, Goal; public bool Brawl; public float EnemyMorale;
     public static readonly (float v, string t)[] Hours = [(6, "清晨"), (12, "中午"), (18.6f, "黄昏"), (22.5f, "夜晚")]; public static readonly (string v, string t)[] Skies = [("Sun", "晴天"), ("Clear", "晴间多云"), ("Dull", "阴天"), ("Mist", "薄雾"), ("Rain", "下雨"), ("Snow", "下雪")]; public static readonly (float v, string t)[] Skills = [(.55f, "从容"), (1, "标准"), (1.35f, "严酷")]; public static readonly (int v, string t)[] Times = [(12, "12 分钟"), (20, "20 分钟"), (30, "30 分钟")], FundsL = [(5000, "5,000"), (6000, "6,000"), (8000, "8,000"), (10000, "10,000"), (14000, "14,000"), (20000, "20,000")]; public static readonly (float v, string t)[] Sizes = [(.6f, "精简"), (1, "标准"), (1.4f, "加强")]; public static readonly string[] Teams = ["不结盟", "甲队", "乙队", "丙队", "丁队"];
     public static string HourName(float h) => Hours.MinBy(q => MathF.Abs(q.v - h)).t; public static string SkyName(string s) => Skies.FirstOrDefault(q => q.v == s).t ?? s;

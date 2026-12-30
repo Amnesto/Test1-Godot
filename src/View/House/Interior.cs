@@ -72,46 +72,70 @@ public sealed partial class HousePart
     // 镜头凑近时，把最近的几座房子换成“开了洞”的：门窗是真的洞、墙有厚度、玻璃透明，看得见屋里
     sealed class Rooms(HousePart h)
     {
-        sealed class Open { public Rid M, I, Gm, Gi; public Town.Rec R; } readonly Dictionary<int, Open> _o = []; (int id, Task<(Geo a, Geo g)> t)? _job; Rid _glass; float _t;
+        sealed class Open { public Rid M, I, Gm, Gi; public Town.Rec R; public int F = -1; } readonly Dictionary<int, Open> _o = []; (int id, int f, Task<(Geo a, Geo g)> t)? _job; Rid _glass, _lit; float _t; readonly HashSet<int> _cut = []; // F 剖到第几层，−1 没剖开；_cut 剖开的碎房子
 
         public void Frame(Stage s)
         {
             if (_job is { } j && j.t.IsCompleted)
             {
                 _job = null; if (j.t.Exception != null) GD.PrintErr("屋里：" + j.t.Exception.InnerException);
-                else if (h._wrecks.Of(j.id) == null) { var o = new Open { R = Array.Find(h._town.Recs, r => r.House == j.id) }; o.M = j.t.Result.a.Mesh(); o.I = RenderingServer.InstanceCreate2(o.M, s.Scenario); RenderingServer.InstanceGeometrySetMaterialOverride(o.I, h._wrecks.Plain); if (!j.t.Result.g.Empty) { if (!_glass.IsValid) _glass = h._skin.Mat("GLASS"); o.Gm = j.t.Result.g.Mesh(); o.Gi = RenderingServer.InstanceCreate2(o.Gm, s.Scenario); RenderingServer.InstanceGeometrySetMaterialOverride(o.Gi, _glass); RenderingServer.InstanceGeometrySetCastShadowsSetting(o.Gi, RenderingServer.ShadowCastingSetting.Off); } _o[j.id] = o; h._town.Set(o.R, true, 0, false); }
+                else if (h._wrecks.Of(j.id) == null && (j.f < 0 || h.Peel.ContainsKey(j.id)))
+                {
+                    if (j.f >= 0 && !_lit.IsValid) { _lit = h._skin.Mat("TWO"); RenderingServer.MaterialSetParam(_lit, "litw", 0f); RenderingServer.MaterialSetParam(_lit, "dim", .85f); } // 没了屋顶，屋里照得到天光
+                    if (_o.Remove(j.id, out var was)) Free(was); var o = new Open { F = j.f, R = Array.Find(h._town.Recs, r => r.House == j.id) }; o.M = j.t.Result.a.Mesh(); o.I = RenderingServer.InstanceCreate2(o.M, s.Scenario); RenderingServer.InstanceGeometrySetMaterialOverride(o.I, j.f >= 0 ? _lit : h._wrecks.Plain); if (!j.t.Result.g.Empty) { if (!_glass.IsValid) _glass = h._skin.Mat("GLASS"); o.Gm = j.t.Result.g.Mesh(); o.Gi = RenderingServer.InstanceCreate2(o.Gm, s.Scenario); RenderingServer.InstanceGeometrySetMaterialOverride(o.Gi, _glass); RenderingServer.InstanceGeometrySetCastShadowsSetting(o.Gi, RenderingServer.ShadowCastingSetting.Off); } _o[j.id] = o; h._town.Set(o.R, true, 0, false); }
             }
-            if ((_t -= (float)Math.Min(s.Dt + .016, .1)) > 0) return; _t = .15f; float rng = 26 * s.Q.Detail * s.Fovk; int cap = s.Q.Level switch { 0 => 0, 1 => 3, 2 => 7, _ => 14 };
-            foreach (var (id, o) in _o) if (Dist(s, id) > rng * 1.35f || h._wrecks.Of(id) != null) { Close(id); break; } if (_job != null || _o.Count >= cap) return;
+            Peeled(s); if ((_t -= (float)Math.Min(s.Dt + .016, .1)) > 0) return; _t = .15f; float rng = 26 * s.Q.Detail * s.Fovk; int cap = s.Q.Level switch { 0 => 0, 1 => 3, 2 => 7, _ => 14 };
+            foreach (var (id, o) in _o) if (o.F < 0 && Dist(s, id) > rng * 1.35f || h._wrecks.Of(id) != null) { Close(id); break; } if (_job != null || _o.Count >= cap) return;
             int best = -1; float bd = rng; var H = s.Land.Houses; for (int i = 0; i < H.Length; i++) { if (H[i].Rooms is not { Hull: false } || H[i].Ruined || H[i].Ops.Length == 0 || H[i].Rec < 0 || _o.ContainsKey(i) || h._wrecks.Of(i) != null || s.Ground.Houses[i] is { Razed: true }) continue; float d = Dist(s, i); if (d < bd) { bd = d; best = i; } } if (best < 0) return;
-            var hs = H[best]; var rc = h._town.Recs[hs.Rec]; var tw = h._town; var sk = h._skin; _job = (best, Task.Run(() => Make(hs, tw.Polys(rc), tw.Keys, sk)));
+            var hs = H[best]; var rc = h._town.Recs[hs.Rec]; var tw = h._town; var sk = h._skin; _job = (best, -1, Task.Run(() => Make(hs, tw.Polys(rc), tw.Keys, sk, float.PositiveInfinity)));
+        }
+        // 要剖开的、要换一层看的、要合上的。碎房子不重建网格，让着色器把高处的碎块略过
+        void Peeled(Stage s)
+        {
+            foreach (var id in _cut) if (h._wrecks.Of(id) is not { } w) { _cut.Remove(id); break; } else if (!h.Peel.ContainsKey(id)) { w.Cut(float.PositiveInfinity); _cut.Remove(id); break; } foreach (var (id, o) in _o) if (o.F >= 0 && !h.Peel.ContainsKey(id)) { Close(id); _t = 0; break; }
+            foreach (var (id, f0) in h.Peel) { float y = h.CutY(id); if (float.IsInfinity(y)) continue; if (h._wrecks.Of(id) is { } w) { w.Cut(y); _cut.Add(id); continue; } var H = s.Land.Houses[id]; int f = Math.Clamp(f0, 0, H.Rooms.Fl.Length - 1); if (_job != null || H.Ruined || H.Rec < 0 || _o.TryGetValue(id, out var o) && o.F == f || s.Ground.Houses[id] is { Razed: true }) continue; var rc = h._town.Recs[H.Rec]; var tw = h._town; var sk = h._skin; _job = (id, f, Task.Run(() => Make(H, tw.Polys(rc), tw.Keys, sk, y))); }
         }
         static float Dist(Stage s, int i) { var q = s.Land.Houses[i]; q.Local(s.Eye.X, s.Eye.Z, out float x, out float z); return new Vector3(MathF.Max(0, MathF.Abs(x) - q.W / 2), MathF.Max(0, s.Eye.Y - q.By - q.H), MathF.Max(0, MathF.Abs(z) - q.D / 2)).Length(); }
         public bool Idle => _job == null; public int N => _o.Count;
-        public void Close(int id) { if (!_o.Remove(id, out var o)) return; if (h._wrecks.Of(id) == null) h._town.Set(o.R, false, 0, false); foreach (var r in new[] { o.I, o.Gi, o.M, o.Gm }) if (r.IsValid) RenderingServer.FreeRid(r); }
+        public void Close(int id) { if (!_o.Remove(id, out var o)) return; if (h._wrecks.Of(id) == null) h._town.Set(o.R, false, 0, false); Free(o); } static void Free(Open o) { foreach (var r in new[] { o.I, o.Gi, o.M, o.Gm }) if (r.IsValid) RenderingServer.FreeRid(r); }
         public void Free() { foreach (var id in new List<int>(_o.Keys)) Close(id); if (_job is { } j) try { j.t.Wait(); } catch (AggregateException e) { GD.PrintErr(e.InnerException); } }
 
-        static (Geo, Geo) Make(House H, List<Poly> G, string[] keys, Skin sk)
+        // 削掉高过 y 的部分；全在上面就没了
+        static PV[] Clip(PV[] v, float y)
         {
+            bool any = false, all = true; foreach (ref readonly var q in v.AsSpan()) { bool up = q.P.Y > y; any |= up; all &= up; } if (all) return null; if (!any) return v; var o = new List<PV>(v.Length + 2); for (int i = 0; i < v.Length; i++) { var a = v[i]; var b = v[(i + 1) % v.Length]; if (a.P.Y <= y) o.Add(a); if (a.P.Y > y != b.P.Y > y) { float t = (y - a.P.Y) / (b.P.Y - a.P.Y); o.Add(new PV { P = a.P.Lerp(b.P, t), U = a.U.Lerp(b.U, t), C = a.C.Lerp(b.C, t) }); } } return o.Count > 2 ? o.ToArray() : null;
+        }
+        // cut：高过它的都不要（剖开看屋里），平常是正无穷
+        static (Geo, Geo) Make(House H, List<Poly> G, string[] keys, Skin sk, float cut)
+        {
+            bool peel = !float.IsInfinity(cut);
             var a = new Geo(sk); var g = new Geo(sk); var job = new Job { X = H.X, Z = H.Z, C = H.C, S = H.S, H = H, Y = H.By, T = H.Mat.T }; var inner = Interior.Build(H, keys, out var wc); float T = Math.Clamp(H.Rooms.T > 0 ? H.Rooms.T : H.Mat.T, .10f, .55f);
             void Put(Geo o, PV[] v, Vector3 n, byte lay, byte ro) { int b = o.V.Count; foreach (ref readonly var q in v.AsSpan()) o.V.Add(new Vtx { P = q.P, N = n, U = q.U, C = (uint)q.C.X | (uint)q.C.Y << 8 | (uint)q.C.Z << 16 | (uint)q.C.W << 24, L = lay, R = ro, Id = 65535 }); for (int i = 2; i < v.Length; i++) o.Tri(b, b + i - 1, b + i); }
             foreach (var q in G)
             {
-                if (!Shards.Prep(q, job.C, job.S)) continue; byte lay = (byte)((q.K < 0 ? Skin.None : sk.Layer[q.K]) | (q.Snow ? 32 : 0)); if (q.K < 0 && q.R is > 51 and < 69) { Put(g, q.V, q.N, lay, q.R); continue; }
-                var parts = Shards.Holes(q, job); if (parts == null) { Put(a, q.V, q.Sm.Dot(q.N) > .3f ? q.Sm : q.N, lay, q.R); continue; }
-                foreach (var p in parts) // 有洞的墙：正面、背面（屋里的粉刷）、四边
+                if (!Shards.Prep(q, job.C, job.S)) continue; byte lay = (byte)((q.K < 0 ? Skin.None : sk.Layer[q.K]) | (q.Snow ? 32 : 0)); if (q.K < 0 && q.R is > 51 and < 69) { if (Clip(q.V, cut) is { } gv) Put(g, gv, q.N, lay, q.R); continue; }
+                var parts = Shards.Holes(q, job); if (parts == null && peel && Outer(H, q, T)) parts = [q.V]; if (parts == null) { if (Clip(q.V, cut) is { } fv) Put(a, fv, q.Sm.Dot(q.N) > .3f ? q.Sm : q.N, lay, q.R); continue; }
+                foreach (var p0 in parts) // 有洞的墙：正面、背面（屋里的粉刷）、四边
                 {
+                    if (Clip(p0, cut) is not { } p) continue;
                     Put(a, p, q.N, lay, q.R); a.Snow = 0; var P = new Vector3[p.Length]; for (int i = 0; i < p.Length; i++) P[i] = p[p.Length - 1 - i].P - q.N * T; a.Face("plaster", P, wc, [.92f, .92f, .96f, .96f, .95f, .95f], 0, 236); for (int i = 0; i < p.Length; i++) { int e = (i + 1) % p.Length; bool sill = (p[e].P - p[i].P).Normalized().Cross(q.N).Y > .9f; a.Face(sill ? "plank" : "plaster", [p[i].P, p[i].P - q.N * T, p[e].P - q.N * T, p[e].P], sill ? V3(.15f, .105f, .066f) : wc, [1, .8f, .8f, 1]); } a.Snow = 32;
                 }
             }
-            a.At(V3(H.X, 0, H.Z), H.A); a.Snow = 0; foreach (var b in inner)
+            a.At(V3(H.X, 0, H.Z), H.A); a.Snow = 0; foreach (var b0 in inner)
             {
+                var b = b0; if (peel) { float lo = b.C.Y - b.H.Y; if (b.Pitch == 0 ? lo > cut - .1f : b.C.Y > cut) continue; if (b.Pitch == 0 && b.Kind != BxK.Ground && b.C.Y + b.H.Y > cut) { b.H.Y = (cut - lo) / 2; b.C.Y = lo + b.H.Y; } }
                 string K(int i) => i < 0 ? "" : Skin.Keys[i]; if (b.Kind == BxK.Ground) { var o = b.C; var e = b.H; a.Face(K(b.Kt), [o + V3(-e.X, e.Y, e.Z), o + e, o + V3(e.X, e.Y, -e.Z), o + V3(-e.X, e.Y, -e.Z)], b.Ct, [.94f, .94f, .94f, .94f], 0, 236); continue; }
-                if (b.Pitch != 0) { var d = new Basis(Vector3.Right, b.Pitch) * V3(0, 0, b.H.Z); a.Beam(K(b.Ks), b.C - d, b.C + d, b.H.X * 2, b.H.Y * 2, b.Cs, .8f); continue; }
+                if (b.Pitch != 0) { var d = new Basis(Vector3.Right, b.Pitch) * V3(0, 0, b.H.Z); var e0 = b.C - d; var e1 = b.C + d; if (e0.Y > e1.Y) (e0, e1) = (e1, e0); if (e1.Y > cut) e1 = e0.Lerp(e1, (cut - e0.Y) / (e1.Y - e0.Y)); a.Beam(K(b.Ks), e0, e1, b.H.X * 2, b.H.Y * 2, b.Cs, .8f); continue; }
                 int n0 = a.V.Count; a.Box(K(b.Ks), b.C.X, b.C.Y - b.H.Y, b.C.Z, b.H.X * 2, b.H.Y * 2, b.H.Z * 2, b.Cs, .94f, false, 0, 236, false); var c = b.C; var h_ = b.H; float up = h_.Y; Span<float> A = [.94f, .94f, .94f, .94f];
                 a.Face(K(b.Kt), [c + V3(-h_.X, up, h_.Z), c + V3(h_.X, up, h_.Z), c + V3(h_.X, up, -h_.Z), c + V3(-h_.X, up, -h_.Z)], b.Ct, A, 0, 236); a.Face(K(b.Kb), [c + V3(-h_.X, -up, -h_.Z), c + V3(h_.X, -up, -h_.Z), c + V3(h_.X, -up, h_.Z), c + V3(-h_.X, -up, h_.Z)], b.Cb, A, 0, 236);
             }
             return (a, g);
+        }
+        // 没有门窗的外墙本来只是一层皮，剖开时补上厚度：竖着的、够大、贴着房子外沿
+        static bool Outer(House H, Poly q, float T)
+        {
+            if (q.K < 0 || MathF.Abs(q.N.Y) > .2f) return false; float y0 = 1e9f, y1 = -1e9f, w = 0, a = 0, b = 0; var u = new Vector3(q.N.Z, 0, -q.N.X); float u0 = 1e9f, u1 = -1e9f; foreach (var v in q.V) { y0 = MathF.Min(y0, v.P.Y); y1 = MathF.Max(y1, v.P.Y); float k = v.P.Dot(u); u0 = MathF.Min(u0, k); u1 = MathF.Max(u1, k); H.Local(v.P.X, v.P.Z, out float x, out float z); a = MathF.Max(a, MathF.Abs(MathF.Abs(x) - H.W / 2)); b = MathF.Max(b, MathF.Abs(MathF.Abs(z) - H.D / 2)); }
+            w = u1 - u0; return w > .8f && y1 - y0 > 1.6f && MathF.Min(a, b) < T + .1f;
         }
     }
 }

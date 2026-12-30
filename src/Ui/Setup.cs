@@ -71,7 +71,7 @@ public partial class SetupPage : Control
         bool hold = C0.Rule != "open"; _hist.Visible = f != null; _desc.Text = Txt.Map(m.Id, f == null) + (f != null ? $"（{f.When}）" : "") + "。" + m.Text; var c2 = Colors2(); _mv.Show(Opts(), C0.Me == 0 ? [c2[0], c2[1]] : [c2[1], c2[0]], C0.Me == 0 ? ["我军", "敌军"] : ["敌军", "我军"], C0.Me); _goal.Text = Txt.Goal(Opts(), C0.Me, _mv.Now?.Point?.Name) + Txt.Dim(Opts()); Save();
     }
     Func<string, Dictionary<string, int>> Bind(int i) => pre => C0.Army[i] = FillOf(i, pre);
-    Color[] Colors2() { var a = ArmyPane.CssCol(Db.Nat[C0.Nat[0]]); var b = ArmyPane.CssCol(Db.Nat[C0.Nat[1]]); float d = MathF.Abs(a.R - b.R) + MathF.Abs(a.G - b.G) + MathF.Abs(a.B - b.B); return [a, d < .28f ? new Color("a8762a") : b]; }
+    Color[] Colors2() => Match.Pair(ArmyPane.CssCol(Db.Nat[C0.Nat[0]]), ArmyPane.CssCol(Db.Nat[C0.Nat[1]]));
     void Save() => Prefs.SaveLast("skirmish", C0);
     public override void _ExitTree() => Save();
 

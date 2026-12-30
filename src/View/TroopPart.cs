@@ -56,7 +56,7 @@ public sealed partial class TroopPart : IPart
 
     public void Load(Stage s)
     {
-        _s = s; _A = s.A; _B = s.B; _last = s.T; int n = s.B.X.Length; _m = new Mv[n]; _un = new int[n]; _t = new Troops(s.Scenario); _doMen = DoMen; _doBox = (a, b) => { for (int i = a; i < b; i++) _dirty[i].Bound(); }; var jobs = new List<Job>(); var cnt = new Dictionary<KindView, int>();
+        _s = s; _hp = s.Part<HousePart>(); _A = s.A; _B = s.B; _last = s.T; int n = s.B.X.Length; _m = new Mv[n]; _un = new int[n]; _t = new Troops(s.Scenario); _doMen = DoMen; _doBox = (a, b) => { for (int i = a; i < b; i++) _dirty[i].Bound(); }; var jobs = new List<Job>(); var cnt = new Dictionary<KindView, int>();
         foreach (var k in _need) { var a = Assets.Kind(k).Result; _t.Add(a); }
         if (_hl.A.Count > 0) { foreach (var a in _hl.A.Values) _held.Add(new HeldView(a, s.Scenario)); _lo = _held.First(h => h.A.Key == "lo"); _pack = _held.First(h => h.A.Key == "pack"); }
         bool clash = Clash(s); var rnd = s.Host.Battle.M.Rnd; _u = new Uv[s.Units.Length]; // Rnd 开战以后不会变，可以直接读
@@ -143,10 +143,13 @@ public sealed partial class TroopPart : IPart
         x = ax + dx * _al; z = az + dz * _al; y = ay + (by - ay) * _al; float da = _A.Dir[i]; d = da + Wrap(_B.Dir[i] - da) * _al; if (_g > 0 && _dtS > 0) { float k = MathF.Min(1, _g * 11); m.Vx += (dx / _dtS - m.Vx) * k; m.Vz += (dz / _dtS - m.Vz) * k; m.Sp = Hyp(m.Vx, m.Vz); }
     }
 
+    // 站在剖开看的那一层以上的人：楼板都拿掉了，人也别画
+    bool Above(int i) => _hp is { Peel.Count: > 0 } && _B.In[i] >= 0 && _B.Y[i] > _hp.CutY(_B.In[i]); HousePart _hp;
+
     // ---- 1914 年以前 ----
     void Step(Uv u, int i, ref Mv m)
     {
-        if (m.State == 2) return; var st = _B.St[i]; bool dead = _B.Alive[i] == 0; if (st == Do.Off || _B.Mnt[i] == Mount.Riding || dead && _B.DeadT[i] < 0) { m.On = false; m.Clip = -1; return; } if (dead && _B.DeadT[i] > _now) dead = false; if (!dead && !u.Shown) { m.On = false; m.Clip = -1; m.Ox = m.Oz = 0; return; }
+        if (m.State == 2) return; var st = _B.St[i]; bool dead = _B.Alive[i] == 0; if (st == Do.Off || _B.Mnt[i] == Mount.Riding || dead && _B.DeadT[i] < 0) { m.On = false; m.Clip = -1; return; } if (dead && _B.DeadT[i] > _now) dead = false; if (!dead && !u.Shown || Above(i)) { m.On = false; m.Clip = -1; m.Ox = m.Oz = 0; return; }
         Speed(i, ref m, out float x, out float ys, out float z, out float d); float x0 = x, z0 = z; Pick p = default; p.F = -1; p.N = -1; ref var b = ref _B.U[u.I]; bool inside = _B.In[i] >= 0, bear = i == u.Bear && u.HasB; int own = 0; float s = u.Big ? .955f + .09f * m.Rnd : u.Cav ? .97f + .06f * m.Rnd : .955f + .085f * m.Rnd, lean = 0;
         if (dead)
         {

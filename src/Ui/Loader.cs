@@ -13,9 +13,9 @@ namespace Era.Ui;
 public sealed class Loader
 {
     public readonly Match Q; public Stage Stage; public Battle Battle; public Exception Err; public bool Ready; volatile int _done; int _next; volatile string _what = "读取地图"; public static Action<Stage> Extra; readonly Task _t; readonly Stage _old; readonly Stopwatch _sw = Stopwatch.StartNew(); public long Build, Prep, Load; long _t1; bool _closed;
-    public Loader(Main m, Match q) { Q = q; Stage = m.MakeStage(); Stage.Q.Level = Prefs.Quality; if (Prefs.Far > 0) Stage.Q.Far = Prefs.Far; Stage.Me = (byte)Math.Max(0, q.Me); Stage.SeeAll = q.Me < 0; Stage.Shot = m.Args.ContainsKey("shot"); Extra?.Invoke(Stage); _t = Task.Run(Work); }
+    public Loader(Main m, Match q) { Q = q; Stage = m.MakeStage(); Stage.Q.Level = Prefs.Quality; Stage.Q.Auto = false; if (Prefs.Far > 0) Stage.Q.Far = Prefs.Far; if (Prefs.Res > 0) Stage.Q.Scale = Prefs.Res; Stage.Me = (byte)Math.Max(0, q.Me); Stage.SeeAll = q.Me < 0; Stage.Shot = m.Args.ContainsKey("shot"); Extra?.Invoke(Stage); _t = Task.Run(Work); }
     // 换画质：同一场仗，画面重建。这时模拟必须停着
-    public Loader(Main m, Match q, Stage old) { Q = q; _old = old; Battle = old.Host.Battle; Stage = m.MakeStage(); Stage.Q.Level = Prefs.Quality; Stage.Q.Far = old.Q.Far; Stage.Q.Scale = old.Q.Scale; Stage.Me = old.Me; Stage.SeeAll = old.SeeAll; Stage.Shot = old.Shot; foreach (var i in old.Sel) Stage.Sel.Add(i); Extra?.Invoke(Stage); _t = Task.Run(Work); }
+    public Loader(Main m, Match q, Stage old) { Q = q; _old = old; Battle = old.Host.Battle; Stage = m.MakeStage(); Stage.Q.Level = Prefs.Quality; Stage.Q.Auto = false; Stage.Q.Far = old.Q.Far; Stage.Q.Scale = old.Q.Scale; Stage.Me = old.Me; Stage.SeeAll = old.SeeAll; Stage.Shot = old.Shot; foreach (var i in old.Sel) Stage.Sel.Add(i); Extra?.Invoke(Stage); _t = Task.Run(Work); }
     void Work()
     {
         SimHost h; if (_old != null) { h = _old.Host; Stage.Open(h); Stage.Ground = _old.Ground; } else { Battle = Q.Make(); _done = 1; _what = "部队进场"; h = new SimHost(Battle) { Paused = true }; Stage.Open(h); foreach (var e in h.NewEvents) Stage.Ground.Apply(e); }

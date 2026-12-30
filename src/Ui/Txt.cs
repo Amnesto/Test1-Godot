@@ -128,7 +128,7 @@ public static class Txt
     public static string Goal(Skirmish.Options o, int me, string pt)
     {
         int n = Skirmish.Teams(o.Sides), d = Skirmish.Defender(o); string t = $"{o.Minutes:0} 分钟"; pt ??= "据点"; bool ally = o.Sides.Count > n;
-        if (n > 2) return $"{(ally ? "几队混战，打到只剩一队就赢" : "各打各的，打到只剩一家就赢")}。占住中间的{pt}一分半钟也算赢；{t}到了比哪{(ally ? "队" : "家")}剩得多。"; if (d < 0) return $"打垮对面{(ally ? "那一队" : "")}就赢；{t}到了比谁剩得多。";
+        if (n > 2) return $"{(ally ? "几队混战，打到只剩一队就赢" : "各打各的，打到只剩一家就赢")}。占住{(pt.Contains("中央") ? "" : "中间的")}{pt}一分半钟也算赢；{t}到了比哪{(ally ? "队" : "家")}剩得多。"; if (d < 0) return $"打垮对面{(ally ? "那一队" : "")}就赢；{t}到了比谁剩得多。";
         return me < 0 ? $"攻方要在{t}内夺下{pt}并站住一分钟，守方守到时限就赢。" : Skirmish.TeamOf(o.Sides)[me] != d ? $"夺下{pt}，站住一分钟就赢；{t}内拿不下算输。" : $"守住{pt}，熬满{t}就赢。";
     }
     // 看不远的天气和夜里多说一句

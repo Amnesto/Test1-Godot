@@ -33,7 +33,7 @@ public sealed partial class Play
         ref var q = ref S.B.U[i]; ref var o = ref S.A.U[i]; var K = U[i].K; if (q.RideIn >= 0) return; float x = Mathf.Lerp(o.X, q.X, S.Al), z = Mathf.Lerp(o.Z, q.Z, S.Al), dir = o.Dir + M0.Wrap(q.Dir - o.Dir) * S.Al;
         if (K.Cls == Cls.Air) { if (Anchor(i, out var p)) m.Ring(p.X, p.Z, MathF.Max(4, S.Db.Air[K.Ac].Span * .55f), c, a, t); return; } if (q.Veh >= 0 && o.Veh >= 0) { var v = S.B.Vehs[q.Veh]; var w = S.A.Vehs[o.Veh]; var V = S.Db.Veh[v.Key]; m.Box(Mathf.Lerp(w.X, v.X, S.Al), Mathf.Lerp(w.Z, v.Z, S.Al), w.Dir + M0.Wrap(v.Dir - w.Dir) * S.Al, V.Wid / 2 + .7f, V.Len / 2 + .8f, c, a, t); return; }
         if (!K.Modern) { m.Box(x, z, dir, q.Hw + .7f, q.Hd + .8f, c, a, t); if (D < 500) { var (s, k) = MathF.SinCos(dir); float f = q.Hd + 2.2f + t * 2; m.Arrow(x + s * f, z + k * f, dir, 2.4f + t * 3, 1.8f + t * 2.4f, c, a); } return; }
-        float r = Math.Clamp(.0095f * D, .62f, 3.2f), th = MathF.Min(t, r * .22f); if (D > 330) { m.Ring(x, z, MathF.Max(q.Hw, q.Hd) + 4, c, a, t); return; } for (int k = q.O; k < q.O + q.N0; k++) if (S.B.Alive[k] != 0) { var p = S.Man(k); float up = S.B.In[k] >= 0 || p.Y - m.Hgt(p.X, p.Z) > .4f ? p.Y - m.Hgt(p.X, p.Z) : 0; m.Dec(p.X, p.Z, 0, 2 * r, 2 * r, 5, c, a, up, 0, 0, true); }
+        float r = Math.Clamp(.0095f * D, .62f, 3.2f), th = MathF.Min(t, r * .22f); if (D > 330) { m.Ring(x, z, MathF.Max(q.Hw, q.Hd) + 4, c, a, t); return; } for (int k = q.O; k < q.O + q.N0; k++) if (S.B.Alive[k] != 0 && !Cut(k)) { var p = S.Man(k); float up = S.B.In[k] >= 0 || p.Y - m.Hgt(p.X, p.Z) > .4f ? p.Y - m.Hgt(p.X, p.Z) : 0; m.Dec(p.X, p.Z, 0, 2 * r, 2 * r, 5, c, a, up, 0, 0, true); }
     }
     void Selected(MarkPart m, int i, float D, float t)
     {

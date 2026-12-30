@@ -11,7 +11,7 @@ public sealed partial class TroopPart
 
     void StepWw(Uv u, int i, ref Mv m)
     {
-        if (m.State == 2) return; var st = _B.St[i]; bool dead = _B.Alive[i] == 0; if (st == Do.Off || _B.Mnt[i] == Mount.Riding || dead && _B.DeadT[i] < 0) { m.On = false; m.Clip = -1; m.Yv = float.NaN; return; } if (dead && _B.DeadT[i] > _now) dead = false; if (!dead && !u.Shown) { m.On = false; m.Clip = -1; m.Ox = m.Oz = 0; m.Yv = float.NaN; return; }
+        if (m.State == 2) return; var st = _B.St[i]; bool dead = _B.Alive[i] == 0; if (st == Do.Off || _B.Mnt[i] == Mount.Riding || dead && _B.DeadT[i] < 0) { m.On = false; m.Clip = -1; m.Yv = float.NaN; return; } if (dead && _B.DeadT[i] > _now) dead = false; if (!dead && !u.Shown || Above(i)) { m.On = false; m.Clip = -1; m.Ox = m.Oz = 0; m.Yv = float.NaN; return; }
         ArmFor(u, i, ref m); Speed(i, ref m, out float x, out float ys, out float z, out float d); float x0 = x, z0 = z; Pick p = default; p.F = -1; p.N = -1; ref var b = ref _B.U[u.I]; bool inside = _B.In[i] >= 0; int own = 0; float s = .955f + .085f * m.Rnd, lean = 0, hop = 0, age = 0; var a = m.Arm >= 0 ? _arms[m.Arm] : NoArm; bool prone = _B.Sta[i] == Pose.Prone;
         if (dead) { age = _now - _B.DeadT[i]; Down(ref m, i, age, .95f, ref x, ref z, out hop); d += m.J2 * 1.3f * MathF.Min(1, age * 1.1f) + m.Od; x += m.Ox; z += m.Oz; DeadWw(u, i, ref m, ref p, age); }
         else

@@ -17,7 +17,7 @@ public sealed partial class Play
     public static readonly Btn[] Btns = [
         new("line", "横队", "o_line", "1", Key.Key1, 1), new("column", "纵队", "o_column", "2", Key.Key2, 1), new("square", "方阵", "o_square", "3", Key.Key3, 1), new("sauto", "自行掩护", "o_sauto", "1", Key.Key1, 2), new("scr", "蹲下", "o_scr", "2", Key.Key2, 2), new("spr", "趴下", "o_spr", "3", Key.Key3, 2), new("sst", "站立", "o_sst", "4", Key.Key4, 2),
         new("run", "跑步", "o_run", "R", Key.R, 3), new("halt", "停止", "o_halt", "X", Key.X, 3), new("will", "自由开火", "o_will", "F", Key.F, 3), new("volley", "齐射", "o_volley", "V", Key.V, 1), new("charge", "冲锋", "o_charge", "C", Key.C, 3), new("garrison", "进驻", "o_garrison", "G", Key.G, 1), new("bomb", "炮击地面", "o_bomb", "B", Key.B, 3),
-        new("floor", "守哪一层", "o_floor", "G", Key.G, 2), new("ride", "上车登机", "o_ride", "Z", Key.Z, 2), new("out", "下车", "o_out", "U", Key.U, 2), new("lift", "起飞降落", "o_lift", "L", Key.L, 2), new("home", "返航补弹", "o_home", "J", Key.J, 2), new("call", "叫飞机", "o_call", "T", Key.T, 2), new("cap", "空优巡逻", "o_cap", "V", Key.V, 2)];
+        new("floor", "守哪一层", "o_floor", "G", Key.G, 2), new("peel", "看屋里", "o_peel", "H", Key.H, 2), new("ride", "上车登机", "o_ride", "Z", Key.Z, 2), new("out", "下车", "o_out", "U", Key.U, 2), new("lift", "起飞降落", "o_lift", "L", Key.L, 2), new("home", "返航补弹", "o_home", "J", Key.J, 2), new("call", "叫飞机", "o_call", "T", Key.T, 2), new("cap", "空优巡逻", "o_cap", "V", Key.V, 2)];
 
     // ---- 界面自己记着的状态：刚下的命令要等下一份快照才看得见 ----
     bool Fresh(int u) => S.B.T <= EchoT[u] + .12f; void Echo(int u) { if (!Fresh(u)) EWill[u] = EVolley[u] = ERun[u] = 0; EchoT[u] = S.B.T; }
@@ -82,7 +82,7 @@ public sealed partial class Play
     // ---- 按钮 ----
     public void Do(string id)
     {
-        if (Obs || Ended) return; var G = new List<int>(Ground_(true)); var A = G.FindAll(i => !U[i].K.Modern); var N = G.FindAll(i => U[i].K.Modern); if (G.Count > 0) Did(id); switch (id)
+        if (id == "peel") { PeelKey(); Hud.Dirty(); return; } if (Obs || Ended) return; var G = new List<int>(Ground_(true)); var A = G.FindAll(i => !U[i].K.Modern); var N = G.FindAll(i => U[i].K.Modern); if (G.Count > 0) Did(id); switch (id)
         {
             case "line": case "column": case "square": { var f = id == "line" ? Form.Line : id == "column" ? Form.Column : Form.Square; var L = A.FindAll(i => f == Form.Square ? U[i].Cls == Cls.Inf && !U[i].K.NoSq : U[i].Cls is Cls.Inf or Cls.Cav); if (L.Count == 0) return; foreach (var i in L) { var g = f; if (f == Form.Line && U[i].K.Skirm > 0) g = S.B.U[i].Form == Form.Skirm ? Form.Line : Form.Skirm; if (Deploy) { Put([new Goal { U = i, X = S.B.U[i].X, Z = S.B.U[i].Z, Dir = S.B.U[i].Dir, HasDir = true, Form = g }]); } else { var o = Order.Of(Ord.Form); o.Form = g; Send(i, o); } } Flush("现在变不了队形"); break; }
             case "sauto": case "scr": case "spr": case "sst": { int v = id switch { "sauto" => 0, "scr" => 1, "spr" => 2, _ => 3 }; var L = N.FindAll(i => OnFoot(U[i].K)); if (L.Count == 0) return; if (v > 0 && L.TrueForAll(i => Stance[i] == v)) v = 0; foreach (var i in L) { Stance[i] = (byte)v; var o = Order.Of(Ord.Stance); o.V = v; int k = i; Do(i, 2, b => b.Cmd(b.Units[k], o)); } break; }
@@ -115,7 +115,7 @@ public sealed partial class Play
         {
             case "line": case "column": show = a > 0; on = form > 0 && st == form; off = form == 0; break; case "square": show = a > 0; on = sq > 0 && st >= sq; off = sq == 0; break; case "volley": show = a > 0 && gunInf > 0; on = gunInf > 0 && vol == gunInf; break; case "garrison": show = a > 0 && inf > 0 && S.Land.Forts.Length > 0; on = gar > 0 && gar >= inf; break;
             case "sauto": case "scr": case "spr": case "sst": show = foot > 0; on = foot > 0 && sta == foot; off = foot == 0; break; case "run": show = n > 0 && !pure; on = n > 0 && run == n; text = a == 0 ? "突进" : "跑步"; break; case "halt": show = true; off = Deploy || n == 0 && !Sel.Any(i => Mine(i) && Plane(U[i].K)); break; case "will": show = n > 0; on = will == n && n > 0; off = shoot == 0; text = a > 0 && m == 0 ? "自由射击" : "自由开火"; break; case "charge": show = n > 0; on = Mode == Md.Charge; off = Deploy || chg == 0; break; case "bomb": show = gun > 0; on = Mode == Md.Bomb || gun > 0 && bomb == gun; off = Deploy; break;
-            case "floor": show = foot > 0; on = fl > 0; break; case "ride": show = carAll && (foot > 0 || car > 0); off = wr == 0 && car == 0; break; case "out": show = carAll && (inCar > 0 || car > 0); break; case "lift": case "home": show = hel > 0; off = Deploy; break; case "call": show = plane; on = Mode == Md.Air && !CapMode; off = Deploy; break; case "cap": show = fighter; on = Mode == Md.Air && CapMode; off = Deploy; break;
+            case "floor": show = foot > 0; on = fl > 0; break; case "peel": show = foot > 0 && S.Land.Houses.Length > 0; on = Peeling; off = false; break; case "ride": show = carAll && (foot > 0 || car > 0); off = wr == 0 && car == 0; break; case "out": show = carAll && (inCar > 0 || car > 0); break; case "lift": case "home": show = hel > 0; off = Deploy; break; case "call": show = plane; on = Mode == Md.Air && !CapMode; off = Deploy; break; case "cap": show = fighter; on = Mode == Md.Air && CapMode; off = Deploy; break;
         }
     }
     // 副官代管：把自己这一方交给电脑指挥官，再点一下收回来

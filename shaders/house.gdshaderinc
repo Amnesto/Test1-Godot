@@ -19,6 +19,7 @@ global uniform sampler2D g_noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D pt : filter_nearest, repeat_disable, hint_default_black;                 // 一行 64 块，每块三格：原位+焦黑、现位+状态（0 没了 1 立着 2 动过）、朝向
 uniform vec4 hu[24]; uniform vec4 hv[24]; uniform int hc = 0;                              // 炮弹洞：中心+半径；朝外的方位角、墙厚、毛边相位
 uniform vec4 wu[24]; uniform vec4 wv[24]; uniform int wc = 0;                              // 着过火的房子的门窗：洞顶中心+半宽；朝外的方位角。火舌从这儿往上熏
+uniform float cut = 1000000.0;                                                             // 剖开看屋里：高过它的立着的碎块不画
 uniform vec4 bu[16]; uniform int bc = 0; uniform float fire = 0.0;                         // 炸黑的地方：中心+半径；烧到几成
 #else
 uniform sampler2D st : filter_nearest, repeat_disable, hint_default_black;                 // 一行 64 座：藏起来、熏黑、灯灭
@@ -55,6 +56,7 @@ void fragment() {
 	int l = int(vl.x + 0.5); vec3 a = vc.rgb * vc.rgb; float ao = vc.a, ro = vl.y, D = length(VERTEX); vec3 N = normalize(NORMAL); if (!FRONT_FACING) { N = -N; } float sc = 0.0, sv = vh;
 	vec3 wn = (INV_VIEW_MATRIX * vec4(N, 0.0)).xyz; float n = texture(g_noise, vo.xz / 9.0 + vo.y * 0.11).g, wall = step(abs(wn.y), 0.4); float sp = 0.5; vec3 em = vec3(0.0);
 	#ifdef PIECE
+	if (vo.y > cut && vs < 1.5) { discard; }
 	if (vs > 0.5 && vs < 1.5) { for (int i = 0; i < hc; i++) { // 还立着的墙上挖洞，边缘的曲线和 Wreck.Ragged 一样
 		vec3 d = vo - hu[i].xyz; float r = hu[i].w; if (dot(d, d) > r * r * 9.0 + 0.4) { continue; } vec3 hn = vec3(sin(hv[i].x), 0.0, cos(hv[i].x)); float e = -dot(d, hn), th = hv[i].y; if (e < -0.35 || e > th + 0.25) { continue; }
 		float u = dot(d, vec3(hn.z, 0.0, -hn.x)), w = length(vec2(u, d.y)), g = atan(d.y, u), p = hv[i].z, R = r * (1.0 + 0.15 * sin(3.0 * g + p) + 0.10 * sin(5.0 * g + 2.1 * p) + 0.08 * sin(9.0 * g + 0.7 * p) + 0.05 * sin(16.0 * g + 1.3 * p)); if (w < R * mix(1.08 + 0.3 * min(0.6, 0.5 * th / r), 1.10, clamp(e / th, 0.0, 1.0))) { discard; }
