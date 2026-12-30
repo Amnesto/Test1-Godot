@@ -35,7 +35,25 @@ public sealed class WireTest : IDev
         var L = _s.Ground; var q = new List<string>(); string pre = _m.Arg("views", "v"); void V(string n, float x, float z, float dx, float dy, float dz) { float y = L.D.Bare(x, z); string S(float v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture); q.Add($"{{\"n\":\"{pre}_{n}\",\"cam\":[{S(x + dx)},{S(MathF.Max(y + dy, L.Y(x + dx, z + dz) + 1.6f))},{S(z + dz)}],\"look\":[{S(x)},{S(y + 1)},{S(z)}],\"fov\":40}}"); }
         V("all", _x.Cx, _x.Cz, 62, 48, 74); foreach (var (n, i) in L.Houses.Select((d, i) => (d, i)).Where(d => d.d != null).OrderBy(d => d.d.Razed ? 0 : d.d.Holes.Count > 0 ? 1 : 2).Take(2).Select((d, n) => (n, d.i))) V("house" + n, L.D.Houses[i].X, L.D.Houses[i].Z, 20 + L.D.Houses[i].R, 9, 16 + L.D.Houses[i].R);
         if (L.Felled.Count > 0) { int t = L.Felled[^1].trunk; V("tree", L.D.Trunk[t * 3], L.D.Trunk[t * 3 + 1], 24, 11, 20); } int w = Array.IndexOf(L.WireGone, true), g = Array.IndexOf(L.BagGone, true); if (w >= 0) V("wire", L.D.WireSegs[w].X, L.D.WireSegs[w].Z, 14, 7, 14); if (g >= 0) V("bag", L.D.Bags[g].X, L.D.Bags[g].Z, 12, 7, 12); if (L.Gaps.Count > 0) V("gap", L.Gaps[0].x, L.Gaps[0].z, 12, 7, 12); int k = Array.FindIndex(L.Stake, s => s <= 0); if (k >= 0) V("stake", L.D.Boxes[k].X, L.D.Boxes[k].Z, 14, 7, 14); if (L.Craters.Count > L.D.Craters.Length) V("crater", L.Craters[^1].X, L.Craters[^1].Z, 14, 8, 12);
-        int many = (int)_m.Num("many", 1); foreach (var u in _s.Units.Where(u => u.Veh != null || u.Guns != null).GroupBy(u => u.Veh != null ? u.Veh.Dead ? "wreck" : "veh" : "gun")) { int j = 0; foreach (var r in u.GroupBy(e => e.Kind).Select(e => e.First()).OrderBy(e => e.Id).Take(many)) V(u.Key + (j++ > 0 ? j : ""), r.X, r.Z, 11, 5, 9); }
+        int many = (int)_m.Num("many", 1); var snap = _s.B;
+        var rigs = _s.Units.Select(r => (r.Kind, State: snap.U[r.Id])).Where(r => r.State.Veh >= 0 || r.State.GunN > 0);
+        foreach (var group in rigs.GroupBy(r => r.State.Veh < 0 ? "gun" : snap.Vehs[r.State.Veh].Dead ? "wreck" : "veh"))
+        {
+            int j = 0;
+            foreach (var u in group.GroupBy(r => r.Kind).Select(kinds => kinds.First().State).Take(many))
+            {
+                string suffix = ++j == 1 ? "" : j.ToString();
+                if (u.Veh >= 0) { var v = snap.Vehs[u.Veh]; V(group.Key + suffix, v.X, v.Z, 11, 5, 9); continue; }
+                // 炮队中心可能正好在两门炮之间，优先对着最近开过火、还有炮手的那一门。
+                var piece = snap.Guns.GetRange(u.GunO, u.GunN).OrderBy(p => p.Dead).ThenBy(p => p.Crew <= 0).ThenByDescending(p => p.T0).First();
+                V("gun" + suffix, piece.X, piece.Z, 11, 5, 9);
+                if (piece.Nags != 0 && !_s.Units[piece.Un].K.Modern)
+                {
+                    var (sn, cs) = MathF.SinCos(piece.LimDir);
+                    V("tow" + suffix, piece.LimX + 4 * sn, piece.LimZ + 4 * cs, 16 * cs + 5 * sn, 6, -16 * sn + 5 * cs);
+                }
+            }
+        }
         { int j = 0; foreach (var a in _s.Units.Where(u => u.Air != null).GroupBy(u => u.Kind).Select(e => e.First()).Take(many)) { var p = a.Air.Planes[0]; float y = L.D.Bare(p.X, p.Z); q.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{{\"n\":\"{pre}_air{j++}\",\"cam\":[{p.X + 16:0.##},{p.Y - 3:0.##},{p.Z + 14:0.##}],\"look\":[{p.X:0.##},{p.Y:0.##},{p.Z:0.##}],\"fov\":40}}")); } } System.IO.File.WriteAllText(_m.Args["tour"], "[" + string.Join(",\n", q) + "]");
     }
     void Check()

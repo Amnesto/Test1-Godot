@@ -18,7 +18,7 @@ public sealed record Tow(int Horses, int Abreast, char Nag, float Lg, string Lim
 public sealed partial class RigPart
 {
     sealed class GunState { public RigView V; public string Model; public int Un = -1; public bool Init, Mg, Mor, Rk, Lob; public Kind K; public float El = .05f, BaseA, Hook, Seed; public Tow Tow; public Team T; }
-    // 马队：一串位置，领头的在前。画面自己推：前车跟着炮尾，马沿着前车走的弧线排在前面
+    // 实战旧炮的前车由模拟定位。演示和现代炮保持原来的跟随动画。
     sealed class Team { public bool Init; public float X, Z, D, V, Curve, Odo; public float[] Ph, Bl; public string[] Clip; public float Px, Pz, On; }
 
     static readonly Dictionary<string, Tow> _tow = [];
@@ -46,7 +46,7 @@ public sealed partial class RigPart
     void Piece(GunState st, in GSnap a, in GSnap b)
     {
         float X = Lerp(a.X, b.X), Z = Lerp(a.Z, b.Z), d = LerpA(a.Dir, b.Dir), dt = _dt, odo = Lerp(a.Odo, b.Odo), sh = _now >= b.T0 ? b.T0 : a.T0, t = _now - sh; var M = st.V.M; bool old = M.Key[0] == 'o', lim = b.Limbered && st.Tow != null; if (!st.Init) { st.Init = true; st.BaseA = d; st.Hook = lim ? 1 : 0; }
-        st.Hook = Math.Clamp(st.Hook + (lim ? dt : -dt) / .8f, 0, 1); if (st.Tow != null) Horses(st, b, X, Z, d, lim); float c = new Vector3(X, _s.Eye.Y, Z).DistanceTo(_s.Eye); if (c > 1600 * _s.Fovk) return;
+        st.Hook = Math.Clamp(st.Hook + (lim ? dt : -dt) / .8f, 0, 1); if (st.Tow != null) Horses(st, a, b, X, Z, d, lim); float c = new Vector3(X, _s.Eye.Y, Z).DistanceTo(_s.Eye); if (c > 1600 * _s.Fovk) return;
         float recoil = lerpRoll(a, b); static float lerpRoll(in GSnap a, in GSnap b) => MathF.Max(a.Roll, b.Roll); if (old && !st.Mg && recoil <= 0 && t is >= 0 and < 1.95f) recoil = .9f * J.F(st.K.Raw, "rc", 1) * (t < .49f ? Sm(t / .49f) : t < .95f ? 1 : 1 - Sm((t - .95f) / 1.0f)); // 老炮整门往后窜，炮手再推回去
         else if (old) recoil = Lerp(a.Roll, b.Roll); float gx = X - MathF.Sin(d) * recoil, gz = Z - MathF.Cos(d) * recoil; var m = Lie(gx, gz, d, st.Mg ? .5f : old ? .74f : 1.0f); if (!old || st.Mg) m.Oy = MathF.Max(m.Oy, Y(gx, gz));
         float wr = 0; foreach (var B in M.Bones) if (B.K == Bone.Wheel) wr = B.R; if (st.Hook > 0 && st.Tow is { } tw) { float y0 = Y(X, Z), yh = y0 + .55f; if (st.T is { Init: true } T) yh = Y(T.X, T.Z) + .62f; float p = MathF.Asin(Math.Clamp((yh - y0 - .12f) / tw.Lg, -.35f, .5f)) * Sm(st.Hook); var q = M34.Pose(X, y0, Z, d) * M34.At(0, wr, 0) * M34.Pose(0, 0, 0, 0, -p) * M34.At(0, -wr, 0); m = q; } // 挂在前车后头：绕着轮轴把炮尾抬到挂钩那么高
@@ -73,14 +73,30 @@ public sealed partial class RigPart
     }
 
     // ---------- 马队 ----------
-    void Horses(GunState st, in GSnap b, float gx, float gz, float gd, bool lim)
+    static bool HasTeam(in GSnap g) => g.Nags != 0 || g.LimX != 0 || g.LimZ != 0 || g.LimDir != 0;
+    void Horses(GunState st, in GSnap prev, in GSnap b, float gx, float gz, float gd, bool lim)
     {
         var tw = st.Tow; var T = st.T ??= new Team { Ph = new float[tw.Horses + 4], Bl = new float[tw.Horses + 4], Clip = new string[tw.Horses + 4] }; float dt = _dt, sn = MathF.Sin(gd), cs = MathF.Cos(gd);
-        // 挂上了：前车的轴在炮尾挂钩前面一点，车头朝炮尾走的方向；没挂：停在炮后面二十来米，马头朝前
+        // 演示快照没有马队字段。实战挽马全部倒下后 Nags 也为零，但前车仍留在原地。
+        bool tracked = !st.K.Modern && (HasTeam(b) || HasTeam(prev)), firstFrame = !T.Init;
+        uint alive = tracked ? b.Nags : uint.MaxValue;
+        bool drivers = !tracked || b.Crew > 0 && !b.Dead;
         float ex = gx - sn * (tw.Lg + .28f), ez = gz - cs * (tw.Lg + .28f), tx, tz, td;
         if (!T.Init) { T.Init = true; T.On = lim ? 1 : 0; T.D = lim ? gd + MathF.PI : gd; if (lim) { T.X = ex; T.Z = ez; } else { T.X = gx - sn * 24; T.Z = gz - cs * 24; } T.Px = T.X; T.Pz = T.Z; for (int i = 0; i < T.Ph.Length; i++) T.Ph[i] = H1(b.Un * 3.1f + i); }
         T.On = Math.Clamp(T.On + (lim ? dt : -dt) / 1.6f, 0, 1); float ox = T.X, oz = T.Z;
-        if (lim)
+        if (tracked)
+        {
+            float od = T.D;
+            bool blend = HasTeam(prev) && M0.Hyp(b.LimX - prev.LimX, b.LimZ - prev.LimZ) < 5;
+            T.X = blend ? Lerp(prev.LimX, b.LimX) : b.LimX;
+            T.Z = blend ? Lerp(prev.LimZ, b.LimZ) : b.LimZ;
+            T.D = blend ? LerpA(prev.LimDir, b.LimDir) : b.LimDir;
+            float moved = M0.Hyp(T.X - ox, T.Z - oz);
+            if (firstFrame || !blend || moved > 5) { ox = T.X; oz = T.Z; T.Curve = T.V = 0; }
+            else if (moved > .001f) T.Curve += (Math.Clamp(Wrap(T.D - od) / moved, -.16f, .16f) - T.Curve) * MathF.Min(1, dt * 3);
+            T.Px = T.X; T.Pz = T.Z;
+        }
+        else if (lim)
         {
             float vx = ex - T.Px, vz = ez - T.Pz, v = MathF.Sqrt(vx * vx + vz * vz); T.Px = ex; T.Pz = ez; float want = gd + MathF.PI; if (T.On >= 1 && v > dt * .15f && v < 3) want = MathF.Atan2(vx, vz); float off = Math.Clamp(Wrap(want - (gd + MathF.PI)), -1.1f, 1.1f); want = gd + MathF.PI + off; float od = T.D; T.D += Math.Clamp(Wrap(want - T.D) * MathF.Min(1, dt * 3), -dt * 1.2f, dt * 1.2f); float cu = v > dt * .2f && dt > 0 ? Math.Clamp(Wrap(T.D - od) / v, -.16f, .16f) : T.Curve; T.Curve += (cu - T.Curve) * MathF.Min(1, dt * 1.5f);
             float g = Sm(T.On); T.X += (ex - T.X) * (T.On >= 1 ? 1 : MathF.Min(1, g * .25f + dt * 4)); T.Z += (ez - T.Z) * (T.On >= 1 ? 1 : MathF.Min(1, g * .25f + dt * 4));
@@ -94,26 +110,28 @@ public sealed partial class RigPart
         }
         float mv = (T.X - ox) * MathF.Sin(T.D) + (T.Z - oz) * MathF.Cos(T.D); T.Odo += mv; if (dt > 0) T.V += (MathF.Min(8, MathF.Abs(mv) / dt) - T.V) * MathF.Min(1, dt * 5); float far = new Vector3(T.X, _s.Eye.Y, T.Z).DistanceTo(_s.Eye); if (far > 1500 * _s.Fovk) return; bool see = _s.Sees(new Vector3(T.X + MathF.Sin(T.D) * 6, Y(T.X, T.Z) + 1, T.Z + MathF.Cos(T.D) * 6), 13); if (!see && far > 90) return;
         // 沿着弧线往前数：每一排在哪、朝哪
-        int n = tw.Pairs, f = tw.Abreast; float first = tw.Nag == 'n' ? 3.3f : 3.1f; Span<Vector3> P = stackalloc Vector3[n]; { float x = T.X, z = T.Z, h = T.D, k = T.Curve, s = 0; for (int i = 0; i < n; i++) { float to = first + i * 2.75f; while (s < to) { float q = MathF.Min(.5f, to - s); h += k * q * MathF.Exp(-s * .08f); x += MathF.Sin(h) * q; z += MathF.Cos(h) * q; s += q; } P[n - 1 - i] = new Vector3(x, z, h); } } // 第 0 排是领头的
+        int n = tw.Pairs, f = tw.Abreast; float first = tracked ? (f == 2 ? 2.42f : 2.02f) : tw.Nag == 'n' ? 3.3f : 3.1f; Span<Vector3> P = stackalloc Vector3[n]; { float x = T.X, z = T.Z, h = T.D, k = T.Curve, s = 0; for (int i = 0; i < n; i++) { float to = first + i * 2.75f; while (s < to) { float q = MathF.Min(.5f, to - s); h += k * q * MathF.Exp(-s * .08f); x += MathF.Sin(h) * q; z += MathF.Cos(h) * q; s += q; } P[n - 1 - i] = new Vector3(x, z, h); } } // 第 0 排是领头的
         string clip = T.V < .15f ? "idle" : T.V > 4.6f ? "canter" : T.V > 2.45f ? "trot" : "walk"; var C = Assets.Anims.TryGetValue("drv", out var an) ? an.Clips : null; float wr = st.Tow.Limber is { } lk && View("o/" + lk) is { } lv ? lv.M.Bones[1].R : .56f; bool near = far < 150 * _s.Fovk, mil = tw.Nag == 'n'; string man = _s.Units[b.Un].K.Model;
         var wh = P[n - 1]; float yl = Y(T.X, T.Z), sl = (Y(wh.X, wh.Y) - yl) / MathF.Max(1, MathF.Sqrt((wh.X - T.X) * (wh.X - T.X) + (wh.Y - T.Z) * (wh.Y - T.Z))); var lm = M34.Pose(T.X, yl, T.Z, T.D, MathF.Atan(sl), 0); if (View("o/" + tw.Limber) is { } L && Put(L, lm, 0, .5f, st.Seed, 0, 0, 0, out var bo)) { bo[0] = M34.Id; bo[1] = L.M.Bones[1].Rest * M34.Pose(0, 0, 0, 0, -T.Odo / wr); }
         if (far > 900 * _s.Fovk) return; Span<M34> hm = stackalloc M34[tw.Horses]; float seed = b.Un * 13.7f + st.Seed * 31;
         for (int i = 0; i < tw.Horses; i++)
         {
+            if ((alive & (1u << i)) == 0) continue;
             int k = i / f; var r = P[k]; float q = seed + i * 1.37f, lx = f == 2 ? i % 2 != 0 ? -.56f : .56f : 0, h = r.Z + (H1(q) - .5f) * .05f, x0 = lx + (H1(q + 2) - .5f) * .05f, z0 = (H1(q + 4) - .5f) * .10f, x = r.X + MathF.Cos(r.Z) * x0 + MathF.Sin(r.Z) * z0, z = r.Y - MathF.Sin(r.Z) * x0 + MathF.Cos(r.Z) * z0, sc = .97f + .06f * H1(b.Un * 7 + i); float sa = MathF.Sin(h), ca = MathF.Cos(h), y0 = Y(x - sa, z - ca), y1 = Y(x + sa, z + ca); var m = M34.Pose(x, (y0 + y1) / 2, z, h, MathF.Atan((y1 - y0) / 2)); hm[i] = m.Scaled(sc);
             string cl = clip == "idle" && H1(q + MathF.Floor((_now + H1(q) * 20) / 14)) > .6f ? "idle2" : clip; float cv = 0, ct = 1; if (C != null && C.TryGetValue(cl, out var cc)) { cv = cc.V; ct = cc.T; } if (T.Clip[i] != cl) { T.Clip[i] = cl; } T.Ph[i] = Fr(T.Ph[i] + dt * (cv > 0 ? Math.Clamp(T.V / cv, .45f, 1.6f) : .85f + .3f * H1(q)) / ct);
-            Seats.Add(new Seat { M = m, Kind = tw.Horse(i), Set = "drv", Clip = cl, T = T.Ph[i] * ct, Look = H1(q + 6), Scale = sc, Horse = true, Un = b.Un }); if (mil && (f == 1 || i % 2 == 0)) Seats.Add(new Seat { M = m, Kind = man + "@drv", Set = "drv", Clip = cl, T = T.Ph[i] * ct, Look = H1(q + 8), Scale = sc, Un = b.Un });
+            Seats.Add(new Seat { M = m, Kind = tw.Horse(i), Set = "drv", Clip = cl, T = T.Ph[i] * ct, Look = H1(q + 6), Scale = sc, Horse = true, Un = b.Un }); if (drivers && mil && (f == 1 || i % 2 == 0)) Seats.Add(new Seat { M = m, Kind = man + "@drv", Set = "drv", Clip = cl, T = T.Ph[i] * ct, Look = H1(q + 8), Scale = sc, Un = b.Un });
         }
-        if (!mil) for (int k = 0; k < n; k += f == 1 ? 2 : 1) { var r = P[k]; float q = seed + k * 2.3f + 50, x0 = (f == 2 ? .56f : 0) + .80f + .1f * H1(q), x = r.X + MathF.Cos(r.Z) * x0 + MathF.Sin(r.Z) * .55f, z = r.Y - MathF.Sin(r.Z) * x0 + MathF.Cos(r.Z) * .55f; bool go = T.V > .15f; Seats.Add(new Seat { M = M34.Pose(x, Y(x, z), z, r.Z - (go ? 0 : .5f * (H1(q + 1) - .3f))), Kind = man, Set = _s.Units[b.Un].K.Set, Clip = go ? "gwalk" : "gidle", T = go ? T.Odo / 1.3f + H1(q) * 9 : _now + H1(q) * 9, Look = H1(q + 8), Scale = .96f + .08f * H1(q + 3), Un = b.Un }); } // 赶车的走在左边
+        if (drivers && !mil) for (int k = 0; k < n; k += f == 1 ? 2 : 1) { if (((alive >> (k * f)) & 3u) == 0) continue; var r = P[k]; float q = seed + k * 2.3f + 50, x0 = (f == 2 ? .56f : 0) + .80f + .1f * H1(q), x = r.X + MathF.Cos(r.Z) * x0 + MathF.Sin(r.Z) * .55f, z = r.Y - MathF.Sin(r.Z) * x0 + MathF.Cos(r.Z) * .55f; bool go = T.V > .15f; Seats.Add(new Seat { M = M34.Pose(x, Y(x, z), z, r.Z - (go ? 0 : .5f * (H1(q + 1) - .3f))), Kind = man, Set = _s.Units[b.Un].K.Set, Clip = go ? "gwalk" : "gidle", T = go ? T.Odo / 1.3f + H1(q) * 9 : _now + H1(q) * 9, Look = H1(q + 8), Scale = .96f + .08f * H1(q + 3), Un = b.Un }); } // 赶车的走在左边
         if (!near) return;
         // 套绳：从前一匹的胸套到后一匹的胸套，最后一排接到前车的横木
         float sg = T.V > .1f ? .03f : .09f, yb = wr + .065f, th = mil ? .012f : .016f, st_ = mil ? 0 : 1; for (int i = 0; i < tw.Horses; i++)
         {
+            if ((alive & (1u << i)) == 0) continue;
             int k = i / f, j = i % f; float c = f == 2 ? j != 0 ? -.56f : .56f : 0; for (int e = 1; e >= -1; e -= 2)
             {
-                var a = hm[i].Pt(e * .345f, 1.125f, -.60f); int nx = i + f; if (nx < tw.Horses) _ro.Put(a, hm[nx].Pt(e * .375f, 1.16f, .36f), sg, th, st_); else if (f == 2) _ro.Put(a, lm.Pt(c * .72f + e * .27f, yb, 1.09f), sg, th, st_); else if (k < n - 1) _ro.Put(a, lm.Pt(e * .35f, 1.12f, 2.62f), sg, .016f, st_);
+                var a = hm[i].Pt(e * .345f, 1.125f, -.60f); int nx = i + f; while (nx < tw.Horses && (alive & (1u << nx)) == 0) nx += f; if (nx < tw.Horses) _ro.Put(a, hm[nx].Pt(e * .375f, 1.16f, .36f), sg, th, st_); else if (f == 2) _ro.Put(a, lm.Pt(c * .72f + e * .27f, yb, 1.09f), sg, th, st_); else if (k < n - 1) _ro.Put(a, lm.Pt(e * .35f, 1.12f, 2.62f), sg, .016f, st_);
             }
-            if (mil && f == 2 && j == 0 && i + 1 < tw.Horses) _ro.Put(hm[i].Pt(-.10f, 1.95f, .30f), hm[i + 1].Pt(.07f, 1.55f, 1.18f), .10f, .007f, 0, false); // 驭手牵着外侧那匹
+            if (drivers && mil && f == 2 && j == 0 && i + 1 < tw.Horses && (alive & (1u << (i + 1))) != 0) _ro.Put(hm[i].Pt(-.10f, 1.95f, .30f), hm[i + 1].Pt(.07f, 1.55f, 1.18f), .10f, .007f, 0, false); // 驭手牵着外侧那匹
         }
     }
 }

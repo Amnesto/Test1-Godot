@@ -30,8 +30,8 @@ public sealed partial class TroopPart
     // 1914 年以前：六个人一门炮。返回假表示这会儿不归炮管（正在挂车、行军）
     bool Gunner(Uv u, int i, ref Mv m, ref Pick p)
     {
-        ref var b = ref _B.U[u.I]; int c = (i - u.O) % 6, gi = b.GunO + (i - u.O) / 6; if ((i - u.O) / 6 >= b.GunN) return false; var g = _B.Guns[gi]; if (g.Limbered || g.Moving || !GunAt(gi, out float gx, out float gz, out float d, out float t, out float r)) return false; var k = u.K; var C = u.An;
-        float RS = MathF.Max(4, k.Reload), q = RS / 17.5f, back = 0; bool tg = b.Tgt >= 0 && _B.U[b.Tgt].N > 0, ld = b.CanFire || r > 0; var P = k.Bl && c < 2 ? PBack[c] : PRest[c]; int n = c == 0 ? k.Bl ? Q.gidle : Q.gstaff : c == 3 ? Q.ghold : Q.gidle; p.T = 0; p.F = -1;
+        ref var b = ref _B.U[u.I]; int c = (i - u.O) % 6, gi = b.GunO + (i - u.O) / 6; if ((i - u.O) / 6 >= b.GunN) return false; var g = _B.Guns[gi]; if (!g.Set || g.Crew <= 0 || g.Limbered || g.Moving || !GunAt(gi, out float gx, out float gz, out float d, out float t, out float r)) return false; var k = u.K; var C = u.An;
+        float RS = MathF.Max(4, k.Reload), q = RS / 17.5f, back = 0; bool tg = b.Tgt >= 0 && _B.U[b.Tgt].N > 0 || b.Ord == Ord.Bomb && b.CanFire, ld = b.CanFire || r > 0; var P = k.Bl && c < 2 ? PBack[c] : PRest[c]; int n = c == 0 ? k.Bl ? Q.gidle : Q.gstaff : c == 3 ? Q.ghold : Q.gidle; p.T = 0; p.F = -1;
         if (k.Mg) { if (c == 2) { P = (-.36f, -.95f, .35f); n = Q.gvent; } else if (c == 1) { P = (.56f, -.35f, -MathF.PI / 2); if (_gt[gi].Burst > 0 || r > RS - .2f || r < RS - 3.1f) n = Q.gidle; else { n = Q.gload; p.T = Cl(RS - .2f - r, 0, 2.8f); } } else if (c == 4) { P = (.04f, -2.5f, 0); n = tg ? Q.gaim : Q.gidle; } else if (c == 3) P = (1.25f, -1.9f, -.25f); else if (c == 0) P = (-1.5f, -.4f, .1f); } // 机枪组：一人摇把，一人换弹，一人瞄准，其余递弹警戒
         else if (t is >= 0 and < .95f) { if (c == 3) { P = PTouch; n = Q.gtouch; p.T = .98f + t; } else { n = Q.gcover; p.T = 1.5f + t; } if (c == 4) P = PDuck; }
         else if (t is >= 0 and < 2.3f && c is 2 or 3) { P = PHeave[c - 2]; n = Q.gheave; p.F = Fr(_now / 1.15f + i * .13f); back = g.Roll > .01f ? g.Roll : Back(t) * (k.Rc > 0 ? k.Rc : 1); }
