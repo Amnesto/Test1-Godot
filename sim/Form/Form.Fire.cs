@@ -21,7 +21,7 @@ public sealed partial class FormBrain
     // 选目标（串行，每 0.4 秒）
     void Pick()
     {
-        var u = U; if (u.Ammo <= 0 && W != null && !u.Spent || Jav && _darts <= 0 && !u.Spent) Dry(); _volT = MathF.Max(0, _volT - C.DT); if (W == null || u.Cls == Cls.Gen) { if (Th == null || u.Spent) return; u.CanFire = _can = false; return; } if (u.Spent) { u.Tgt = null; u.CanFire = _can = false; return; } bool ha = u.HorseArcher && u.Speed > .9f, all = u.Form is Form.Square or Form.Garrison || House >= 0;
+        var u = U; if (u.Ammo <= 0 && W != null && !u.Spent || Jav && _darts <= 0 && !u.Spent) Dry(); _volT = MathF.Max(0, _volT - C.DT); if (W == null || u.Cls == Cls.Gen) { u.CanFire = _can = false; return; } if (u.Spent) { u.Tgt = null; u.CanFire = _can = false; return; } bool ha = u.HorseArcher && u.Speed > .9f, all = u.Form is Form.Square or Form.Garrison || House >= 0;
         if (B.Tick % 8 == u.Id % 8)
         {
             Unit best = null; float bs = -1e9f, bd = 0; bool eg = false; if (u.Engaged <= 0 && (u.Will || u.Order.T == Ord.Attack)) foreach (var c in u.Near)
@@ -50,7 +50,7 @@ public sealed partial class FormBrain
             if (cs == Do.Aim) { busy = true; M.Tm[m] -= dt; if (M.Tm[m] <= 0) { if (_can && u.Tgt.Here) Shoot(i, m); else M.Set(m, Do.Ready, t); } continue; }
             if (cs == Do.Fire) { busy = true; M.Tm[m] -= dt; if (M.Tm[m] <= 0) { M.Set(m, Do.Reload, t); M.Tm[m] = 0; } continue; }
             if (M.Load[m] == 0) { busy = true; if (u.Engaged <= 0) { M.Tm[m] += dt * pace; if (M.Tm[m] >= rl * (.86f + .28f * M.Rnd[m])) { M.Load[m] = 1; if (cs == Do.Reload) M.Set(m, Do.Ready, t); } } continue; }
-            if (!_can || !(ha ? cs != Do.Melee : cs is Do.Ready or Do.Idle or Do.Kneel or Do.Guard && M.V[m] < .3f && f.Mo == 0) || !Turn(i) || u.Volley && !_vol) continue; var r = B.Rng(m, Use.Fire, 1); if (!r.P(u.Volley ? .36754f : .02789f)) continue; bool all = u.Form is Form.Square or Form.Garrison;
+            if (!_can || !(ha ? cs != Do.Melee : (cs is Do.Ready or Do.Idle or Do.Kneel or Do.Guard) && M.V[m] < .3f && f.Mo == 0) || !Turn(i) || u.Volley && !_vol) continue; var r = B.Rng(m, Use.Fire, 1); if (!r.P(u.Volley ? .36754f : .02789f)) continue; bool all = u.Form is Form.Square or Form.Garrison;
             if (all || House >= 0) { float a = MathF.Atan2(u.Tgt.X - M.X[m], u.Tgt.Z - M.Z[m]); if (House >= 0 ? !Rooms.Looks(B.L, M, m, u.Tgt.X, u.Tgt.Z) : MathF.Abs(M0.Wrap(a - u.Dir - S[f.S].Ang)) > (Garr ? 1.2f : .85f)) continue; } M.Set(m, Do.Aim, t); M.Tm[m] = (u.Volley ? 1.0f : .75f) + r.F() * .45f; busy = true;
         }
         _busy = busy;
@@ -73,7 +73,7 @@ public sealed partial class FormBrain
     {
         var M = B.M; var u = U; var r = B.Rng(m, Use.Fire, 2); var (s, c) = MathF.SinCos(M.Dir[m]); bool crouch = M.Sta[m] == Pose.Crouch; var a = w.Ammo; var p = new Vector3(M.X[m] + s * w.MuzzleF, M.Y[m] + (crouch ? w.MuzzleY * .7f : M.Sta[m] == Pose.Prone ? .35f : w.MuzzleY), M.Z[m] + c * w.MuzzleF); float up = M.Mnt[j] switch { Mount.Foot or Mount.Riding => M.Sta[j] switch { Pose.Prone => .2f, Pose.Crouch => .7f, _ => 1.1f }, Mount.Elephant => 2f, _ => 1.5f }, dx = M.X[j] - p.X, dz = M.Z[j] - p.Z, er = 1 + w.Er * r.Gauss();
         if (dx * dx + dz * dz < .5f) return false; var q = new Vector3(p.X + dx * er, M.Y[j] + up, p.Z + dz * er); if (!B.Phys.Aim(a, p, q, new Vector3(M.Vx[j], 0, M.Vz[j]), high, out var v, out _)) { if (!high && Bow && B.Phys.Aim(a, p, q, default, true, out v, out _)) { } else return false; }
-        float sup = M0.Clamp01(u.Sup / 100), pa = Math.Clamp(w.Pa * P.PaK * k * (1 - .75f * sup) * (1 - .35f * u.Fat) * (u.Morale < 40 ? .72f : 1), .02f, .97f), sa = w.Sa * P.SaK * (1 + .8f * sup) * (1 + .5f * u.Fat); bool ok = r.P(pa); float sg = ok ? sa : w.Su > 0 ? w.Su : .13f; sg = MathF.Sqrt(sg * sg + w.Sm * w.Sm); float L = v.Length(), h = MathF.Atan2(v.X, v.Z) + sg * r.Gauss(), el = MathF.Asin(Math.Clamp(v.Y / L, -1, 1)) + sg * r.Gauss() + (ok ? 0 : .05f); el = Math.Clamp(el, -1.4f, 1.5f); var (se, ce) = MathF.SinCos(el); var (sh, ch) = MathF.SinCos(h); v = new Vector3(sh * ce, se, ch * ce) * L;
+        float sup = M0.Clamp01(u.Sup / 100), pa = Math.Clamp(w.Pa * P.PaK * k * (Gun ? 1.1f : 1) * (1 - .75f * sup) * (1 - .35f * u.Fat) * (u.Morale < 40 ? .72f : 1), .02f, .97f), sa = w.Sa * P.SaK * (1 + .8f * sup) * (1 + .5f * u.Fat); bool ok = r.P(pa); float sg = ok ? sa : w.Su > 0 ? w.Su : .13f; sg = MathF.Sqrt(sg * sg + w.Sm * w.Sm); float L = v.Length(), h = MathF.Atan2(v.X, v.Z) + sg * r.Gauss(), el = MathF.Asin(Math.Clamp(v.Y / L, -1, 1)) + sg * r.Gauss() + (ok ? 0 : .05f); el = Math.Clamp(el, -1.4f, 1.5f); var (se, ce) = MathF.SinCos(el); var (sh, ch) = MathF.SinCos(h); v = new Vector3(sh * ce, se, ch * ce) * L;
         u.Out.Shots.Add(new Shot { P = p, V = v, Ammo = (short)a.Id, Man = m, Un = u.Id, Tgt = e.Id, Fac = u.Fac, SkipVeh = -1, SkipBox = -1 }); u.Out.Evs.Add(new Ev { T = Gun && w == W ? EvT.Shot : w == Th || Jav ? EvT.Throw : EvT.Arrow, P = p, V = v, A = u.Id, B = m, C = a.Id, Fac = u.Fac }); return true;
     }
 }

@@ -40,13 +40,13 @@ public sealed partial class FormBrain : Brain
     struct Fm { public short S; public byte Mo, Vk, Hit, Chg; public float Wt, Tw, Ng, Dl, Jx, Jz, Spd, Vx, Vz, Bk, Bx, Bz; public int Vt; }
     struct Slot { public float A, B, Ang; public short R; }                              // 阵位：左 A 前 B，朝向相对全队，第几排
     readonly Fm[] F; Slot[] S = []; int SN; readonly KindPhys P; readonly Kind K; readonly WeaponDef W, Th; readonly FormField Q; readonly bool Bow, Gun, Jav;   // W 远射武器 Th 冲锋前掷的重标枪；Bow 弓弩（能抛射）Gun 火药枪 Jav 投枪
-    readonly float Cas;
+    readonly float Cas; readonly short _sab = -1;                                                       // _sab 枪骑兵贴身以后拔出来的刀
     internal float ChT, SqT = -99, Kite, PinT = -99, Mt, Scare; internal int PinN, PinU = -1, Fort = -1, House = -1;                                             // ChT 冲锋的劲头还剩几秒；SqT 什么时候结成方阵；Kite 骑射手拉开的时间；PinT 被标枪钉住到什么时候；Mt 萨里沙阵绞杀了多久；Scare 被马队吓着还剩几秒
     float _dis, _eng, _lx = float.NaN, _lz, _ld, _wx, _wz, _tc, _gv = 1, _goT, _fa, _kT, _kd, _ndT = -99, _mp = float.NaN, _arrT = -99; bool _going, _mov, _needForm, _snake, _close, _can, _busy, _relay; int _asg, _shrink, _gc, _g0, _shocked = -1, _darts; float _gx = float.NaN, _gz;
 
     public FormBrain(Battle b, Unit u) : base(b, u)
     {
-        K = u.K; P = b.Ph.Of(K); F = new Fm[u.N0]; Q = b.FormF; var w = P.Weapon >= 0 ? b.Ph.Weapons[P.Weapon] : null; if (K.Range > 0) W = w; else if (K.Pil > 0) Th = w; Jav = K.Jn > 0; Bow = W != null && !Jav && W.Ammo.V0 < 150; Gun = W != null && W.Ammo.V0 >= 150; Cas = P.CasK; _darts = (int)K.Jn * u.N0;
+        K = u.K; P = b.Ph.Of(K); F = new Fm[u.N0]; Q = b.FormF; var w = P.Weapon >= 0 ? b.Ph.Weapons[P.Weapon] : null; if (K.Range > 0) W = w; else if (K.Pil > 0) Th = w; Jav = K.Jn > 0; Bow = W != null && !Jav && W.Ammo.V0 < 150; Gun = W != null && W.Ammo.V0 >= 150; Cas = P.CasK; _darts = (int)K.Jn * u.N0; if (u.Horse && P.Melee >= 0 && b.Ph.Melees[P.Melee].ReachMin > 0 && b.Ph.MeleeBy.TryGetValue("sabre", out var sb)) _sab = (short)sb.Id;
         for (int i = 0; i < u.N0; i++) { var r = new Rand(b.Seed, 0, u.O + i, Use.Setup); ref var f = ref F[i]; f.Jx = r.F() - .5f; f.Jz = r.F() - .5f; f.Spd = 1; f.S = (short)i; }
     }
     NavC Cl => U.Horse ? NavC.Horse : U.Form == Form.Skirm ? NavC.Skirm : NavC.Foot;
@@ -76,7 +76,7 @@ public sealed partial class FormBrain : Brain
             case Ord.Attack:
                 {
                     if (o.Target < 0 || o.Target >= B.Units.Count) return false; var e = B.Units[o.Target]; if (!e.Here || e.Cls == Cls.Air || !B.Foe(U, e)) return false; if (Garr) { U.Tgt = e; return true; }
-                    Leave(); var q = Order.Of(Ord.Attack); q.Target = e.Id; q.Charge = o.Charge; q.Run = o.Run; U.Order = q; U.Charge = o.Charge || U.Cls == Cls.Cav && !Shoots || U.Cls == Cls.Gen || U.Cls == Cls.Inf && !Shoots || Shoots && Useless(e); Kite = 0; U.Run = o.Run || U.Charge && U.Cls != Cls.Inf; _path = null; _ap = null; _shocked = -1; if (U.Form == Form.Square) Reform(Form.Column); return true;
+                    Leave(); var q = Order.Of(Ord.Attack); q.Target = e.Id; q.Charge = o.Charge; q.Run = o.Run; U.Order = q; U.Charge = o.Charge || U.Cls == Cls.Cav && !Shoots || U.Cls == Cls.Gen || U.Cls == Cls.Inf && !Shoots || Shoots && Useless(e); Kite = 0; U.Run = o.Run || U.Charge && U.Cls != Cls.Inf; _path = null; _ap = null; if (U.Form == Form.Square) Reform(Form.Column); return true;
                 }
             case Ord.Halt or Ord.Hold: Stop(); _path = null; U.Want = U.Dir; return true;
             case Ord.Form: if (!Legal(o.Form) || U.Cls == Cls.Gen || Garr) { if (!(Garr && Legal(o.Form))) return false; Leave(); } if (_sqz != null) { _sqzF = o.Form; _sqzN = o.Files > 0 ? o.Files : DefFiles(o.Form); return true; } if (o.HasDir && U.Order.T == Ord.Hold) U.Want = M0.Wrap(o.Dir); Reform(o.Form, o.Files); return true;

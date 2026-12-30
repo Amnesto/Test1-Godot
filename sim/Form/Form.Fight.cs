@@ -24,7 +24,7 @@ public sealed partial class FormBrain
         }
         if (u.Charge)
         {
-            gx = ex; gz = ez; float gap = d - u.Hd - Deep(e); if (u.Cls == Cls.Cav && Blocks(e)) { if (gap < 9) Bounce(e, ref gx, ref gz, ref gd); } else if (gap < 30 && _shocked != e.Id) { _shocked = e.Id; _shT = t; Shock(e); }
+            gx = ex; gz = ez; float gap = d - u.Hd - Deep(e); if (u.Cls == Cls.Cav && Blocks(e)) { if (gap < 5) Bounce(e, ref gx, ref gz, ref gd); } else if (gap < 30 && _shocked != e.Id) { _shocked = e.Id; _shT = t; Shock(e); }
             if (gap < 14) Rush(); if (_shocked >= 0 && gap > 60 && t - _shT > 20) _shocked = -1; return;
         }
         float k = Jav ? .45f : 1; bool ha = u.HorseArcher, sk = u.Form == Form.Skirm;
@@ -88,7 +88,7 @@ public sealed partial class FormBrain
         if (f.Hit == 2) { Unit v = null; float vd = 3; foreach (var c in U.Near) if (c.E.Veh != null && c.E.Here) { float d = Hull(c.E, M.X[m], M.Z[m], out _, out _); if (d < vd) { vd = d; v = c.E; } } if (v == null) return; U.Out.Blows.Add(new Blow { Man = m, Foe = -1, FoeUnit = v.Id, Mel = mel, Skill = P.SkA }); }
         else
         {
-            int j = M.Foe[m]; if (j < 0 || !M.Here(j) || M.In[m] != M.In[j]) return; var e = B.Units[M.Un[j]]; float dx = M.X[j] - M.X[m], dz = M.Z[j] - M.Z[m], d = MathF.Max(.05f, M0.Hyp(dx, dz)), vc = ((M.Vx[m] - M.Vx[j]) * dx + (M.Vz[m] - M.Vz[j]) * dz) / d; U.Out.Blows.Add(new Blow { Man = m, Foe = j, FoeUnit = -1, Mel = mel, VClose = MathF.Max(0, vc), Skill = Skill(m, j, e, d) });
+            int j = M.Foe[m]; if (j < 0 || !M.Here(j) || M.In[m] != M.In[j]) return; var e = B.Units[M.Un[j]]; float dx = M.X[j] - M.X[m], dz = M.Z[j] - M.Z[m], d = MathF.Max(.05f, M0.Hyp(dx, dz)); if (_sab >= 0 && mel == P.Melee && d < B.Ph.Melees[mel].ReachMin + (e.Horse ? .45f : 0)) mel = _sab; float vc = ((M.Vx[m] - M.Vx[j]) * dx + (M.Vz[m] - M.Vz[j]) * dz) / d; U.Out.Blows.Add(new Blow { Man = m, Foe = j, FoeUnit = -1, Mel = mel, VClose = MathF.Max(0, vc), Skill = Skill(m, j, e, d) });
         }
         M.St[m] = Do.Melee; M.T0[m] = M.HitT[m] = B.T;
     }
