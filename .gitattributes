@@ -5,3 +5,8 @@
 *.webp binary
 *.ogg binary
 *.wav binary
+*.anim binary
+*.land binary
+*.view binary
+*.prc binary
+*.u binary
