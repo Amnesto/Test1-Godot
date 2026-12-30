@@ -19,7 +19,7 @@ public sealed partial class LandState
     public LandState(LandData d)
     {
         D = d; Code = (byte[])d.Code.Clone(); Craters.AddRange(d.Craters); Boxes.AddRange(d.Boxes); if (d.Det != null) { Det = (short[])d.Det.Clone(); Wire = (byte[])d.Wire.Clone(); _dm = new bool[LandData.NN * LandData.NN]; Remask(0, 0, LandData.DN - 1, LandData.DN - 1); }
-        Bin();
+        InitHurt(); Bin();
     }
     // 细节高度改过以后更新掩码（半米格坐标范围）
     public void Remask(int i0, int j0, int i1, int j1)
