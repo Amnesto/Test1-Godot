@@ -14,7 +14,7 @@ namespace Era.Dev;
 //   rel=1 机位的高度从地面算
 //   act=时刻:动作:参数;…   动作：
 //     hit:房号,面,板号[,板还剩几成,洞半径]   fall:房号,面,板号   roof:房号[,还剩几成]   raze:房号   fire:房号[,每秒烧多少]   core:房号,列号,外剩,内剩
-//     fort:院子号,面,板号,剩   pill:碉堡号,还剩血   cut:x,z,半径   stake:盒子号（木栅倒）   gap:x,z,半径（矮墙、栅栏开口）   smash:房号（整面打烂）
+//     fort:院子号,面,板号,剩   pill:碉堡号,还剩血   cut:x,z,半径   stake:盒子号（木栅倒）   gap:x,z,半径（矮墙、栅栏开口）   smash:房号,面（整面打烂）
 //   more=map=m031 house=28+map=m058 house=1 …：拍完一套接着换下一套（加号隔开，空格分参数；没写的键沿用默认），不用重开程序，顺便查放没放干净
 //   house=房号 dist=米 az=度 el=度：机位绕着这座房子摆；fort= pill= 同理
 public sealed class HouseTest : IDev
