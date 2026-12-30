@@ -16,7 +16,7 @@ public sealed partial class HousePart
         readonly HousePart _h; Wreck[] _ho, _fo; readonly List<Wreck> _all = []; readonly List<(Wreck w, Task<Shards> t, bool fresh, Vector3 push)> _jobs = []; readonly HashSet<int> _req = [], _reqF = []; public Rand Rnd = new(4321); public Rid Plain; public int Mounds; int _cap, _max; float _dn; readonly List<Body> _act = []; Stage _s; float _scan; double _ms;
         public Wrecks(HousePart h) { _h = h; }
         public bool Idle => _jobs.Count == 0 && _req.Count == 0 && _reqF.Count == 0;
-        public string Info => $"碎房 {_all.Count} 座 {_all.Sum(w => w.P?.Count ?? 0)} 块 正在飞 {_act.Count} 碎渣 {_cn} 每帧 {_ms:F2} ms";
+        public string Info => $"碎房 {_all.Count} 座 {_all.Sum(w => w.P?.Count ?? 0)} 块 正在飞 {_act.Count}+{_soft.Count} 碎渣 {_cn} 每帧 {_ms:F2} ms";
         public Wreck Of(int house) => house >= 0 && house < _ho.Length ? _ho[house] : null;
 
         public void Load(Quality q)
@@ -78,13 +78,21 @@ public sealed partial class HousePart
             }
             foreach (var e in s.Events) if (e.T == EvT.WallHit && Of(e.A) is { } w && e.F > 0) w.Hole(Stage.G(e.P), e.F, Stage.G(e.V), false); else if (e.T == EvT.Boom && e.F > .02f) foreach (var q in _all) q.Blast(Stage.G(e.P), e.F);
             foreach (var w in _all) { if (w.H != null || w.F != null) w.Sync(false, _push.GetValueOrDefault(w.H != null ? w.H.I : -1 - w.F.I)); w.Frame(dt); }
-            if (dt > 0) { int n = Math.Clamp((int)MathF.Ceiling(dt / .024f), 1, 5); for (int i = 0; i < n && _act.Count > 0; i++) Phys(dt / n); if (_ca > 0) Fall(dt); } var dev = RenderingServer.GetRenderingDevice(); foreach (var w in _all) w.Flush(dev); if (_cup) Send(dev); _ms += ((System.Diagnostics.Stopwatch.GetTimestamp() - sw) * 1000.0 / System.Diagnostics.Stopwatch.Frequency - _ms) * .05;
+            if (dt > 0) { int n = Math.Clamp((int)MathF.Ceiling(dt / .024f), 1, 5); for (int i = 0; i < n && _act.Count > 0; i++) Phys(dt / n); if (_soft.Count > 0) Glide(dt); if (_ca > 0) Fall(dt); } var dev = RenderingServer.GetRenderingDevice(); foreach (var w in _all) w.Flush(dev); if (_cup) Send(dev); _ms += ((System.Diagnostics.Stopwatch.GetTimestamp() - sw) * 1000.0 / System.Diagnostics.Stopwatch.Frequency - _ms) * .05;
         }
         // 名额满了：把最远的一座（比新来的还远）换回大网格上熏黑的样子
         void Drop(float near) { Wreck b = null; float bd = near * 1.2f; foreach (var w in _all) { if (w.Fly > 0 || w.Down || w.H == null && w.F == null) continue; float d = new Vector2(w.J.X - _s.Eye.X, w.J.Z - _s.Eye.Z).Length(); if (d > bd) { bd = d; b = w; } } if (b == null) return; _all.Remove(b); if (b.H != null) _ho[b.H.I] = null; else if (b.F != null) _fo[b.F.I] = null; foreach (var r in b.Recs) _h._town.Set(r, false, .4f, true); b.Free(); }
 
         // ---- 刚体 ----  八个角碰地，冲量按质量和转动惯量分给平动和转动
         public bool Fly(Body b) { if (_act.Count >= _cap) return false; _act.Add(b); return true; }
+        // 刚体名额满了的：不算碰撞，自由落到摆好的位置，边落边转到躺平
+        readonly List<Body> _soft = []; public void Soft(Body b, Vector3 from) { b.At = from; b.T = -b.Dl; _soft.Add(b); }
+        void Glide(float h)
+        {
+            if (_soft.Count > 600) Parallel.For(0, _soft.Count, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i => One(_soft[i], h)); else foreach (var b in _soft) One(b, h);
+            for (int k = _soft.Count - 1; k >= 0; k--) { var b = _soft[k]; if (!b.Hit) continue; _soft[k] = _soft[^1]; _soft.RemoveAt(_soft.Count - 1); b.W.Fly--; b.W.Done(b, 0); if (Rnd.F() < .04f) _h.Dust(b.X, 1 + b.P.R * .7f, 1); }
+            static void One(Body b, float h) { b.T += h; if (b.T <= 0) return; float y1 = b.Sl + b.W.Heap(b.X.X, b.X.Z), dy = 4.905f * b.T * b.T, y = b.At.Y - dy, u = Math.Clamp(dy / MathF.Max(.05f, b.At.Y - y1), 0, 1); if (y <= y1) { b.X.Y = y1; b.Hit = true; return; } b.W.Set(b.P, V3(b.At.X + (b.X.X - b.At.X) * u, y, b.At.Z + (b.X.Z - b.At.Z) * u), Quaternion.Identity.Slerp(b.Q, u)); }
+        }
         readonly HashSet<Gang> _gangs = [];
         void Phys(float h)
         {

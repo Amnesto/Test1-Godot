@@ -38,7 +38,7 @@ public sealed partial class HousePart
         HouseHurt Ground => Hp._s.Ground.Hurt(H.I);
         Rid Put(Rid mesh, Rid mat, Rid sc, Aabb box) { var i = RenderingServer.InstanceCreate2(mesh, sc); RenderingServer.InstanceGeometrySetMaterialOverride(i, mat); if (box.Size.X > 0) RenderingServer.InstanceSetCustomAabb(i, box); return i; }
         static int At(int i) => ((i >> 6) * 192 + (i & 63) * 3) * 4;
-        void Set(Piece p, Vector3 x, Quaternion q, float st = 2) { int k = At(p.Id); _d[k + 3] = p.Char; _d[k + 4] = x.X; _d[k + 5] = x.Y; _d[k + 6] = x.Z; _d[k + 7] = st; _d[k + 8] = q.X; _d[k + 9] = q.Y; _d[k + 10] = q.Z; _d[k + 11] = q.W; Up = true; }
+        public void Set(Piece p, Vector3 x, Quaternion q, float st = 2) { int k = At(p.Id); _d[k + 3] = p.Char; _d[k + 4] = x.X; _d[k + 5] = x.Y; _d[k + 6] = x.Z; _d[k + 7] = st; _d[k + 8] = q.X; _d[k + 9] = q.Y; _d[k + 10] = q.Z; _d[k + 11] = q.W; Up = true; }
         void Hide(Piece p) { p.St = 3; _d[At(p.Id) + 7] = 0; Up = true; }
         float[] Need() { if (_dist.Length < P.Count) _dist = new float[P.Count]; return _dist; }
 
@@ -96,7 +96,8 @@ public sealed partial class HousePart
             for (int q = 1; q < P.Count; q++)
             {
                 var p = P[q]; if (p.St != 0 || p.Side != s || p.Panel != i) continue; float y = p.C.Y - J.Y; if (y < .15f + .5f * Hs(q, 2) && p.Anc && H != null) continue; // 墙脚留一截茬
-                if (g != null && y > .3f) { var b = Off(p, Vector3.Zero, 0, g, false); if (b != null && !Bare && F == null) b.Loose = y > hh - .8f ? 0 : MathF.Min(b.Loose, .5f / y); continue; } // 屋檐还在：顶上的直着掉，下头的倒不远就散，免得穿过屋面 float v = (.3f + 1.4f * _m.Rnd.F()) * (.5f + .12f * y); Off(p, n * (v * sg) + V3(Rn() * .6f, 0, Rn() * .6f), y * .05f + _m.Rnd.F() * .25f, null, inst);
+                if (g != null && y > .3f) { var b = Off(p, Vector3.Zero, 0, g, false); if (b != null && !Bare && F == null) b.Loose = y > hh - .8f ? 0 : MathF.Min(b.Loose, .5f / y); continue; } /* 屋檐还在：顶上的直着掉，下头的倒不远就散，免得穿过屋面 */
+                float v = (.3f + 1.4f * _m.Rnd.F()) * (.5f + .12f * y); Off(p, n * (v * sg) + V3(Rn() * .6f, 0, Rn() * .6f), y * .05f + _m.Rnd.F() * .25f, null, inst);
             }
             if (!inst) Puff(b0 + Vector3.Up * MathF.Min(hh * .5f, 3), 1.8f, 7); _lined = false;
         }
@@ -109,7 +110,7 @@ public sealed partial class HousePart
         public void Raze(bool inst, Vector3 push)
         {
             Down = true; Bare = true; RenderingServer.MaterialSetParam(_mat, "dim", .85f); var K = new Dictionary<(int, int, int), (Vector3, float, Vector3, Vector3)>(); float hh = H?.H ?? 4; push.Y = 0; push = push.LengthSquared() > 1e-4f ? push.Normalized() * .9f : default;
-            for (int q = 1; q < P.Count; q++) { var p = P[q]; if (p.St != 0) continue; float y = p.C.Y - J.Y, st = p.M.K is "thatch" or "cloth" || p.Roof || p.In ? 0 : (.15f + 1.35f * H2(MathF.Floor(p.C.X / 1.4f), MathF.Floor(p.C.Z / 1.4f), 3)) * (hh > 8 ? 1.7f : 1); if (y < st && (p.Anc || y > .5f) && _a == null) continue; if (p.In && p.C.Y < J.Y + .9f && _m.Rnd.F() < .4f) continue; Clus(K, p, 2.8f, .55f, MathF.Max(0, 3 - y) * .08f + (hh > 8 ? (hh - y) * .035f : 0), inst, push); }
+            for (int q = 1; q < P.Count; q++) { var p = P[q]; if (p.St != 0) continue; float y = p.C.Y - J.Y, st = p.M.K is "thatch" or "cloth" || p.Roof || p.In ? 0 : (.15f + 1.35f * H2(MathF.Floor(p.C.X / 1.4f), MathF.Floor(p.C.Z / 1.4f), 3)) * (hh > 8 ? 1.7f : 1); if (y < st && (p.Anc || y > .5f) && _a == null) continue; if (p.In && p.C.Y < J.Y + .9f && _m.Rnd.F() < .4f) continue; Clus(K, p, 2.8f, .55f, hh > 8 ? y * .022f : MathF.Max(0, 3 - y) * .08f, inst, push); }
             if (!inst) { int n = Math.Min(46, 10 + (int)(R * 2.4f)); for (int i = 0; i < n; i++) { float a = _m.Rnd.F() * MathF.Tau, r = MathF.Sqrt(_m.Rnd.F()) * R; Puff(C + V3(MathF.Cos(a) * r, _m.Rnd.F() * MathF.Min(hh, 6), MathF.Sin(a) * r), 2.6f + _m.Rnd.F() * 2, 1, 1.4f); } }
             Hp.Stop(J.X, J.Z, R + 1, true); Dirty = true; _lined = false; if (inst) for (int i = 0; i < 6 && Dirty; i++) Prop(true);
         }
@@ -160,14 +161,15 @@ public sealed partial class HousePart
         public Body Off(Piece p, Vector3 v, float dl, Gang g, bool inst)
         {
             if (p.St != 0) return null; p.St = 1; Dirty = true; if (p.M.Gl) { Hide(p); if (!inst) for (int i = 0; i < 6; i++) _m.Crumb(p.C + V3(Rn() * .6f, Rn() * .8f, Rn() * .6f), v + V3(Rn() * 2, _m.Rnd.F() * 1.5f, Rn() * 2), .03f + _m.Rnd.F() * .05f, V3(.25f, .30f, .32f), 1.6f); return null; }
-            if (p.Floor >= 0) _m.Wake(this, p.Id); float k = MathF.Min(6, .8f + v.Length() * .6f) / (p.R + .35f); var b = new Body { W = this, P = p, X = p.C + p.Of, V = v, Om = V3(Rn() * k, Rn() * k * .6f, Rn() * k), Q = Quaternion.Identity, Dl = dl, G = g, Loose = .6f + _m.Rnd.F() * .9f }; if (g != null) g.N++; if (inst || !_m.Fly(b)) { Rest(b); return null; } Fly++; return b;
+            if (p.Floor >= 0) _m.Wake(this, p.Id); float k = MathF.Min(6, .8f + v.Length() * .6f) / (p.R + .35f); var b = new Body { W = this, P = p, X = p.C + p.Of, V = v, Om = V3(Rn() * k, Rn() * k * .6f, Rn() * k), Q = Quaternion.Identity, Dl = dl, G = g, Loose = .6f + _m.Rnd.F() * .9f }; if (g != null) g.N++; if (inst) { Rest(b); return null; } Fly++; if (_m.Fly(b)) return b; var x0 = b.X; Pose(b); _m.Soft(b, x0); return null;
         }
         public void Again(Piece p, Vector3 x, Quaternion q) { if (p.St != 2) return; p.St = 1; var b = new Body { W = this, P = p, X = x, Q = q, V = V3(Rn() * .4f, 0, Rn() * .4f), Om = V3(Rn(), Rn(), Rn()), Dl = _m.Rnd.F() * .1f }; if (!_m.Fly(b)) Rest(b); else Fly++; }
-        // 直接摆到地上：最薄的那面朝下
-        public void Rest(Body b)
+        // 直接摆到地上：最薄的那面朝下。Sl 里记不算碎料堆时的高度
+        public void Rest(Body b) { Pose(b); Done(b, 0); }
+        void Pose(Body b)
         {
             var p = b.P; var g = b.G; float h = p.C.Y - J.Y; if (g != null) { var n = g.Ax.Cross(Vector3.Up); b.X = V3(p.C.X, 0, p.C.Z) + n * (h * (.75f + .3f * _m.Rnd.F())); } else { float t = .4f + _m.Rnd.F() * .4f; var o = V3(p.C.X - J.X, 0, p.C.Z - J.Z); b.X += V3(b.V.X, 0, b.V.Z) * t + o * (_m.Rnd.F() * .10f) + V3(Rn(), 0, Rn()) * MathF.Min(2.2f, .3f + h * .25f); }
-            float e0 = p.H0.LengthSquared(), e1 = p.H1.LengthSquared(), e2 = p.H2.LengthSquared(); var a = (e0 < e1 && e0 < e2 ? p.H0 : e1 < e2 ? p.H1 : p.H2); float mn = a.Length(); a /= MathF.Max(1e-4f, mn); var u = V3(Rn() * .5f, 1, Rn() * .5f).Normalized(); if (a.Dot(u) < 0) a = -a; var c = a.Cross(u); var q = new Quaternion(c.X, c.Y, c.Z, 1 + a.Dot(u)).Normalized(); float yw = _m.Rnd.F() * 3.14f; b.Q = new Quaternion(0, MathF.Sin(yw), 0, MathF.Cos(yw)) * q; b.X.Y = J.Y + 30; float gy = Hp._s.Ground.Y(b.X.X, b.X.Z); b.X.Y = gy + Heap(b.X.X, b.X.Z) + mn * .8f; Done(b, 0);
+            float e0 = p.H0.LengthSquared(), e1 = p.H1.LengthSquared(), e2 = p.H2.LengthSquared(); var a = (e0 < e1 && e0 < e2 ? p.H0 : e1 < e2 ? p.H1 : p.H2); float mn = a.Length(); a /= MathF.Max(1e-4f, mn); var u = V3(Rn() * .5f, 1, Rn() * .5f).Normalized(); if (a.Dot(u) < 0) a = -a; var c = a.Cross(u); var q = new Quaternion(c.X, c.Y, c.Z, 1 + a.Dot(u)).Normalized(); float yw = _m.Rnd.F() * 3.14f; b.Q = new Quaternion(0, MathF.Sin(yw), 0, MathF.Cos(yw)) * q; b.Sl = Hp._s.Ground.Y(b.X.X, b.X.Z) + mn * .8f; b.X.Y = b.Sl + Heap(b.X.X, b.X.Z);
         }
         public void Put(Body b) => Set(b.P, b.X, b.Q);
         public void Gone(Body b) { Pile(b.X, b.P.Vol * 1.5f, b.P.M.Cc.LengthSquared() > 0 && !b.P.Roof ? b.P.M.Cc : b.P.Col, b.P.Vol); Hide(b.P); }
