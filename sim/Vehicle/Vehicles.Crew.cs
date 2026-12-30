@@ -84,6 +84,11 @@ public sealed partial class Vehicles
         }
         if (n > 0) B.Say(new Ev { T = EvT.Bail, P = v.Pos, A = v.U.Id, B = n, Fac = v.U.Fac });
     }
+    // 飞机上下来的人：迫降的、跳伞落地的。x z 是站的地方，过 delay 秒开始往自家那边跑
+    public void Eject(Unit u, int man, float x, float z, float dir, bool hurt, float delay)
+    {
+        var F = B.Fac[u.Fac]; var r = B.Rng(u.O + man, Use.Crew, 21); float dx = F.HomeX - x, dz = F.HomeZ - z, l = MathF.Max(1, M0.Hyp(dx, dz)), q = MathF.Min(l, 70 + r.F() * 70), y = B.L.Y(x, z); var way = B.Nav.Path(NavC.Foot, x, z, Math.Clamp(x + dx / l * q, -575, 575), Math.Clamp(z + dz / l * q, -575, 575)); Bail.Add(new Bailer { X = x, Z = z, Px = x, Pz = z, Y = y, Py = y, Dir = dir, Pdir = dir, T = B.T + delay, H = .6f, Rn = r.F(), Ox = r.F() - .5f, Oz = r.F() - .5f, Un = u.Id, Man = man, Fac = u.Fac, Hurt = hurt, P = way });
+    }
     void Runners()
     {
         float t = B.T; for (int q = 0; q < Bail.Count; q++)

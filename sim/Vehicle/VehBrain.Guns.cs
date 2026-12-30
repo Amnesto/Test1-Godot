@@ -28,11 +28,11 @@ public sealed partial class VehBrain
     // ---------- 每刻 ----------
     public override void Act()
     {
-        var r = R; if (r.Dead || r.Wp.Length == 0) return; float t = B.T; bool stun = r.Stun > 0, any = false; if (stun) r.Stun -= C.DT; bool cmd = r.Man(T.Cm, t) > 0; Unit tg = null; float td = 0;
+        var r = R; if (r.Dead || r.Wp.Length == 0) return; float t = B.T; bool stun = r.Stun > 0, any = false; if (stun) r.Stun -= C.DT; bool cmd = r.Man(T.Cm, t) > 0, sky = Sky(); Unit tg = null; float td = 0;
         for (int i = 0; i < r.Wp.Length; i++)
         {
             var p = r.Wp[i]; p.Tm -= C.DT; float op = p.Ko || r.OutT >= 0 ? 0 : r.Man(T.SeatOf[i], t) * (1 - .45f * MathF.Min(1, U.Sup * .01f)); if (op <= 0) { p.Tgt = -1; p.Left = 0; continue; } if (stun || i >= T.Fits.Length) continue;
-            var f = T.Fits[i]; if (f.Msl != null) { if (!T.AaMsl) Missile(i, op); if (p.Tgt >= 0) any = true; continue; } if (f.Main == null) continue; if (p.Left > 0) Salvo(i, p, op); if (V.W[i].Tur != 0 && t - _mslT < .25f) continue;
+            var f = T.Fits[i]; if (f.Msl != null) { if (!T.AaMsl) Missile(i, op); if (p.Tgt >= 0) any = true; continue; } if (f.Main == null) continue; if (p.Left > 0) Salvo(i, p, op); if (sky && (i == AaGun || V.W[i].Tur != 0)) { p.Tgt = -1; continue; } if (p.Tgt < 0) Roof(i, op); if (V.W[i].Tur != 0 && t - _mslT < .25f) continue;
             if (V.W[i].Tie && i > 0) Coax(i, p, f, op); else One(i, p, f, op, cmd); if (p.Tgt >= 0) { any = true; if (tg == null || V.W[i].K == 'g') { tg = B.Units[p.Tgt]; td = M0.Hyp(tg.X - r.X, tg.Z - r.Z); } }
         }
         U.Tgt = tg; U.TgtD = td; U.CanFire = any; if (tg != null) U.Engaged = t;
