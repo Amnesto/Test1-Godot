@@ -31,7 +31,7 @@ godot --path .
 
 ## Windows 离线导出
 
-本机验证使用 Windows x64、PowerShell 7、Godot 4.8 .NET 便携版和 .NET 10 SDK。先准备好官方 Windows 发布模板和项目所需的 NuGet 缓存。导出脚本在独立工程副本中构建，不会改动共享资源。请选择尚未存在的输出目录。
+本机验证使用 Windows x64、系统自带的 PowerShell 5.1、Godot 4.8 .NET 便携版和 .NET 10 SDK。先准备好官方 Windows 发布模板和项目所需的 NuGet 缓存。导出脚本在独立工程副本中构建，不会改动共享资源。请选择尚未存在的输出目录。
 
 ```powershell
 & ./tools/export-windows.ps1 -Editor $GODOT -OfflineSdk $env:DOTNET_ROOT -Destination 'D:\Games\Warfront'

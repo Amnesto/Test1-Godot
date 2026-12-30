@@ -1,5 +1,4 @@
-#Requires -Version 7.0
-# 从隔离的工程副本导出，原目录和共享资源只读。示例见 README。
+﻿# 从隔离的工程副本导出，原目录和共享资源只读。示例见 README。系统自带的 PowerShell 5.1 和 7 都能用。
 param(
     [Parameter(Mandatory)][string]$Editor,
     [Parameter(Mandatory)][string]$Destination,
@@ -63,18 +62,20 @@ $managed = (Get-ChildItem -LiteralPath $out -Recurse -File -Filter Game.dll | Se
 if (!$managed) { throw 'Game.dll missing' }
 if ($OfflineSdk) {
     # 合并当前 SDK 的本地运行时清单，发布包无需另装共享框架。
-    $cfg = Get-Content -Raw -LiteralPath "$managed/Game.runtimeconfig.json" | ConvertFrom-Json -AsHashtable
-    $cfg.runtimeOptions.Remove("framework")
-    $cfg.runtimeOptions.Remove("rollForward")
-    $cfg.runtimeOptions.includedFrameworks = @(@{ name = 'Microsoft.NETCore.App'; version = $version })
+    # 用 PSCustomObject 增删属性，5.1 的 ConvertFrom-Json 给不出字典。
+    $cfg = Get-Content -Raw -Encoding UTF8 -LiteralPath "$managed/Game.runtimeconfig.json" | ConvertFrom-Json
+    $cfg.runtimeOptions.PSObject.Properties.Remove("framework")
+    $cfg.runtimeOptions.PSObject.Properties.Remove("rollForward")
+    $cfg.runtimeOptions | Add-Member -Force -NotePropertyName includedFrameworks -NotePropertyValue @([pscustomobject]@{ name = 'Microsoft.NETCore.App'; version = $version })
     [IO.File]::WriteAllText("$managed/Game.runtimeconfig.json", ($cfg | ConvertTo-Json -Depth 16))
-    $deps = Get-Content -Raw -LiteralPath "$managed/Game.deps.json" | ConvertFrom-Json -AsHashtable
-    $runtime = Get-Content -Raw -LiteralPath "$shared/Microsoft.NETCore.App.deps.json" | ConvertFrom-Json -AsHashtable
+    $deps = Get-Content -Raw -Encoding UTF8 -LiteralPath "$managed/Game.deps.json" | ConvertFrom-Json
+    $runtime = Get-Content -Raw -Encoding UTF8 -LiteralPath "$shared/Microsoft.NETCore.App.deps.json" | ConvertFrom-Json
     $id = $deps.runtimeTarget.name
     if ($id -ne $runtime.runtimeTarget.name) { throw "Runtime mismatch: $id" }
-    foreach ($key in $runtime.targets[$id].Keys) {
-        $deps.targets[$id][$key] = $runtime.targets[$id][$key]
-        $deps.libraries[$key] = $runtime.libraries[$key]
+    foreach ($entry in $runtime.targets.$id.PSObject.Properties) {
+        $key = $entry.Name
+        $deps.targets.$id | Add-Member -Force -NotePropertyName $key -NotePropertyValue $entry.Value
+        $deps.libraries | Add-Member -Force -NotePropertyName $key -NotePropertyValue $runtime.libraries.$key
     }
     [IO.File]::WriteAllText("$managed/Game.deps.json", ($deps | ConvertTo-Json -Depth 20))
     foreach ($f in Get-ChildItem -LiteralPath $shared -File -Filter '*.dll') { Copy-Item -LiteralPath $f.FullName -Destination $managed }
@@ -87,6 +88,6 @@ foreach ($name in 'anim','db','land','proc','tex','units','fine') {
 }
 [IO.Directory]::CreateDirectory("$out/phys") | Out-Null
 Get-ChildItem -LiteralPath "$src/phys" -File -Filter '*.json' | Copy-Item -Destination "$out/phys"
-Copy-Item -LiteralPath "$PSScriptRoot/运行说明.txt" -Destination $out
+Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter '*.txt' | Copy-Item -Destination $out
 if (!(Test-Path "$out/data/db/game.json") -or !(Test-Path "$out/phys/kinds.json")) { throw 'Missing battle data' }
 Write-Output "$out/Warfront.exe"
