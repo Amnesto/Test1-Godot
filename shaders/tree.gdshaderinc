@@ -43,7 +43,7 @@ void fragment() {
 	vec3 b = texture(bark, UV).rgb, b2 = texture(bark, UV * vec2(2., .37) + .31).rgb; float l = dot(b, vec3(.3, .55, .15)), l2 = dot(b2, vec3(.3, .55, .15)); vec3 al = b * .55 * (.6 + 3.2 * l2); al = mix(al, bkc.rgb * (.42 + 4. * l), bkc.a); if (COLOR.a > .5) al = vec3(.36, .27, .155) * (.55 + 1.3 * l); // 断口的白茬
 	if (ring.x > 0.) { float q = fract(UV.y * ring.x); al *= 1. - ring.y * (1. - smoothstep(0., .12, q) + .5 * smoothstep(.9, 1., q)); }
 	vec3 N = normalize(NORMAL); float d = length(VERTEX), k = 1. - smoothstep(12., 45., d);
-	if (k > 0.) { vec3 a_ = dFdx(VERTEX), b_ = dFdy(VERTEX), r = cross(b_, N), q = cross(N, a_); float e = dot(a_, r), h = l * .030 * k; vec3 g = sign(e) * (dFdx(h) * r + dFdy(h) * q); N = normalize(mix(N, normalize(abs(e) * N - g), .85)); }
+	if (k > 0.) { vec3 a_ = dFdx(VERTEX), b_ = dFdy(VERTEX), r = cross(b_, N), q = cross(N, a_); float e = dot(a_, r), h = l * .030 * k; vec3 g = sign(e) * (dFdx(h) * r + dFdy(h) * q); vec3 v = abs(e) * N - g; if (dot(v, v) > 1e-18) N = normalize(mix(N, normalize(v), .85)); } // 边缘像素的导数会是零，不查就出坏点
 	vec3 wn = mat3(INV_VIEW_MATRIX) * N; float sn = max(snow, g_snow * .8); al = mix(al, vec3(.70, .74, .80), sn * smoothstep(.35, .75, wn.y + l * 2.)); al *= mix(1., .16, max(vI.z, 0.)); al *= 1. - .3 * g_wet;
 	FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = N; ROUGHNESS = .92; SPECULAR = .2; AO = COLOR.r; IRRADIANCE = vec4(g_amb(wn), 1.);
 }

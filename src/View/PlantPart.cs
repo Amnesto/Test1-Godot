@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Era.Io;
@@ -29,6 +30,11 @@ public sealed partial class PlantPart : IPart
                 case EvT.Ignite when e.A < 0: _trees.Hurt(e.P.X, e.P.Z, 5 + e.F * 2, 1, true); _wear.Ignite(e.P.X, e.P.Z, 3 + e.F * 2, e.Time); break;
             }
         _trees.Frame(s); _wear.Frame(s); _grass.Frame(s); _rocks.Frame(s);
+    }
+    // 读档、预演完接着看：开场以前就倒了的树、炸出来的坑，在 Load 之后补上。t 是倒下的时刻
+    public void Restore(Stage s, IEnumerable<(int trunk, float t, float dx, float dz)> felled, IEnumerable<(float x, float z, float r)> craters)
+    {
+        foreach (var (k, t, dx, dz) in felled) _trees.Topple(s, k, dx, dz, t); foreach (var (x, z, r) in craters) { _trees.Hurt(x, z, 4 + r * 3, .7f, false); _wear.Crater(x, z, r); }
     }
     public string Stat() => _trees.Stat() + "  " + _grass.Stat() + "  " + _rocks.Stat(); public int ForceLod { set => _trees.Force = value; }
     public void Unload(Stage s) { _trees?.Free(); _grass?.Free(); _wear?.Free(); _soil?.Free(); _rocks?.Free(); _rocks = null; _trees = null; _grass = null; _wear = null; _soil = null; _bark = null; }

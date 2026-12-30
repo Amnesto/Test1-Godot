@@ -13,14 +13,14 @@ public sealed class PlantTest : IDev
     Main _m; Stage _s; double _t; PlantPart _p; Rid _gm, _gi; ShaderMaterial _gs; Queue<Ev> _late; int _n; bool _fell, _fire; Vector3 _c0, _look;
 
     // tour=文件：一行一个场面（参数写法同命令行，out=图片 wait=帧数 sec=战场秒数），一次开机拍完；每换一行就关掉重开，顺便查东西有没有放干净
-    string[] _tour; Dictionary<string, string> _base; int _k, _f; double _gpu, _cpu; readonly List<Node> _own = [];
+    string[] _tour; Dictionary<string, string> _base; int _k, _f, _fn; double _gpu, _cpu, _bad, _sum; readonly List<Node> _own = [];
     public void Start(Main m) { _m = m; if (!m.Args.TryGetValue("tour", out var f)) { One(m); return; } _tour = Array.FindAll(System.IO.File.ReadAllLines(f), l => l.Trim().Length > 0); _base = new(m.Args); }
-    bool Tour()
+    bool Tour(double dt)
     {
         if (_tour == null) return true; if (_k >= _tour.Length) return false; var a = _m.Args; ulong mem() => RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) / 1000000;
-        if (_f++ == 0) { a.Clear(); foreach (var (k, v) in _base) a[k] = v; foreach (var x in _tour[_k].Trim().Split(' ')) { int i = x.IndexOf('='); if (i > 0) a[x[..i]] = x[(i + 1)..]; else a[x] = "1"; } _t = 0; _n = 0; _fell = _fire = false; _gpu = _cpu = 0; if (a.TryGetValue("cam", out var c)) _m.Cam.LookAtFromPosition(Main.Vec(c), Main.Vec(_m.Arg("look", "0,1,0"))); GD.Print($"[{_k}] {_tour[_k]}"); One(_m); return true; }
-        int n = (int)_m.Num("wait", 45); var vp = _m.GetViewport().GetViewportRid(); if (_f > n - 30) { _gpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp) / 30; _cpu += RenderingServer.ViewportGetMeasuredRenderTimeCpu(vp) / 30; } if (_f < n) return true; if (_t < _m.Num("sec", 0)) { _f = n - 31; _gpu = _cpu = 0; return true; }
-        if (a.TryGetValue("out", out var o)) _m.GetViewport().GetTexture().GetImage().SavePng(o); GD.Print($"[{_k}] {_p.Stat()}  显卡 {_gpu:F2} 引擎 {_cpu:F2} ms"); ulong m0 = mem(); _m.Stage.Close(); _m.Stage = null; if (_gi.IsValid) { RenderingServer.FreeRid(_gi); RenderingServer.FreeRid(_gm); _gi = _gm = default; } foreach (var q in _own) q.Free(); _own.Clear(); _p = null; _f = 0; _k++; GD.Print($"[{_k - 1}] 显存 {m0} MB，关掉以后 {mem()} MB"); if (_k == _tour.Length) _m.GetTree().Quit(); return false;
+        if (_f++ == 0) { a.Clear(); foreach (var (k, v) in _base) a[k] = v; foreach (var x in _tour[_k].Trim().Split(' ')) { int i = x.IndexOf('='); if (i > 0) a[x[..i]] = x[(i + 1)..]; else a[x] = "1"; } _t = 0; _n = 0; _fell = _fire = false; _gpu = _cpu = _bad = _sum = 0; _fn = 0; if (a.TryGetValue("cam", out var c)) _m.Cam.LookAtFromPosition(Main.Vec(c), Main.Vec(_m.Arg("look", "0,1,0"))); GD.Print($"[{_k}] {_tour[_k]}"); One(_m); return true; }
+        int n = (int)_m.Num("wait", 45); var vp = _m.GetViewport().GetViewportRid(); if (_f > 30) { _bad = Math.Max(_bad, dt * 1000); _sum += dt * 1000; _fn++; } if (_f > n - 30) { _gpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp) / 30; _cpu += RenderingServer.ViewportGetMeasuredRenderTimeCpu(vp) / 30; } if (_f < n) return true; if (_t < _m.Num("sec", 0)) { _f = n - 31; _gpu = _cpu = 0; return true; }
+        if (a.TryGetValue("out", out var o)) _m.GetViewport().GetTexture().GetImage().SavePng(o); GD.Print($"[{_k}] {_p?.Stat()}  显卡 {_gpu:F2} 引擎 {_cpu:F2} ms  每帧 {_sum / Math.Max(1, _fn):F2} 最慢 {_bad:F1} ms"); ulong m0 = mem(); _m.Stage.Close(); _m.Stage = null; if (_gi.IsValid) { RenderingServer.FreeRid(_gi); RenderingServer.FreeRid(_gm); _gi = _gm = default; } foreach (var q in _own) q.Free(); _own.Clear(); _p = null; _f = 0; _k++; GD.Print($"[{_k - 1}] 显存 {m0} MB，关掉以后 {mem()} MB"); if (_k == _tour.Length) _m.GetTree().Quit(); return false;
     }
 
     void One(Main m)
@@ -66,7 +66,7 @@ void light() { float s = ATTENUATION; if (LIGHT_IS_DIRECTIONAL) s *= g_cloud(w.x
 
     public void Frame(double dt)
     {
-        if (!Tour()) return; _t += Math.Min(dt, .1); _n++; var s = _s; s.A.T = s.B.T = (float)_t; float t = (float)_t;
+        if (!Tour(dt)) return; _t += Math.Min(dt, .1); _n++; var s = _s; s.A.T = s.B.T = (float)_t; float t = (float)_t;
         if (_m.Args.ContainsKey("spin")) _m.Cam.Position = _c0 + new Vector3(_look.X, 0, _look.Z).Normalized() * (float)_t * _m.Num("spin", 60);
         if (_m.Args.ContainsKey("walk")) { var c = Main.Vec(_m.Arg("at", _m.Arg("look", "0,0,0"))); int n = Math.Min(400, s.A.X.Length); for (int i = 0; i < n; i++) { float x = c.X + (i % 20 - 10) * 1.1f, z = c.Z + 14 - (i / 20) * 1.4f - t * 1.6f; s.A.X[i] = s.B.X[i] = x; s.A.Z[i] = s.B.Z[i] = z; s.A.Alive[i] = s.B.Alive[i] = 1; } }
         if (_m.Args.ContainsKey("fell") && !_fell && _n == 12) { _fell = true; var c = Main.Vec(_m.Arg("at", _m.Arg("look", "0,0,0"))); var T = s.Land.Trunk; var q = new List<(float d, int i)>(); for (int i = 0; i < T.Length / 3; i++) q.Add(((T[i * 3] - c.X) * (T[i * 3] - c.X) + (T[i * 3 + 1] - c.Z) * (T[i * 3 + 1] - c.Z), i)); q.Sort(); int k = 0; foreach (var (d, i) in q) { if (k == 12) break; k++; _late.Enqueue(new Ev { T = EvT.TreeFall, Time = t + k * .15f, A = i, P = new(T[i * 3], 0, T[i * 3 + 1]), V = new(T[i * 3] - c.X, 0, T[i * 3 + 1] - c.Z) }); } if (k > 0) { c = new(T[q[0].i * 3], 0, T[q[0].i * 3 + 1]); GD.Print($"最近的树在 {c.X:F0},{c.Z:F0}"); if (_m.Args.ContainsKey("near")) { var p = Main.Vec(_m.Arg("near", "0,5,25")); _m.Cam.LookAtFromPosition(new Vector3(c.X + p.X, s.Land.Bare(c.X + p.X, c.Z + p.Z) + p.Y, c.Z + p.Z), new Vector3(c.X, s.Land.Bare(c.X, c.Z) + 2, c.Z)); } } _late.Enqueue(new Ev { T = EvT.Crater, Time = t + 3, P = new(c.X, s.Land.Bare(c.X, c.Z), c.Z), F = 3.5f, G = 1.2f }); GD.Print("倒树 " + k); }

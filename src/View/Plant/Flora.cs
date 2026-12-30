@@ -55,6 +55,7 @@ sealed class Species
 
     static readonly Dictionary<string, Task<(ImageTexture, ImageTexture)>> _tw = [];
     static (ImageTexture, ImageTexture) Twig(string n) { Task<(ImageTexture, ImageTexture)> t; lock (_tw) if (!_tw.TryGetValue(n, out t)) _tw[n] = t = Task.Run(() => Make(n)); return t.Result; }
+    public static void Clear() { lock (_tw) _tw.Clear(); } // 收场时放掉叶子贴图，免得一仗一仗越攒越多
     static Image Webp(string f) { var im = new Image(); if (im.LoadWebpFromBuffer(File.ReadAllBytes(Assets.D(f))) != Error.Ok) throw new Exception("贴图读不出来 " + f); return im; }
     // 颜色和透明度合成一张；缩小各级把透明度放大到覆盖面积不变，远处的树冠才不会变稀
     static (ImageTexture, ImageTexture) Make(string n)
