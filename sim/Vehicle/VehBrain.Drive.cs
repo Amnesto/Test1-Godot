@@ -52,11 +52,11 @@ public sealed partial class VehBrain
     // 让开别的车和残骸
     static float Dodge(float h, float x, float z, float vx, float vz, float r) { float dx = vx - x, dz = vz - z, d = dx * dx + dz * dz; if (d > (r + 3) * (r + 3) || d < .01f) return h; d = MathF.Sqrt(d); float b = M0.Wrap(MathF.Atan2(dx, dz) - h); return MathF.Abs(b) > 1.1f ? h : h + (b > 0 ? -1 : 1) * (1.15f - MathF.Abs(b)) * MathF.Min(1, (r + 3 - d) / 4); }
 
-    // 车头前面有没有人：自己人多就慢下来等他们让开；敌人挤成一堆，轻车推不动
+    // 车头前面有没有人：自己人多就慢下来等他们让开；敌人挤成一堆，轻车推得慢
     void Look(float x, float z)
     {
         float dir = R.Sp < 0 || R.Rev || _back ? -1 : 1, s = R.Az.X * dir, c = R.Az.Z * dir, fx = x + s * (R.Hl + 2.2f), fz = z + c * (R.Hl + 2.2f), hw = R.Hw + .4f; int own = 0, foe = 0; foreach (int i in B.Grid.Around(fx, fz, R.Hw + 1.5f)) { float dx = B.M.X[i] - x, dz = B.M.Z[i] - z, w = dx * s + dz * c, u = dx * c - dz * s; if (MathF.Abs(u) > hw || w < R.Hl - .3f || w > R.Hl + 4.5f || B.M.In[i] >= 0) continue; if (B.Foe(U.Fac, B.Units[B.M.Un[i]].Fac)) foe++; else own++; }
-        _buddy = own > 0; _crowd = (own == 0 ? 1 : own < 3 ? .45f : .25f) / (1 + foe * 480 / R.Mass);
+        _buddy = own > 0; _crowd = (own == 0 ? 1 : own < 3 ? .45f : .25f) / (1 + foe * 200 / R.Mass);                 // 一个人顶着能使 390 牛（体重一半），发动机每公斤车重富余两牛上下
     }
 
     // 走一步：先看路网那一格过不过得去，再看车头前头有没有撞不动的东西
