@@ -75,7 +75,15 @@ public static class SightTest
         {
             var L = new LandState(LandData.Load(Skirmish.Map(f).Path)); _ = new Nav(L); var cv = new Cover(L); foreach (var h in L.D.Houses.Where(h => Rooms.Livable(L, h.I) && MathF.Max(MathF.Abs(h.X), MathF.Abs(h.Z)) < 450).Take(14))
             {
-                var (s0, s1) = cv.Berths(h.I); int w = -1, p = -1; for (int i = s0; i < s1; i++) { ref var s = ref cv.S[i]; if (s.K == CovK.Win && w < 0 && s.Up == 0 && L.LosY(s.X, s.Z, h.By + 1.6f, s.X + s.Nx * 45, s.Z + s.Nz * 45, L.Y(s.X + s.Nx * 45, s.Z + s.Nz * 45) + 1.5f) && L.InBox(s.X + s.Nx * 45, s.Z + s.Nz * 45, 4) < 0) w = i; if (s.Side == -2) p = i; } if (w < 0) continue; var S = cv.S[w]; float X = S.X + S.Nx * 45, Z = S.Z + S.Nz * 45; var b = Make(f, null, (0, Rifle, 2, X, Z, 0), (1, Rifle, 1, S.X, S.Z, 0)); var M = b.M; int m = b.Units[1].O; void At(int slot) { ref var q = ref b.Cover.S[slot]; M.X[m] = q.X; M.Z[m] = q.Z; M.In[m] = (short)h.I; M.Rm[m] = q.Room; M.Fl[m] = b.Cover.Floor(slot); b.Cover.Take(slot, m); b.Units[1].X = q.X; b.Units[1].Z = q.Z; b.T += 60; Tick(b, 3); }
+                var (s0, s1) = cv.Berths(h.I); int w = -1, p = -1; for (int i = s0; i < s1; i++) { ref var s = ref cv.S[i]; if (s.K == CovK.Win && w < 0 && s.Up == 0 && L.LosY(s.X, s.Z, h.By + 1.6f, s.X + s.Nx * 45, s.Z + s.Nz * 45, L.Y(s.X + s.Nx * 45, s.Z + s.Nz * 45) + 1.5f) && L.InBox(s.X + s.Nx * 45, s.Z + s.Nz * 45, 4) < 0) w = i; if (s.Side == -2) p = i; } if (w < 0) continue; var S = cv.S[w]; float X = S.X + S.Nx * 45, Z = S.Z + S.Nz * 45; var b = Make(f, null, (0, Rifle, 2, X, Z, 0), (1, Rifle, 1, S.X, S.Z, 0)); var M = b.M; int m = b.Units[1].O;
+                // 部署时步枪班会自己找掩体。让两人站回窗前 45 米，左右各半米，免得躲进旁边的屋子。
+                var outside = b.Units[0]; outside.X = X; outside.Z = Z; Pose1(b, outside, Pose.Stand);
+                for (int i = outside.O; i < outside.O + outside.N0; i++)
+                {
+                    b.Cover.Release(i); M.In[i] = M.Rm[i] = -1; M.Fl[i] = 0; float a = i - outside.O - .5f;
+                    M.X[i] = X + S.Nz * a; M.Z[i] = Z - S.Nx * a; M.Y[i] = b.L.Y(M.X[i], M.Z[i]);
+                }
+                void At(int slot) { ref var q = ref b.Cover.S[slot]; M.X[m] = q.X; M.Z[m] = q.Z; M.In[m] = (short)h.I; M.Rm[m] = q.Room; M.Fl[m] = b.Cover.Floor(slot); b.Cover.Take(slot, m); b.Units[1].X = q.X; b.Units[1].Z = q.Z; b.T += 60; Tick(b, 3); }
                 all++; At(w); if (b.Units[0].Near.Any(c => c.L)) win++; if (b.Units[1].Near.Any(c => c.L)) back++; if (p >= 0) { var n = L.Now(h.I); At(p); if (b.Units[0].Near.Any(c => c.L)) room++; }
             }
         }
@@ -97,7 +105,11 @@ public static class SightTest
     {
         var l = Lane("m014", 500); string hel = Db.Kinds.First(k => k.Cls == Cls.Air && k.Ac != null && Db.Air[k.Ac].Hel).Id, jet = Db.Kinds.First(k => k.Cls == Cls.Air && k.Ac != null && !Db.Air[k.Ac].Hel).Id; foreach (var (k, night, wood) in new[] { (hel, false, false), (hel, true, false), (jet, false, false), (hel, false, true) })
         {
-            var b = Make("m014", s => { s.Night = night; s.Sky = Sky.Dull; }, (0, k, 1, l.x, l.z, 0), (1, Rifle, 10, l.x + l.dx * 500, l.z + l.dz * 500, 0)); b.Sight.AutoFlares = false; var u = b.Units[0]; if (u.Air == null) { u.Air = new AirRec { Key = u.K.Ac }; u.Air.Planes.Add(new AirRec.Plane()); } foreach (var p in u.Air.Planes) { p.X = l.x; p.Z = l.z; p.Y = b.L.Y(l.x, l.z) + 80; } if (wood) Pose1(b, b.Units[1], Pose.Prone); else Pose1(b, b.Units[1], Pose.Stand, 2); b.T += 60; Tick(b, 4); bool dn = u.Near.Any(c => c.L), up = (u.SeenBy & 2) != 0; Console.WriteLine($"  {Db.Kind[k].Label} {(night ? "夜" : "日")} 80 米高、500 米外{(wood ? "趴着" : "跑着")}的班：飞机看见 {dn}，班看见飞机 {up}"); if (!night) Check(up && dn != wood, $"{k} 看不见"); else Check(!up, "夜里 500 米外看见了没亮灯的飞机"); Check(b.Units[1].Near.Count == 0, "飞机进了步兵的名单");
+            var b = Make("m014", s => { s.Night = night; s.Sky = Sky.Dull; }, (0, k, 1, l.x, l.z, 0), (1, Rifle, 10, l.x + l.dx * 500, l.z + l.dz * 500, 0)); b.Sight.AutoFlares = false; var u = b.Units[0]; if (u.Air == null) { u.Air = new AirRec { Key = u.K.Ac }; u.Air.Planes.Add(new AirRec.Plane()); }
+            // 固定翼开战时在场外待命，直升机停在地上。这里只走视野，直接把飞机放到空中。
+            u.X = l.x; u.Z = l.z; foreach (var p in u.Air.Planes) { p.Gone = p.Gear = false; p.X = u.X; p.Z = u.Z; p.Y = b.L.Y(u.X, u.Z) + 80; }
+            Place(b, b.Units[1], l.x + l.dx * 500, l.z + l.dz * 500);
+            if (wood) Pose1(b, b.Units[1], Pose.Prone); else Pose1(b, b.Units[1], Pose.Stand, 2); b.T += 60; Tick(b, 4); bool dn = u.Near.Any(c => c.L), up = (u.SeenBy & 2) != 0; Console.WriteLine($"  {Db.Kind[k].Label} {(night ? "夜" : "日")} 80 米高、500 米外{(wood ? "趴着" : "跑着")}的班：飞机看见 {dn}，班看见飞机 {up}"); if (!night) Check(up && dn != wood, $"{k} 看不见"); else Check(!up, "夜里 500 米外看见了没亮灯的飞机"); Check(b.Units[1].Near.Count == 0, "飞机进了步兵的名单");
         }
     }
     // 占房子：盟友一起住不换主人，敌人进来就是争夺，人走光 3 秒以后才算没人；倒一块墙板（盒子没动）也要多一个口子
