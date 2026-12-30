@@ -17,10 +17,15 @@ float ground(vec2 p) { return textureLod(hgt, ((p + half_m) / (2.0 * half_m) * (
 
 void vertex() {
 	vec3 a = MODEL_MATRIX[0].xyz, b = MODEL_MATRIX[2].xyz, o = MODEL_MATRIX[3].xyz;
-	q = VERTEX.xz * 2.0;
+	q = VERTEX.xz * 2.0; kind = floor(INSTANCE_CUSTOM.x + 0.5); par = INSTANCE_CUSTOM;
+	if (kind == 0.0 || kind == 4.0) {                                                                                               // 线条至少一个多像素粗：远处、贴着地皮看也断不了
+		vec3 e = CAMERA_POSITION_WORLD - vec3(o.x, ground(o.xz), o.z); float L = length(e), se = clamp(abs(e.y) / L, 0.12, 1.0);
+		float px = 0.0018 * L / abs(PROJECTION_MATRIX[1][1]); vec2 h = e.xz / max(length(e.xz), 0.001);                               // 半边 0.9 个 1080 线像素合多少米
+		float la = max(length(a.xz), 1e-4), lb = max(length(b.xz), 1e-4); vec2 ua = a.xz / la, ub = b.xz / lb;
+		a.xz = ua * max(la, px / mix(1.0, se, abs(dot(ua, h)))); b.xz = ub * max(lb, px / mix(1.0, se, abs(dot(ub, h))));
+	}
 	vec2 p = o.xz + a.xz * q.x + b.xz * q.y;
 	float y = ground(p);
-	kind = floor(INSTANCE_CUSTOM.x + 0.5); par = INSTANCE_CUSTOM;
 	if (par.w > 0.5) y = ground(o.xz);
 	vec4 v = VIEW_MATRIX * vec4(p.x, y + 0.12 + o.y, p.y, 1.0);
 	vz = -v.z; col = COLOR;

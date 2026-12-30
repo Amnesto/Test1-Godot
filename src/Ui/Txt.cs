@@ -58,7 +58,7 @@ public static class Txt
     }
     // 全队第一个活人所在的房子，−1 不在屋里
     public static int InHouse(Stage s, int id) { ref var q = ref s.B.U[id]; if (q.N < 1) return -1; for (int i = q.O; i < q.O + q.N0; i++) if (s.B.Alive[i] != 0) return s.B.In[i]; return -1; }
-    public static string Count(Stage s, int id) { ref var q = ref s.B.U[id]; if (s.Units[id].K.Cls == Cls.Air && q.AirN > 0) { int n = 0; for (int i = q.AirO; i < q.AirO + q.AirN; i++) if (!s.B.Planes[i].Dead && !s.B.Planes[i].Gone) n++; return n + " 架"; } return Digits(q.N); }
+    public static string Count(Stage s, int id) { ref var q = ref s.B.U[id]; if (s.Units[id].K.Cls == Cls.Air) { int n = q.AirN > 0 ? 0 : s.Units[id].K.Men; for (int i = q.AirO; i < q.AirO + q.AirN; i++) if (!s.B.Planes[i].Dead) n++; return n + " 架"; } return Digits(q.N); }
     static readonly string[] _dg = Enumerable.Range(0, 400).Select(i => i.ToString()).ToArray(); public static string Digits(int n) => n >= 0 && n < _dg.Length ? _dg[n] : n.ToString();
     public static Color StatCol(char k, Color d) => k switch { 'x' => Look.StX, 'w' => Look.StW, 'z' => Look.Dim, _ => d };
 

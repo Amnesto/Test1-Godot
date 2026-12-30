@@ -28,7 +28,7 @@ public partial class Shell : CanvasLayer
 
     // ---- 换画面 ----
     void Swap(Control c, St s) { foreach (var p in _pops) p.c.QueueFree(); _pops.Clear(); Screen?.QueueFree(); State = s; Screen = c; c.Theme = Look.Theme; Root.AddChild(c.Full()); Root.MoveChild(c, 2); }
-    public void Rebuild() { _say.Visible = false; switch (State) { case St.Menu: Menu(); break; case St.Skirmish: Skirm(); break; case St.Brawl: Brawl(); break; case St.Loading: LoadingScreen(); break; case St.Result: Play.Rebuild(); Result(_rep); break; case St.Battle: Play.Rebuild(); break; } }
+    public void Rebuild() { Rig.Size = GetViewport().GetVisibleRect().Size; _say.Visible = false; switch (State) { case St.Menu: Menu(); break; case St.Skirmish: Skirm(); break; case St.Brawl: Brawl(); break; case St.Loading: LoadingScreen(); break; case St.Result: Play.Rebuild(); Result(_rep); break; case St.Battle: Play.Rebuild(); break; } }
     public void Skirm() { Dim(.80f); Swap(new SetupPage(this), St.Skirmish); }
     public void Rebuild2Menu() => Menu();
     public void Brawl() { Dim(.80f); Swap(new BrawlPage(this), St.Brawl); }

@@ -11,7 +11,7 @@ public sealed partial class MarkPart : IPart
 {
     const int G = 621; const float Hm = 620, St = 2 * Hm / (G - 1); const int Max = 6000;
     public Action<MarkPart> Paint; public int N; Inst[] _d = new Inst[512]; float[] _h; Rid _mesh, _mat, _mm, _ins, _tex, _rd; Shader _sh; int _cap; bool _vis; RenderingDevice _dev;
-    public static readonly Color Cream = new(.93f, .90f, .80f), Red = new(.95f, .30f, .20f), Aim = new(1, .62f, .22f), Fire = new(1, .36f, .08f), Sky = new(.45f, .78f, 1), Ride = new(.55f, .92f, .48f), Strip = new(1, .78f, .28f), CovA = new(.50f, .95f, .42f), CovB = new(.96f, .86f, .34f), CovC = new(.98f, .66f, .36f);
+    public static readonly Color Cream = new(.93f, .90f, .80f), Red = new(.95f, .15f, .09f), Aim = new(1, .62f, .22f), Fire = new(1, .36f, .08f), Sky = new(.45f, .78f, 1), Ride = new(.55f, .92f, .48f), Strip = new(1, .78f, .28f), CovA = new(.50f, .95f, .42f), CovB = new(.96f, .86f, .34f), CovC = new(.98f, .66f, .36f);
 
     public void Prepare(Stage s)
     {
