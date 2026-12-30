@@ -7,7 +7,7 @@ namespace Era.View;
 public sealed partial class SkyPost : CompositorEffect
 {
     const int L = 5; bool _ao; int _ns, _w, _h; long _fmt; Rid _near, _lin, _shAo, _shBl, _shMul, _shDn, _shUp, _shFin, _shCp, _pAo, _pBl, _pMul, _pDn, _pUp, _pFin, _pCp, _a, _b, _out, _sAo, _sB0, _sB1, _sMul, _fb, _sFin, _sCp, _zt, _ct; readonly Rid[] _t = new Rid[L], _sDn = new Rid[L], _sUp = new Rid[L]; readonly float[] _p = new float[8];
-    public float Strength = .80f, Exposure = 1.26f, Sharp = .16f, Bloom = .16f; public bool On = true; // Strength 环境遮蔽乘几成
+    public float Strength = .80f, Exposure = 1.26f, Sharp = .16f, Bloom = .16f, Night; public bool On = true; // Strength 环境遮蔽乘几成
 
     // ns 环境遮蔽每个像素取几个点；0 是调色那一步
     public void Init(int ns)
@@ -55,6 +55,6 @@ public sealed partial class SkyPost : CompositorEffect
             _sFin = Rd.Set(_shFin, Rd.Smp(0, _near, c), Rd.Smp(1, _lin, _t[0]), Rd.Img(2, _out)); _sCp = Rd.Set(_shCp, Rd.Img(0, _out), Rd.Img(1, c));
         }
         Array.Clear(_p); for (int i = 0; i < n; i++) { _p[0] = i == 0 ? 1 : 0; Rd.Run(_pDn, _sDn[i], w >> i + 1, h >> i + 1, 8, Rd.B<float>(_p.AsSpan(0, 4))); } for (int i = n - 1; i > 0; i--) Rd.Run(_pUp, _sUp[i], w >> i, h >> i, 8);
-        _p[0] = Sharp; _p[1] = Exposure; _p[2] = Time.GetTicksMsec() % 997; _p[3] = Bloom; Rd.Run(_pFin, _sFin, w, h, 8, Rd.B<float>(_p.AsSpan(0, 4))); Rd.Run(_pCp, _sCp, w, h, 8);
+        _p[0] = Sharp; _p[1] = Exposure; _p[2] = Time.GetTicksMsec() % 997; _p[3] = Bloom; _p[4] = Night; Rd.Run(_pFin, _sFin, w, h, 8, Rd.B<float>(_p)); Rd.Run(_pCp, _sCp, w, h, 8);
     }
 }

@@ -13,11 +13,11 @@ void vertex() {
 	else { vel = vec3(g_wind.x * .9, -8.6 - 1.6 * h2.y, g_wind.z * .9); p += vel * t; }
 	p = cam + mod(p - cam + box * .5, box) - box * .5; vec3 v = p - cam; float d = length(v), px = d * 2. / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y); vec3 l = g_hor.rgb * .75 + g_suncol.rgb * .10;
 	if (snow > .5) {
-		float r = (.0045 + .0075 * h2.z * h2.z) * (1. + far * 1.3), w = max(r, px * .75); vec3 rt = normalize(cross(v, vec3(0., 1., 0.))), up = normalize(cross(rt, v)); p += (rt * q.x + up * q.y) * w; va = .92 * min(1., r * r / (w * w)); vc = l * 1.35;
+		float r = (.0075 + .0125 * h2.z * h2.z) * (1. + far * 1.3), w = max(r, px * .9); vec3 rt = normalize(cross(v, vec3(0., 1., 0.))), up = normalize(cross(rt, v)); p += (rt * q.x + up * q.y) * w; va = .95 * min(1., 1.6 * r * r / (w * w)); vc = l * 1.75;
 	} else {
 		vec3 dir = normalize(vel), side = normalize(cross(v, dir)); float r = .0016 * (1. + far), w = max(r, px * .55), len = .16 + .16 * h2.z; p += side * q.x * w - dir * q.y * len; va = .50 * r / w; vc = l * 1.5 + g_suncol.rgb * .1;
 	}
 	va *= smoothstep(.35, 1.4, d) * (1. - smoothstep(box.x * .36, box.x * .5, max(abs(v.x), abs(v.z)))); vu = q; VERTEX = (VIEW_MATRIX * vec4(p, 1.)).xyz;
 }
 
-void fragment() { ALBEDO = vc; ALPHA = va * (snow > .5 ? smoothstep(1., .35, length(vu)) : (1. - vu.x * vu.x) * (1. - vu.y * vu.y)); }
+void fragment() { ALBEDO = vc; ALPHA = va * (snow > .5 ? smoothstep(1., .35, length(vu)) : max(1. - vu.x * vu.x, 0.) * max(1. - vu.y * vu.y, 0.)); /* 多重采样时像素中心会落在细条外面，不夹住就成了负的 */ }

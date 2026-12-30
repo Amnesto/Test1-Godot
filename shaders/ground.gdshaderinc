@@ -92,10 +92,12 @@ void fragment() {
 	if (det > .5) { vec2 u = (vG + 600.25) / 1200.; T = texture(tb, u); vec2 q = texture(ta, u).ba - 128. / 255.; q *= 2.; q *= step(.012, max(abs(q.x), abs(q.y))); Dn = vec3(q.x, sqrt(max(.02, 1. - dot(q, q))), q.y); N = normalize(vec3(N.xz / N.y + Dn.xz / Dn.y, 1.)).xzy; float k = length(Dn.xz); p += Dn.xz / max(k, .01) * vP.y * step(.62, k); /* 陡壁上纹理别拉长：按高低顺着坡挪 */ }
 #endif
 	vec2 PX = dFdx(p), PY = dFdy(p); vec3 qx = dFdx(vP), qy = dFdy(vP); if (max(dot(PX, PX), dot(PY, PY)) > 5. * max(dot(qx, qx), dot(qy, qy))) { PX = qx.xz; PY = qy.xz; }
+	float nl = log2(max(pow(max(dot(PX, PX), dot(PY, PY)), .35) * pow(max(min(dot(PX, PX), dot(PY, PY)), 1e-9), .15), 1e-4) * float(textureSize(g_noise, 0).x)); // 杂点贴图该用第几级：远处不糊掉会闪、会看出格子
+	#define NO(s) textureLod(g_noise, p / s, max(nl - log2(s), 0.))
 	float inn = smoothstep(698., 672., max(abs(p.x), abs(p.y))); vec4 g0 = vec4(0.), m = vec4(0., 0., 0., .5), L = vec4(0.), W = vec4(0.); vec3 mac = vec3(0.); if (inn < 1.) { mac = texture(fc, (p + 6000.) / 12000.).rgb; mac *= mac; }
 	if (inn > 0.) { g0 = texture(gc, gu); mac = mix(mac, g0.rgb * g0.rgb, inn); m = mix(m, texture(gm, gu), inn); L = texture(gl, gu) * inn; W = texture(tr, gu) * inn; }
 	// 踩踏、弹坑、血、焦痕：贴图三四十厘米一格，用噪声把边打碎
-	float nz = textureLod(g_noise, p / 2.1, 0.).g; W.r = clamp(W.r + (nz - .5) * .30 * smoothstep(.02, .3, W.r), 0., 1.);
+	float nz = NO(2.1).g; W.r = clamp(W.r + (nz - .5) * .30 * smoothstep(.02, .3, W.r), 0., 1.);
 	float wet = g0.a * inn;
 #if GEO < 2
 	if (T.g > .004) { wet = max(wet * (1. - T.g * .6), T.b); m.r *= 1. - smoothstep(.1, .5, T.g); m.g = max(m.g, T.g); m.b *= 1. - T.g; m.a = mix(m.a, .5, T.g); L.rb *= 1. - T.g; L.a *= 1. - T.g; mac = mix(mac, so * (.78 + .5 * textureLod(g_noise, p / 9.7, 0.).g), T.g * .9); }
@@ -123,9 +125,9 @@ void fragment() {
 	// 血：先是湿的一滩，渗进土里成暗褐色。焦痕：黑，中间最重
 	float bl = 0.; if (W.b > .02) { bl = smoothstep(.22, .55, W.b + (nz - .5) * .42 + (textureLod(g_noise, p / .47, 0.).r - .5) * .20); a = mix(a, vec3(.062, .0085, .006) * (.7 + .6 * hg * .5), bl * .86); ro = mix(ro, .38, bl * .8); } float sc = smoothstep(.12, .75, W.a + (nz - .5) * .35 * step(.02, W.a)); a = mix(a, vec3(.020, .018, .016) * (.6 + .5 * hg), sc * .88); ro = mix(ro, .97, sc);
 	// 刚落的雪：压在朝上的面上，踩过、挖过的地方露出来
-	float ice = snw > .01 ? 1. : 0.; if (g_snow > .01) { float k = smoothstep(1.02 - g_snow, 1.30 - g_snow, big * .5 + nz * .3 + textureLod(g_noise, p / 11., 0.).r * .35 + .10) * smoothstep(.55, .85, N.y) * (1. - max(W.r * .85, max(bl, sc))) * (1. - .7 * rut); a = mix(a, vec3(.66, .69, .75) * GAL * (.86 + .2 * hg), k * .93); ro = mix(ro, .62, k); wet *= 1. - k; ice = max(ice, k); }
+	float ice = snw > .01 ? 1. : 0.; if (g_snow > .01) { float k = smoothstep(1.02 - g_snow, 1.30 - g_snow, big * .5 + nz * .3 + textureLod(g_noise, mat2(vec2(.8, .6), vec2(-.6, .8)) * p / 13., max(nl - 3.7, 0.)).r * .35 + .10) * smoothstep(.55, .85, N.y) * (1. - max(W.r * .85, max(bl, sc))) * (1. - .7 * rut); a = mix(a, vec3(.66, .69, .75) * GAL * (.86 + .2 * hg), k * .93); ro = mix(ro, .62, k); wet *= 1. - k; ice = max(ice, k); }
 	// 积水：洼地、车辙、水田。下雨时处处都有
-	float dkk = dk * (1. - cob), pud = 0., pk = max(dkk, g_wet * .55) * FD * step(.02, wet + W.r * .3 + g_wet); if (pk > .01) pud = smoothstep(.60, .74, textureLod(g_noise, p / 23., 0.).r * .6 + textureLod(g_noise, p / 7., 0.).g * .4 + wet * .18 + g_wet * .10 + rut * .10) * pk; if (wet > .6) pud = max(pud, smoothstep(.70, .86, wet + (textureLod(g_noise, p / 11., 0.).g - .5) * .16 - hg * .03)); pud *= smoothstep(.93, .985, N.y / max(length(vec3(nb.x * .5, N.y, nb.y * .5)), .01)) ;
+	float dkk = dk * (1. - cob), pud = 0., pk = max(dkk, g_wet * .45) * FD * step(.02, wet + W.r * .3 + g_wet); if (pk > .01) pud = smoothstep(.60, .74, NO(23.).r * .6 + NO(7.).g * .4 + wet * .18 + g_wet * .06 + rut * .10) * pk; if (wet > .6) pud = max(pud, smoothstep(.70, .86, wet + (NO(11.).g - .5) * .16 - hg * .03)); pud *= smoothstep(.93, .985, N.y / max(length(vec3(nb.x * .5, N.y, nb.y * .5)), .01)) ;
 #if GEO < 2
 	pud *= smoothstep(.93, .985, Dn.y);
 #endif

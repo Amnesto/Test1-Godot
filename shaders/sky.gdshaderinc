@@ -5,7 +5,8 @@ uniform vec4 tod; // 霞光几成、夜里几成、照片转多少圈、太阳�
 
 vec3 photo(vec3 d, float lod) {
 	float el = degrees(asin(clamp(d.y, -1., 1.))), az = atan(d.x, -d.z) / 6.2831853 + tod.z; if (el > 0.) el = el < tod.w ? el * 39. / tod.w : mix(39., 90., (el - tod.w) / (90. - tod.w));
-	vec3 c = textureLod(pano, vec2(az, clamp((90. - el) / 94., .002, .998)), lod).rgb; return c;
+	// 照片压缩时留下一块块的色差，霞光会把它放大：差得很少的细节换成糊的
+	vec2 u = vec2(az, clamp((90. - el) / 94., .002, .998)); vec3 a = textureLod(pano, u, lod).rgb; if (lod > 1.5) return a; vec3 b = (textureLod(pano, u + vec2(.0022, .0012), 3.).rgb + textureLod(pano, u - vec2(.0022, .0012), 3.).rgb + textureLod(pano, u + vec2(-.0012, .0040), 3.).rgb + textureLod(pano, u + vec2(.0012, -.0040), 3.).rgb) * .25, q = a - b; return b + q * smoothstep(.010, .055, max(abs(q.r), max(abs(q.g), abs(q.b))));
 }
 // 霞光、夜空：照片只用来分出哪里是云、哪里亮
 vec3 sky_col(vec3 d, float lod, out float cloud) {
