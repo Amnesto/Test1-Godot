@@ -8,28 +8,29 @@ namespace Era.Sim;
 // 串行，由 Vehicles.Move 按队号调用。压人、压铁丝网、撞墙、推树归 Bodies，这里只管车自己过不过得去
 public sealed partial class VehBrain
 {
-    float _crowd = 1, _free, _still; bool _buddy; int _ver = -1;
+    float _crowd = 1, _free, _still; bool _buddy; float _bend; int _ver = -1; string _by;                                       // _by：被什么挡住了
 
     public void Drive()
     {
         var r = R; var L = B.L; float x = r.X, z = r.Z, a = r.Dir, t = B.T, dv = r.Man(T.Dr, t), tv = 0, d = 0, e = 0; bool wh = V.Whl; if (r.StuckT > 0 && (r.StuckT -= C.DT) <= 0) { r.Halt = null; if (!r.Immobile) Msg("又能动了"); }
         bool can = !r.Immobile && r.StuckT <= 0 && dv > 0 && r.OutT < 0 && r.Unl.Count == 0 && r.HoldT <= t; int wt = L.At(x, z); if (can && (B.Tick + U.Id) % 4 == 0 && (r.Way != null || r.Sp != 0)) Look(x, z);
-        if (can && r.BackT > 0) { r.BackT -= C.DT; tv = -.5f * V.Vr * Ground(x, z, a, wt, -1); if (r.BackT <= 0) Detour(); }
+        // 倒车的时候也打方向，一把一把挪过来
+        if (can && r.BackT > 0) { r.BackT -= C.DT; tv = -.5f * V.Vr * Ground(x, z, a, wt, -1); if (r.Way != null) { var p = r.Way[r.Wi]; float w = V.Turn * (r.Trn > 0 ? .6f : 1); if (wh) w = MathF.Min(w, MathF.Abs(r.Sp) / (V.Len * 1.3f)); e = M0.Wrap(MathF.Atan2(p.X - x, p.Y - z) - a); a = M0.Wrap(a + Math.Clamp(e, -w * C.DT, w * C.DT)); } if (r.BackT <= 0) Detour(); }
         else if (can && r.Way != null)
         {
             bool last = r.Wi >= r.Way.Count - 1; var p = r.Way[r.Wi]; float dx = p.X - x, dz = p.Y - z; d = M0.Hyp(dx, dz);
             if (d < (last ? 1.4f : 4) || last && d < 5 && MathF.Abs(M0.Wrap(MathF.Atan2(dx, dz) - a)) > 1.5f && !r.Rev) { if (++r.Wi >= r.Way.Count) { r.Way = null; Arrive(); } else { p = r.Way[r.Wi]; dx = p.X - x; dz = p.Y - z; d = M0.Hyp(dx, dz); last = r.Wi == r.Way.Count - 1; } }
             if (r.Way != null)
             {
-                float h = MathF.Atan2(dx, dz); foreach (var q in S.All) if (q != this) h = Dodge(h, x, z, q.R.X, q.R.Z, (V.Len + q.V.Len) * (q.R.Dead ? .6f : .62f)); e = M0.Wrap(h - a); bool back = false, want = U.Order.Rev || _back;
+                float h = MathF.Atan2(dx, dz); foreach (var q in S.All) if (q != this) h = Dodge(h, x, z, q.R.X, q.R.Z, (V.Len + q.V.Len) * (q.R.Dead ? .6f : .62f)); if ((B.Tick + U.Id) % 5 == 0) _bend = Feel(x, z, h, d); h += _bend; e = M0.Wrap(h - a); bool back = false, want = U.Order.Rev || _back;
                 if (wh)
                 {
                     // 轮式：目标在最小转弯圈里头或者在身后，就倒着打方向，直到开得过去
-                    float rm = V.Len * .95f, X = MathF.Abs(dx * MathF.Cos(a) - dz * MathF.Sin(a)), Z = dx * MathF.Sin(a) + dz * MathF.Cos(a); bool inside = M0.Hyp(X - rm, Z) < rm - .6f; if (want) { e = M0.Wrap(e + C.PI); back = MathF.Abs(e) < 1.6f; if (!back) e = M0.Wrap(e + C.PI); } else { if (!r.Rev) r.Rev = MathF.Abs(e) > 2.1f || inside && MathF.Abs(e) > .35f; else r.Rev = MathF.Abs(e) > .9f || inside && MathF.Abs(e) > .3f; back = r.Rev; }
+                    float rm = V.Len * 1.3f, X = MathF.Abs(dx * MathF.Cos(a) - dz * MathF.Sin(a)), Z = dx * MathF.Sin(a) + dz * MathF.Cos(a); bool inside = M0.Hyp(X - rm, Z) < rm - .6f; if (want) { e = M0.Wrap(e + C.PI); back = MathF.Abs(e) < 1.6f; if (!back) e = M0.Wrap(e + C.PI); } else { if (!r.Rev) r.Rev = MathF.Abs(e) > 2.1f || inside && MathF.Abs(e) > .35f; else r.Rev = MathF.Abs(e) > .9f || inside && MathF.Abs(e) > .3f; back = r.Rev; }
                 }
                 else if (want && MathF.Abs(e) > .9f) { back = true; e = M0.Wrap(e + C.PI); }
                 float g = Ground(x, z, a, wt, back ? -1 : 1), road = wt is 6 or 7 ? V.V : V.Vr; tv = road * U.K.Slow * g * r.Mob * (.6f + .4f * dv) * _pace * _crowd; if (r.Fixing) tv = 0;
-                float w = V.Turn * (r.Trn > 0 ? .6f : 1); if (wh) { float vv = MathF.Abs(r.Sp); w = MathF.Min(w * Math.Clamp(vv / 1.4f, .15f, 1), vv / (V.Len * .95f)); tv *= MathF.Max(.35f, 1 - MathF.Abs(e) * .6f); } else tv *= MathF.Abs(e) > .5f ? 0 : 1 - MathF.Abs(e) * 1.4f;
+                float w = V.Turn * (r.Trn > 0 ? .6f : 1); if (wh) { float vv = MathF.Abs(r.Sp); w = MathF.Min(w * Math.Clamp(vv / 1.4f, .15f, 1), vv / (V.Len * 1.3f)); tv *= MathF.Max(.35f, 1 - MathF.Abs(e) * .6f); } else tv *= MathF.Abs(e) > .5f ? 0 : 1 - MathF.Abs(e) * 1.4f;
                 a = M0.Wrap(a + Math.Clamp(e, -w * C.DT, w * C.DT)); if (last) tv = MathF.Min(tv, .35f + d * .5f); if (back) tv *= wh ? -.6f : -.5f;
             }
         }
@@ -62,7 +63,7 @@ public sealed partial class VehBrain
     void Roll(float x, float z, float a)
     {
         var r = R; var N = B.Nav; float s = MathF.Sin(a), c = MathF.Cos(a), nx = x + s * r.Sp * C.DT, nz = z + c * r.Sp * C.DT, dir = r.Sp > 0 ? 1 : -1; bool ng = float.IsInfinity(N.Cost(T.Nav, nx, nz)) && !float.IsInfinity(N.Cost(T.Nav, x, z));
-        if (ng) { bool sx = !float.IsInfinity(N.Cost(T.Nav, nx, z)) && MathF.Abs(nx - x) > .002f, sz = !float.IsInfinity(N.Cost(T.Nav, x, nz)) && MathF.Abs(nz - z) > .002f; if (sz && (!sx || MathF.Abs(nz - z) >= MathF.Abs(nx - x))) { nx = x; r.Sp *= .95f; } else if (sx) { nz = z; r.Sp *= .95f; } else { Block(); return; } }
+        if (ng) { bool sx = !float.IsInfinity(N.Cost(T.Nav, nx, z)) && MathF.Abs(nx - x) > .002f, sz = !float.IsInfinity(N.Cost(T.Nav, x, nz)) && MathF.Abs(nz - z) > .002f; if (sz && (!sx || MathF.Abs(nz - z) >= MathF.Abs(nx - x))) { nx = x; r.Sp *= .95f; } else if (sx) { nz = z; r.Sp *= .95f; } else { float up = (B.L.Y(x + s * dir * 3, z + c * dir * 3) - B.L.Y(x, z)) / 3; if (up > .6f) { _by = "陡坡"; Block(); return; } r.Sp = dir * MathF.Min(MathF.Abs(r.Sp), 1.2f); nx = x + s * r.Sp * C.DT; nz = z + c * r.Sp * C.DT; } }       // 路网说不通，眼前却没有东西挡着：慢慢蹭过去
         int k = Ahead(x, z, nx, nz, s, c, dir); if (k == 2) { Block(); return; } if (k == 1) { float v = dir * MathF.Min(MathF.Abs(r.Sp), 1.2f); r.Sp = v; } if (MathF.Abs(nx) > C.Edge || MathF.Abs(nz) > C.Edge) { Block(); return; }
         r.BlkT = MathF.Max(0, r.BlkT - C.DT * .5f); if ((_free += MathF.Abs(r.Sp) * C.DT) > 18) { _free = 0; r.BlkN = 0; } r.X = nx; r.Z = nz;
         // 栽进壕里
@@ -72,7 +73,7 @@ public sealed partial class VehBrain
     void Block()
     {
         R.Sp = 0; if ((R.BlkT += C.DT) < .7f) return; R.BlkT = 0; _free = 0; if (R.BackT > 0) { R.BackT = 0; Detour(); return; } if (R.Way == null) return; if (_buddy && R.BlkN > 0) return;
-        if (++R.BlkN > 7) { R.BlkN = 0; Msg("过不去，停下了"); if (U.State == UState.Ok) Hold(); else Stop(); return; } R.BackT = 1.2f + .35f * R.BlkN;
+        if (++R.BlkN > 7) { R.BlkN = 0; Msg($"被{_by}挡住，过不去，停下了"); if (U.State == UState.Ok) Hold(); else Stop(); return; } R.BackT = 1.2f + .35f * R.BlkN;
     }
     // 倒完了：往旁边偏一点再走，每次偏得更远，左右轮着来
     void Detour()
@@ -85,22 +86,29 @@ public sealed partial class VehBrain
     {
         var L = B.L; int k = 0; float f = R.Hl * dir, hw = R.Hw; for (int i = -1; i <= 1; i++)
         {
-            float o = i * hw * .9f, px = x1 + s * f + c * o, pz = z1 + c * f - s * o, qx = px - x1 + x0, qz = pz - z1 + z0; if (L.Wet(px, pz) && !L.Wet(qx, qz)) return 2;
-            foreach (int id in L.BoxesAt(px, pz)) { var b = L.Boxes[id]; if (b.Gone || b.Lo > T.Top + .2f || !b.Has(px, pz, .05f) || In(b, px, pz) <= In(b, qx, qz) + 1e-4f) continue; if (b.Thin && R.Mass > 6000) k = 1; else return 2; }
+            float o = i * hw * .9f, px = x1 + s * f + c * o, pz = z1 + c * f - s * o, qx = px - x1 + x0, qz = pz - z1 + z0; if (L.Wet(px, pz) && !L.Wet(qx, qz)) { _by = "水"; return 2; }
+            foreach (int id in L.BoxesAt(px, pz)) { var b = L.Boxes[id]; if (b.Gone || b.Lo > T.Top + .2f || !b.Has(px, pz, .05f) || In(b, px, pz) <= In(b, qx, qz) + 1e-4f) continue; if (b.Thin && R.Mass > 6000) k = 1; else { _by = b.Thin ? "墙" : "房子"; return 2; } }
         }
         // 树：推得倒的慢下来推，推不倒的停；大石头一律停
         float push = .7f * R.Mass * C.Grav + R.Mass * R.Sp * R.Sp / 3, cx = x1 + s * f, cz = z1 + c * f; var D = L.D; int i0 = Cl(cx - hw - .6f), i1 = Cl(cx + hw + .6f), j0 = Cl(cz - hw - .6f), j1 = Cl(cz + hw + .6f); for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
             {
-                int cell = j * LandData.NN + i; for (int q = D.TrunkHead[cell]; q >= 0; q = D.TrunkNext[q]) { if (L.Down(q)) continue; float tx = D.Trunk[q * 3], tz = D.Trunk[q * 3 + 1], tr = D.Trunk[q * 3 + 2]; if (!Bump(tx, tz, tr, x0, z0, x1, z1, s, c, dir)) continue; if (push > 5.4e6f * 8 * tr * tr * tr) k = Math.Max(k, tr > .12f ? 1 : 0); else return 2; }
-                for (int q = S.RockHead[cell]; q >= 0; q = S.RockNext[q]) { var o = D.Rocks[S.RockId[q]]; if (Bump(o.X, o.Z, o.R * .8f, x0, z0, x1, z1, s, c, dir)) return 2; }
+                int cell = j * LandData.NN + i; for (int q = D.TrunkHead[cell]; q >= 0; q = D.TrunkNext[q]) { if (L.Down(q)) continue; float tx = D.Trunk[q * 3], tz = D.Trunk[q * 3 + 1], tr = D.Trunk[q * 3 + 2]; if (!Bump(tx, tz, tr, x0, z0, x1, z1, s, c, dir)) continue; if (push > 5.4e6f * 8 * tr * tr * tr) k = Math.Max(k, tr > .12f ? 1 : 0); else { _by = "大树"; return 2; } }
+                for (int q = S.RockHead[cell]; q >= 0; q = S.RockNext[q]) { var o = D.Rocks[S.RockId[q]]; if (!Bump(o.X, o.Z, o.R * .8f, x0, z0, x1, z1, s, c, dir)) continue; if (o.R < .95f && !V.Whl && R.Mass > 9000) k = 1; else { _by = "石头"; return 2; } }
             }
         foreach (var v in S.All)
         {
             if (v == this) continue; var q = v.R; float dx = q.X - x1, dz = q.Z - z1, l = R.Hl + q.Hl + 2.2f, d1 = dx * dx + dz * dz; if (d1 > l * l) continue; float ex = q.X - x0, ez = q.Z - z0; if (d1 >= ex * ex + ez * ez) continue;                // 越开越远：不拦
-            for (int i = -1; i <= 1; i++) { float o = i * hw * .95f, px = x1 + s * (f + .25f * dir) + c * o - q.X, pz = z1 + c * (f + .25f * dir) - s * o - q.Z; if (MathF.Abs(px * q.Az.Z - pz * q.Az.X) < q.Hw + .15f && MathF.Abs(px * q.Az.X + pz * q.Az.Z) < q.Hl + .15f) return 2; }
-            for (int i = 0; i < 4; i++) { float u = (i & 1) == 0 ? q.Hw : -q.Hw, w = i < 2 ? q.Hl : -q.Hl, px = q.X + q.Az.Z * u + q.Az.X * w - x1, pz = q.Z - q.Az.X * u + q.Az.Z * w - z1, lu = px * c - pz * s, lw = (px * s + pz * c) * dir; if (MathF.Abs(lu) < hw + .15f && lw > 0 && lw < R.Hl + .25f) return 2; }
+            for (int i = -1; i <= 1; i++) { float o = i * hw * .95f, px = x1 + s * (f + .25f * dir) + c * o - q.X, pz = z1 + c * (f + .25f * dir) - s * o - q.Z; if (MathF.Abs(px * q.Az.Z - pz * q.Az.X) < q.Hw + .15f && MathF.Abs(px * q.Az.X + pz * q.Az.Z) < q.Hl + .15f) { _by = "别的车"; return 2; } }
+            for (int i = 0; i < 4; i++) { float u = (i & 1) == 0 ? q.Hw : -q.Hw, w = i < 2 ? q.Hl : -q.Hl, px = q.X + q.Az.Z * u + q.Az.X * w - x1, pz = q.Z - q.Az.X * u + q.Az.Z * w - z1, lu = px * c - pz * s, lw = (px * s + pz * c) * dir; if (MathF.Abs(lu) < hw + .15f && lw > 0 && lw < R.Hl + .25f) { _by = "别的车"; return 2; } }
         }
         return k;
+    }
+    // 往 h 开，前面五六米会不会撞上什么：会就偏一点，左右轮着加大，哪边先通走哪边
+    static readonly float[] Bend = [.3f, .6f, .95f, 1.35f];
+    float Feel(float x, float z, float h, float d)
+    {
+        float l = MathF.Min(5, d), sg = _bend < 0 || _bend == 0 && U.Id % 2 == 0 ? -1 : 1; bool Free(float a) { float s = MathF.Sin(a), c = MathF.Cos(a); return Ahead(x, z, x + s * l * .5f, z + c * l * .5f, s, c, 1) < 2 && Ahead(x + s * l * .5f, z + c * l * .5f, x + s * l, z + c * l, s, c, 1) < 2; }
+        if (l < 1 || Free(h)) return 0; foreach (float b in Bend) { if (Free(h + b * sg)) return b * sg; if (Free(h - b * sg)) return -b * sg; } return 0;
     }
     static int Cl(float v) => Math.Clamp((int)((v + 700) / 4), 0, LandData.NN - 1);
     static float In(Box b, float x, float z) { float a = x - b.X, q = z - b.Z; return MathF.Min(b.W - MathF.Abs(b.C * a - b.S * q), b.D - MathF.Abs(b.S * a + b.C * q)); } // 离盒子边多深，外头是负的
