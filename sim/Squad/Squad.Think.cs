@@ -10,7 +10,7 @@ public sealed partial class SquadBrain
     public override void Think()
     {
         if (U.RideIn >= 0) { U.Px = U.X; return; } Mid(); if (U.N < 1) return; if (Armed) GunThink(); _qx = _nx; _qz = _nz; _qt = _nt; if (U.State == UState.Rout) { Routing(); return; } if (U.State != UState.Ok) return; float t = B.T; int slow = (B.Tick + U.Id) % 20;
-        U.Recent *= .99247f; if (slow == 0) Senses(); if (slow % 10 == 5) { Rushed(); Target(); }
+        U.Recent *= .99247f; if (slow == 0) Senses(); if (slow % 10 == 5) { Rushed(); Masked(); Target(); } Swaps();
         // 压制慢慢消退；军官在旁边、有掩体时退得快。重火力的震荡攒过这个班扛得住的数才趴下，缓过来就起身
         float f = DT * (3.6f + (U.GenNear ? 2 : 0) + (U.Cover > .6f ? 1.6f : 0)), th = 42 + .5f * U.Morale, pin = 64 + .25f * U.Morale; U.Sup = MathF.Max(0, U.Sup - f); U.Shock = MathF.Max(0, U.Shock - f * .8f); U.Low = U.Low ? U.Shock > th * .3f : U.Shock > th; _pinT = U.Sup > pin ? _pinT + DT : 0; U.Pinned = U.Sup > pin && (U.Low || _pinT > 4); _shell *= .9975f;
         float cap = K.Mor * (1 - .45f * (1 - (float)U.N / U.N0)); if (U.Morale < cap) U.Morale = MathF.Min(cap, U.Morale + DT * ((t - U.LastHit > 7 && U.Sup < 30 ? .8f : .08f) + (U.GenNear ? .6f : 0))); if (U.Sup > 72) U.Dm(Why.Sup, DT * (U.Cover > .6f ? .35f : .95f));
@@ -79,7 +79,7 @@ public sealed partial class SquadBrain
         {
             var e = q.E; if (!q.L || e.N < 1 || q.D > R + 60) continue; float d = Gap(e); if (d > R) continue; bool veh = e.Cls == Cls.Veh; if (veh && !K.FoeV && d >= 34) continue; float s = 120 - d * .45f + e.Cn * 60 - (e.State == UState.Rout ? 90 : 0) + (e.K.Mg ? 26 : 0);
             if (veh) s += K.FoeV ? 40 + 230 * MathF.Max(.12f, AtBest(e, d)) : -20; else if (!e.K.Modern) s += 70 * MathF.Min(1, B.Phys.ExpectN(w, e, d) * 2.5f) + (e.Big == BigK.Elephant ? 20 : 0) + (e.Charge && d < 160 ? 45 : 0);   // 密集的队形一枪一个，划算
-            if (K.Snp) s += (e.Cls is Cls.Art or Cls.Gen ? 90 : 0) + d * .25f; if (e.Id == want) s += 300; if (e == U.Tgt) s += 22; if (s > bs) { bs = s; b = e; bd = d; }
+            if (K.Snp) s += (e.Cls is Cls.Art or Cls.Gen ? 90 : 0) + d * .25f; if (e.Id == want) s += 300; if (e == U.Tgt) s += 22; if (e == _shun && B.T < _shunT) s -= 70; if (s > bs) { bs = s; b = e; bd = d; }
         }
         if (b == null && U.Tgt != null && B.Sight.Since(U, U.Tgt) is > 1 and < 9 && U.Tgt.Fights && U.Tgt.Cls != Cls.Veh && !_hq) { _lost = U.Tgt; _lostT = B.T; _lx = U.Tgt.X; _lz = U.Tgt.Z; }
         U.Tgt = b; U.TgtD = bd; U.CanFire = b != null; if (b != null) _lost = null; else if (_lost != null && B.T - _lostT > 7) _lost = null;

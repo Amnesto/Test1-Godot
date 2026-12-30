@@ -69,10 +69,10 @@ public static partial class FormTest
         foreach (var s in log.OrderBy(s => s).Take(14)) Console.WriteLine(s); Ok(arrive >= trips * .97f, $"{names.Length} 张图，{trips} 趟 800 米上下的行军，800 秒内到了 {arrive}"); Ok(lost < men * .01f, $"到了以后掉队 {lost}/{men} 人"); Ok(wet <= men * .02f, $"走进深水 {wet} 人次（每 2 秒数一次）"); Ok(bad == 0, $"坐标出错 {bad} 次，用时 {sw.Elapsed.TotalSeconds:0} 秒");
     }
 
-    // 两队中心连线没有被挡住，但大刀队五列中最左一列正好在枪手的瞄准线上。
+    // 两队中心连线没有被挡住，但大刀队五列中最左一列正好在枪手的瞄准线上。偏 2 米时肩膀离线只有两拳，打中自己人的机会（8%）比打中靶子（4.5%）还大，也不放；偏 2.6 米让开一个身位就放。
     static void FirePastFriends()
     {
-        foreach (var (offset, z, blocked) in new[] { (1.56f, 0f, true), (2f, 0f, false), (1.56f, 50f, false) })
+        foreach (var (offset, z, blocked) in new[] { (1.56f, 0f, true), (2f, 0f, true), (2.6f, 0f, false), (1.56f, 50f, false) })
         {
             var b = VehTest.Mk("新奥尔良", 7,
                 new VehTest.Who("qg_inf", 0, -100, -40, 0, 1, Form.Line),

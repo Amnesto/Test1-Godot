@@ -26,6 +26,7 @@ public sealed partial class SquadBrain : Brain
         public byte Th; public float ThT, ThD; public Vector3 ThP, ThV; public WeaponDef ThW; public int ThH = -1; // 正在扔：1 手榴弹 2 反坦克手雷；从什么时候起；落点；ThH ≥0 是扔进这栋房子
         public int Bn; public float Bs; public Vector3 Bv; public bool Exp;                // 这次点射还剩几颗、每颗的压制、瞄准解；Exp 探出身子可以打了
         public RoomWalk W; public byte Pass, Jump; public bool Door; public RoomGate Gate; public int Team, Seat, Hf = -1, Eye = -1, Spot = -1; public bool Same, Drop; public float Wait; // Pass 1 正在进门 2 正在出门；Seat 组里第几个；Hf 屋里盯着的敌人；Same 敌人和我同一间；Eye 隔壁哪间有敌人；Spot 已经分到哪间的站位；Drop 位子作废；Wait 堵在路上多久
+        public float Hd, Rest, HeldT, HeldAt, Sx, Sz, SideT, SideEnd, Hx, Hz, DrT, Dr; public bool Aside, Sided; public int Want = -1; public Vector3 Bto;  // Hd 正往哪边走，Rest 放下枪跑到什么时候；HeldT 从什么时候起让自己人挡住、HeldAt 上一次挡住；Aside 正往 S 挪几步、到 SideEnd 不成就算了、SideT 以前不再挪、Sided 刚挪完还没打；H 本来分给他的位置；DrT 以前边跑边往 Dr 那边偏；Want 想换过去的掩体；Bto 这次点射瞄的地方
         public int Veh = -1;                                                                   // 自己找到的战车（编队号）
         public sbyte Job = -1; public bool Ride;                                                                 // 炮组里干什么：0 炮手 1 副炮手 2 以后的帮手，−1 不管炮；Ride 坐在炮车、马背、汽车上
     }
