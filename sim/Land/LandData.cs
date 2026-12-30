@@ -78,7 +78,7 @@ public sealed class RoomPlan
 // 挡人挡炮的盒子。W、D 是半长；顶面 Y+H；Lo>0 时下面是门洞；Thin 只挡人不挡视线
 public sealed class Box
 {
-    public float X, Z, C, S, W, D, H, R, Y, Lo; public bool Bar, Thin; public int[] Hs; public int Pill = -1; public int Id;
+    public float X, Z, C, S, W, D, H, R, Y, Lo; public bool Bar, Thin; public int[] Hs; public int Pill = -1; public int Id; public bool Gone => R < 0; // Gone：已经拆掉，编号留着不用
     public bool Has(float x, float z, float e = 0) { float a = x - X, b = z - Z; return MathF.Abs(C * a - S * b) < W + e && MathF.Abs(S * a + C * b) < D + e; }
     // 水平线段穿不穿过
     public bool Slab(float x0, float z0, float x1, float z1, float e = 0) => Slab(x0, z0, x1, z1, e, out _, out _);
