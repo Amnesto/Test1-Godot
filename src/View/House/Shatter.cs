@@ -228,7 +228,7 @@ public sealed partial class HousePart
             foreach (var g in R.Values)
             {
                 var ps = new List<(PV[] v, byte lay, byte ro, Vector3 n, bool cap)>(); foreach (int i in g) { var q = sm[i]; ps.Add((q.V, Lay(q.K, q.Snow), q.R, q.Sm.Dot(q.N) > .3f ? q.Sm : q.N, false)); } var s = Axis(ps); var cl = sm[g[0]].Cl ?? "wood";
-                if (s.L > 1.5f || s.R > .9f) { if (g.Count < 3) foreach (int i in g) { var q = sm[i]; var b = new PV[q.V.Length]; for (int k = 0; k < b.Length; k++) { b[k] = q.V[b.Length - 1 - k]; b[k].P -= q.N * .04f; } ps.Add((b, Lay(q.K), q.R, -q.N, false)); } Saw(ps, cl, MathF.Max(1.5f, MathF.Min(s.L, 40) / 12), P.Count > 2600 ? 4 : 0); continue; }
+                if (s.L > 1.5f || s.R > .9f) { if (g.Count < 3) foreach (int i in g) { var q = sm[i]; var b = new PV[q.V.Length]; for (int k = 0; k < b.Length; k++) { b[k] = q.V[b.Length - 1 - k]; b[k].P -= q.N * .04f; } ps.Add((b, Lay(q.K), q.R, -q.N, false)); } Saw(ps, cl, MathF.Max(1.5f, MathF.Min(s.L, 26) / 12), s.R > 6 ? -3 : P.Count > 2600 ? 4 : 0) /* 围着整个院子一圈的压顶要多锯几刀，不然剩下拐角的大长条 */; continue; }
                 var t = new Lump { C = s.C, F0 = s.Ax, F1 = s.F1, F2 = s.F2, Cl = cl, Glass = sm[g[0]].K < 0 && sm[g[0]].V[0].C.X < 70, A = V3(1e9f, 1e9f, 1e9f), B = V3(-1e9f, -1e9f, -1e9f) }; foreach (var e in ps) { t.L.Add((e.v, e.lay, e.ro, e.n)); foreach (var q in e.v) { t.A = t.A.Min(q.P); t.B = t.B.Max(q.P); } } tiny.Add(t);
             }
             // 玻璃单独一块，一碰就碎；窗框、窗扇、窗台挨在一起的合成一扇窗，整个掉
