@@ -9,7 +9,7 @@ using Era.Sim;
 namespace Era.Bench;
 
 // 物理数据库的测试。用法：physdbtest           全部检查，有一项不对就返回 1
-//   physdbtest fit         按网页版命中率重新拟合人的因素，写 data/phys/fit.json
+//   physdbtest fit         按网页版命中率重新拟合人的因素，写 phys/fit.json
 //   physdbtest kinds [国家] 每个兵种用什么   physdbtest parr 护甲和网页版 parr 对比全表   physdbtest guns 每门炮每个弹种
 public static class PhysDbTest
 {
@@ -52,7 +52,7 @@ public static class PhysDbTest
             o[j.Key] = (best.pa, best.sa, best.rms, j.Web); w.Pa = best.pa; w.Sa = best.sa; if (best.rms > .35f) { bad++; Console.WriteLine($"  拟合得不好：{j.Key}（{j.Web}）误差 {best.rms:0.00}，比例 {best.pa:0.00}，误差角 {best.sa * 1000:0.0}：" + string.Join(" ", t.Select(q => $"{q.d:0}米 {Rate(w, q.d, q.slope, q.p, q.p2, m, out _):0.000}/{q.web:0.000}"))); }
         }
         var s = new StringBuilder("{\n\"note\": \"bench physdbtest fit 生成，不要手改。人的因素：[真正瞄准的比例, 瞄准误差 1σ 毫弧度]。照 physics.md 12.1 的混合模型，让每次扣扳机平均放倒的人数在各距离上接近网页版；靶子：1914 年以前是三排横队（肩并肩 .78 米、前后 1.05 米），以后单兵武器是空地上站着的一个人，架着的机枪是一班人（9 个散在 30 米宽里，瞄其中一个，网页版也是在班里随便挑人）；都没有护甲。rms 是各距离对数误差的均方根。v: 开头的是车载机枪，按弹药、判定次数、每次点射几发、q 分组\",\n\"rows\": {\n");
-        s.Append(string.Join(",\n", o.Select(p => FormattableString.Invariant($"\"{p.Key}\":[{p.Value.pa:0.000},{p.Value.sa * 1000:0.0#}]")))); s.Append("\n},\n\"rms\": {\n"); s.Append(string.Join(",\n", o.Select(p => FormattableString.Invariant($"\"{p.Key}\":{p.Value.rms:0.00}")))); s.Append("\n}\n}\n"); string f = Path.Combine(Paths.Data, "phys", "fit.json"); File.WriteAllText(f, s.ToString(), new UTF8Encoding(false));
+        s.Append(string.Join(",\n", o.Select(p => FormattableString.Invariant($"\"{p.Key}\":[{p.Value.pa:0.000},{p.Value.sa * 1000:0.0#}]")))); s.Append("\n},\n\"rms\": {\n"); s.Append(string.Join(",\n", o.Select(p => FormattableString.Invariant($"\"{p.Key}\":{p.Value.rms:0.00}")))); s.Append("\n}\n}\n"); string f = Path.Combine(Paths.Phys, "fit.json"); File.WriteAllText(f, s.ToString(), new UTF8Encoding(false));
         Console.WriteLine($"写好 {f}：{o.Count} 组，误差超过 .35 的 {bad} 组"); foreach (var g in o.GroupBy(p => p.Value.who)) Console.WriteLine($"  {g.Key,-7} {g.Count(),3} 组  比例 {g.Min(p => p.Value.pa):0.00}–{g.Max(p => p.Value.pa):0.00}  误差角 {g.Min(p => p.Value.sa) * 1000:0.0}–{g.Max(p => p.Value.sa) * 1000:0.0} 毫弧度  对数误差 平均 {g.Average(p => p.Value.rms):0.00} 最大 {g.Max(p => p.Value.rms):0.00}"); return 0;
     }
 

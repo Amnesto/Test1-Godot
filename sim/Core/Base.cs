@@ -44,5 +44,6 @@ public static class Paths
 {
     static string _d; public static string Data { get => _d ??= Find(); set => _d = value; }
     static string Find() { var e = Environment.GetEnvironmentVariable("ERA_DATA"); if (!string.IsNullOrEmpty(e)) return e; foreach (var s in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() }) for (var d = new DirectoryInfo(s); d != null; d = d.Parent) { var p = Path.Combine(d.FullName, "data"); if (File.Exists(Path.Combine(p, "db", "game.json"))) return p; } throw new DirectoryNotFoundException("找不到 data 目录，请设环境变量 ERA_DATA"); }
+    public static string Phys => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(Data)), "phys"); // 物理数据表跟着代码走，每个工作目录一份，校准时互不影响
     public static string Map(int n) => Path.Combine(Data, "land", $"m{n:d3}.land");
 }

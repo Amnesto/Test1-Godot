@@ -10,7 +10,7 @@ public sealed class KindPhys
     public float SkA = 1, SkD = 1, PaK = 1, SaK = 1, ReloadK = 1, CasK = 1.25f, SupK = 1;                     // 攻守技巧、命中系数、装填系数、每个伤亡掉多少士气、压制系数
 }
 
-// 全部物理数据：弹药、爆炸、近战兵器、护甲、盾、身体、武器。来自 data/phys/*.json，见 docs/spec/physics.md
+// 全部物理数据：弹药、爆炸、近战兵器、护甲、盾、身体、武器。来自 phys/*.json，见 docs/spec/physics.md
 public sealed partial class PhysDb
 {
     static PhysDb _g; static readonly object _lk = new(); public static PhysDb Get { get { lock (_lk) return _g ??= new PhysDb(GameDb.Get); } }

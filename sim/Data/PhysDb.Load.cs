@@ -17,7 +17,7 @@ public sealed class AirFit { public (WeaponDef Ap, WeaponDef He, int N)[] Guns =
 // 要靠拟合定人的因素的武器：Web 是照网页版哪条公式，Nb 那边一次点射判定几回，Q 车载机枪的 q。见 bench physdbtest fit
 public sealed record FitJob(string Key, WeaponDef W, string Web, ArmDef Arm, float Nb, float Q);      // 手里的武器 Nb 是一发抵网页版几发
 
-// 读 data/phys/*.json，再和 game.json 的表对上。对不上的键全部记下来，最后一次报出来
+// 读 phys/*.json，再和 game.json 的表对上。对不上的键全部记下来，最后一次报出来
 public sealed partial class PhysDb
 {
     public static bool NoFit;                                                         // 只有重新拟合时才设：这时 fit.json 可以缺
@@ -25,7 +25,7 @@ public sealed partial class PhysDb
     readonly List<string> _bad = []; readonly List<AmmoDef> _la = []; readonly List<BurstDef> _lb = []; readonly List<WeaponDef> _lw = []; GameDb _db; JsonElement _tpl, _gun, _wep, _burst;
     readonly Dictionary<string, Fit> _art = [], _aa = [], _vaa = []; readonly Dictionary<string, Fit[]> _veh = []; readonly Dictionary<string, AirFit> _air = []; readonly Dictionary<string, AmmoDef> _msl = []; readonly Dictionary<WeaponDef, float> _minR = [];
 
-    static JsonElement Doc(string f) { string p = Path.Combine(Paths.Data, "phys", f); try { return JsonDocument.Parse(File.ReadAllBytes(p)).RootElement; } catch (JsonException e) { throw new InvalidDataException($"{p} 写错了：{e.Message}", e); } }
+    static JsonElement Doc(string f) { string p = Path.Combine(Paths.Phys, f); try { return JsonDocument.Parse(File.ReadAllBytes(p)).RootElement; } catch (JsonException e) { throw new InvalidDataException($"{p} 写错了：{e.Message}", e); } }
     // 一行加它的模板：行里没写的从模板取
     readonly struct Row(JsonElement a, JsonElement b = default) { public readonly JsonElement A = a; public float F(string k, float d = 0) => J.F(A, k, J.F(b, k, d)); public string S(string k) => J.S(A, k) ?? J.S(b, k); public bool B(string k) => A.ValueKind == JsonValueKind.Object && A.TryGetProperty(k, out _) ? J.B(A, k) : J.B(b, k); }
     void Bad(string s) => _bad.Add(s);
@@ -40,7 +40,7 @@ public sealed partial class PhysDb
         foreach (var p in Each(J.E(am, "bombs"))) { var v = J.Fs(p.Value); if (v is not { Length: 3 }) { Bad($"炸弹 {p.Name} 要写 [弹径, 当量, 破片数]"); continue; } string k = "bomb_" + p.Name; Add(new BurstDef { Key = k, W = v[1], NFrag = v[2], FragEff = .2f }); var a = Round(k, p.Name + " 公斤炸弹", new Row(default, J.E(_tpl, "bomb")), v[0], 0, float.Parse(p.Name), k); Add(a); }
         LoadArmour(ar); LoadMelee(me); LoadGuns(); LoadMissiles(); LoadHand(); LoadArms(); LoadThrown(); LoadArt(); LoadVehicles(); LoadAir(); LoadFit(); LoadKinds(ki);
         Ammo = [.. _la]; Bursts = [.. _lb]; Weapons = [.. _lw];
-        if (_bad.Count > 0) throw new InvalidDataException($"data/phys 有 {_bad.Count} 处对不上：\n  " + string.Join("\n  ", _bad.Take(200)));
+        if (_bad.Count > 0) throw new InvalidDataException($"phys 有 {_bad.Count} 处对不上：\n  " + string.Join("\n  ", _bad.Take(200)));
     }
 
     AmmoDef Add(AmmoDef a) { if (a == null) return null; if (!AmmoBy.TryAdd(a.Key, a)) { Bad($"弹药 {a.Key} 写了两次"); return AmmoBy[a.Key]; } a.Id = _la.Count; _la.Add(a); return a; }
@@ -223,7 +223,7 @@ public sealed partial class PhysDb
     // 人的因素：fit.json 里 [瞄准的比例, 瞄准误差毫弧度]
     void LoadFit()
     {
-        string f = Path.Combine(Paths.Data, "phys", "fit.json"); if (NoFit && !File.Exists(f)) return; var t = J.E(Doc("fit.json"), "rows");
+        string f = Path.Combine(Paths.Phys, "fit.json"); if (NoFit && !File.Exists(f)) return; var t = J.E(Doc("fit.json"), "rows");
         foreach (var j in Jobs) if (J.Fs(t, j.Key) is { Length: 2 } v) { j.W.Pa = v[0]; j.W.Sa = v[1] * .001f; } else if (!NoFit) Bad($"fit.json 里没有 {j.Key}，要重新跑 bench physdbtest fit"); foreach (var w in _lw) if (w.Key.EndsWith("_ap") && WeaponBy.TryGetValue(w.Key[..^3], out var b)) { w.Pa = b.Pa; w.Sa = b.Sa; }
     }
 }
