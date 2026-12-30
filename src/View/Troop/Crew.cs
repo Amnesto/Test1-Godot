@@ -1,0 +1,72 @@
+using System;
+using Era.Sim;
+using Godot;
+
+namespace Era.View;
+
+// 炮、机枪、迫击炮的炮手：谁此刻站在哪里、手上在干什么，跟着这门炮的装填进度走。炮本身由机器部件画
+public sealed partial class TroopPart
+{
+    // 炮组站位：炮的局部坐标 (右 −x, 左 +x, 前 +z) 与朝向
+    static readonly (float x, float z, float d)[] PBack = [(1.75f, -2.5f, -.1f), (1.45f, -.75f, -.25f)], PRest = [(-1.2f, 1.3f, 0), (1.2f, 1.3f, 0), (-.72f, -1.35f, 0), (.92f, -1.55f, -.2f), (-1.25f, -3.1f, .1f), (1.9f, -3.5f, -.1f)], PHeave = [(-.92f, -1.2f, 0), (.92f, -1.2f, 0)];
+    static readonly (float x, float z, float d) PBrk = (-.44f, -.95f, .75f), PFeed = (.40f, -1.45f, -.12f), PRam = (-.55f, 2.30f, MathF.PI / 2), PStand = (-.95f, 2.15f, MathF.PI / 2.4f), PLoad = (.52f, 1.93f, -MathF.PI / 2), PVent = (-.42f, -.81f, .9f), PTouch = (.74f, -1.25f, -.75f), PAim = (.02f, -3.25f, 0), PDuck = (-1.5f, -3.3f, 0);
+
+    // 装填还剩多久不在快照里：每秒问模拟几次，中间自己往下数
+    struct GunT { public float Tm, At; public int Burst; } GunT[] _gt = [], _gtB = []; bool _asking; double _askT; Func<Battle, float> _ask; Action<float> _got;
+    void GunInit()
+    {
+        int n = _B.Guns.Count; _gt = new GunT[n]; _gtB = new GunT[n]; _asking = false; _askT = 0; if (n == 0) return;
+        _ask = b => { int k = 0; foreach (var u in b.Units) if (u.Guns != null) foreach (var g in u.Guns) { if (k >= _gtB.Length) break; _gtB[k++] = new GunT { Tm = g.Tm, At = b.T, Burst = g.Burst }; } return b.T; }; _got = _ => { (_gt, _gtB) = (_gtB, _gt); _asking = false; };
+    }
+    void AskGuns() { if (_gt.Length == 0 || _asking || _s.Real - _askT < .22) return; _askT = _s.Real; _asking = true; _s.Host.Ask(_ask, _got); }
+
+    // 炮此刻的位置和朝向
+    bool GunAt(int gi, out float x, out float z, out float d, out float t, out float rem)
+    {
+        x = z = d = t = rem = 0; if (gi >= _B.Guns.Count) return false; var g = _B.Guns[gi]; x = g.X; z = g.Z; d = g.Dir; t = _now - g.T0; if (gi < _A.Guns.Count) { var a = _A.Guns[gi]; if (MathF.Abs(a.X - x) + MathF.Abs(a.Z - z) < 3) { x = a.X + (x - a.X) * _al; z = a.Z + (z - a.Z) * _al; d = a.Dir + Wrap(d - a.Dir) * _al; } if (g.T0 > _now) t = _now - a.T0; } ref var q = ref _gt[gi]; rem = q.Tm - (_now - q.At); return !g.Dead;
+    }
+    static float Back(float t) => t < 0 || t > 1.95f ? 0 : t < .49f ? .9f * Sm(t / .49f) : t < .95f ? .9f : .9f * (1 - Sm((t - .95f) / 1.0f)); // 老炮整门往后窜，炮手再推回去
+
+    // 1914 年以前：六个人一门炮。返回假表示这会儿不归炮管（正在挂车、行军）
+    bool Gunner(Uv u, int i, ref Mv m, ref Pick p)
+    {
+        ref var b = ref _B.U[u.I]; int c = (i - u.O) % 6, gi = b.GunO + (i - u.O) / 6; if ((i - u.O) / 6 >= b.GunN) return false; var g = _B.Guns[gi]; if (g.Limbered || g.Moving || !GunAt(gi, out float gx, out float gz, out float d, out float t, out float r)) return false; var k = u.K; var C = u.An;
+        float RS = MathF.Max(4, k.Reload), q = RS / 17.5f, back = 0; bool tg = b.Tgt >= 0 && _B.U[b.Tgt].N > 0, ld = b.CanFire || r > 0; var P = k.Bl && c < 2 ? PBack[c] : PRest[c]; int n = c == 0 ? k.Bl ? Q.gidle : Q.gstaff : c == 3 ? Q.ghold : Q.gidle; p.T = 0; p.F = -1;
+        if (k.Mg) { if (c == 2) { P = (-.36f, -.95f, .35f); n = Q.gvent; } else if (c == 1) { P = (.56f, -.35f, -MathF.PI / 2); if (_gt[gi].Burst > 0 || r > RS - .2f || r < RS - 3.1f) n = Q.gidle; else { n = Q.gload; p.T = Cl(RS - .2f - r, 0, 2.8f); } } else if (c == 4) { P = (.04f, -2.5f, 0); n = tg ? Q.gaim : Q.gidle; } else if (c == 3) P = (1.25f, -1.9f, -.25f); else if (c == 0) P = (-1.5f, -.4f, .1f); } // 机枪组：一人摇把，一人换弹，一人瞄准，其余递弹警戒
+        else if (t is >= 0 and < .95f) { if (c == 3) { P = PTouch; n = Q.gtouch; p.T = .98f + t; } else { n = Q.gcover; p.T = 1.5f + t; } if (c == 4) P = PDuck; }
+        else if (t is >= 0 and < 2.3f && c is 2 or 3) { P = PHeave[c - 2]; n = Q.gheave; p.F = Fr(_now / 1.15f + i * .13f); back = g.Roll > .01f ? g.Roll : Back(t) * (k.Rc > 0 ? k.Rc : 1); }
+        else if (ld && k.Bl && r > 5.2f * q) { if (c == 2) { P = PBrk; n = Q.gvent; } else if (c == 1) { P = PFeed; if (r < 11.6f * q && r > 8.8f * q) { n = Q.gload; p.T = Cl((11.6f * q - r) / q, 0, 2.8f); } } else if (c == 4 && tg) { P = PAim; n = Q.gaim; } } // 后装炮：一人开闩，一人从炮尾塞弹，不用炮刷
+        else if (ld && r > 11.8f * q) { if (c == 0) { P = PRam; n = Q.gram; p.T = Cl((RS - 2.4f * q - r) * .9f, 0, 3.2f); if (p.T <= 0 || p.T >= 3.2f) p.T = Fr(_now / 3.4f) * 3.2f; } else if (c == 2) { P = PVent; n = Q.gvent; } }
+        else if (ld && r > 8.8f * q) { if (c == 1) { P = PLoad; n = Q.gload; p.T = Cl((11.6f * q - r) / q, 0, 2.8f); } else if (c == 0) P = PStand; else if (c == 2) { P = PVent; n = Q.gvent; } }
+        else if (ld && r > 5.2f * q) { if (c == 0) { P = PRam; n = Q.gram; p.T = Cl((8.6f * q - r) / q, 0, 3.2f); } else if (c == 2) { P = PVent; n = Q.gvent; } else if (c == 4 && tg) { P = PAim; n = Q.gaim; } }
+        else if (tg && b.CanFire && r is < 1.5f and > -1.2f) { if (c == 3) { P = PTouch; n = r < .98f ? Q.gtouch : Q.ghold; p.T = MathF.Min(.86f, .98f - r); } else if (c != 4 || r < 1.1f) { n = Q.gcover; p.T = MathF.Min(1.42f, 1.5f - MathF.Max(0, r)); } if (c == 4) P = PDuck; }
+        else if (tg && r is < 4.4f and > 1.5f) { if (c == 4) { P = PAim; n = Q.gaim; } else if (c == 3) P = PTouch; }
+        Stand(ref p, gx, gz, d, P.x, P.z - back, P.d); p.N = C.Has(n) ? n : Q.gidle; return true;
+    }
+    static void Stand(ref Pick p, float gx, float gz, float d, float lx, float lz, float a) { var (s, c) = MathF.SinCos(d); p.Gx = gx + c * lx + s * lz; p.Gz = gz - s * lx + c * lz; p.Gd = d + a; }
+
+    // 1914 年以后的机枪、迫击炮、野炮
+    bool WCrew(Uv u, int i, ref Mv m, ref Pick p)
+    {
+        ref var b = ref _B.U[u.I]; int gi = b.GunO, r = Array.IndexOf(u.Crew, i); if (r < 0 || gi >= _B.Guns.Count) return false; var g = _B.Guns[gi]; if (!g.Set || g.Limbered || g.Moving) return false; var k = u.K; int max = k.Mg || k.Mo ? 1 : 3; if (r > max || b.Sup > 66 && _B.Up[i] == 0 || !GunAt(gi, out float gx, out float gz, out float d, out float t, out float rem)) return false;
+        p.T = 0; p.F = -1; (float x, float z, float a) P; int n;
+        if (k.Mg) { bool on = t >= 0 && t < MathF.Max(.45f, MathF.Min(1, k.Reload * .6f)), up = g.Y - _s.Ground.Y(gx, gz) > .3f || _B.Deep[i] > .7f; if (up) { P = r == 1 ? (-.78f, -.42f, .72f) : (0, -.62f, 0); n = r == 1 ? Q.mgT : on ? Q.mgSF : Q.mgS; } else { P = r == 1 ? (-.64f, -.30f, .95f) : (0, 0, 0); n = r == 1 ? Q.mgL : on ? Q.mgF : Q.mgG; } } // up：架在胸墙、窗台上，人站着打
+        else if (k.Mo) { if (r == 0) { P = (-.50f, .47f, MathF.PI / 2); n = Q.moL; p.T = t is >= 0 and < 1.5f ? .80f + t : rem is > 0 and < .8f && b.CanFire ? .8f - rem : 0; } else { P = (.72f, -.18f, -1); n = Q.moI; } }
+        else { if (r == 0) { P = (.45f, -.78f, 0); n = Q.gsit; } else if (r == 1) { P = (-.52f, -.98f, MathF.PI / 2); n = Q.gbr; p.T = Cl(t - .55f, 0, 2.2f); } else if (r == 2) { P = (.10f, -1.72f, 0); n = t is >= 0 and < .5f ? Q.gidle : Q.gsh; p.T = Cl(t - 1.5f, 0, 2); } else { P = (.95f, -2.5f, -.6f); n = Q.moI; } }
+        Stand(ref p, gx, gz, d, P.x, P.z, P.a); p.N = n; return true;
+    }
+
+    // ---- 别的部件交来的人和牲口：车长、飞行员、挽马 ----
+    void DrawExtras()
+    {
+        for (int j = 0; j < Extras.Count; j++)
+        {
+            var e = Extras[j]; if (e.Kind == null || e.Un >= 0 && !e.Dead && !_s.Shown(e.Un)) continue; if (!_t.K.TryGetValue(e.Kind, out var v)) { if (!_wait.TryGetValue(e.Kind, out var w)) { if (!Assets.Has(e.Kind)) { if (_missing.Add(e.Kind)) GD.PrintErr("没有这种兵的模型：" + e.Kind); continue; } _wait[e.Kind] = w = Assets.Kind(e.Kind); } if (!w.IsCompletedSuccessfully) continue; v = _t.Add(w.Result); Params(true); }
+            var o = e.M.Origin; var d = (o + Vector3.Up - _eye).Length(); float bl = v.A.Cav ? 1.55f : 1, rad = v.A.R; bool see = _s.Sees(o + Vector3.Up * .9f, rad); float dep = (o - _eye).Dot(_fwd); if (!see && d > 40 || dep > _rf && !see) continue; int c = An.Id(e.Clip); ref readonly var K = ref v.A.Anim.By[c]; if (K.N == 0) { if (_missing.Add(e.Kind + "/" + e.Clip)) GD.PrintErr($"{e.Kind} 没有动作 {e.Clip}"); continue; }
+            float f = e.Secs ? K.Loop ? Fr(e.Phase / K.T) * K.N : Cl(e.Phase / K.T, 0, 1) * (K.N - 1) : K.Loop ? Fr(e.Phase) * K.N : Cl(e.Phase, 0, 1) * (K.N - 1); int a = Math.Min((int)f, K.N - 1); Inst q = default; q.Place(e.M, e.Scale); q.Prev = q.F0 = K.S + a; q.F1 = K.S + (K.Loop ? (a + 1) % K.N : Math.Min(a + 1, K.N - 1)); q.Mix = f - a; q.Cut = e.Cut; q.Tag = e.Look < 1 ? (e.Un >= 0 ? _u[e.Un].Look : 0) + Fr(e.Look) * .98f : e.Look; q.Spare = Inst.Mark(e.Dead ? 4 : 0, 0, e.Dead, 0);
+            float n = d / bl; if (see) { if (n < _h1 * 2.2f) Assets.WantFine(v.A); if (n >= _h0 || !(n < _h1 && v.View[0] is { } h && Cap(h, 160, in q) || v.View[1] is { } g && Cap(g, 420, in q))) v.At(n < _l0 ? 2 : n < _l1 ? 3 : n < _l2 ? 4 : 5).Grow() = q; } if (dep < _rf) v.Shade[dep < _r0 ? 0 : dep < _r1 ? 1 : dep < _r2 ? 2 : 3].Grow() = q;
+        }
+        Extras.Clear();
+    }
+    readonly System.Collections.Generic.HashSet<string> _missing = [];
+}
