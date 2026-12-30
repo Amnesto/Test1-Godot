@@ -47,7 +47,7 @@ public static partial class Skirmish
         for (int i = 0; i < 2; i++)
         {
             var f = b.Factions[i]; var z = ZoneOf(D, def, any, i); var e = ZoneOf(D, def, any, 1 - i); var ord = db.Nat[f.Nation].Kinds; bool nw = New(db.Era[f.Era]); var L = f.Units.Select(u => new Spot(u, db.Kind[u.Kind])).OrderBy(s => s.K.Cls == Cls.Gen ? 999 : Array.IndexOf(ord, s.K.Id)).ToList();
-            var ok = W.Reach(cx, (e.Z0 + e.Z1) / 2); var p = new Plan { W = W, Z = z, Foe = e, South = i == 0, Role = def < 0 ? 0 : i == def ? 2 : 1, Cx = def == i ? Math.Clamp(P.X * .6 + cx * .4, -260, 260) : cx, Col = def != i && J.B(db.Nat[f.Nation].Raw, "col"), Ok = ok, Oz = !mix && J.E(D.Desc, "oz").ValueKind == JsonValueKind.Array };
+            float ez = (e.Z0 + e.Z1) / 2; var ok = W.Reach(cx, ez); if (D.Ww) { var ok0 = ok; ok = (x, z) => ok0(x, z) && W.Nav.Reach(NavC.Foot, (float)x, (float)z, cx, ez); } var p = new Plan { W = W, Z = z, Foe = e, South = i == 0, Role = def < 0 ? 0 : i == def ? 2 : 1, Cx = def == i ? Math.Clamp(P.X * .6 + cx * .4, -260, 260) : cx, Col = def != i && J.B(db.Nat[f.Nation].Raw, "col"), Ok = ok, Oz = !mix && J.E(D.Desc, "oz").ValueKind == JsonValueKind.Array };
             if (nw) Scatter(p, L); else { Arrange(p, L); Seat(p, L); }
             if (def == i && P.Fort >= 0 && L.Where(s => s.K.Cls == Cls.Inf).OrderByDescending(s => s.K.Skirm != 0 ? 1 : 0).ThenByDescending(s => s.K.Mor).FirstOrDefault() is { } g) { g.F = Form.Garrison; g.U.Fort = P.Fort; }  // 守院子：先派一支进去
             Settle(p, L); foreach (var s in L) { s.U.X = (float)s.X; s.U.Z = (float)s.Z; s.U.Dir = i == 0 ? C.PI : 0; s.U.Form = s.F; if (s.U.Fort >= 0) { s.U.X = D.Forts[s.U.Fort].X; s.U.Z = D.Forts[s.U.Fort].Z; } }
@@ -200,7 +200,7 @@ public static partial class Skirmish
         var W = o.W; var F = U.Select(u => Foot(u.K, u.N, u.F)).ToArray(); bool Free(int i, double x, double z, double gap) { for (int j = 0; j < U.Count; j++) if (j != i && U[j].F != Form.Garrison && !Aloft(U[j].K) && Clash(F[i], x, z, F[j], U[j].X, U[j].Z, gap)) return false; return true; }
         for (int i = 0; i < U.Count; i++)
         {
-            var u = U[i]; if (Aloft(u.K) || u.F == Form.Garrison) continue; bool bad = BadAt(W, u.K, (float)u.X, (float)u.Z) != 0; if (!bad && Free(i, u.X, u.Z, 0)) continue; bool done = false;
+            var u = U[i]; if (Aloft(u.K) || u.F == Form.Garrison) continue; bool bad = BadAt(W, u.K, (float)u.X, (float)u.Z) != 0 || W.D.Ww && !u.K.Hel && !o.Ok(u.X, u.Z); if (!bad && Free(i, u.X, u.Z, 0)) continue; bool done = false;
             for (int pass = 0; pass < 3 && !done; pass++) for (int r = 6; r <= (pass == 0 ? 190 : 420) && !done; r += 6)                                             // 先在布阵区里找不压人的，再放宽间隔，最后只求站得住
                 {
                     int m = Math.Max(6, r / 3); for (int q = 0; q < m; q++) { double a = (double)q / m * C.TAU + .3, x = u.X + Math.Sin(a) * r, z = u.Z + Math.Cos(a) * r; if (x < o.Z.X0 + 4 || x > o.Z.X1 - 4 || z < o.Z.Z0 + 4 || z > o.Z.Z1 - 4 || BadAt(W, u.K, (float)x, (float)z) != 0 || !o.Ok(x, z) && pass < 2 || pass < 2 && !Free(i, x, z, pass == 0 ? 2 : 0)) continue; u.X = x; u.Z = z; done = true; break; }

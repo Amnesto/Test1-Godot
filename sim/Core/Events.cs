@@ -7,8 +7,9 @@ public enum EvT : byte
 {
     None, Shot, Volley, Arrow, Gun, Launch, Throw, Impact, Ricochet, Splash, HitMan, HitShield, Clash, Fall, Boom, Airburst, Fire, FireOut,
     WallHit, PanelFall, RoofFall, Raze, Core, Ignite, Crater, WireCut, PillHit, HullHit, HullPen, HullDead, TrackOff, Cookoff, Bail, AirHit, AirDead, Bomb, Flare, Eject,
-    Break, Rally, Charge, General, Msg, Chip, Capture, Over, Horn, Cheer, Scream, Neigh, Trumpet, Door, Kick, TreeFall, FortWall, WallCut
+    Break, Rally, Charge, General, Msg, Chip, Capture, Over, Horn, Cheer, Scream, Neigh, Trumpet, Door, Kick, TreeFall, FortWall, WallCut, Goal
 }
 public struct Ev { public EvT T; public float Time; public Vector3 P, V; public int A, B, C; public float F, G; public string S; public byte Fac; }
 // 约定：Shot A=编队 B=人 C=弹种 V=枪口方向；Gun A=编队 B=第几门 C=弹种；Boom F=当量千克 A=弹种；WallHit A=房屋 B=墙面 C=板号 F=破口半径 V=来向；Raze A=房屋；PanelFall A=房屋 B=墙面 C=板号；Msg S=文字 Fac=给谁看（255 都看）；HullHit A=编队 F=口径毫米
+// Capture 只说据点：Fac=现在归谁 F=攻方还要守几秒（守方占着是 0）S=名字；Over A=赢家（−1 平局）S=为什么；Goal A=第几个目标（Battle.Goals）B=1 占下 2 争夺 3 争夺停了 4 开始占 Fac=谁 F=占到几成 G=守了几秒 S=名字
 // 破坏类事件要够 LandState.Apply 照做：Crater P=中心 F=半径 G=深；WireCut P F=半径；WallHit A=房屋 B=墙面 C=板号 P=地点 F=洞半径 G=这块剩几成；PanelFall A B C；RoofFall A；Raze A V=倒的方向；Core A=房屋 B=0 外 1 内 C=列号 G=剩几成高；Ignite A=房屋（−1 时看 P）F=火势；FortWall A=院子 B=边 C=板号 G=剩几成；PillHit A=碉堡 G=剩余；TreeFall A=树干号 V=方向
