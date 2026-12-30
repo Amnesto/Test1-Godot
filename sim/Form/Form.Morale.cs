@@ -58,7 +58,7 @@ public sealed partial class FormBrain
     // 逃：跑出地图边就算离场；跑远了、没人追、人还够多，军官把队伍重新收起来
     void Flee()
     {
-        var u = U; var M = B.M; u.RoutT += C.DT; double sx = 0, sz = 0; int n = 0; for (int m = u.O; m < u.O + u.N0; m++) { if (M.Alive[m] != 1) continue; if (MathF.Abs(M.X[m]) > 640 || MathF.Abs(M.Z[m]) > 640) { M.Alive[m] = 0; M.St[m] = Do.Off; M.V[m] = 0; u.N--; Fled++; continue; } sx += M.X[m]; sz += M.Z[m]; n++; } if (n < 1) { u.State = UState.Gone; return; }
+        var u = U; var M = B.M; u.RoutT += C.DT; _flow = Q.Flee(u); double sx = 0, sz = 0; int n = 0; for (int m = u.O; m < u.O + u.N0; m++) { if (M.Alive[m] != 1) continue; if (MathF.Abs(M.X[m]) > 640 || MathF.Abs(M.Z[m]) > 640) { M.Alive[m] = 0; M.St[m] = Do.Off; M.V[m] = 0; u.N--; Fled++; continue; } sx += M.X[m]; sz += M.Z[m]; n++; } if (n < 1) { u.State = UState.Gone; return; }
         float X = (float)(sx / n), Z = (float)(sz / n), dx = X - u.X, dz = Z - u.Z; if (dx * dx + dz * dz > .0004f) u.Dir = M0.To(u.Dir, MathF.Atan2(dx, dz), .06f); u.X = X; u.Z = Z; _lx = float.NaN; u.Speed = u.Horse ? 7 : 3.4f; u.Still = 0; u.Fat = MathF.Min(1, u.Fat + .001f * C.DT); if (B.Tick % 40 == u.Id % 40) Spread();
         float d = 999; foreach (var c in u.Near) if (c.E.Here && c.E.State == UState.Ok) { d = c.D; break; }
         if (u.RoutT > 14 && d > 150 && u.N > u.N0 * .34f && u.Morale > 30 && u.Rallied < 2)
@@ -67,7 +67,7 @@ public sealed partial class FormBrain
         }
         else if (d > 140) u.Morale = MathF.Min(60, u.Morale + C.DT * .9f);
     }
-    public int Fled;
+    public int Fled; NavFlow _flow;
     // 溃兵占多大一片，给碰撞、视野、对方估计用
     void Spread() { var M = B.M; double s = 0; int n = 0; for (int m = U.O; m < U.O + U.N0; m++) if (M.Alive[m] == 1) { float x = M.X[m] - U.X, z = M.Z[m] - U.Z; s += x * x + z * z; n++; } if (n > 0) U.Hw = U.Hd = Math.Clamp((float)Math.Sqrt(s / n), 2, 40); }
 }

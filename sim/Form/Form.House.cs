@@ -18,7 +18,7 @@ public sealed partial class FormBrain
     void Arrive(in Order o)
     {
         if (o.House >= 0) { Lodge(o.House, false); return; } if (o.Fort < 0) return; var w = Q.FortU[o.Fort]; if (w != null && w != U && w.State == UState.Ok && w.N > 0) return; foreach (var e in B.Units) if (e != U && e.State == UState.Ok && e.Here && e.Form == Form.Garrison && FortOf(e) == o.Fort) return;
-        var R = B.L.D.Forts[o.Fort]; float s = U.Z > R.Z ? 1 : -1; Mark(R.X, s > 0 ? R.Z1 + 4 : R.Z0 - 4); Mark(R.X, s > 0 ? R.Z1 - 3 : R.Z0 + 3); Fort = o.Fort; U.Form = Form.Garrison; _sqz = null; Layout(); _asg |= 5; _lx = float.NaN; FortIn(); Msg($"{U.Name} 进驻{R.Name}");
+        var R = B.L.D.Forts[o.Fort]; float s = U.Z > R.Z ? 1 : -1; Mark(R.X, s > 0 ? R.Z1 + 4 : R.Z0 - 4); Mark(R.X, s > 0 ? R.Z1 - 3 : R.Z0 + 3); Fort = o.Fort; U.Form = Form.Garrison; _sqz = null; _thin = false; Layout(); _asg |= 5; _lx = float.NaN; FortIn(); Msg($"{U.Name} 进驻{R.Name}");
     }
     void Mark(float x, float z) { _bx[_bn & 63] = x; _bz[_bn & 63] = z; _bn++; }
     void FortIn() => Q.FortU[Fort] = U;
