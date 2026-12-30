@@ -58,10 +58,33 @@ public sealed partial class SquadBrain : Brain
     public override void Deploy()
     {
         Face = U.Dir; U.Form = Form.Loose; U.Files = N0; U.Ranks = 1; U.Order = Order.Of(Ord.Hold); for (int j = 0; j < N0; j++) { int i = O + j; var r = B.Rng(i, Use.Spawn, 5); M.X[i] = U.X; M.Z[i] = U.Z; M.Tm[i] = r.F() * 2; S[j].Gx = U.X; S[j].Gz = U.Z; S[j].Fx = MathF.Sin(U.Dir); S[j].Fz = MathF.Cos(U.Dir); }
-        Post(U.X, U.Z, U.Dir, true); Mid();
+        var spec = B.Setup.Factions[U.Fac].Units[U.Id - B.Fac[U.Fac].Units[0].Id];
+        if (U.Cls == Cls.Inf && (uint)spec.Fort < (uint)L.D.Forts.Length) GuardYard(L.D.Forts[spec.Fort]);
+        else Post(U.X, U.Z, U.Dir, true);
+        Mid();
+    }
+    // 部署时沿院墙内侧驻防，避免按普通散兵选到院外的掩体。
+    void GuardYard(Fort f)
+    {
+        U.Form = Form.Garrison; _hin = -1; _gate = null;
+        for (int i = O; i < O + N0; i++) { Cv.Release(i); M.In[i] = -1; M.Rm[i] = -1; M.Fl[i] = 0; M.Foe[i] = -1; S[i - O].Slot = -1; }
+        _pick.Clear();
+        for (int k = 0; k < Cv.N; k++)
+        {
+            ref var c = ref Cv.S[k];
+            if (!c.Dead && c.Owner < 0 && c.Ref == f.I && Cv.From(k) == Cover.Src.Fort && Rooms.InYard(f, c.X, c.Z)) _pick.Add(k);
+        }
+        for (int j = 0; j < N0; j++)
+        {
+            var s = S[j]; Rooms.Ring(f, j, N0, out s.Gx, out s.Gz, out float dir); (s.Fx, s.Fz) = MathF.SinCos(dir);
+            int best = -1; float d = 9;
+            foreach (int k in _pick) { ref var c = ref Cv.S[k]; if (c.Owner >= 0) continue; float r = M0.Hyp(c.X - s.Gx, c.Z - s.Gz); if (r < d) { best = k; d = r; } }
+            if (best >= 0) Claim(O + j, best, s.Fx, s.Fz);
+        }
+        _pick.Clear(); Stood();
     }
     // 直接摆到 (x,z)：开战前拖动部署、下车落地都用它
-    public void Put(float x, float z, float dir) { U.X = x; U.Z = z; Face = U.Dir = dir; _path = null; _as = null; U.Order = Order.Of(Ord.Hold); for (int j = 0; j < N0; j++) { M.X[O + j] = x; M.Z[O + j] = z; M.In[O + j] = -1; M.Rm[O + j] = -1; M.Fl[O + j] = 0; S[j].Pass = 0; S[j].W?.Clear(-1); S[j].Hf = -1; } Post(x, z, dir, true); for (int i = O; i < O + N0; i++) { M.Px[i] = M.X[i]; M.Pz[i] = M.Z[i]; M.Y[i] = M.Py[i] = L.Y(M.X[i], M.Z[i]) + M.Fl[i]; M.Pdir[i] = M.Dir[i]; } Mid(); }
+    public void Put(float x, float z, float dir) { U.Form = Form.Loose; U.X = x; U.Z = z; Face = U.Dir = dir; _path = null; _as = null; U.Order = Order.Of(Ord.Hold); for (int j = 0; j < N0; j++) { M.X[O + j] = x; M.Z[O + j] = z; M.In[O + j] = -1; M.Rm[O + j] = -1; M.Fl[O + j] = 0; S[j].Pass = 0; S[j].W?.Clear(-1); S[j].Hf = -1; } Post(x, z, dir, true); for (int i = O; i < O + N0; i++) { M.Px[i] = M.X[i]; M.Pz[i] = M.Z[i]; M.Y[i] = M.Py[i] = L.Y(M.X[i], M.Z[i]) + M.Fl[i]; M.Pdir[i] = M.Dir[i]; } Mid(); }
 
     public override bool Cmd(in Order o)
     {

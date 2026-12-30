@@ -20,10 +20,12 @@ static class SetupRules
     static void Kill(Battle b, Unit u, int n, int byUnit) { for (int i = u.O; i < u.O + u.N0 && n > 0; i++) if (b.M.Alive[i] == 1) { b.Hurt(i, Outcome.Dead, Cause.Bullet, -1, byUnit, byUnit < 0 ? (byte)255 : b.Units[byUnit].Fac, 0, 0); n--; } }
     static Unit[] Foot(Battle b, int f) => b.Fac[f].Units.Where(u => u.Cls == Cls.Inf && u.Form != Form.Garrison).ToArray();
     static Unit[] FootOf(Battle b, Func<Faction, bool> q) => b.Fac.Where(q).SelectMany(f => Foot(b, f.I)).ToArray();
-    // 把一方打剩几成：车直接算毁掉，人一个一个扣，扣到刚好不多于这个数
+    // 先扣掉整辆车也不会低于目标的部分，剩下的用步兵逐人扣，避免两方都留两成时相差一整辆车。
     static void Cut(Battle b, int f, float left)
     {
-        var F = b.Fac[f]; int by = b.Units.First(u => u.Cls != Cls.Gen && b.Foe((byte)f, u.Fac)).Id; float S() => b.Strength(F) / F.Str0; bool any = true; while (any && S() > left) { any = false; foreach (var u in F.Units) if (u.Cls is not (Cls.Gen or Cls.Air) && u.Veh == null && u.N > 0 && S() > left) { Kill(b, u, 1, by); any = true; } }
+        var F = b.Fac[f]; int by = b.Units.First(u => u.Cls != Cls.Gen && b.Foe((byte)f, u.Fac)).Id; float S() => b.Strength(F) / F.Str0;
+        foreach (var u in F.Units) if (u.Veh is { Dead: false } v && S() - u.Cost * (.4f + .6f * v.Hp) / F.Str0 >= left) { v.Dead = true; Kill(b, u, u.N, by); }
+        bool any = true; while (any && S() > left) { any = false; foreach (var u in F.Units) if (u.Cls is not (Cls.Gen or Cls.Air) && u.Veh == null && u.N > 0 && S() > left) { Kill(b, u, 1, by); any = true; } }
         foreach (var u in F.Units) if (u.Veh != null && !u.Veh.Dead && S() > left) { u.Veh.Dead = true; Kill(b, u, u.N, by); }
     }
 

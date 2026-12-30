@@ -47,7 +47,7 @@ public sealed class WireTest : IDev
     // 剧本：给兵种该有的车、炮、飞机，照固定的种子炮击靶心周围
     public sealed class Shelling : ISystem
     {
-        readonly Battle B; readonly Random _r = new(7); readonly string _sc; public float Cx, Cz, R, Stop, Rest; public readonly Dictionary<int, ulong> Prints = []; public readonly List<int> Hs = [], Ts = [], Bs = [], Ws = [], Ps = []; public readonly List<(float x, float z, float y)> Ls = [], Ks = []; readonly PhysDb P = PhysDb.Get; int _k;
+        readonly Battle B; readonly HashSet<int> _script = []; readonly Random _r = new(7); readonly string _sc; public float Cx, Cz, R, Stop, Rest; public readonly Dictionary<int, ulong> Prints = []; public readonly List<int> Hs = [], Ts = [], Bs = [], Ws = [], Ps = []; public readonly List<(float x, float z, float y)> Ls = [], Ks = []; readonly PhysDb P = PhysDb.Get; int _k;
         float F(float a, float b) => a + (b - a) * _r.NextSingle();
         public Shelling(Battle b, string scene, Main m)
         {
@@ -67,7 +67,9 @@ public sealed class WireTest : IDev
         {
             if (_sc is "rigs" or "both") foreach (var u in B.Units)
                 {
-                    var k = u.K; int n = Math.Max(1, k.Raw.TryGetProperty("n", out var q) && q.ValueKind == System.Text.Json.JsonValueKind.Number ? q.GetInt32() : 1);
+                    if (u.Veh != null || u.Air != null || u.Guns != null) continue; // 实战模块已接管的车炮飞机保持原样
+                    var k = u.K; if (k.Vh == null && k.Ac == null && k.GunKey == null) continue;
+                    _script.Add(u.Id); int n = Math.Max(1, k.Raw.TryGetProperty("n", out var q) && q.ValueKind == System.Text.Json.JsonValueKind.Number ? q.GetInt32() : 1);
                     if (k.Vh != null) { u.Veh = new VehRec { Key = k.Vh, X = u.X, Z = u.Z, Y = B.L.Y(u.X, u.Z), Dir = u.Dir }; Off(u); }
                     else if (k.Ac != null) { u.Air = new AirRec { Key = k.Ac }; for (int i = 0; i < Math.Min(n, 4); i++) u.Air.Planes.Add(new AirRec.Plane { Rotor = 1, Bombs = 4, Rockets = 8 }); Off(u); }
                     else if (k.GunKey != null) { int c = k.Modern ? 1 : Math.Max(1, u.N0 / 6); u.Guns = new GunPiece[c]; for (int i = 0; i < c; i++) { var g = u.Guns[i] = new GunPiece { Model = k.GunKey, Dir = u.Dir, Set = true, Crew = 6 }; u.Spot((i - (c - 1) / 2f) * 11, 0, out g.X, out g.Z); g.Y = B.L.Y(g.X, g.Z); g.Px = g.X; g.Py = g.Y; g.Pz = g.Z; g.Pdir = g.Dir; g.Tm = 3 + i; } for (int i = 0; i < u.N0; i++) { int w = Math.Min(c - 1, i / 6); u.Spot((w - (c - 1) / 2f) * 11 + (i % 6 - 2.5f) * .8f, -3, out B.M.X[u.O + i], out B.M.Z[u.O + i]); } }
@@ -82,6 +84,7 @@ public sealed class WireTest : IDev
         {
             if (_sc is not ("rigs" or "both")) return; float T = B.T, dt = C.DT; foreach (var u in B.Units)
             {
+                if (!_script.Contains(u.Id)) continue;
                 if (u.Veh is { } v) { v.Px = v.X; v.Py = v.Y; v.Pz = v.Z; v.Pdir = v.Dir; bool go = (T + u.Id * 1.7f) % 18 < 11 && !v.Dead; v.Sp = go ? MathF.Min(7, B.Db.Veh[v.Key].V) : 0; v.Dir = M0.Wrap(v.Dir + (go ? .12f : 0) * dt); float s = v.Sp * dt; v.X += MathF.Sin(v.Dir) * s; v.Z += MathF.Cos(v.Dir) * s; v.OdoL += s; v.OdoR += s; v.Y = B.L.Y(v.X, v.Z); u.X = v.X; u.Z = v.Z; u.Dir = v.Dir; u.Speed = v.Sp; for (int i = 0; i < 8; i++) v.Tur[i] = .5f * MathF.Sin(T * .35f + u.Id + i); if (u.Id % 5 == 2 && T > 8 && !v.Dead) { v.Dead = v.Burning = true; v.DeadT = T; v.FireT = T; v.Hp = 0; Say(EvT.HullPen, new(v.X, v.Y + 1.2f, v.Z), new(MathF.Cos(v.Dir) * 600, 0, -MathF.Sin(v.Dir) * 600), u.Id, -1, 0, 75); Say(EvT.HullDead, new(v.X, v.Y + 1, v.Z), default, u.Id); if (u.Id % 10 == 2) Say(EvT.Cookoff, new(v.X, v.Y + 1, v.Z), default, u.Id); } }
                 else if (u.Air is { } a) { for (int i = 0; i < a.Planes.Count; i++) { var p = a.Planes[i]; p.Px = p.X; p.Py = p.Y; p.Pz = p.Z; p.Ph = p.H; p.Pp = p.P; p.Pr = p.R; var D = B.Db.Air[a.Key]; float V = D.Hel ? 30 : MathF.Min(D.V, 90), q = 170 + 40 * i, w = V / q, t = T * w + u.Id * 1.3f + i * .4f; p.V = V; p.X = Cx + MathF.Sin(t) * q; p.Z = Cz + MathF.Cos(t) * q; p.Y = B.L.D.Bare(p.X, p.Z) + (D.Hel ? 35 : 75) + 8 * i; p.H = M0.Wrap(t + C.PI / 2); p.R = -MathF.Atan(V * w / 9.81f); if (B.Tick <= 1) { p.Px = p.X; p.Py = p.Y; p.Pz = p.Z; p.Ph = p.H; p.Pr = p.R; } u.X = p.X; u.Z = p.Z; } }
                 else if (u.Guns is { } g) foreach (var q in u.Guns) { bool go = T < 9; q.Limbered = q.Moving = go; q.Set = !go; float s = go ? 1.5f * dt : 0; q.Dir = go ? u.Dir + C.PI : u.Dir; q.X += MathF.Sin(u.Dir) * s; q.Z += MathF.Cos(u.Dir) * s; q.Y = B.L.Y(q.X, q.Z); q.Odo -= s; u.Speed = go ? 1.5f : 0; if (!go && T > 13 && T - q.T0 > 6 + (u.Id + Array.IndexOf(g, q)) % 5) { q.T0 = T; q.Tm = 6; Say(EvT.Gun, new(q.X + MathF.Sin(q.Dir) * 1.8f, q.Y + 1.1f, q.Z + MathF.Cos(q.Dir) * 1.8f), new(MathF.Sin(q.Dir) * 400, 20, MathF.Cos(q.Dir) * 400), u.Id, Array.IndexOf(g, q), 0, 0); } }

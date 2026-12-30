@@ -94,7 +94,7 @@ public sealed partial class SquadBrain
     // ---- 溃散 ----
     void Break()
     {
-        Quit(); Abandon(); U.State = UState.Rout; U.RoutT = 0; U.Order = Order.Of(Ord.Hold); U.Charge = false; U.Run = true; U.Tgt = null; _area = -99; _hin = -1; _gate = null; for (int i = O; i < O + N0; i++) { if (!Up(i)) continue; var s = S[i - O]; var r = B.Rng(i, Use.Rout); Cv.Release(i); s.Slot = -1; s.On = false; s.Mp = null; if (s.Pass == 0) s.W?.Clear(-1); M.Foe[i] = -1; s.Bn = 0; s.Wi = 0; s.Lo = (r.F() - .5f) * 9; s.Ab = B.T + r.F() * .6f; s.Stk = 0; s.Best = 1e9f; s.Exp = false; M.Up[i] = 0; }
+        Quit(); Abandon(); U.Form = Form.Loose; U.State = UState.Rout; U.RoutT = 0; U.Order = Order.Of(Ord.Hold); U.Charge = false; U.Run = true; U.Tgt = null; _area = -99; _hin = -1; _gate = null; for (int i = O; i < O + N0; i++) { if (!Up(i)) continue; var s = S[i - O]; var r = B.Rng(i, Use.Rout); Cv.Release(i); s.Slot = -1; s.On = false; s.Mp = null; if (s.Pass == 0) s.W?.Clear(-1); M.Foe[i] = -1; s.Bn = 0; s.Wi = 0; s.Lo = (r.F() - .5f) * 9; s.Ab = B.T + r.F() * .6f; s.Stk = 0; s.Best = 1e9f; s.Exp = false; M.Up[i] = 0; }
         Away(170); foreach (var f in B.Units) if (f != U && f.Fac == U.Fac && f.Fights && M0.Hyp(f.X - U.X, f.Z - U.Z) < 90) f.Brain.OnBreakFriend(U); B.Say(new Ev { T = EvT.Break, P = new Vector3(U.X, L.Y(U.X, U.Z), U.Z), A = U.Id, Fac = 255 }); B.Say(new Ev { T = EvT.Msg, S = $"{U.Name} 退下去了", A = U.Id, Fac = 255 });
     }
     // 往自家那边跑 far 米；回家的路上有敌人就换个方向，去最近的安全边

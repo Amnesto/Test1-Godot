@@ -48,7 +48,9 @@ public sealed partial class Battle
     public bool Foe(Unit a, Unit b) => Foe(a.Fac, b.Fac);
     public Rand Rng(int id, Use u, int n = 0) => new(Seed, Tick, id, u, n);
     public void Say(in Ev e) { var q = e; q.Time = T; Events.Add(q); }          // 只能在串行阶段调用；并行阶段放进 U.Out.Evs
-    public bool Cmd(Unit u, in Order o) => !Over && u.State == UState.Ok && (u.N > 0 || u.Cls == Cls.Air) && u.Brain.Cmd(o);
+    public bool Cmd(Unit u, in Order o) => !Over && u.State == UState.Ok && (u.N > 0 || u.Cls == Cls.Air) && Give(u, o);
+    // 坐在车里、机舱里的班，还有上车的命令，先问载具：null 是不归它管
+    public readonly List<ICarrier> Carriers = []; bool Give(Unit u, in Order o) { if (u.Veh == null && u.Air == null) foreach (var c in Carriers) if (c.Ride(u, o) is { } r) return r; return u.Brain.Cmd(o); }
 
     void Each(Action<Unit> f) { if (Serial || Units.Count < 8) { foreach (var u in Units) f(u); return; } Parallel.For(0, Units.Count, i => f(Units[i])); }
 
@@ -88,6 +90,7 @@ public sealed partial class Battle
 
 // 载具、飞机、导弹、火场这类不属于某一支步兵编队的东西
 public interface ISystem { void Start(); void Think(); void Move(); void Act(); void After(); }
+public interface ICarrier { bool? Ride(Unit u, in Order o); }          // 车辆、直升机：管坐在里头的、正在上去的班的命令
 
 sealed class IdleBrain(Battle b, Unit u) : Brain(b, u)
 {

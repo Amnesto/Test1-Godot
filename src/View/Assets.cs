@@ -54,6 +54,7 @@ public static class Assets
 
     public static void Init()
     {
+        Globals.Init(); // 后台准备材质时，天空部件可能还没有加载
         foreach (var n in Incs) _inc.Add(ResourceLoader.Load<ShaderInclude>($"res://shaders/{n}.gdshaderinc") ?? throw new Exception("着色器读不出来 " + n));
         _noise = Tex("tex/noise.webp"); RenderingServer.GlobalShaderParameterAdd("g_noise", RenderingServer.GlobalShaderParameterType.Sampler2D, _noise);
         RenderingServer.GlobalShaderParameterAdd("g_soil", RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(.225f, .162f, .099f, 0));

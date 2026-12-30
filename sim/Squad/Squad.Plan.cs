@@ -65,6 +65,7 @@ public sealed partial class SquadBrain
     // 出发去 (x,z)：先定好到了以后的位置，再找路。能走战壕就走战壕
     void Go(float x, float z, float dir, bool run, bool charge = false, bool look = false, float r = -1, bool houses = true)
     {
+        U.Form = Form.Loose;
         if (Mine) { charge = false; U.Run = run; U.Still = 0; if (GoGun(x, z, dir, look)) return; x = A.Gx; z = A.Gz; } else if (Armed) Abandon(); var nav = B.Nav; U.Run = run; U.Still = 0; if (!charge && Rooms.At(L, x, z, .6f) < 0) nav.Snap(NavC.Foot, ref x, ref z); if (Mine) { } else if (!charge) Post(x, z, dir, false, r, houses, look); else { _hin = -1; for (int i = O; i < O + N0; i++) { Cv.Release(i); S[i - O].Slot = -1; } } _path = null; _trp = false; _pw = null;
         if (!charge && _hin >= 0) { if (HomeOf(U) == _hin) _path = [new(U.X, U.Z)]; else if (Gate(_hin)) { Rooms.Out(L.D.Houses[_hin], _gate, 1.4f, out x, out z); } }
         float d = M0.Hyp(x - U.X, z - U.Z); if (_path == null && !charge && nav.Trench(U.X, U.Z, x, z, 5, out float len) is { } t && len < d * 2.4f + 12 && (U.Near.Count > 0 || len < d * 1.35f)) { _path = t; _trp = true; }

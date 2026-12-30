@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Numerics;
 
 namespace Era.Sim;
@@ -40,7 +39,7 @@ public sealed partial class SquadBrain
     // ---- 每刻（并行）----
     void GunAct()
     {
-        var a = A; var g = a.P; float t = B.T; var r = B.Rng(U.Id, Use.Crew, 2); if (!g.Set || !There(_g0)) { a.Bn = 0; a.Sv = 0; return; } if (a.Bn > 0) { if (M.Up[_g0] == 0) a.Bn = 0; else if (B.Tick % (a.Ags ? 3 : a.Bw.Per >= 7 ? 1 : 2) == 0) Rattle(); } if (a.Sv > 0) { Salvo(ref r); return; } if (a.Aag && Flak(ref r)) return;
+        var a = A; var g = a.P; float t = B.T; var r = B.Rng(U.Id, Use.Crew, 2); if (!g.Set || !There(_g0)) { a.Bn = 0; a.Sv = 0; return; } if (a.Bn > 0) { if (M.Up[_g0] == 0) a.Bn = 0; else if (B.Tick % (a.Ags ? 3 : a.Bw.Per >= 7 ? 1 : 2) == 0) Rattle(); } if (a.Sv > 0) { Salvo(ref r); return; } if ((a.Aag || a.K.Aa) && Flak.Of(B).Busy(U)) return;
         var e = a.Tgt; if (e != null && (e.N < 1 && e.Cls != Cls.Veh || e.Veh?.Dead == true || !e.Here)) e = null; bool bomb = Mine && _area > t && !(e != null && a.TgtD < 70 && a.Seen), lost = !bomb && e == null && a.Mg && Mine && _lost != null; if (!bomb && e == null && !lost) { g.Tm = MathF.Max(g.Tm - DT, .2f); g.Dir = M0.Wrap(M0.To(g.Dir, MathF.Atan2(a.Nx, a.Nz), .3f * DT)); a.Has = false; return; }
         // 这一发瞄谁、瞄哪儿：选定了就一直瞄到打出去
         int j = a.J; if (bomb || lost) { a.J = j = -1; if (!a.Has) { float x = bomb ? _ax : _lx, z = bomb ? _az : _lz, y = bomb ? _ay : L.Y(x, z) + .5f, q = r.F() * C.TAU, l = MathF.Sqrt(r.F()) * (bomb && U.Order.House < 0 ? Math.Clamp(U.Order.R, 2, 40) : 4); a.Aim = U.Order.House >= 0 && bomb ? new(x + r.Tri() * 3, L.D.Houses[U.Order.House].By + .6f + r.F() * L.D.Houses[U.Order.House].H * .8f, z + r.Tri() * 3) : new(x + MathF.Sin(q) * l, y, z + MathF.Cos(q) * l); if (U.Order.House < 0 || !bomb) a.Aim.Y = L.Y(a.Aim.X, a.Aim.Z) + .3f; a.Has = true; } }
@@ -104,30 +103,28 @@ public sealed partial class SquadBrain
     }
 
     // ---- 导弹：上一枚还在飞就等着（激光照射的不用等）。真正发射在串行阶段由 GunSys 交给导弹模块 ----
-    public readonly List<(int Man, string Key, Vector3 From, int Unit, int Foe)> Asks = [];
+    internal (int Man, Vector3 From, int Unit, int Foe, float Reload)? Ask;
     void Guided(Unit e, int j, ref Rand r)
     {
         var a = A; var g = a.P; var w = a.F.Main; if (e == null || j < 0) { g.Tm = 1; return; } if (w.Ammo.Guide is Guide.Mclos or Guide.Saclos) for (int i = 0; i < B.Phys.Live.Count; i++) if (B.Phys.Live[i].Un == U.Id && Db.Ammo[B.Phys.Live[i].Ammo].Guide != Guide.None) { g.Tm = .4f; return; } if (!Looks(_g0, j)) { g.Tm = .5f; a.J = -1; return; }
-        Out1(w, a.Aim, out var p, out _); if (!B.Phys.Clear(_g0, p, a.Aim, .05f, 60)) { g.Tm = .5f; a.J = -1; return; } Asks.Add((_g0, a.K.Msl, p, e.Id, j)); g.T0 = U.ShotT = M.ShotT[_g0] = B.T; g.Tm = w.Reload * (.9f + .25f * r.F()) * a.Kp.ReloadK; a.Rounds--; a.J = -1; a.Has = false; g.Pitch = MathF.Atan2(a.Aim.Y - p.Y, a.TgtD);
+        Out1(w, a.Aim, out var p, out _); if (!B.Phys.Clear(_g0, p, a.Aim, .05f, 60)) { g.Tm = .5f; a.J = -1; return; } Ask = (_g0, p, e.Id, j, w.Reload * (.9f + .25f * r.F()) * a.Kp.ReloadK); a.J = -1; a.Has = false; g.Pitch = MathF.Atan2(a.Aim.Y - p.Y, a.TgtD);
     }
-
-    // ---- 高射炮：先顾天上。摇方向、摇高低都要工夫，瞄到提前量上才打。返回 true：这一刻在对空 ----
-    Unit _sky; int _skyP; float _skyT, _skyV;
-    bool Flak(ref Rand r)
-    {
-        var a = A; var g = a.P; var w = a.F.Main; float t = B.T, R = Ceiling(a.K); if (t > _skyT) { _skyT = t + .5f; _sky = null; float bd = R * 1.12f; foreach (var u in B.Units) { if (u.Air == null || !B.Foe(U, u) || !u.Here || (u.SeenBy >> U.Fac & 1) == 0) continue; for (int k = 0; k < u.Air.Planes.Count; k++) { var q = u.Air.Planes[k]; if (q.Dead || q.Gone || q.V < 1 && q.Y - L.Y(q.X, q.Z) < 2) continue; float d = MathF.Sqrt((q.X - g.X) * (q.X - g.X) + (q.Z - g.Z) * (q.Z - g.Z) + (q.Y - g.Y) * (q.Y - g.Y)); if (d < bd && L.LosY(g.X, g.Z, g.Y + 1.6f, q.X, q.Z, q.Y)) { bd = d; _sky = u; _skyP = k; } } } }
-        if (_sky?.Air == null || _skyP >= _sky.Air.Planes.Count) return false; var P = _sky.Air.Planes[_skyP]; if (P.Dead || P.Gone) { _sky = null; return false; } var at = new Vector3(P.X, P.Y, P.Z); var vt = (at - new Vector3(P.Px, P.Py, P.Pz)) / DT; var from = new Vector3(g.X, g.Y + w.MuzzleY, g.Z); float dist = (at - from).Length(); if (!B.Phys.Aim(w.Ammo, from, at, vt, false, out var v, out _)) return true;
-        float yaw = MathF.Atan2(v.X, v.Z), el = MathF.Atan2(v.Y, M0.Hyp(v.X, v.Z)), k1 = 1.15f * (.4f + .2f * Math.Min(3, g.Crew)) * DT, ea = MathF.Abs(M0.Wrap(yaw - g.Dir)); g.Dir = M0.Wrap(M0.To(g.Dir, yaw, k1)); g.Pitch += Math.Clamp(el - g.Pitch, -k1, k1); g.Tm -= DT; if (g.Tm > 0 || ea * MathF.Cos(el) > .09f || MathF.Abs(el - g.Pitch) > .1f || U.Sup > 70 || dist > R || a.Rounds <= 0 || !U.Will || M.Up[_g0] == 0) return true;
-        a.Rounds -= .5f; g.T0 = U.ShotT = M.ShotT[_g0] = t; g.Tm = w.Cycle * .42f * (.9f + .2f * r.F()); if (++a.Hot % 12 == 0) g.Tm += 3.2f; var p = from + Vector3.Normalize(v) * w.MuzzleF; U.Out.Evs.Add(new Ev { T = EvT.Gun, P = p, V = v, A = U.Id, B = 0, C = w.Ammo.Id, F = w.Per, G = DT, Fac = U.Fac }); float s = MathF.Sqrt(w.Sm * w.Sm + 9e-6f * Skill * Skill + 1e-6f * vt.LengthSquared() * .01f), e1 = r.Gauss() * .004f * Skill, e2 = r.Gauss() * .004f * Skill; for (int k = 0; k < w.Per; k++) U.Out.Shots.Add(new Shot { P = p, V = Off(v, e1 + s * r.Gauss(), e2 + s * r.Gauss()), Ammo = (short)w.Ammo.Id, Man = _g0, Un = U.Id, Fac = U.Fac, Tgt = _sky.Id }); return true;
-    }
-    static float Ceiling(Kind k) => J.F(J.E(k.Raw, "fa"), "r", k.Range);
 }
 
 // 炮的公共事务（串行）：发射导弹；炮弹直接砸在炮上把炮打坏
 public sealed class GunSys(Battle b) : ISystem
 {
     readonly Battle B = b; public void Start() { } public void Think() { } public void Move() { foreach (var u in B.Units) if (u.State != UState.Wait && u.Brain is SquadBrain { Piece: { T: not null } a } q && a.Own == q) q.Teams(); }
-    public void Act() { foreach (var u in B.Units) if (u.Brain is SquadBrain { Asks.Count: > 0 } q) { foreach (var (man, key, from, tu, tm) in q.Asks) if (u.Here && B.M.Alive[man] == 1) Missiles.Launch(B, u, man, key, from, tu, tm); q.Asks.Clear(); } }
+    public void Act()
+    {
+        foreach (var u in B.Units) if (u.Brain is SquadBrain { Ask: { } r } q)
+        {
+            q.Ask = null; var a = q.Piece;
+            // 发射时目标可能已经消失或离开射程。确认离架才消耗弹药和开始装填。
+            if (!u.Here || B.M.Alive[r.Man] != 1 || !Missiles.Launch(B, u, r.Man, a.K.Msl, r.From, r.Unit, r.Foe)) { a.P.Tm = .5f; continue; }
+            a.Rounds--; a.P.T0 = B.T; a.P.Tm = r.Reload;
+        }
+    }
     public void After()
     {
         for (int k = 0; k < B.Events.Count; k++)
