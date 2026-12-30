@@ -33,6 +33,27 @@ public sealed partial class SquadBrain
     // 位子在屋里、人还在外头：先去门口。返回那个口子
     RoomGate Bound(Sol s) => s.Slot >= 0 && _hin >= 0 && _gate != null && _gH == _hin && Cv.From(s.Slot) == Cover.Src.House && Cv.S[s.Slot].Ref == _hin && (Cv.S[s.Slot].K is CovK.Win or CovK.Post) ? _gate : null;
 
+    // 碉堡只有背后一个门（自己坐标里 −z 那面的正中，宽 2.2 米）：在里头的先从门出去，位子在里头的先绕到背后。返回走到第几步：0 不用管，−1 直接去位子上
+    int Pillbox(Sol s, float x, float z, ref float X, ref float Z)
+    {
+        Box q = null; foreach (int b in L.BoxesAt(x, z)) if (L.Boxes[b] is { Pill: >= 0, Gone: false } o && o.Has(x, z)) { q = o; break; }
+        bool inn = q != null; if (inn) { s.Pb = q.Id; if (q.Has(s.Gx, s.Gz)) { X = s.Gx; Z = s.Gz; return -1; } if (q.Has(X, Z)) return 0; } else if (s.Pb >= 0 && Skirt(L.Boxes[s.Pb], s, x, z, ref X, ref Z)) return 7; else { if (M0.Hyp(s.Gx - x, s.Gz - z) > 14) return 0; foreach (int b in L.BoxesAt(s.Gx, s.Gz)) if (L.Boxes[b] is { Pill: >= 0, Gone: false } o && o.Has(s.Gx, s.Gz)) { q = o; break; } if (q == null) return 0; }
+        float a = x - q.X, c = z - q.Z, u = q.C * a - q.S * c, w = q.S * a + q.C * c, au = MathF.Abs(u), e = u >= 0 ? 1 : -1, tu, tw; int p;
+        if (inn) { tu = 0; if (au > .8f) { tw = .6f - q.D; p = 1; } else { tw = -q.D - 1.2f; p = 2; } }
+        else if (w < 0 && au < .8f) { tu = 0; tw = .6f - q.D; p = 3; }
+        else if (w < -q.D - .5f || w < -q.D && au < q.W + .55f) { tu = 0; tw = -q.D - 1; p = 4; }
+        else { tu = e * (q.W + 1); if (au < q.W + .55f) { tw = w; p = 5; } else { tw = -q.D - 1; p = 6; } }
+        X = q.X + q.C * tu + q.S * tw; Z = q.Z - q.S * tu + q.C * tw; return p;
+    }
+
+    // 刚出碉堡，要去的地方在它另一面：贴着墙角绕过去。走开 8 米就忘了它
+    static bool Skirt(Box q, Sol s, float x, float z, ref float X, ref float Z)
+    {
+        float a = x - q.X, c = z - q.Z; if (q.Gone || a * a + c * c > 64) { s.Pb = -1; return false; } if (q.Has(s.Gx, s.Gz) || !q.Slab(x, z, X, Z, .32f)) return false;
+        float u = q.C * a - q.S * c, w = q.S * a + q.C * c, g = q.C * (X - q.X) - q.S * (Z - q.Z), h = q.S * (X - q.X) + q.C * (Z - q.Z); bool side = MathF.Abs(u) > q.W + .55f; float tu = ((side ? u : g) >= 0 ? 1 : -1) * (q.W + 1), tw = ((side ? h : w) >= 0 ? 1 : -1) * (q.D + 1);
+        X = q.X + q.C * tu + q.S * tw; Z = q.Z - q.S * tu + q.C * tw; return true;
+    }
+
     bool Advance(int i, Sol s, bool rout, float dp)
     {
         float t = B.T, x = M.X[i], z = M.Z[i], X = s.Gx, Z = s.Gz; bool last = true; var g = !rout && M.In[i] < 0 ? Bound(s) : null; if (g != null) Rooms.Out(L.D.Houses[_hin], g, 0, out X, out Z); var mp = s.Mp; var P = mp ?? _path; int w = mp != null ? s.Mi : s.Wi; float dg = M0.Hyp(X - x, Z - z);
@@ -41,6 +62,7 @@ public sealed partial class SquadBrain
             var a = P[w]; var b = P[w + 1]; float cx = w > 0 ? P[w - 1].X : U.X, cz = w > 0 ? P[w - 1].Y : U.Z, ex = b.X - cx, ez = b.Y - cz, l = MathF.Max(.01f, M0.Hyp(ex, ez)), lo = mp != null ? 0 : s.Lo; if (_pw != null && mp == null && w < _pw.Count) { float m = MathF.Max(0, _pw[w] * .5f - .6f); lo = Math.Clamp(lo, -m, m); }
             X = a.X + ez / l * lo; Z = a.Y - ex / l * lo; if (lo != 0 && (B.Nav.Cost(NavC.Foot, X, Z) >= 1e8f || !B.Nav.Stand(X, Z))) { X = a.X; Z = a.Y; } last = false; float e = M0.Hyp(X - x, Z - z), f = (x - a.X) * (b.X - a.X) + (z - a.Y) * (b.Y - a.Y); if (e < (_trp || mp != null ? 1 : 2.6f) || f > 0 && e < (_trp ? 2.5f : 9)) { if (mp != null) s.Mi++; else s.Wi++; s.Best = 1e9f; } // 已经越过这个拐点就看下一个
         }
+        int ph = L.D.Pills.Length > 0 && M.In[i] < 0 ? Pillbox(s, x, z, ref X, ref Z) : 0; if (ph != s.Ph) { s.Ph = ph; s.Best = 1e9f; } if (ph != 0) last = ph < 0;
         float dx = X - x, dz = Z - z, d = MathF.Max(1e-5f, M0.Hyp(dx, dz)); if (last && g != null && d < 4.5f)                                                            // 到门口了：前头有人就等着，一个一个进
         {
             if (d < .5f) { s.Door = true; M.V[i] = 0; Pos(i, Pose.Stand); Act(i, Do.Ready); return true; } int q = 0; for (int j = O; j < O + N0; j++) if (j != i && Up(j) && M.In[j] < 0 && !S[j - O].On) { float e = M0.Hyp(M.Px[j] - X, M.Pz[j] - Z); if (e < d - .01f || e < d + .01f && j < i) q++; }

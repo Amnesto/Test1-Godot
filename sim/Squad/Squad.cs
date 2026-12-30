@@ -21,7 +21,7 @@ public sealed partial class SquadBrain : Brain
     // 一个兵自己的打算
     sealed class Sol
     {
-        public float Gx, Gz, Fx, Fz, Lo, Ab, Stk, Best = 1e9f, BestT, Q; public int Wi, Mi, Slot = -1, Try; public bool On = true, Trn, Ask; public List<Vector2> Mp; // G 要去的点，F 到了朝哪边，Lo 走在路线左右几米，Ab 什么时候动身，Slot 占的掩体，On 到位了，Mp 自己绕的路，Ask 要一条
+        public float Gx, Gz, Fx, Fz, Lo, Ab, Stk, Best = 1e9f, BestT, Q; public int Wi, Mi, Slot = -1, Try, Ph, Pb = -1; public bool On = true, Trn, Ask; public List<Vector2> Mp; // G 要去的点，F 到了朝哪边，Lo 走在路线左右几米，Ab 什么时候动身，Slot 占的掩体，On 到位了，Mp 自己绕的路，Ask 要一条，Ph 进出碉堡走到第几步，Pb 刚从哪座出来
         public Gear G; public int Gr, Rg; public float RgT;                                    // 手榴弹、枪榴弹还有几颗
         public byte Th; public float ThT, ThD; public Vector3 ThP, ThV; public WeaponDef ThW; public int ThH = -1; // 正在扔：1 手榴弹 2 反坦克手雷；从什么时候起；落点；ThH ≥0 是扔进这栋房子
         public int Bn; public float Bs; public Vector3 Bv; public bool Exp;                // 这次点射还剩几颗、每颗的压制、瞄准解；Exp 探出身子可以打了

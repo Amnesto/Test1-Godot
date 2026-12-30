@@ -72,7 +72,7 @@ public sealed partial class SquadBrain
     {
         float nx = _path[0].X - U.X, nz = _path[0].Y - U.Z, l = MathF.Max(.01f, M0.Hyp(nx, nz)); _ord.Clear(); for (int i = O; i < O + N0; i++) if (Up(i)) _ord.Add(i); int n = _ord.Count; float Lat(int i) => ((M.X[i] - U.X) * nz - (M.Z[i] - U.Z) * nx) / l;
         for (int a = 1; a < n; a++) { int v = _ord[a]; float q = Lat(v); int k = a - 1; while (k >= 0 && Lat(_ord[k]) > q) { _ord[k + 1] = _ord[k]; k--; } _ord[k + 1] = v; }
-        for (int k = 0; k < n; k++) { var s = S[_ord[k] - O]; var r = B.Rng(_ord[k], Use.Move); s.Lo = most <= 0 ? 0 : ((k + .5f) / n - .5f) * MathF.Min(most, n * each) + (r.F() - .5f) * .8f; s.Wi = 0; s.On = false; s.Mp = null; s.Try = 0; s.Stk = 0; s.Best = 1e9f; s.Ab = B.T + r.F() * (run ? .35f : .8f); if (s.Pass == 0) s.W?.Clear(-1); }
+        for (int k = 0; k < n; k++) { var s = S[_ord[k] - O]; var r = B.Rng(_ord[k], Use.Move); s.Lo = most <= 0 ? 0 : ((k + .5f) / n - .5f) * MathF.Min(most, n * each) + (r.F() - .5f) * .8f; s.Wi = 0; s.On = false; s.Mp = null; s.Try = 0; s.Stk = 0; s.Best = 1e9f; s.Ab = B.T + r.F() * (run ? .35f : .8f); if (s.Pass == 0) s.W?.Clear(-1); s.Pb = -1; if (L.D.Pills.Length > 0) foreach (int b in L.BoxesAt(M.X[_ord[k]], M.Z[_ord[k]])) if (L.Boxes[b] is { Pill: >= 0, Gone: false } q && q.Has(M.X[_ord[k]], M.Z[_ord[k]], 4)) s.Pb = b; }   // 挨着碉堡的记下来，好绕过去
     }
     // 已知的敌机枪、战车正对着的地方绕着走
     Func<int, float> Hot() { List<Vector2> g = null; foreach (var e in B.Units) if (e.N > 0 && B.Foe(U, e) && (e.K.Mg || e.Cls == Cls.Veh) && B.Sight.Known(U.Fac, e) < 20) (g ??= []).Add(new(e.X, e.Z)); return g == null ? null : B.Nav.Avoid(g); }
