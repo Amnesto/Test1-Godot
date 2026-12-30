@@ -7,7 +7,7 @@ using Godot;
 
 namespace Era.Dev;
 
-// 看地面和水面在战斗里怎么变：dev=GroundTest map=.. side=.. at=x,z [n=弹坑数] [every=隔几帧一发] [objs 摆几样投影子的东西] [again=重开几次] parts=Sky,Terrain,Water
+// 看地面和水面在战斗里怎么变：dev=GroundTest map=.. side=.. at=x,z [n=弹坑数] [every=隔几帧一发] [objs 摆几样投影子的东西] [again=重开几次] [fps=限帧数 secs=跑几秒，看自动画质怎么降] parts=Sky,Terrain,Water
 // 弹坑、爆炸、落水都走真的事件；血、脚印、车辙直接调公开接口。没有给 every 就在头几帧全炸完
 public sealed class GroundTest : IDev, IPart
 {
@@ -16,10 +16,15 @@ public sealed class GroundTest : IDev, IPart
     public void Start(Main m)
     {
         _m = m; var at = m.Arg("at", "0,0").Split(',').Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToArray(); _x = at[0]; _z = at[1]; _n = (int)m.Num("n", 12); _every = (int)m.Num("every", 0); var o = new Skirmish.Options { Map = Skirmish.Map(m.Arg("map", "m095")), Seed = 1, Minutes = 20, Hour = m.Num("hour", 12), Sky = Enum.Parse<Sim.Sky>(m.Arg("sky", "Clear"), true) };
-        foreach (var s in m.Arg("side", "fr:nap,gb:nap").Split(',')) { var p = s.Split(':'); o.Sides.Add(new Skirmish.Side { Nation = p[0], Era = p[1], Funds = 10000 }); } _o = o; _again = (int)m.Num("again", 0); m.Begin(o); m.Stage.Parts.Insert(0, this); if (m.Args.ContainsKey("objs")) Things(m);
+        foreach (var s in m.Arg("side", "fr:nap,gb:nap").Split(',')) { var p = s.Split(':'); o.Sides.Add(new Skirmish.Side { Nation = p[0], Era = p[1], Funds = 10000 }); } _o = o; _again = (int)m.Num("again", 0); m.Begin(o); m.Stage.Parts.Insert(0, this); if (m.Args.ContainsKey("objs")) Things(m); Slow(m);
     }
+    double _end, _seen; void Slow(Main m) { int n = (int)m.Num("fps", 0); if (n <= 0) return; Engine.MaxFps = n; _end = m.Num("secs", 20); _seen = 1; }
     // again=次数：每二十帧关掉这一仗再开一仗，看东西有没有放干净
-    public void Frame(double dt) { if (_again == 0 || _f < 20) return; _again--; _m.Stage.Close(); GD.Print($"关掉以后显存 {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) / 1e6:F0} MB"); _f = _done = 0; _m.Begin(_o); _m.Stage.Parts.Insert(0, this); }
+    public void Frame(double dt)
+    {
+        if (_end > 0) { var S = _m.Stage; double k = S.Q.Scale * 100 + S.Q.Far; if (k != _seen) { _seen = k; GD.Print($"{S.Real:F1} 秒 分辨率 {S.Q.Scale:F2} 细节距离 {S.Q.Far:F2}"); } if (S.Real > _end) _m.GetTree().Quit(); }
+        if (_again == 0 || _f < 20) return; _again--; _m.Stage.Close(); GD.Print($"关掉以后显存 {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) / 1e6:F0} MB"); _f = _done = 0; _m.Begin(_o); _m.Stage.Parts.Insert(0, this);
+    }
     public void Prepare(Stage s) { }
     public void Load(Stage s) { }
     public void Unload(Stage s) { }

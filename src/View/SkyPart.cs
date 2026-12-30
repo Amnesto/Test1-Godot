@@ -28,7 +28,7 @@ public sealed partial class SkyPart : IPart
     public void Load(Stage s)
     {
         Globals.Init(); var m = Mood; var S = s.Setup.Sky; s.Sun = m.Sun; s.Night = m.Night; s.Rain = S == Sim.Sky.Rain ? 1 : 0; s.Snow = S == Sim.Sky.Snow ? 1 : 0; s.Haze = S switch { Sim.Sky.Mist => 1, Sim.Sky.Snow => .5f, Sim.Sky.Rain => .4f, Sim.Sky.Dull => .15f, _ => 0 }; s.SunCol = new Color(m.SunC.X / 3.05f, m.SunC.Y / 3.05f, m.SunC.Z / 3.05f);
-        Globals.Light(m, s.Wind); Globals.Ground(s.Rain, s.Snow * .62f); var vp = s.Root.GetViewport(); var Q = s.Q; vp.Msaa3D = Q.Msaa switch { 0 => Viewport.Msaa.Disabled, 2 => Viewport.Msaa.Msaa2X, 8 => Viewport.Msaa.Msaa8X, _ => Viewport.Msaa.Msaa4X }; vp.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Smaa; vp.AnisotropicFilteringLevel = Q.Level switch { 0 => Viewport.AnisotropicFiltering.Anisotropy4X, 1 => Viewport.AnisotropicFiltering.Anisotropy8X, _ => Viewport.AnisotropicFiltering.Anisotropy16X }; vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
+        Globals.Light(m, s.Wind); Globals.Ground(s.Rain, s.Snow * .62f); var vp = s.Root.GetViewport(); var Q = s.Q; vp.Msaa3D = Q.Msaa switch { 0 => Viewport.Msaa.Disabled, 2 => Viewport.Msaa.Msaa2X, 8 => Viewport.Msaa.Msaa8X, _ => Viewport.Msaa.Msaa4X }; vp.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Smaa; vp.AnisotropicFilteringLevel = Q.Level switch { 0 => Viewport.AnisotropicFiltering.Anisotropy4X, 1 => Viewport.AnisotropicFiltering.Anisotropy8X, _ => Viewport.AnisotropicFiltering.Anisotropy16X }; vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear; vp.Scaling3DScale = Q.Scale; /* 上一仗的自动画质可能把它调低过 */
         // 太阳。引擎里 漫反射 = 反照率·能量·颜色·NdotL，网页版是 反照率/π·2.9·太阳
         float hi = Math.Max(m.SunC.X, Math.Max(m.SunC.Y, m.SunC.Z)); RenderingServer.DirectionalShadowAtlasSetSize(Q.ShadowSize, false); RenderingServer.DirectionalSoftShadowFilterSetQuality(Q.Level switch { 0 => RenderingServer.ShadowQuality.SoftVeryLow, 1 => RenderingServer.ShadowQuality.SoftLow, 2 => RenderingServer.ShadowQuality.SoftMedium, _ => RenderingServer.ShadowQuality.SoftHigh });
         _sun = new DirectionalLight3D { Name = "Sun", Basis = Basis.LookingAt(-m.Sun, Vector3.Up), LightEnergy = .923f * hi, LightColor = new Color(m.SunC.X / hi, m.SunC.Y / hi, m.SunC.Z / hi).LinearToSrgb(), LightSpecular = .345f, LightAngularDistance = 0, SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly, ShadowEnabled = true, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits, DirectionalShadowBlendSplits = Q.Level > 0, DirectionalShadowFadeStart = .85f, ShadowBias = .06f, ShadowNormalBias = 1.2f, ShadowBlur = 1.1f, DirectionalShadowPancakeSize = 40 }; s.Root.AddChild(_sun);
@@ -73,16 +73,16 @@ public sealed partial class SkyPart : IPart
 
     // ---- 自动画质：太慢就先降分辨率和远处的精细程度，有富余再加回来 ----
     static readonly (float S, float F)[] Steps = [(.5f, .5f), (.58f, .55f), (.68f, .6f), (.78f, .7f), (.88f, .8f), (1, .85f), (1, 1), (1, 1.25f), (1, 1.6f), (1, 2.1f)];
-    int _step = 6, _n, _downs; double _sum, _gpu, _hold, _wait = 12, _upAt = -1e9, _before; bool _stuck;
+    int _step = 6, _n = -60, _downs; double _sum, _gpu, _hold, _wait = 12, _upAt = -1e9, _before, _stuck; // _n 从负数起：头一秒还在编译着色器，不算
     void Ladder(Stage s)
     {
-        if (s.Host.Paused || _stuck) return; double ms = Math.Min(200, (s.Real - _lastReal) * 1000); _lastReal = s.Real; _sum += ms; _gpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(s.Root.GetViewport().GetViewportRid()); if (++_n < 60) return; double f = _sum / _n, g = _gpu / _n; _sum = _gpu = 0; _n = 0; int to = _step;
-        if (f > 25 && _step > 0)
+        double ms = Math.Min(200, (s.Real - _lastReal) * 1000); _lastReal = s.Real; if (s.Host.Paused || s.Real < _stuck) return; if (_n++ < 0) return; _sum += ms; _gpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(s.Root.GetViewport().GetViewportRid()); if (_n < 60) return; double f = _sum / _n, g = _gpu / _n; _sum = _gpu = 0; _n = 0; int to = _step;
+        if (f > 25)
         {
-            // 连着降了五档还快不了多少，说明卡在别处，画质放回去
-            if (_downs == 0) _before = f; to = _step - 1; _hold = s.Real + _wait; if (s.Real - _upAt < 20) { _wait = Math.Min(240, _wait * 2); _hold = s.Real + _wait; } if (++_downs >= 5 && f > _before * .94) { to = 6; _stuck = true; }
+            // 连着降了五档还快不了多少，说明卡在别处，画质放回去，过两分钟再看
+            if (_downs == 0) _before = f; if (_downs >= 5 && f > _before * .94) { to = 6; _downs = 0; _stuck = s.Real + 120; } else if (_step > 0) { to = _step - 1; _downs++; if (s.Real - _upAt < 20) _wait = Math.Min(240, _wait * 2); _hold = s.Real + _wait; }
         }
-        else if (f < 18.6 && g < 11.5 && s.Real > _hold && _step < Steps.Length - 1) { to = _step + 1; _upAt = s.Real; _hold = s.Real + 3; _downs = 0; }
+        else { _downs = 0; if (f < 18.6 && g < 11.5 && s.Real > _hold && _step < Steps.Length - 1) { to = _step + 1; _upAt = s.Real; _hold = s.Real + 3; } }
         if (to == _step) return; _step = to; s.Q.Scale = Steps[to].S; s.Q.Far = Steps[to].F; s.Root.GetViewport().Scaling3DScale = s.Q.Scale;
     }
     double _lastReal;
