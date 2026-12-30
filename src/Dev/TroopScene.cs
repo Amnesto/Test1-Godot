@@ -12,6 +12,7 @@ namespace Era.Dev;
 //   dev=TroopScene a=fr_line:120 b=br_line:120 play=line            两队列：行进、齐射、冲锋、白刃、溃散
 //   dev=TroopScene a=wb_rif b=wd_rif play=squad                     两个班：跃进、卧倒、匍匐、射击、装弹、投弹、边走边打、白刃
 //   play=still 站着不动；play=march 一直往前走；play=gun 炮组；play=dead 全倒下；a=兵种*队数:人数,…
+//   play=seat 别的部件交来的人和马（Extras）：拉炮的马、骑在马上的驭手、坐着和站着只露上半身的乘员；mark=1 在每队头 24 个人的枪口插一根红针，核对 Muzzle
 //   at=x,z 地点；t=秒 先走到这一刻；seq=秒@镜头@看哪@第几队;… 依次截图存成 out_序号.png；镜头坐标相对地点的地面，写了第几队就相对那队的队心，它往哪走跟到哪
 public sealed class TroopScene : IDev
 {
@@ -45,10 +46,23 @@ public sealed class TroopScene : IDev
 
     public void Frame(double dt)
     {
-        if (_s == null) return; if (_seq.Count == 0) { _s.Frame(dt); _frames++; if (_bench && _frames % 240 == 0) Tell(); return; }
+        if (_s == null) return; if (_seq.Count == 0) { Go(dt); _frames++; if (_bench && _frames % 240 == 0) Tell(); return; }
         // 截图：按固定步长往前推，到点了停下来等几帧（着色器编译、抗锯齿）再存
-        var (t, c, l, u) = _seq[_si]; Aim(c, l, u); if (_s.T < t) { for (int k = 0; k < 6 && _s.T < t; k++) { while (_h.Alpha >= 1) { _h.Frame(0); System.Threading.Thread.Sleep(0); } _s.Frame(1 / 60.0); } _hold = 0; return; }
-        _s.Frame(0); if (++_hold < (_si == 0 ? 40 : 12)) return; if (_out != null) { var f = $"{_out}_{_si}.png"; _m.GetViewport().GetTexture().GetImage().SavePng(f); GD.Print($"{f}  时刻 {_s.T:F2}"); Tell(); } _hold = 0; if (++_si >= _seq.Count) { _seq.Clear(); _m.GetTree().Quit(); }
+        var (t, c, l, u) = _seq[_si]; Aim(c, l, u); if (_s.T < t) { for (int k = 0; k < 6 && _s.T < t; k++) { while (_h.Alpha >= 1) { _h.Frame(0); System.Threading.Thread.Sleep(0); } Go(1 / 60.0); } _hold = 0; return; }
+        Go(0); if (++_hold < (_si == 0 ? 40 : 12)) return; if (_out != null) { var f = $"{_out}_{_si}.png"; _m.GetViewport().GetTexture().GetImage().SavePng(f); GD.Print($"{f}  时刻 {_s.T:F2}"); Tell(); } _hold = 0; if (++_si >= _seq.Count) { _seq.Clear(); _m.GetTree().Quit(); }
+    }
+    void Go(double dt) { var p = _s.Part<TroopPart>(); if (Script.Play == "seat") Seats(p.Extras); _s.Frame(dt); if (_m.Args.ContainsKey("mark")) Marks(p); }
+    void Seats(List<TroopPart.Extra> L)
+    {
+        float t = _s.T; void Put(float x, float z, float y, float d, string k, string c, float look, byte cut = 0, bool secs = true, bool dead = false) { float X = _o.X + x, Z = _o.Z + z; L.Add(new TroopPart.Extra(new Transform3D(new Basis(Vector3.Up, d), new Vector3(X, _s.Ground.Y(X, Z) + y, Z)), k, c, secs ? t : t / 2 + look) { Secs = secs, Look = look, Cut = cut, Dead = dead }); }
+        for (int i = 0; i < 4; i++) { float x = i % 2 == 0 ? -.56f : .56f, z = i < 2 ? 0 : 2.75f; Put(x, z, 0, 0, i % 2 == 0 ? "dh_n" : "dh_o", "walk", .1f + i * .2f, 0, false); if (i % 2 == 0) Put(x, z, 0, 0, "fr_art@drv", "walk", .1f + i * .2f, 0, false); }
+        Put(3, 0, .5f, 0, "wb_tnk", "gsit", .3f, 1); Put(4.2f, 0, .5f, 0, "wd_tnk", "mgS", .6f, 2); Put(5.4f, 0, 0, 0, "wb_tnk", "idle", .8f); Put(7, 0, 0, 0, "wd_tnk", "dieF", .4f, 0, true, true);
+    }
+    MeshInstance3D[] _pin;
+    void Marks(TroopPart p)
+    {
+        if (_pin == null) { var me = new CylinderMesh { TopRadius = .004f, BottomRadius = .004f, Height = .3f, RadialSegments = 6, Material = new StandardMaterial3D { AlbedoColor = Colors.Red, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded } }; _pin = _s.Units.SelectMany(u => Enumerable.Range(0, Math.Min(24, u.N0))).Select(_ => new MeshInstance3D { Mesh = me }).ToArray(); foreach (var q in _pin) _m.AddChild(q); }
+        int k = 0; foreach (var u in _s.Units) for (int i = 0; i < Math.Min(24, u.N0); i++) { var (o, d) = p.Muzzle(u.O + i); if (d.LengthSquared() < .5f) d = Vector3.Up; var x = d.Cross(Mathf.Abs(d.Y) > .9f ? Vector3.Right : Vector3.Up).Normalized(); _pin[k++].Transform = new Transform3D(new Basis(x, d, x.Cross(d)), o + d * .15f); }
     }
     void Tell() { var p = _s.Part<TroopPart>(); var s = p.Stat; GD.Print($"画着 {s.Men} 人，躺着不动 {s.Still}，三角 {s.Tris / 1e6:F2} M，距离系数 {s.Scale:F2}"); }
 

@@ -113,7 +113,7 @@ public sealed partial class TroopPart : IPart
     void Params(bool all)
     {
         float wet = MathF.Max(_s.Rain, 0), snow = _s.Snow; if (!all && MathF.Abs(wet - _wet) < .02f && MathF.Abs(snow - _snow) < .02f) return; _wet = wet; _snow = snow; var fac = new Vector3[8]; for (int i = 0; i < 8 && i < _s.Setup.Factions.Count; i++) { var c = _s.FacCol((byte)i).SrgbToLinear(); fac[i] = new Vector3(c.R, c.G, c.B); }
-        foreach (var v in _t.All) foreach (var m in new[] { v.A.MatNear, v.A.MatMid, v.A.MatFar }) { RenderingServer.MaterialSetParam(m, "wet", wet); RenderingServer.MaterialSetParam(m, "snow", snow); if (all) RenderingServer.MaterialSetParam(m, "fac", fac); } _hl.Param("wet", wet); _hl.Param("snow", snow);
+        foreach (var v in _t.All) foreach (var m in new[] { v.A.MatNear, v.A.MatMid, v.A.MatFar }) { RenderingServer.MaterialSetParam(m, "wet", wet); RenderingServer.MaterialSetParam(m, "snow", snow); if (all) RenderingServer.MaterialSetParam(m, "fac", fac); } _hl.Param("wet", wet); _hl.Param("snow", snow); if (_fm[0].IsValid) RenderingServer.MaterialSetParam(_fm[0], "wet", wet);
     }
 
     // ---- 每队每帧一次：公共步点、旗手、欢呼 ----
@@ -127,8 +127,8 @@ public sealed partial class TroopPart : IPart
         if (u.Ww && (b.OrdX != u.OrdX || b.OrdZ != u.OrdZ)) { if (u.OrdX != 0 || u.OrdZ != 0) for (int i = u.O; i < u.O + u.N0; i++) if (_B.Alive[i] != 0) { if (_B.Sta[i] == Pose.Stand && _m[i].Sp < .3f) _m[i].WaveT = _now; break; } u.OrdX = b.OrdX; u.OrdZ = b.OrdZ; }
         // 炮组里活着的头几个人各管一样活
         if (u.Guns && u.Ww) { int c = 0; Array.Fill(u.Crew, -1); for (int i = u.O; i < u.O + u.N0 && c < 6; i++) if (_B.Alive[i] != 0 && _B.St[i] != Do.Off) u.Crew[c++] = i; }
-        // 旗手：离队伍中心最近的一个活人，倒下了换一个接着打
-        if (u.Flag != null && b.N > 0 && (u.Bear < 0 || _B.Alive[u.Bear] == 0)) { u.Bear = -1; float bd = 1e9f; for (int i = u.O; i < u.O + u.N0; i++) if (_B.Alive[i] != 0 && _B.St[i] != Do.Off) { float d = Hyp(_B.X[i] - b.X, _B.Z[i] - b.Z); if (d < bd) { bd = d; u.Bear = i; } } }
+        // 旗手：离队伍中心最近的一个活人，倒下、震晕了换一个接着打
+        if (u.Flag != null && b.N > 0 && (u.Bear < 0 || _B.Alive[u.Bear] == 0 || _B.Stun[u.Bear] > _now)) { u.Bear = -1; float bd = 1e9f; for (int i = u.O; i < u.O + u.N0; i++) if (_B.Alive[i] != 0 && _B.St[i] != Do.Off && _B.Stun[i] <= _now) { float d = Hyp(_B.X[i] - b.X, _B.Z[i] - b.Z); if (d < bd) { bd = d; u.Bear = i; } } }
         else if (b.N <= 0) u.Bear = -1;
     }
     // 站在第几排：按离队伍正面的深浅估
@@ -204,13 +204,13 @@ public sealed partial class TroopPart : IPart
     }
 
     // ---- 给特效和声音用 ----
-    // 这个人手里那件家伙的枪口（弓、矛是尖端）现在在哪里、朝哪边。没在画面上的人按姿势估
+    // 这个人手里那件家伙的枪口（矛是尖端，弓是握弓的手和箭的方向）现在在哪里、朝哪边。没在画面上的人、象背和战车上的人按姿势估
     public (Vector3 P, Vector3 D) Muzzle(int man)
     {
-        if (_s == null || man < 0 || man >= _m.Length) return default; ref var m = ref _m[man]; var u = _u[_un[man]]; var W = u.An?.Wp; float tip = u.Ww && m.Arm >= 0 && _arms[m.Arm].V is { } hv ? hv.A.Tip : u.As?.Tip ?? 1.1f;
-        if (!m.On || W == null || m.Clip < 0) { float d = _s.ManDir(man), y = _B.Sta[man] switch { Pose.Prone => .34f, Pose.Crouch => 1.0f, _ => u.Cav ? 2.3f : 1.42f }; var f = new Vector3(MathF.Sin(d), 0, MathF.Cos(d)); return (_s.Man(man) + f * .9f + Vector3.Up * y, f); }
+        if (_s == null || man < 0 || man >= _m.Length) return default; ref var m = ref _m[man]; var u = _u[_un[man]]; var W = u.An?.Wp; bool bow = u.K.Proj == "arrow" && !u.Ww; float tip = bow ? 0 : u.Ww && m.Arm >= 0 && _arms[m.Arm].V is { } hv ? hv.A.Tip : u.As?.Tip ?? 1.1f;
+        if (!m.On || W == null || m.Clip < 0 || u.Big) { float d = _s.ManDir(man), y = _B.Sta[man] switch { Pose.Prone => .34f, Pose.Crouch => 1.0f, _ => u.Ele ? 3.1f : u.Cav || u.Big ? 2.3f : 1.42f }; var f = new Vector3(MathF.Sin(d), 0, MathF.Cos(d)); return (_s.Man(man) + f * .9f + Vector3.Up * y, f); }
         Span<float> r = stackalloc float[12]; int a = (int)m.F0 * 12, b = (int)m.F1 * 12, c = (int)m.Prev * 12; for (int k = 0; k < 12; k++) { float v = W[a + k] + (W[b + k] - W[a + k]) * m.Mix; r[k] = v + (W[c + k] - v) * m.PrevW; }
-        var o = new Vector3(r[3], r[7], r[11]); var g = new Vector3(r[1], r[5], r[9]); if (g.LengthSquared() < .01f) { g = Vector3.Back; o = new Vector3(0, 1.4f, .3f); } g = g.Normalized(); var p = o + g * tip; float tw = m.F0 - MathF.Floor(m.F0); if (tw > 0) { float t = (tw - .5f) * 3.4f; p = p.Rotated(Vector3.Up, t); g = g.Rotated(Vector3.Up, t); }
+        var o = new Vector3(r[3], r[7], r[11]); var g = bow ? new Vector3(r[2], r[6], r[10]) : new Vector3(r[1], r[5], r[9]); if (g.LengthSquared() < .01f) { g = Vector3.Back; o = new Vector3(0, 1.4f, .3f); } g = g.Normalized(); var p = o + g * tip; float tw = m.F0 - MathF.Floor(m.F0); if (tw > 0) { float t = (tw - .5f) * 3.4f; p = p.Rotated(Vector3.Up, t); g = g.Rotated(Vector3.Up, t); }
         p.Y += p.Z * m.Lean; g.Y += g.Z * m.Lean; p *= m.S; return (new Vector3(m.X, m.Y, m.Z) + p.Rotated(Vector3.Up, m.D), g.Rotated(Vector3.Up, m.D).Normalized());
     }
     // 画面上这个人站在哪里（和模拟位置差几十厘米：队列里的错落、炮手的站位、倒地时滑出去的一段）
