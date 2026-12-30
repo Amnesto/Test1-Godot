@@ -64,7 +64,7 @@ public sealed partial class Vehicles
     void By(int man, int un, byte fac, Vector3 from, Cause c) { _bm = man; _bu = un; _bf = fac; _bx = from.X; _bz = from.Z; _bc = c; }
     void Note(VehRec v) { v.HitT = B.T; v.U.LastHit = B.T; if (_bu >= 0 || _bf != 255) { v.ByMan = _bm; v.ByUnit = _bu; v.ByFac = _bf; v.FromX = _bx; v.FromZ = _bz; } }
     // 这一面实际多厚：斜着打更厚。arm 是正对着时沿弹道的厚度，厂里做的倾斜已经算进去了
-    static float Wall(VehRec v, int part, int face, float cos, bool jet, ref Rand r) => (part is 1 or 2 && face < 3 ? (jet ? v.Ty.Ah : v.Ty.Arm)[1] * 1.05f : v.Ty.Plate(face, jet)) * (.90f + .24f * r.F()) / MathF.Pow(MathF.Max(.28f, cos), .85f);
+    static float Wall(VehRec v, int part, int face, float cos, bool jet, ref Rand r) => (part is 1 or 2 && face < 3 ? (jet ? v.Ty.Ah : v.Ty.Arm)[1] * 1.05f : v.Ty.Plate(face, jet)) * (.90f + .24f * r.F()) / MathF.Pow(MathF.Max(face >= 3 ? .05f : .28f, cos), .85f);
 
     public void Hit(in HullHit h, ref Threat t, in Shot s, ref Rand r)
     {
@@ -74,9 +74,10 @@ public sealed partial class Vehicles
         // 实弹、穿甲弹、破甲弹
         bool jet = t.Kind == Contact2.Jet, big = ca >= 37; if (jet) v.DirTick = B.Tick; float pen = Thick(t, a) * (.92f + .16f * r.F()), A = Wall(v, h.Part, h.Plane, h.Cos, jet, ref r); var H = new Harm(); bool ok, thin = v.Ty.Arm[1] < 25;
         if (ca < 15 && pen < A * .8f) { Small(v, h, E, t, ca, ref r); t.E = 0; return; }
+        if (!jet && h.Cos <= .14f) { A = MathF.Max(A, pen); }                                 // 擦着顶板过去的实心弹、长杆弹：弹开
         // 先碰上履带、轮子：打断，剩下的劲再碰车身
         if (h.Part is 1 or 2) { bool wheel = v.Ty.V.Whl || v.Ty.V.Ht && E.Z > 0; if (r.P(big ? .30f + ca * .004f : ca >= 20 ? .10f : .02f)) Track(v, h.Part == 1, big && r.P(.8f) || wheel && r.P(.35f) ? 2 : 1, ref H); A += big ? 6 : 4; }
-        ok = pen > A; v.Holes.Add((E, v.Localv(h.N), ca * .0005f)); if (v.Holes.Count > 14) v.Holes.RemoveAt(0); if (big || ok) B.Say(new Ev { T = ok ? EvT.HullPen : EvT.HullHit, P = h.P, V = s.V, A = h.Un, B = s.Un, C = h.Part, F = ca, G = h.Plane, Fac = s.Fac }); v.Stun = big ? MathF.Min(3, v.Stun + ca * .012f) : MathF.Min(1.2f, v.Stun + (ca >= 12 ? .15f : .04f));
+        ok = pen > A && (jet || h.Cos > .14f); v.Holes.Add((E, v.Localv(h.N), ca * .0005f)); if (v.Holes.Count > 14) v.Holes.RemoveAt(0); if (big || ok) B.Say(new Ev { T = ok ? EvT.HullPen : EvT.HullHit, P = h.P, V = s.V, A = h.Un, B = s.Un, C = h.Part, F = ca, G = h.Plane, Fac = s.Fac }); v.Stun = big ? MathF.Min(3, v.Stun + ca * .012f) : MathF.Min(1.2f, v.Stun + (ca >= 12 ? .15f : .04f));
         if (ok)
         {
             v.Pen += big ? 1 : ca >= 12 ? .2f : .1f; if (big) v.Soot = MathF.Min(.5f, v.Soot + .1f); float ov = jet && ca >= 100 ? Math.Clamp(1.15f - A / 80, 0, 1) : 0, en = Math.Clamp((pen - A) / pen, .03f, 1); int bu = !jet && ca >= 45 && a.Burst >= 0 ? (int)MathF.Round(3 + ca / 14) : 0;
@@ -117,9 +118,9 @@ public sealed partial class Vehicles
     void Blow(VehRec v, in HullHit h, Vector3 E, ref Threat t, ref Rand r)
     {
         var H = new Harm(); float op = v.Exposed, sp = MathF.Abs(v.Sp), slow = sp < .6f ? 1 : sp < 1.5f ? .3f : .05f; v.NearT = B.T; if (v.Btn == false) v.Btn = true;
-        if (op > 0 && r.P(op * .16f * MathF.Max(.4f, slow))) { Note(v); Open(v, t.E * 2, ref r); return; } if (v.Ty.V.Whl || v.Ty.V.Ht && E.Z > 0) { if (t.Kind != Contact2.Blunt && r.P(.03f * slow)) { Note(v); Track(v, E.X > 0, (E.X > 0 ? v.TrackL : v.TrackR) >= 1 ? 2 : 1, ref H); After(v, ref H, false, false, 8, false, ref r); return; } }
+        if (op > 0 && r.P(op * .08f * MathF.Max(.4f, slow))) { Note(v); Open(v, t.E * 2, ref r); return; } if (v.Ty.V.Whl || v.Ty.V.Ht && E.Z > 0) { if (t.Kind != Contact2.Blunt && r.P(.03f * slow)) { Note(v); Track(v, E.X > 0, (E.X > 0 ? v.TrackL : v.TrackR) >= 1 ? 2 : 1, ref H); After(v, ref H, false, false, 8, false, ref r); return; } }
         else if (r.P(.0012f * slow)) { Note(v); Track(v, E.X > 0, 2, ref H); After(v, ref H, false, false, 8, false, ref r); return; }                                // 撬棍、木头塞进履带
-        if (v.Opt == 0 && r.P(.004f * slow)) { Note(v); v.Opt = 1; v.Cond(); } if (!v.Pried && v.U.Still > 3 && r.P(.002f)) { Note(v); v.Pried = true; B.Say(new Ev { T = EvT.Msg, S = v.U.Name + " 的舱盖被撬开了", A = v.U.Id, Fac = v.U.Fac, P = h.P }); }
+        if (v.Opt == 0 && r.P(.004f * slow)) { Note(v); v.Opt = 1; v.Cond(); } if (!v.Pried && v.U.Still > 3 && r.P(v.Ty.Arm[1] < 15 ? .0009f : .0005f)) { Note(v); v.Pried = true; B.Say(new Ev { T = EvT.Msg, S = v.U.Name + " 的舱盖被撬开了", A = v.U.Id, Fac = v.U.Fac, P = h.P }); }
         // 穿得过去的钝器、矛尖（薄皮卡车）
         if (Terminal.Thick(t.E, t.Q, t.Dc, 1) > v.Ty.Plate(h.Plane, false) && r.P(.3f)) { Note(v); Man(v, Any(v, ref r), false, ref H, ref r); After(v, ref H, true, false, 8, false, ref r); }
     }
@@ -184,7 +185,7 @@ public sealed partial class Vehicles
         {
             // 压上地雷、手榴弹滚到肚子底下：履带先断，药多的掀穿车底
             bool side = MathF.Abs(l.X) > T.Ti * .6f; if (r.P(w > 2.5f ? side ? 1 : .6f : MathF.Min(.6f, w * (V.Whl ? 2 : .8f)))) Track(v, l.X > 0, w > .4f || r.P(.4f) ? 2 : 1, ref H); if (w > 8 && r.P(.5f)) Track(v, l.X <= 0, 2, ref H); v.Stun = MathF.Min(5, v.Stun + .4f + w * .35f);
-            if (22 * MathF.Sqrt(w) * (side ? .75f : 1) > T.Plate(4, false) * (.9f + .24f * r.F())) { bad = true; v.Pen++; Punch(v, new(l.X, T.Low.Y0, l.Z), Vector3.UnitY, 0, 4, .5f, 40 + w * 6, false, (int)Math.Clamp(6 + w * 2, 6, 26), 0, ref H, ref r); Riders(v, 40 + w * 8, false, ref r); if (r.P(.12f + w * .02f)) H.Fire = 1; }
+            if (22 * MathF.Sqrt(w) * (side ? .5f : 1) > T.Plate(4, false) * (.9f + .24f * r.F())) { bad = true; v.Pen++; Punch(v, new(l.X, T.Low.Y0, l.Z), Vector3.UnitY, 0, 4, .5f, 40 + w * 6, false, (int)Math.Clamp(6 + w * 2, 6, 26), 0, ref H, ref r); Riders(v, 40 + w * 8, false, ref r); if (r.P(.12f + w * .02f)) H.Fire = 1; }
         }
         else if (touch && w > .15f)
         {
