@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 namespace Era.Sim;
 
-public enum Rule : byte { Meet, Hold }                              // 遭遇、攻守（第 0 个阵营进攻）。大乱斗只是两边年代任选，没有自己的规则
+public enum Rule : byte { Meet, Hold, Brawl }                       // 遭遇、攻守（第 0 个阵营进攻）；三队以上的大乱斗。两队的大乱斗用前两种
 public enum Sky : byte { Sun, Clear, Dull, Mist, Rain, Snow }
 
 // 开一仗需要的全部信息。由 Setup 模块填好
