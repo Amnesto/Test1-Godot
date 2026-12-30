@@ -20,8 +20,14 @@ public sealed partial class Phys
     }
     static void Fall(in Am m, float burn, Vector3 v, out float r, out float t, out float ds, out float ve)
     {
-        Vector3 p = default; t = 0; for (int k = 0; k < 2400; k++) { int n = Drag.Sub(v.Length()); float h = C.DT / n; for (int i = 0; i < n; i++) { var q = p; Drag.Step(ref p, ref v, m.Sh, m.Kb, default, t < burn ? m.Acc : 0, h); t += h; if (p.Y < 0 && v.Y < 0 || p.Z >= Far) { float s = p.Y < 0 && q.Y > p.Y ? q.Y / (q.Y - p.Y) : 1; r = MathF.Min(Far, q.Z + (p.Z - q.Z) * s); t -= h * (1 - s); ds = MathF.Max(0, -v.Y / MathF.Max(1, v.Z)); ve = v.Length(); return; } } }
+        Vector3 p = default; t = 0; for (int k = 0; k < 2400; k++) { int n = Drag.Sub(v.Length()); float h = C.DT / n; for (int i = 0; i < n; i++) { var q = p; var o = v; Drag.Step(ref p, ref v, m.Sh, m.Kb, default, t < burn ? m.Acc : 0, h); t += h; if (p.Y < 0 && v.Y < 0 || p.Z >= Far) { float s = p.Y < 0 && q.Y > p.Y ? q.Y / (q.Y - p.Y) : 1; r = MathF.Min(Far, q.Z + (p.Z - q.Z) * s); t -= h * (1 - s); v = o + (v - o) * s; ds = MathF.Max(0, -v.Y / MathF.Max(1, v.Z)); ve = v.Length(); return; } } }
         r = p.Z; ds = 9; ve = v.Length();
+    }
+    // 曲射用够得着的最小一档装药。目标太近、最小装药也落不下来的榴弹炮，就用最小装药的低弹道
+    Tab Charge(AmmoDef a, float d, float dy, ref bool high)
+    {
+        int c = Chg.Length - 1; if (high && a.M < .2f && a.V0 > 150) high = false; if (!high || a.BurnT > 0) return Table(a.Id, c);                       // 枪弹没有曲射
+        for (int k = 0; k < c; k++) { var q = Table(a.Id, k); if (q.Rmax < (d + MathF.Max(0, dy)) * 1.1f + 2) continue; if (d < q.R[NE - 1] * 1.05f + 1 && a.M > .7f && !a.Sticks) high = false; return q; } return Table(a.Id, c);
     }
     // 查表：平射从小仰角往上找，曲射从大仰角往下找
     static bool Look(Tab t, float d, bool high, out float el, out float tof, out float ds, out float ve)
@@ -37,16 +43,15 @@ public sealed partial class Phys
         for (int k = 0; k < 1800; k++)
         {
             int n = Drag.Sub(v.Length()); float h = C.DT / n; var w = wind ? w10 * Drag.Wind(p.Y + 1.5f) : default;
-            for (int i = 0; i < n; i++) { var q = p; Drag.Step(ref p, ref v, m.Sh, m.Kb, w, t < burn ? m.Acc : 0, h); float a = p.X * ex + p.Z * ez; if (a >= d) { float s = (d - al) / MathF.Max(1e-6f, a - al); q += (p - q) * s; y = q.Y; lat = q.X * ez - q.Z * ex; t += h * s; ve = v; return true; } if (a <= al && t > .1f || p.Y < -300) { y = p.Y; lat = 0; ve = v; return false; } al = a; t += h; }
+            for (int i = 0; i < n; i++) { var q = p; var o = v; Drag.Step(ref p, ref v, m.Sh, m.Kb, w, t < burn ? m.Acc : 0, h); float a = p.X * ex + p.Z * ez; if (a >= d) { float s = (d - al) / MathF.Max(1e-6f, a - al); q += (p - q) * s; y = q.Y; lat = q.X * ez - q.Z * ex; t += h * s; ve = o + (v - o) * s; return true; } if (a <= al && t > .1f || p.Y < -300) { y = p.Y; lat = 0; ve = v; return false; } al = a; t += h; }
         }
         y = p.Y; lat = 0; ve = v; return false;
     }
 
     partial void AimX(AmmoDef a, Vector3 from, Vector3 to, Vector3 vTgt, bool high, ref bool ok, ref Vector3 v, ref float tof)
     {
-        if (a.V0 <= 1) return; ref readonly var m = ref _am[a.Id]; if (high && a.M < .2f && a.V0 > 150) high = false;                                   // 枪弹没有曲射
-        var g = to - from; float d = M0.Hyp(g.X, g.Z), dy = g.Y, th = 0, T = 0; int c = Chg.Length - 1; var tab = Table(a.Id, c);
-        if (high && a.BurnT <= 0) for (int k = 0; k < c; k++) { var q = Table(a.Id, k); if (q.Rmax >= (d + MathF.Max(0, dy)) * 1.1f + 2) { tab = q; break; } }                        // 够得着的最小一档装药
+        if (a.V0 <= 1) return; ref readonly var m = ref _am[a.Id];
+        var g = to - from; float d = M0.Hyp(g.X, g.Z), dy = g.Y, th = 0, T = 0; var tab = Charge(a, d, dy, ref high);
         float V = tab.V, psi = 0, thp = 0, yp = 0, dp = 0; bool prev = false;
         for (int k = 0; k < 2; k++) { var q = g + vTgt * T; d = M0.Hyp(q.X, q.Z); dy = q.Y; if (d < .5f) { float L = q.Length(); if (L < .05f) return; v = q / L * V; tof = L / V; ok = true; return; } if (!Look(tab, high ? d + dy / MathF.Max(.5f, Ds(tab, d)) : MathF.Sqrt(d * d + dy * dy), high, out th, out T, out _, out _)) { if (high || dy >= 0 || d > tab.Rmax * 1.6f) return; } if (!high) th += MathF.Atan2(dy, d); }
         for (int n = 0; n < 14; n++)

@@ -37,6 +37,7 @@ public sealed partial class Phys
             }
         }
         bool beast = part is PBeast or PLeg; float kg = M.Mnt[j] == Mount.Elephant ? 4000 : 500, scale = beast ? Terminal.Scale(kg, M.Mnt[j] == Mount.Elephant) : M.Wounds[j] > 0 && !big ? .6f : 1;
+        if (beast && M.Mnt[j] == Mount.Elephant) scale *= Muscle(part, ref r);
         var w = Terminal.Body(ref t, beast ? body.Beast : body.Man, z, rear, 1, scale, beast ? 1.8f : 1, ref r); B.Say(new Ev { T = EvT.HitMan, P = at, V = dir, A = un, B = j, C = -1, F = w.Dep, G = (int)z, Fac = u.Fac });
         Harm(j, part, w, Cause.Melee, i, u.Id, u.Fac, M.X[i], M.Z[i], z, Math.Clamp(e0 / 150, .3f, 6), ref r);
     }

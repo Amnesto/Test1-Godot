@@ -28,6 +28,7 @@ public sealed partial class Phys
     static float Phi(float x) { float s = x < 0 ? -1 : 1, a = MathF.Abs(x) * .70710678f, t = 1 / (1 + .3275911f * a), e = 1 - ((((1.061405429f * t - 1.453152027f) * t + 1.421413741f) * t - .284496736f) * t + .254829592f) * t * MathF.Exp(-a * a); return .5f * (1 + s * e); }
     static float Between(float a, float b, float mean, float sig) => Phi((b - mean) / sig) - Phi((a - mean) / sig);
 
+    static readonly float[] OnBeast = [.05f, .08f, .52f, .12f, 0, .23f];                                                                          // 牲口身上打中哪里（估计）
     // 打中一下倒下的机会：盾、护甲、部位、马都算进去
     float Down(in Threat t, BodyDef b, int pose, int big)
     {
@@ -35,36 +36,48 @@ public sealed partial class Phys
         {
             float c = s.Cover > 0 ? s.Cover : MathF.Min(.75f, s.W * s.H * .9f), mm = t.Kind switch { Contact2.Edge => s.E, Contact2.Ball or Contact2.Blunt or Contact2.Fragment => s.B, _ => s.P }, need = Terminal.EReq(t.Q, t.Dc, mm, Terminal.Mild); float th = 0; if (t.E > need) { var q = t; q.E -= need; q.V *= MathF.Sqrt(q.E / t.E); th = Terminal.Mean(q, b.Man); } man = man * (1 - c) + th * c;
         }
-        if (big != 0) { float k = Terminal.Mean(t, b.Beast, [.1f, .05f, .5f, .15f, 0, .2f], false, Terminal.Scale(big == (int)BigK.Elephant ? 4000 : 500, big == (int)BigK.Elephant), big == (int)BigK.Elephant ? 5 : 1.8f); return t.Kind == Contact2.Jet ? MathF.Max(k, .92f) : big == (int)BigK.Elephant ? k : k * .5f; }
-        if (b.Mount == Mount.Horse) return .85f * (.45f * man + .55f * Terminal.Mean(t, b.Beast, [.05f, .1f, .55f, .1f, 0, .2f], false, Terminal.Scale(500, false), 1.8f)); return man;
+        if (big != 0) { bool ele = big == (int)BigK.Elephant; float sc = Terminal.Scale(ele ? 4000 : 500, ele), k = Terminal.Mean(t, b.Beast, OnBeast, false, sc, ele ? 1 : 1.8f); if (ele) k = .35f * k + .65f * Terminal.Mean(t, b.Beast, OnBeast, false, sc * 3.3f, 1); return t.Kind == Contact2.Jet ? MathF.Max(k, .92f) : ele ? k : k * .5f; }
+        if (b.Mount == Mount.Horse) return .85f * (.45f * man + .55f * Terminal.Mean(t, b.Beast, OnBeast, false, Terminal.Scale(500, false), 1.8f)); return man;
     }
     // 一发直射弹打中人的机会：Pa 的人真瞄着某个人，其余只是把枪放平
-    float Hits(WeaponDef w, float d, float slope, float H, float man, float width, float deep, float fill, float extra)
+    // gap 是左右两个人的间距：散开的人旁边是空的，打偏一点碰不到别人。sil 是身体占外框的几成
+    float Hits(WeaponDef w, float d, float slope, float H, float man, float width, float deep, float fill, float gap, float sil, out float skip)
     {
-        float reach = H + deep * slope; float One(float s, float up) { float sv = MathF.Sqrt(s * s + w.Sm * w.Sm + extra * extra) * d, sx = sv, sy = MathF.Sqrt(sv * sv + w.Er * w.Er * d * d * slope * slope) + .01f, one = Between(-man / 2, man / 2, 0, sx), all = Between(-width / 2, width / 2, 0, sx); return (one + (1 - one) * fill * all) * Between(-H * .5f, reach - H * .5f, up * d, sy); }
-        float pa = Math.Clamp(w.Pa, 0, 1); return pa * One(w.Sa, 0) + (1 - pa) * One(MathF.Max(w.Su, w.Sa), .05f);
+        float reach = H + deep * slope, low = 0, ric = slope < .12f && !w.Ammo.Sticks ? .9f * M0.Clamp01(1.4f * (1 - 2.2f / (d * .244f))) : 0; float One(float s, float up, float wt) { float sv = MathF.Sqrt(s * s + w.Sm * w.Sm) * d, sx = sv, sy = MathF.Sqrt(sv * sv + w.Er * w.Er * d * d * slope * slope) + .01f, one = Between(-man / 2, man / 2, 0, sx), all = Between(-width / 2, width / 2, 0, sx), side = sil * MathF.Min(1, one + fill * all * (1 - Between(-gap / 2, gap / 2, 0, sx))); low += wt * ric * Between(-H * .5f - 1.7f, -H * .5f, up * d, sy) * side; return side * Between(-H * .5f, reach - H * .5f, up * d, sy); }
+        float pa = Math.Clamp(w.Pa, 0, 1), r = pa * One(w.Sa, 0, pa) + (1 - pa) * One(MathF.Max(w.Su, w.Sa), .05f, 1 - pa); skip = low; return r;                        // skip：打在目标前面不远的地上弹起来又打中
     }
     float Reckon(WeaponDef w, BodyDef b, int pose, int big, float lat, float rho, float n, float cov, float d)
     {
-        var a = w.Ammo; bool high = w.High && !(a.M < .2f && a.V0 > 150); var tab = Table(a.Id, Chg.Length - 1); if (d > tab.Rmax * 1.03f) return 0; Look(tab, d, false, out _, out _, out float slope, out float ve); if (high) slope = MathF.Max(slope, 1.2f);
+        var a = w.Ammo; bool high = w.High; var tab = Charge(a, d, 0, ref high); if (d > tab.Rmax * 1.03f) return 0; if (!Look(tab, d, high, out _, out _, out float slope, out float ve) && high) return 0;
         float H = big == 1 ? 3 : big == 2 ? 2.1f : b.Mount == Mount.Horse ? 2.4f : pose == 2 ? .35f : pose == 1 ? 1.05f : 1.72f, man = big != 0 ? 1.6f : b.Mount == Mount.Horse ? .7f : .42f, open = 1 - .65f * cov, width = MathF.Max(.8f, n * .42f / lat), deep = MathF.Max(1, n / (rho * width)), fill = (1 - MathF.Exp(-lat * man / .42f)) * (n - 1) / n; var bu = a.Burst >= 0 && a.Burst < Db.Bursts.Length ? Db.Bursts[a.Burst] : null;
         if (bu != null && bu.BallN > 0)                                                                                          // 霰弹、榴霰弹：每颗弹子各算各的，再扣掉重复打中同一个人的
         {
-            var ball = Db.Ammo[_ballOf[a.Burst]]; bool can = a.Fuze == 0; float go = can ? d : 35, v0 = can ? a.V0 : ve + 60, sig = can ? bu.Cone : bu.Cone * .5f; float v = v0 * MathF.Exp(-Drag.Kb(ball) * .9f * go); var t = Terminal.Of(ball, v); float s = MathF.Max(.3f, sig * go), p = Between(-width / 2, width / 2, 0, s) * Between(-H * .5f, H * .5f + deep * MathF.Max(slope, .05f), 0, s) * (fill + (1 - fill) * Between(-man / 2, man / 2, 0, s)), seen = MathF.Max(1, n * Between(-width / 2, width / 2, 0, s)), e = bu.BallN * p * Down(t, b, pose, big) * open; return seen * (1 - MathF.Exp(-e / seen)) * (can ? 1 : .6f);
+            var ball = Db.Ammo[_ballOf[a.Burst]]; bool can = a.Fuze == 0; float go = can ? d : 35, v0 = can ? a.V0 : ve + 60, sig = can ? bu.Cone : bu.Cone * .5f; float v = v0 * MathF.Exp(-Drag.Kb(ball) * .9f * go); var t = Terminal.Of(ball, v); float s = MathF.Max(.3f, sig * go), p = Between(-width / 2, width / 2, 0, s) * Between(-H * .5f, H * .5f + deep * MathF.Max(slope, .05f), 0, s) * (fill + (1 - fill) * Between(-man / 2, man / 2, 0, s)), seen = MathF.Max(1, n * Between(-width / 2, width / 2, 0, s)), more = rho * man * MathF.Max(0, deep - 1), low = slope < .12f ? .7f * Between(-H * .5f - 1.7f, -H * .5f, 0, s) * Between(-width / 2, width / 2, 0, s) * fill : 0, e = bu.BallN * .8f * open * (p * Line(t, b, pose, big, more) + low * Line(Slow(t, .5f), b, pose, big, more)); return seen * (1 - MathF.Exp(-e / seen)) * (can ? 1 : .6f);
         }
-        var th = Terminal.Of(a, ve); float hit = Hits(w, d, slope, H, man, width, deep, fill, 0) * open; if (a.Kind == Contact2.Shot && bu == null) { float dep = 1 + MathF.Min(6, MathF.Max(0, deep - 1) * rho * .5f); hit *= dep; }    // 实心弹一穿一串
-        float r = bu != null && bu.W + bu.NFrag > 0 && a.Kind != Contact2.Jet ? 0 : hit * Down(th, b, pose, big);
-        if (bu != null && bu.W + bu.NFrag > 0) { float sx = MathF.Sqrt(w.Sa * w.Sa + w.Sm * w.Sm) * d, sz = MathF.Max(sx * (high ? 1.5f : 1), w.Er * d), area = Lethal(bu, b, pose, a.Fuze is 3 or 4) * open, zone = 4 * (width * .5f + 1) * (deep * .5f + 1); r += MathF.Min(n * .6f, n * area / (zone + area + C.TAU * sx * sz)); } return r;
+        var th = Terminal.Of(a, ve); float hit = Hits(w, d, slope, H, man, width, deep, fill, MathF.Max(man, .42f / lat), big != 0 || b.Mount == Mount.Horse ? .85f : .8f, out float skip) * open; if (bu != null) skip = 0;
+        float r = hit * Line(th, b, pose, big, rho * man * MathF.Max(0, deep - 1)) + skip * open * Line(Slow(th, a.M >= .25f ? .62f : .5f), b, pose, big, rho * man * MathF.Max(0, deep - 1));
+        if (bu != null && bu.W + bu.NFrag > 0) { float sx = MathF.Sqrt(w.Sa * w.Sa + w.Sm * w.Sm) * d, sz = MathF.Sqrt(w.Er * w.Er * d * d + (high ? 2.25f * sx * sx : sx * sx / MathF.Max(4e-4f, slope * slope))); r = MathF.Min(n, r + Burst(bu, b, pose, a.Fuze is 3 or 4, width, deep, rho, sx, sz) * open); } return r;
     }
-    // 杀伤面积：每一圈放倒的机会乘上圈的面积
-    float Lethal(BurstDef u, BodyDef b, int pose, bool air)
+    // 一次爆炸平均放倒几个：落点按散布取 39 处（前后越近中心越密，平射时前后能差几十米），每处往 8 个方向一圈一圈算，前面的人替后面的挡破片
+    float Burst(BurstDef u, BodyDef b, int pose, bool air, float wide, float deep, float rho, float sx, float sz)
     {
-        float sum = 0, area = pose == 2 ? air ? .2f : .12f : pose == 1 ? .35f : .55f, w = u.W * (air ? 1 : 1.6f), R = MathF.Min(60, 6 * MathF.Pow(MathF.Max(1, u.NFrag), .33f)), frag = u.NFrag * (u.FragEff > 0 ? u.FragEff : .3f);
-        for (float r = .5f; r < R; r *= 1.25f) { float p = 1 - (w > 0 ? 1 - Terminal.Ramp(Terminal.Kpa(w, r), 120, 350) : 1) * (1 - MathF.Min(1, frag * area / (4 * C.PI * r * r) * .7f) * .8f * (.6f * Down(Terminal.Frag(u.Set, u.Set == 0 && u.W < .06f, r, .3f), b, pose, 0) + .4f * Down(Terminal.Frag(u.Set, u.Set == 0 && u.W < .06f, r, .8f), b, pose, 0))); sum += p * C.TAU * r * r * .223f; } return sum;
+        const int NR = 22; Span<float> pf = stackalloc float[NR], pb = stackalloc float[NR]; float area = pose == 2 ? air ? .2f : .12f : pose == 1 ? .35f : .55f, w = u.W * (air ? 1 : 1.6f), R = MathF.Max(MathF.Min(60, 6 * MathF.Pow(MathF.Max(1, u.NFrag), .33f)), 3), frag = u.NFrag * (u.FragEff > 0 ? u.FragEff : .3f), G = 1.22f, r0 = .5f, sum = 0; bool small = u.Set == 0 && u.W < .06f;
+        for (int k = 0; k < NR; k++) { float r = r0 * MathF.Pow(G, k + .5f); if (r > R) { pf[k] = pb[k] = 0; continue; } pb[k] = w > 0 ? Terminal.Ramp(Terminal.Kpa(w, r) * (pose == 2 ? .7f : 1), 120, 350) : 0; float one = .6f * Down(Terminal.Frag(u.Set, small, r, .3f), b, pose, 0) + .4f * Down(Terminal.Frag(u.Set, small, r, .8f), b, pose, 0); pf[k] = frag * area / (4 * C.PI * r * r) * one; }
+        static float Zat(int j) { float t = j / 6f; return 2.4f * t * MathF.Abs(t); } for (int iz = -6; iz <= 6; iz++) for (int ix = -1; ix <= 1; ix++)
+        {
+            float wt = (Phi((Zat(iz) + Zat(iz + 1)) * .5f) - Phi((Zat(iz) + Zat(iz - 1)) * .5f)) * (ix == 0 ? .5f : .25f), oz = Zat(iz) * sz, ox = ix * 1.1f * sx; for (int q = 0; q < 8; q++) { float a = (q + .5f) * C.TAU / 8, s = MathF.Sin(a), c = MathF.Cos(a), shade = 0; for (int k = 0; k < NR; k++) { float r1 = r0 * MathF.Pow(G, k), r = r1 * 1.1f, dr = r1 * (G - 1); if (MathF.Abs(ox + s * r) > wide * .5f + .3f || MathF.Abs(oz + c * r) > deep * .5f + .3f) continue; float p = 1 - (1 - pb[k]) * MathF.Exp(-pf[k] * MathF.Exp(-shade)); sum += wt * p * rho * r * dr * C.TAU / 8; shade += rho * .4f * dr; } }
+        }
+        return sum;
+    }
+    static Threat Slow(Threat t, float k) { t.V *= k; t.E *= k * k; return t; }
+    // 打中第一个以后接着穿：后面平均还有 more 个人排在这条线上
+    float Line(Threat t, BodyDef b, int pose, int big, float more)
+    {
+        float r = Down(t, b, pose, big); if (t.Kind is Contact2.Point or Contact2.Edge or Contact2.Jet || t.Ammo?.Burst >= 0 || t.M <= 0) return r; for (int k = 0; k < 24 && more > .02f; k++) { float v = t.V, L = .24f * (big != 0 || b.Mount == Mount.Horse ? 1.8f : 1); t.E -= Terminal.Deposit(t.M, t.AFlesh, t.Dc, L, ref v, out _); if (v < 25) break; t.V = v; r += MathF.Min(1, more) * Down(t, b, pose, big); more -= 1; } return r;
     }
     // 打车辆和飞机：打中的机会 × 载具模块给的“打中以后打坏的机会”（正面和侧面平均）
     float OnHull(WeaponDef w, Unit u, float d)
     {
-        float e = 0; foreach (var h in B.Hulls) e = MathF.Max(e, .6f * h.Effect(w.Ammo, u, d, 0) + .4f * h.Effect(w.Ammo, u, d, C.PI / 2)); if (e <= 0) return 0; var tab = Table(w.Ammo.Id, Chg.Length - 1); if (d > tab.Rmax * 1.03f) return 0; Look(tab, d, false, out _, out _, out float slope, out _); float H = u.Veh != null ? MathF.Max(1.2f, 2 * u.Veh.Hh) : 2, W = u.Veh != null ? MathF.Max(1.5f, u.Veh.Hw + u.Veh.Hl) : 6; return e * Hits(w, d, slope, H, W, W, 1, 0, 0);
+        float e = 0; foreach (var h in B.Hulls) e = MathF.Max(e, .6f * h.Effect(w.Ammo, u, d, 0) + .4f * h.Effect(w.Ammo, u, d, C.PI / 2)); if (e <= 0) return 0; var tab = Table(w.Ammo.Id, Chg.Length - 1); if (d > tab.Rmax * 1.03f) return 0; Look(tab, d, false, out _, out _, out float slope, out _); float H = u.Veh != null ? MathF.Max(1.2f, 2 * u.Veh.Hh) : 2, W = u.Veh != null ? MathF.Max(1.5f, u.Veh.Hw + u.Veh.Hl) : 6; return e * Hits(w, d, slope, H, W, W, 1, 0, W, .9f, out _);
     }
 }

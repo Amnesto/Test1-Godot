@@ -10,7 +10,7 @@ public static class Terminal
 {
     public const float S0 = 1.79e9f, Mild = .80f, FleshA = 4e5f, FleshB = 2.2e-4f, Skin = 8;          // Mild：护甲表用的是低碳钢毫米；Skin：衣服和皮肤先吃掉 8 焦
     // 部位顺序：头 颈 胸 腹 臂 腿
-    public static readonly float[] E50 = [50, 50, 180, 260, 600, 600], DeadShare = [.85f, .85f, .65f, .45f, .15f, .15f], Path = [.16f, .12f, .24f, .24f, .09f, .14f];
+    public static readonly float[] E50 = [50, 50, 180, 260, 600, 600], DeadShare = [.85f, .85f, .65f, .45f, .15f, .15f], Path = [.24f, .24f, .24f, .24f, .24f, .24f];      // 四肢细但有骨头，规格 6.2 的表就是一律按 24 厘米算的
     public static readonly float[] Front = [.065f, .025f, .18f, .17f, .17f, .39f];                    // 站着的人正面各部位占的面积
     public static readonly float[] OnFoot = [.13f, .05f, .26f, .14f, .22f, .20f], FromHorse = [.25f, .10f, .25f, .10f, .30f, 0], VsRider = [.04f, .01f, .10f, .10f, .05f, .40f]; // 近战打中哪里；打骑兵剩下的 .30 是打在马身上
 

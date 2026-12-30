@@ -35,8 +35,8 @@ public sealed partial class Phys
     bool Ground(int i, bool water)
     {
         ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; ref readonly var m = ref _am[f.Ammo]; var a = Db.Ammo[f.Ammo]; var v = f.V; float sp = MathF.Max(.01f, v.Length()), sn = Math.Clamp(-Vector3.Dot(v, h.N) / sp, 0, 1), b = MathF.Asin(sn); var r = B.Rng(f.Id, Use.Hit, 1000 + x.Cnt++); if (water) Say(EvT.Splash, i, h.P, v, 2, m.Cal);
-        if (m.Boom && m.Fuze == 1 && sp > 5) { Detonate(i, h.P + h.N * .05f, water ? (byte)3 : (byte)0, 0); return false; }
-        if (m.Boom && m.Fuze is 2 or 4 && sp > 60 && b > .3f) { float dep = water ? 1 : MathF.Min(3, Terminal.Depth(a.M, a.Dc, sp, Terminal.Earth.a, Terminal.Earth.b) * sn); Say(EvT.Impact, i, h.P, v, 1, 0); Queue(new Bx { P = h.P, V = v, Burst = a.Burst, Ammo = f.Ammo, Man = f.Man, Un = f.Un, Fac = f.Fac, In = -1, Mode = water ? (byte)3 : (byte)4, Depth = m.Fuze == 4 ? 0 : dep, Due = B.T + .1f }); f.Fuse = 0; Stop(i); return false; } // 延期引信：钻进土里才炸
+        if (m.Boom && m.Fuze is 1 or 4 && sp > 5) { Detonate(i, h.P + h.N * .05f, water ? (byte)3 : (byte)0, 0); return false; }
+        if (m.Boom && m.Fuze == 2 && sp > 60 && b > .3f) { float dep = water ? 1 : MathF.Min(3, Terminal.Depth(a.M, a.Dc, sp, Terminal.Earth.a, Terminal.Earth.b) * sn); Say(EvT.Impact, i, h.P, v, 1, 0); Queue(new Bx { P = h.P, V = v, Burst = a.Burst, Ammo = f.Ammo, Man = f.Man, Un = f.Un, Fac = f.Fac, In = -1, Mode = water ? (byte)3 : (byte)4, Depth = dep, Due = B.T + .1f }); f.Fuse = 0; Stop(i); return false; } // 延期引信：钻进土里才炸
         if (a.Sticks) { if (water) { Stop(i); return false; } if (b < .21f && r.P(.7f)) { float n = M0.Hyp(v.X, v.Z), q = r.R(1, 3); f.P = h.P + new Vector3(v.X / n * q, 0, v.Z / n * q); f.P.Y = B.L.Y(f.P.X, f.P.Z); } Say(EvT.Impact, i, f.P, v, 1, 0); f.State = 4; return false; }
         bool slow = sp < 35 && a.M > .15f, hot = f.Fuse > 0; float crit = RicAngle(h.P.X, h.P.Z, water), p = MathF.Min(1, 1.4f * (1 - b / crit)); var vn = h.N * -Vector3.Dot(v, h.N); var vt = v + vn;                              // vn 指向地面以上，大小是撞进去的速度
         if (water && (slow || !r.P(p))) { if (hot) { f.V = default; f.State = 4; } else f.State = 0; return false; }
@@ -78,7 +78,7 @@ public sealed partial class Phys
     {
         ref var f = ref Fl[i]; ref var x = ref _ax[i]; ref var h = ref _hit[i]; ref readonly var m = ref _am[f.Ammo]; var a = Db.Ammo[f.Ammo]; var v = f.V; float sp = v.Length(), e0; var t = Make(f.Ammo, sp); t.CosT = h.Cos; e0 = t.E; var r = B.Rng(f.Id, Use.Wound, 200 + x.Cnt++);
         var s = new Shot { P = h.P, V = v, Ammo = f.Ammo, Man = f.Man, Un = f.Un, Tgt = f.Tgt, Fac = f.Fac, SkipVeh = f.SkipVeh, SkipBox = f.SkipBox, Sup = f.Sup }; B.Hulls[h.Id].Hit(_hh[i], ref t, s, ref r); Say(EvT.Impact, i, h.P, v, 8, t.E > 0 ? 1 : 0);
-        if (m.Boom && m.Fuze is 1 or 2 or 4) { Detonate(i, h.P + h.N * .1f, 0, 0); return false; }
+        if (m.Boom && (m.Fuze is 1 or 4 || m.Fuze == 2 && a.P0 <= 0)) { Detonate(i, h.P + h.N * .1f, 0, 0); return false; }                    // 带装药的穿甲弹（延期引信、有穿深）在车里炸，归载具模块算
         if (t.E < 8 || t.E > e0 * 1.01f || t.V < 25) { if (f.Fuse > 0) { f.State = 4; f.V = default; } else Stop(i); return false; }
         f.V = v * (MathF.Min(t.V, sp) / sp); f.P = h.P; f.SkipVeh = _hh[i].Un; Tumble(i, .09f, 3, ref r); return true;
     }
@@ -94,7 +94,7 @@ public sealed partial class Phys
     // 霰弹出膛散开（正态，Cone 是每个方向的标准差）；榴霰弹在空中把子弹往前推出去（锥内均匀，Cone 是半角），比弹体再快 60 米每秒
     void Spray(in Shot s, short burst, bool muzzle)
     {
-        var b = Db.Bursts[burst]; int k = _ballOf[burst], n = (int)(b.BallN + .5f); float sp = MathF.Max(1, s.V.Length()); var d = s.V / sp; if (!muzzle) { sp += 60; B.Say(new Ev { T = EvT.Airburst, P = s.P, V = s.V, A = s.Un, C = s.Ammo, F = b.W, G = n, Fac = s.Fac }); }
+        var b = Db.Bursts[burst]; int k = _ballOf[burst], n = (int)(b.BallN + .5f); float sp = s.V.Length(); var d = sp > 1 ? s.V / sp : Vector3.UnitY; if (!muzzle) { sp += 60; B.Say(new Ev { T = EvT.Airburst, P = s.P, V = s.V, A = s.Un, C = s.Ammo, F = b.W, G = n, Fac = s.Fac }); }
         for (int q = 0; q < n; q++) { var r = new Rand(B.Seed, B.Tick, _id * 7 + s.Un, Use.Frag, q); float x, y; if (muzzle) { x = b.Cone * r.Gauss(); y = b.Cone * r.Gauss(); } else { float u = b.Cone * MathF.Sqrt(r.F()), g = r.F() * C.TAU; x = u * MathF.Cos(g); y = u * MathF.Sin(g); } var o = s; o.V = Turn(d, x, y) * (sp * r.R(.97f, 1.03f)); o.Ammo = (short)k; o.Fuse = 0; if (muzzle) Spawn(o); else _balls.Add(o); }
     }
 
@@ -114,7 +114,7 @@ public sealed partial class Phys
             float e = t.E - need; t.V *= MathF.Sqrt(e / t.E); t.E = e; if (part == 255) { f.V = v * (t.V / sp); if (a.Sticks) { Stop(i); return false; } if (m.Small) Tumble(i, .03f, 1.5f, ref r); return t.V > 25; }
         }
         if (part == PCar) { float k = Terminal.Pass(a.M, m.Cal, t.V, Terminal.Wood.a, Terminal.Wood.b, .03f); if (k <= 0) { Stop(i); return false; } t.V *= k; t.E *= k * k; if (a.M > .3f) { M.Hp[j] -= MathF.Min(1, t.E / 80000); if (M.Hp[j] <= .001f) B.Hurt(j, Outcome.Disabled, Cause.Ball, f.Man, f.Un, f.Fac, x.O.X, x.O.Z); } f.V = v * (t.V / sp); return true; }
-        bool beast = part is PBeast or PNeck or PLeg; float kg = M.Mnt[j] == Mount.Elephant ? 4000 : 500, scale = beast ? Terminal.Scale(kg, M.Mnt[j] == Mount.Elephant) : M.Wounds[j] > 0 && !big ? .6f : 1, path = beast ? M.Mnt[j] == Mount.Elephant ? 5 : 1.8f : 1;
+        bool beast = part is PBeast or PNeck or PLeg; float kg = M.Mnt[j] == Mount.Elephant ? 4000 : 500, scale = beast ? Terminal.Scale(kg, M.Mnt[j] == Mount.Elephant) : M.Wounds[j] > 0 && !big ? .6f : 1, path = beast && M.Mnt[j] != Mount.Elephant ? 1.8f : 1; if (beast && M.Mnt[j] == Mount.Elephant) scale *= Muscle(part, ref r);
         var w = Terminal.Body(ref t, beast ? body.Beast : body.Man, h.Z, h.Rear, h.Cos, scale, path, ref r); if (a.Kind == Contact2.Jet && beast) w.P = MathF.Max(w.P, .92f);        // 射流在牲口身上开一条贯穿的洞
         B.Say(new Ev { T = EvT.HitMan, P = h.P, V = v, A = M.Un[j], B = j, C = f.Ammo, F = w.Dep, G = (int)h.Z, Fac = f.Fac }); Harm(j, part, w, CauseOf(a), f.Man, f.Un, f.Fac, x.O.X, x.O.Z, h.Z, Math.Clamp(a.M * (v0 - t.V) / 80, 0, 7), ref r);
         if (m.Boom && m.Fuze == 1 && r.P(big ? 1 : beast ? .3f : a.Kind == Contact2.Jet ? .5f : .05f)) { Detonate(i, h.P, 1, 0); return false; }                                    // 碰炸引信打在一个人身上多半不响
@@ -122,6 +122,8 @@ public sealed partial class Phys
         f.V = v * (t.V / sp); if (m.Small) Tumble(i, .05f, 3, ref r); return true;
     }
 
+    // 大象身子大，要害只占一小块：三成打中内脏，头上一成半打中脑子，其余是皮肉伤（按四肢算）
+    static float Muscle(byte part, ref Rand r) => part == PLeg || r.P(part == PNeck ? .15f : .3f) ? 1 : part == PNeck ? 12 : 3.3f;
     // 伤落到谁头上：马和骑手算一体（一方不行了有 .85 的机会整个退出）；象和战车是一条慢慢扣的血，扣完才倒
     void Harm(int j, byte part, in Wound w, Cause by, int byMan, int byUn, byte byFac, float fx, float fz, Zone z, float push, ref Rand r)
     {

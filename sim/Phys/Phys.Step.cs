@@ -17,7 +17,7 @@ public sealed partial class Phys
     // 弹丸的内部状态，和 Live 同序。O 出发点；Fk 翻滚后阻力变大几倍；P0..3 已经压制过的编队，N0..3 这一刻新擦过的；Last 刚穿过的人；In 正在哪个盒子里面
     struct Aux { public Vector3 O; public float Fk; public ulong P0, P1, P2, P3, N0, N1, N2, N3; public int Last, In, Cnt; public byte Hits, Bounce; public bool Steer, Heavy; }
     Am[] _am; Aux[] _ax = new Aux[1024]; Hit[] _hit = new Hit[1024]; HullHit[] _hh = new HullHit[1024]; int _id = 1; readonly PriorityQueue<int, long> _q = new(256); Action<int> _flyJob; const int CH = 48; uint[] _foe = [];
-    readonly List<Shot> _late = [], _balls = []; readonly List<Boom> _lateB = []; readonly List<Blow> _lateW = [];
+    readonly List<Shot> _late = [], _balls = []; readonly List<Boom> _lateB = []; readonly List<Blow> _lateW = []; readonly List<HeatSrc> _lateH = [];
     Span<Flying> Fl => CollectionsMarshal.AsSpan(Live);
 
     partial void Init()
@@ -65,9 +65,9 @@ public sealed partial class Phys
         // 4 近战 → 爆炸 → 火。结算中途新登记的也在同一阶段里做完
         foreach (var u in B.Units) foreach (var o in u.Out.Blows) Melee(o); foreach (var o in _lateW) Melee(o); _lateW.Clear(); for (int i = 0; i < _blows.Count; i++) Melee(_blows[i]); int nb = _blows.Count;
         foreach (var u in B.Units) foreach (var o in u.Out.Booms) Queue(o); foreach (var o in _lateB) Queue(o); _lateB.Clear(); int no = 0; Timed(); for (int i = 0; i < _bx.Count || no < _booms.Count; i++) { while (no < _booms.Count) Queue(_booms[no++]); if (i < _bx.Count) Burst(_bx[i]); }
-        _bx.Clear(); foreach (var u in B.Units) foreach (var o in u.Out.Heats) AddHeat(o); for (int i = 0; i < _heats.Count; i++) AddHeat(_heats[i]); Flames();
+        _bx.Clear(); foreach (var u in B.Units) foreach (var o in u.Out.Heats) AddHeat(o); foreach (var o in _lateH) AddHeat(o); _lateH.Clear(); int nh = _heats.Count; for (int i = 0; i < nh; i++) AddHeat(_heats[i]); Flames();
         // Step() 接着会清空登记表，来不及做的留到下一刻
-        for (int i = ns; i < _shots.Count; i++) _late.Add(_shots[i]); for (int i = no; i < _booms.Count; i++) _lateB.Add(_booms[i]); for (int i = nb; i < _blows.Count; i++) _lateW.Add(_blows[i]);
+        for (int i = ns; i < _shots.Count; i++) _late.Add(_shots[i]); for (int i = no; i < _booms.Count; i++) _lateB.Add(_booms[i]); for (int i = nb; i < _blows.Count; i++) _lateW.Add(_blows[i]); for (int i = nh; i < _heats.Count; i++) _lateH.Add(_heats[i]);
     }
     long Key(int i) => (long)(MathF.Max(0, _hit[i].T) * 1e7f) << 32 | (uint)Live[i].Id;
 
@@ -78,7 +78,7 @@ public sealed partial class Phys
         // 0 是结构的默认值，分不清是“0 号”还是没填，所以自己的车、自己站的房子在这里查
         int sv = own != null && (own.Veh != null || own.Air != null) ? own.Id : own != null && own.RideIn >= 0 ? own.RideIn : s.SkipVeh > 0 ? s.SkipVeh : -1, sb = B.L.InBox(s.P.X, s.P.Z, .05f); if (sb >= 0 && s.P.Y > B.L.Boxes[sb].Y + B.L.Boxes[sb].H) sb = -1; if (sb < 0 && s.SkipBox > 0) sb = s.SkipBox;
         var f = new Flying { P = s.P, Pp = s.P, V = s.V, Ammo = s.Ammo, Id = _id++, Man = s.Man, Un = s.Un, Fac = s.Fac, State = state, T0 = B.T - C.DT, Fuse = s.Fuse, Sup = MathF.Abs(s.Sup) > 0 ? MathF.Abs(s.Sup) : Db.Ammo[s.Ammo].Sup, SkipVeh = sv, SkipBox = sb, Tgt = s.Tgt };
-        if (own != null && s.Man >= 0 && MathF.Abs(s.V.Y) < .3f * sp && sb < 0) { float up = 0, h = MathF.Max(1, M0.Hyp(s.V.X, s.V.Z)); for (int i = 1; i <= 5; i++) { float q = i * .5f, x = s.P.X + s.V.X / h * q, z = s.P.Z + s.V.Z / h * q; up = MathF.Max(up, B.L.Y(x, z) + .08f - s.P.Y - s.V.Y / h * q); } if (up < .8f) f.P.Y += up; } // 枪架在胸墙上，不会打进自己面前的土里
+        if (own != null && s.Man >= 0 && MathF.Abs(s.V.Y) < .3f * sp && sb < 0) { float up = 0, h = MathF.Max(1, M0.Hyp(s.V.X, s.V.Z)); for (int i = 1; i <= 8; i++) { float q = i * .5f, x = s.P.X + s.V.X / h * q, z = s.P.Z + s.V.Z / h * q; up = MathF.Max(up, B.L.Y(x, z) + .08f - s.P.Y - s.V.Y / h * q); } if (up < .8f) f.P.Y += up; } // 枪架在胸墙上，不会打进自己面前的土里
         Live.Add(f); _ax[n] = new Aux { O = f.P, Fk = 1, Last = -1, In = -1, Heavy = s.Sup < 0 || m.E0 > 1e4f }; if (Db.Ammo[s.Ammo].Guide != Guide.None) Born.Add((f.Id, s));
     }
 
@@ -135,7 +135,7 @@ public sealed partial class Phys
     // 扫过沿途格子里的人：打中谁，擦过哪些敌队（2.5 米以内）
     bool Men(ref Flying f, ref Aux x, Vector3 a, Vector3 d, float tau, ref float best, ref Hit h)
     {
-        float hd = M0.Hyp(d.X, d.Z), ex = hd > 1e-5f ? d.X / hd : 1, ez = hd > 1e-5f ? d.Z / hd : 0; bool any = false, sup = f.Sup > 0 && f.State != 3; float mg = MathF.Max(_radMax, sup ? 2.5f : 0) + .4f, len = hd * best, bx = a.X + ex * len, bz = a.Z + ez * len; var g = B.Grid; uint foe = f.Fac < _foe.Length ? _foe[f.Fac] : ~0u; bool steep = hd < MathF.Abs(d.Y) * .5f; float ylo = MathF.Min(a.Y, a.Y + d.Y), yhi = MathF.Max(a.Y, a.Y + d.Y), sl = hd > 1e-5f ? d.Y / hd : 0;
+        float hd = M0.Hyp(d.X, d.Z), ex = hd > 1e-5f ? d.X / hd : 1, ez = hd > 1e-5f ? d.Z / hd : 0; bool any = false, sup = f.Sup > 0 && f.State != 3; float mg = MathF.Max(_radMax, sup ? 2.5f : 0) + .8f, len = hd * best, bx = a.X + ex * len, bz = a.Z + ez * len; var g = B.Grid; uint foe = f.Fac < _foe.Length ? _foe[f.Fac] : ~0u; bool steep = hd < MathF.Abs(d.Y) * .5f; float ylo = MathF.Min(a.Y, a.Y + d.Y), yhi = MathF.Max(a.Y, a.Y + d.Y), sl = hd > 1e-5f ? d.Y / hd : 0;
         int i0 = Gc(MathF.Min(a.X, bx) - mg), i1 = Gc(MathF.Max(a.X, bx) + mg), j0 = Gc(MathF.Min(a.Z, bz) - mg), j1 = Gc(MathF.Max(a.Z, bz) + mg); Span<int> pu = stackalloc int[12]; Span<float> pa = stackalloc float[12]; int np = 0; bool rule = f.Man >= 0;
         for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
         {
@@ -146,7 +146,7 @@ public sealed partial class Phys
                 float y = a.Y + sl * Math.Clamp(al, 0, hd);
                 if (pe < b.Rad && (steep ? ylo < b.Y + b.Top + .15f && yhi > b.Y - .1f : y - MathF.Abs(sl) * b.Rad < b.Y + b.Top + .15f && y + MathF.Abs(sl) * b.Rad > b.Y - .1f))
                 {
-                    float ox = b.X - x.O.X, oz = b.Z - x.O.Z, o2 = ox * ox + oz * oz; if (o2 < 1 || rule && b.Un == f.Un && o2 < 16) continue;            // 枪口 1 米以内不算；同队 4 米以内的会让开
+                    float ox = b.X - x.O.X, oz = b.Z - x.O.Z, oy = MathF.Max(0, MathF.Max(x.O.Y - b.Y - b.Top, b.Y - x.O.Y)), o2 = ox * ox + oz * oz + oy * oy; if (o2 < 1 || rule && b.Un == f.Un && o2 < 16) continue;            // 枪口 1 米以内不算；同队 4 米以内的会让开
                     if (Test(b, f.Id, a, d, tau, best, ref h)) { best = h.S; any = true; }
                 }
                 if (sup && pe < 2.5f && y < b.Y + b.Top + 2.5f && y > b.Y - 2 && (foe >> b.Fac & 1) != 0 && np < 12 && b.Un < 256) { int un = b.Un; bool dup = false; for (int q = 0; q < np; q++) if (pu[q] == un) { if (al < pa[q]) pa[q] = al; dup = true; break; } if (!dup) { pu[np] = un; pa[np++] = al; } }

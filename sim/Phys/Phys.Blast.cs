@@ -44,7 +44,7 @@ public sealed partial class Phys
                 {
                     var t = Terminal.Frag(d.Set, small, dist, r.F()); byte part = PMan; if (mt == Mount.Horse && r.P(.7f)) part = PBeast; else if (mt is Mount.Elephant or Mount.Chariot) part = r.P(.2f) ? PCrew : PBeast; float g = r.F(); if (part0) g *= .5f; z = g < .065f ? Zone.Head : g < .09f ? Zone.Neck : g < .27f ? Zone.Thorax : g < .44f ? Zone.Arms : g < .61f ? Zone.Abdomen : Zone.Legs; // 只露出上半身时打不到腿
                     if (part == PMan && body.Shield != null && M.Shield[i] > .05f && side < 1 && r.P(.8f * MathF.Min(1, body.Shield.W * body.Shield.H * M.Shield[i]))) { float need = Terminal.EReq(t.Q, t.Dc, body.Shield.B, Terminal.Mild); if (t.E <= need) continue; float e = t.E - need; t.V *= MathF.Sqrt(e / t.E); t.E = e; }
-                    bool beast = part == PBeast; var wd = Terminal.Body(ref t, beast ? body.Beast : body.Man, z, side > 1.9f, 1, beast ? Terminal.Scale(mt == Mount.Elephant ? 4000 : 500, mt == Mount.Elephant) : M.Wounds[i] > 0 && mt == Mount.Foot ? .6f : 1, beast ? 1.8f : 1, ref r);
+                    bool beast = part == PBeast; var wd = Terminal.Body(ref t, beast ? body.Beast : body.Man, z, side > 1.9f, 1, beast ? Terminal.Scale(mt == Mount.Elephant ? 4000 : 500, mt == Mount.Elephant) * (mt == Mount.Elephant ? Muscle(part, ref r) : 1) : M.Wounds[i] > 0 && mt == Mount.Foot ? .6f : 1, beast ? 1.8f : 1, ref r);
                     if (mt is Mount.Elephant or Mount.Chariot) Harm(i, part, wd, Cause.Frag, b.Man, b.Un, b.Fac, fx, fz, z, 1, ref r); else { if (mt == Mount.Horse && wd.O >= Outcome.Disabled && !r.P(.85f)) wd.O = Outcome.Wounded; if (wd.O > o) { o = wd.O; by = Cause.Frag; } } if (o >= Outcome.Disabled) break;
                 }
             }
