@@ -14,7 +14,7 @@ namespace Era.View;
 sealed class Trees
 {
     struct T { public float X, Y, Z, S, Yaw, Rnd, Fade, Cut; public int Seen; public byte Sp, Lod, Old, State; } // Cut 掉了几成叶子（负数是炸掉的）；State 0 站着 1 倒了 2 只剩残桩
-    struct Chunk { public Vector3 C; public float R; public int A, B; public bool Low; }
+    struct Chunk { public Vector3 C; public float R; public int A, B; }
     sealed class Fall { public int I; public float T0, Ax, Az, End; }
     public int Force = -1;                                                       // 开发用：全部强制用某一档
 
