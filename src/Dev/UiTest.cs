@@ -9,7 +9,7 @@ using Sky = Era.Sim.Sky;
 
 namespace Era.Dev;
 
-// 界面测试：dev=UiTest scene=menu|setup|brawl|pages|input|old|ww|cw|brawl8|flow|bench out=目录。假的地面和脑子见 UiDemo.cs
+// 界面测试：dev=UiTest scene=menu|setup|brawl|pages|input|old|ww|cw|brawl8|flow|words|bench out=目录。假的地面和脑子见 UiDemo.cs
 // 鼠标键盘全部用注入的事件，走的是和真人一样的路
 public partial class UiTest : Node, IDev
 {
@@ -56,6 +56,7 @@ public partial class UiTest : Node, IDev
             case "input": Sh.Begin(Mk(M.Arg("map2", "奥斯特里茨"), Rule.Meet, 0, ("fr", "nap", -1), ("gb", "nap", -1))); foreach (var x in Loaded()) yield return x; foreach (var x in Hands()) yield return x; break;
             case "ww": case "cw": Sh.Begin(Mk(M.Arg("map2", "m095"), Rule.Meet, 0, scene == "ww" ? ("xb", "w2", -1) : ("zr", "c8", -1), scene == "ww" ? ("xd", "w2", -1) : ("za", "c8", -1))); foreach (var x in Loaded()) yield return x; foreach (var x in New(scene)) yield return x; break;
             case "brawl8": case "bench": { int me = scene == "bench" && M.Num("obs", 0) > 0 ? -1 : 0; Sh.Begin(Mk(M.Arg("map2", "奥斯特里茨"), Rule.Brawl, me, ("fr", "nap", 0), ("ro", "rr", -1), ("xd", "w2", -1), ("jp", "dis", -1), ("us", "in", 0), ("za", "c8", -1), ("eg", "bz", -1), ("hr", "tyw", -1))); foreach (var x in Loaded()) yield return x; foreach (var x in scene == "bench" ? Bench() : Eight()) yield return x; break; }
+            case "words": { int bad = 0, none = 0; foreach (var k in GameDb.Get.Kinds) { var L = Txt.Real(k); if (L.Length == 0) none++; foreach (var s in L) if (s.Contains("NaN") || s.Contains("∞") || s.EndsWith("：")) { bad++; GD.Print("坏句子 " + k.Id + " " + s); } if (M.Args.ContainsKey("all") || k.I % 23 == 0) GD.Print($"{k.Label}  " + string.Join("  ", L)); } Ok(bad == 0, $"{GameDb.Get.Kinds.Length} 个兵种的兵器说明，{none} 个还没有数据"); break; }
             case "flow": foreach (var x in Flow()) yield return x; break; default: Ok(false, "没有这个场景 " + scene); break;
         }
     }
