@@ -28,7 +28,7 @@ public static class VehTest
 
     public static int Run(string[] a)
     {
-        _bad = 0; if (a.Length > 2 && a[0] == "one") return One(a[1], a[2], a.Length > 3 ? float.Parse(a[3]) : 160, a.Length > 4 ? int.Parse(a[4]) : 1020, a.Length > 5 ? float.Parse(a[5]) : 60); if (a.Length > 0 && a[0] == "list") return List(a.Length > 1 ? a[1] : null); var all = new (string, Action)[] { ("drive", Drive), ("turn", Turns), ("ground", Ground), ("path", Paths_), ("pen", Pens), ("duel", Duels), ("mg", Mgs), ("foes", Foes), ("msl", Birds), ("night", Nights), ("hide", Hide), ("crush", Crush), ("crowd", Crowd), ("cargo", Cargo), ("mine", Mines), ("wreck", Wrecks), ("time", Times), ("same", Same) };
+        _bad = 0; if (a.Length > 2 && a[0] == "one") return One(a[1], a[2], a.Length > 3 ? float.Parse(a[3]) : 160, a.Length > 4 ? int.Parse(a[4]) : 1020, a.Length > 5 ? float.Parse(a[5]) : 60); if (a.Length > 0 && a[0] == "list") return List(a.Length > 1 ? a[1] : null); var all = new (string, Action)[] { ("drive", Drive), ("turn", Turns), ("ground", Ground), ("path", Paths_), ("pen", Pens), ("duel", Duels), ("mg", Mgs), ("cadence", Cadence), ("foes", Foes), ("msl", Birds), ("night", Nights), ("hide", Hide), ("crush", Crush), ("crowd", Crowd), ("cargo", Cargo), ("mine", Mines), ("wreck", Wrecks), ("time", Times), ("same", Same) };
         var want = a.Length > 0 ? a[0].Split(',') : null; foreach (var (n, f) in all) if (want == null || want.Any(q => n.Contains(q))) { var sw = Stopwatch.StartNew(); Console.WriteLine($"{n}"); f(); Console.WriteLine($"  用时 {sw.Elapsed.TotalSeconds:f1} 秒"); } Console.WriteLine(_bad == 0 ? "全部通过" : $"{_bad} 项失败"); return _bad == 0 ? 0 : 1;
     }
 
@@ -132,6 +132,62 @@ public static class VehTest
         {
             var (x, y) = pr[i]; if (Have([x, y]).Count() < 2) return; int wx = 0, wy = 0, dr = 0; float tm = 0, sh = 0; int N = 10; for (int s = 0; s < N; s++) { var b = Mk(Desert, (uint)(100 + s), new Who(Of(x), 0, OX, OZ - 200, 0), new Who(Of(y), 1, OX, OZ + 200, C.PI)); int n = 0; while (b.T < 150 && b.Units[0].Here && b.Units[1].Here) { b.Step(); foreach (var e in b.Events) if (e.T == EvT.Gun) n++; b.Events.Clear(); } if (!b.Units[1].Here && b.Units[0].Here) wx++; else if (!b.Units[0].Here && b.Units[1].Here) wy++; else dr++; tm += b.T; sh += n; } o[i] = $"  {Name(x)} 对 {Name(y)}（400 米）：{wx} 胜 {wy} 负 {dr} 平，平均 {tm / N:0} 秒，两边共 {sh / N:0.0} 炮";
         }); foreach (var s in o) if (s != null) Console.WriteLine(s);
+    }
+
+    // 前车挡住炮口时，每隔 0.4 秒才重试一次。让开后还要能开炮。
+    static void Cadence()
+    {
+        var b = Mk(Desert, 17, new Who("xr_t85", 0, OX, OZ - 100, .3f), new Who("xr_t85", 0, OX, OZ - 84, 0), new Who("xd_rif", 1, OX, OZ + 90, C.PI));
+        var u = b.Units[0]; var front = b.Units[1]; front.Will = b.Units[2].Will = false;
+        var p = u.Veh.Wp[0]; int first = 0, last = 0, gap = int.MaxValue, tries = 0; float blocked = 0;
+        Steps(b, 10, () =>
+        {
+            if (p.BlkT > blocked) { if (first == 0) first = b.Tick; else gap = Math.Min(gap, b.Tick - last); last = b.Tick; tries++; }
+            blocked = p.BlkT;
+        }, () => p.Up);
+        bool held = p.Up && p.N == 0 && tries >= 6 && gap >= .4f * C.HZ && last - first >= 2 * C.HZ;
+        b.Cmd(front, Order.Move(OX + 35, OZ - 84)); Steps(b, 20, stop: () => p.N > 0);
+        Ok(held && p.N > 0, $"前车挡炮口，重试最短间隔 {gap * C.DT:0.00} 秒，{(last - first) * C.DT:0.00} 秒判为受阻，让开后开炮 {p.N} 次");
+
+        // 只有一挺机枪的车，每一刻根据真正出膛的子弹核对武器和整车的开火时间。
+        b = Mk(Desert, 17, new Who("xj_94", 0, OX, OZ - 100, 0), new Who("xu_rif", 1, OX, OZ + 90, C.PI));
+        u = b.Units[0]; b.Units[1].Will = false; int shots = 0, idle = 0, bad = 0;
+        Steps(b, 12, () =>
+        {
+            int n = u.Out.Shots.Count; shots += n; if (n == 0 && u.Veh.Wp[0].Left > 0) idle++;
+            if ((u.ShotT == b.T) != (n > 0) || (u.Veh.ShotT[0] == b.T) != (n > 0)) bad++;
+        });
+        Ok(shots > 0 && idle > 0 && bad == 0, $"九四式机枪打出 {shots} 发，点射中有 {idle} 刻没出弹，开火时间记错 {bad} 刻");
+        Burst("xj_94", 0); Burst("xd_222", 0); Burst("zr_72", 1);
+    }
+
+    // 每梭打完才重新挑人，同轴机枪换人不能替主炮换目标。让别的武器全程装填，按实际出膛数核对余弹。
+    static void Burst(string kind, int index)
+    {
+        var b = Mk(Desert, 17, new Who(kind, 0, OX, OZ - 100, 0), new Who("ro_has", 1, OX, OZ + 100, C.PI, 120));
+        var u = b.Units[0]; var e = b.Units[1]; e.Will = false; var wp = u.Veh.Wp; var p = wp[index];
+        foreach (var w in wp) if (w != p) w.Tm = 60;
+        int n = 0, shots = 0, last = -1, main = -1, change = 0, bad = 0, flags = 0; Vector3 aim = default;
+        Steps(b, 30, () =>
+        {
+            shots += u.Out.Shots.Count;
+            foreach (var shot in u.Out.Shots)
+            {
+                var a = b.Ph.Ammo[shot.Ammo];
+                if (kind == "xd_222" ? shot.Sup != 0 : shot.Sup >= 0 || -shot.Sup != a.Sup) flags++;
+            }
+            if (p.N != n)
+            {
+                if (last >= 0 && b.M.Here(last) && p.Man != last) change++;
+                last = p.Man; aim = p.V; n = p.N;
+                if (last < e.O || last >= e.O + e.N0 || p.Tgt != e.Id) bad++;
+            }
+            if (p.Left > 0 && p.V != aim || shots + p.Left != n * p.W.Per) bad++;
+            if (index == 0 || n == 0) return;
+            if (wp[0].Tgt != e.Id || main >= 0 && b.M.Here(main) && wp[0].Man != main) bad++;
+            main = wp[0].Man;
+        });
+        Ok(n >= 8 && change >= 4 && bad == 0 && flags == 0, $"{kind} 第 {index + 1} 件武器点射 {n} 梭，前一人仍在时换瞄 {change} 次，瞄准或余弹异常 {bad} 刻，重火力标记错误 {flags} 发");
     }
 
     // ---------- 机枪、榴弹打步兵 ----------

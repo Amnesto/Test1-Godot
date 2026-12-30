@@ -52,7 +52,8 @@ public sealed partial class VehBrain
         }
         else { if (p.Tgt < 0) { p.Up = false; if (!jam) R.Tur[i] += Math.Clamp(M0.Wrap(w.A - R.Tur[i]), -.4f * C.DT, .4f * C.DT); R.El[i] = M0.Mix(R.El[i], 0, .05f); return; } e = B.Units[p.Tgt]; if (!Mark(p, e, gun, out to)) return; }
         float want = M0.Wrap(MathF.Atan2(to.X - pv.X, to.Z - pv.Z) - a), k = (w.Tur != 0 ? .7f : .5f) * (.6f + .4f * op) * C.DT; if (!jam) R.Tur[i] = M0.Wrap(R.Tur[i] + Math.Clamp(M0.Wrap(want - R.Tur[i]), -k, k)); if (w.Tur is 0 or 2 && w.H < 3.1f) R.Tur[i] = M0.Wrap(w.A + Math.Clamp(M0.Wrap(R.Tur[i] - w.A), -w.H, w.H));
-        if (p.Left > 0 || p.Tm > .4f || MathF.Abs(M0.Wrap(want - R.Tur[i])) > (gun ? .03f : .08f)) return; if (!U.Will && !bomb) return;
+        // 装填末段可提前抬炮口。上次被挡住则等足重试间隔，期间炮塔照常跟着目标转。
+        if (p.Left > 0 || p.Tm > (p.BlkT > 0 ? 0 : .4f) || MathF.Abs(M0.Wrap(want - R.Tur[i])) > (gun ? .03f : .08f)) return; if (!U.Will && !bomb) return;
         float d = M0.Hyp(to.X - pv.X, to.Z - pv.Z); if (!bomb) p.W = e.Veh != null ? RoundV(i, e, d, pv) : Soft(i, e, d, out _); if (p.W == null || !Lay(i, p, pv, to, e, d)) return; if (p.Tm > 0) return; Shoot(i, p, f, e, to, d, op, bomb);
     }
     WeaponDef RoundV(int i, Unit e, float d, Vector3 pv) { Best(i, e, d, Vehicles.Face(e.Veh, pv.X, pv.Z), out var w); return w; }
@@ -126,14 +127,17 @@ public sealed partial class VehBrain
     // 点射剩下的几发：每秒十来发（口径大的慢），但总要在下一个点射之前打完
     void Salvo(int i, VehArm p, float op)
     {
-        float rate = MathF.Max(V.W[i].Cn >= 20 ? 7 : 11, p.W.Per / (.6f * V.W[i].C)) * C.DT; var r = B.Rng(U.Id * 8 + i, Use.Fire, 9); int n = (int)rate + (r.P(rate - (int)rate) ? 1 : 0); var e = p.Tgt >= 0 ? B.Units[p.Tgt] : null; var s = R.Tur[i]; for (; n > 0 && p.Left > 0; n--, p.Left--) Bullet(i, p, e, ref r, false); R.ShotT[i] = U.ShotT = B.T;
+        float rate = MathF.Max(V.W[i].Cn >= 20 ? 7 : 11, p.W.Per / (.6f * V.W[i].C)) * C.DT; var r = B.Rng(U.Id * 8 + i, Use.Fire, 9); int n = (int)rate + (r.P(rate - (int)rate) ? 1 : 0); if (n == 0) return; var e = p.Tgt >= 0 ? B.Units[p.Tgt] : null; for (; n > 0 && p.Left > 0; n--, p.Left--) Bullet(i, p, e, ref r, false); R.ShotT[i] = U.ShotT = B.T;
+        if (p.Left == 0) p.Man = -1; // 一梭打完，下一梭在同一队里重新挑人。主炮有自己的瞄准点。
     }
     // 打出去一发：瞄准误差、枪炮本身的散布都是正态；没认真瞄的只是把枪口朝那边放平
     void Bullet(int i, VehArm p, Unit e, ref Rand r, bool gun)
     {
         var w = p.W; var v = p.V; float sp = v.Length(), h = M0.Hyp(v.X, v.Z), az, el; if (r.P(Math.Clamp(w.Pa * p.Kp, .02f, 1))) { float s = MathF.Sqrt(w.Sa * w.Sa * p.Ks * p.Ks + w.Sm * w.Sm); az = s * r.Gauss(); el = s * r.Gauss() + w.Er * p.Ks * p.Gap * r.Gauss(); } else { float s = MathF.Max(w.Su, w.Sa); az = s * r.Gauss(); el = s * r.Gauss() + .05f; }   // 估距错了，差的是高低：误差 × 弹道下坠的角度
         float a = MathF.Atan2(v.X, v.Z) + az, b = MathF.Atan2(v.Y, h) + el, cb = MathF.Cos(b); var u = new Vector3(MathF.Sin(a) * cb, MathF.Sin(b), MathF.Cos(a) * cb); var q = Pivot(i) + u * (gun ? 1.7f : .9f); if (q.Y < B.L.Y(q.X, q.Z) + .1f) q.Y = B.L.Y(q.X, q.Z) + .1f;
-        U.Out.Shots.Add(new Shot { P = q, V = u * sp, Ammo = (short)w.Ammo.Id, Man = -1, Un = U.Id, Tgt = e?.Id ?? -1, Fac = U.Fac, SkipVeh = -1, SkipBox = -1 }); U.Out.Evs.Add(new Ev { T = gun ? EvT.Gun : EvT.Shot, P = q, V = u, A = U.Id, B = gun ? i : -1 - i, C = w.Ammo.Id, F = V.W[i].Cal, Fac = U.Fac });
+        // 机枪连射也算重火力，负号只标类别，力度沿用弹药表。机关炮的穿甲弹和榴弹由物理判定。
+        float sup = !gun && V.W[i].Cn < 20 && w.Ammo.Burst < 0 ? -w.Ammo.Sup : 0;
+        U.Out.Shots.Add(new Shot { P = q, V = u * sp, Ammo = (short)w.Ammo.Id, Man = -1, Un = U.Id, Tgt = e?.Id ?? -1, Fac = U.Fac, Sup = sup, SkipVeh = -1, SkipBox = -1 }); U.Out.Evs.Add(new Ev { T = gun ? EvT.Gun : EvT.Shot, P = q, V = u, A = U.Id, B = gun ? i : -1 - i, C = w.Ammo.Id, F = V.W[i].Cal, Fac = U.Fac });
     }
 
     // 同轴机枪、装在炮塔上的机枪：炮塔对着谁就扫谁
