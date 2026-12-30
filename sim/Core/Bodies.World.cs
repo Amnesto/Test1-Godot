@@ -75,6 +75,7 @@ public sealed partial class Bodies
         float x0 = R?.X0 ?? -P.Ix, x1 = R?.X1 ?? P.Ix, z0 = R?.Z0 ?? -P.Iz, z1 = R?.Z1 ?? P.Iz; const float e = ROOM; if (a >= x0 + e && a <= x1 - e && b >= z0 + e && b <= z1 - e) return true;
         if (R != null) foreach (var l in R.Nb) { for (int k = 0; k + 3 < l.P.Length; k += 2) if (Seg(a, b, l.P[k], l.P[k + 1], l.P[k + 2], l.P[k + 3]) < .5f) return true; if (l.P.Length == 2 && M0.Hyp(a - l.P[0], b - l.P[1]) < .6f) return true; }
         foreach (var o in P.Exts) if ((R == null || o.R == R.Id) && Seg(a, b, o.Ix, o.Iz, o.Ox, o.Oz) < MathF.Max(.45f, o.W / 2)) return true;
+        if (R == null) foreach (var w in P.Wins) { if (w.F > 1 || MathF.Abs(((w.S & 1) == 0 ? a : b) - w.U) > .5f) continue; float o = w.S == 1 ? a - P.Ix : w.S == 3 ? -P.Ix - a : w.S == 0 ? b - P.Iz : -P.Iz - b; if (o > -.95f && o < 2.2f) return true; }   // 房间号 −1 是正在过门槛：翻窗也算
         if (R == null || R.F == 0) { int s = a > x1 - e ? 1 : a < x0 + e ? 3 : b > z1 - e ? 0 : 2; float over = s == 1 ? a - P.Ix : s == 3 ? -P.Ix - a : s == 0 ? b - P.Iz : -P.Iz - b; if (over > -.3f && over < 1.5f && B.L.Breached(hi, s, (s & 1) == 0 ? a : b)) return true; } return false;
     }
     static float Seg(float x, float z, float x0, float z0, float x1, float z1) { float dx = x1 - x0, dz = z1 - z0, l = dx * dx + dz * dz, t = l < 1e-6f ? 0 : Math.Clamp(((x - x0) * dx + (z - z0) * dz) / l, 0, 1); return M0.Hyp(x - x0 - t * dx, z - z0 - t * dz); }
