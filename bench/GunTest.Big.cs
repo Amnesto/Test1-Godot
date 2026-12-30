@@ -74,5 +74,50 @@ public static partial class GunTest
             b.Hurt(i, Outcome.Dead, Cause.Forced, -1, -1, 255, x, z);
             Check(u.N == 0 && b.M.Alive[i] == 0, "疯象被制止后不会重复扣人");
         }
+        ChariotCases();
+    }
+
+    static void ChariotCases()
+    {
+        static Battle Pair(string a, string b) => VehTest.Mk("新奥尔良", 1020,
+            new VehTest.Who(a, 0, -100, 60, C.PI, Form: Form.Line),
+            new VehTest.Who(b, 1, -100, -60, 0, Form: Form.Line));
+
+        // 步兵来追。看每辆车有没有真正驶离，不能只看编队中心是否后撤。
+        {
+            var b = Pair("ht_mes", "eg_ch"); var e = b.Units[0]; var u = b.Units[1];
+            b.Cmd(e, Order.Attack(u.Id, true, true)); int arrows = 0;
+            RunFor(b, 35, () =>
+            {
+                if (u.Speed > 1 && MathF.Cos(u.Dir) < 0) arrows += u.Out.Shots.Count;
+            });
+            int away = Enumerable.Range(u.O, u.N0).Count(i => b.M.Alive[i] == 1 && b.M.Z[i] < -80);
+            Check(away >= u.N0 / 2 && arrows > 0 && u.Engaged <= 0,
+                $"战车掉头拉开距离，{away}/{u.N0} 辆退过 20 米，背向追兵射出 {arrows} 箭");
+        }
+        foreach (var id in new[] { "ht_ch", "pe_ch" })
+        {
+            var b = Pair(id, "eg_spr"); var u = b.Units[0]; var e = b.Units[1];
+            b.Cmd(u, Order.Attack(e.Id, true, true)); RunFor(b, 19);
+            bool recoil = u.Ledger[(int)Why.Square] > 0;
+            Check(u.K.Scy ? !recoil && e.Ledger[(int)Why.Charge] > 0 :
+                recoil && !u.Charge && u.Order.T == Ord.Move && e.Ledger[(int)Why.Charge] == 0,
+                $"{id} 遇站稳的矛阵，{(recoil ? "勒马退开" : "刀轮冲阵")}");
+        }
+        {
+            // 一人一车，车从正前方掠过身侧。记录同一个步兵的首击，不把整队里不同人的动作相减。
+            static int FirstBlow(float speed)
+            {
+                var b = VehTest.Mk("阿拉曼", 7, new VehTest.Who("ht_ch", 0, 450, 150, 0, 1, Form.Line),
+                    new VehTest.Who("eg_khp", 1, 451.55f, 152.2f, C.PI, 1, Form.Line));
+                var u = b.Units[0]; var e = b.Units[1]; var m = b.M;
+                m.Foe[e.O] = u.O; m.V[u.O] = m.Vz[u.O] = speed;
+                if (speed > 0) b.Cmd(u, Order.Move(450, 210, true));
+                for (int i = 1; i <= C.HZ; i++) { b.Step(); if (e.Out.Blows.Count > 0) return i; }
+                return -1;
+            }
+            int parked = FirstBlow(0), moving = FirstBlow(3);
+            Check(parked == 1 && moving >= 9, $"步兵对停下和行进中的战车分别在第 {parked} / {moving} 刻出手");
+        }
     }
 }

@@ -128,7 +128,7 @@ public sealed partial class FormBrain
         bool wall = SWall(U), low = u.Low && !cav, over = !wall && t - _arrT < 4 && u.Engaged <= 0 && !rout && us < 1.2f; var near = u.Near.Count > 0 ? u.Near[0] : default; bool horseNear = pk && u.Speed < .3f && near.E != null && near.E.Horse && near.D < 95, guard = u.Charge || u.Engaged > 0 || pk && near.E != null && near.D < 60 || K.Wall && near.E != null && near.D < 150 && wall, ready = u.Tgt != null || near.E != null && near.D < 190 && near.L, kneelR = Gun && !cav && u.Form == Form.Line && u.Ranks >= 3 && u.Still > 2.5f && u.Tgt != null && u.Engaged <= 0;
         for (int i = 0; i < u.N0; i++)
         {
-            int m = u.O + i; if (M.Alive[m] != 1) continue; cnt++; ref var f = ref F[i]; float x = M.X[m], z = M.Z[m], rn = M.Rnd[m], dir = M.Dir[m]; f.Hit = 0; if (M.Stun[m] > t) { M.V[m] = 0; f.Mo = 0; M.Foe[m] = -1; M.Set(m, Do.Idle, t); mov++; continue; } if (M.In[m] >= 0) { Indoors(i, m, ref f, rout, ref eng); _doors = true; mov++; continue; }
+            int m = u.O + i; if (M.Alive[m] != 1) continue; cnt++; ref var f = ref F[i]; float x = M.X[m], z = M.Z[m], rn = M.Rnd[m], dir = M.Dir[m]; int prev = f.Hit == 1 ? M.Foe[m] : -1; f.Hit = 0; if (M.Stun[m] > t) { M.V[m] = 0; f.Mo = 0; M.Foe[m] = -1; M.Set(m, Do.Idle, t); mov++; continue; } if (M.In[m] >= 0) { Indoors(i, m, ref f, rout, ref eng); _doors = true; mov++; continue; }
             var cs = M.St[m]; int mo = f.Mo, W1 = mo; float hd = 0, q = 0, td = u.Dir, d = 0, dx = 0, dz = 0; bool hit = false, own = false; int foe = M.Foe[m];
             if (!close) foe = -1; else if ((tick + m) % (foe >= 0 ? 4 : 6) == 0) foe = FoeNear(m, x, z, R); if (foe >= 0 && M.Alive[foe] == 0) foe = -1; M.Foe[m] = foe;
             ref var p = ref S[f.S < SN ? f.S : 0];
@@ -146,7 +146,12 @@ public sealed partial class FormBrain
                     float ex = M.Px[foe] - x, ez = M.Pz[foe] - z; var ef = B.Units[M.Un[foe]]; float rad = M.Mnt[foe] == Mount.Elephant ? 1.7f : M.Mnt[foe] == Mount.Chariot ? 1.6f : 0, e = MathF.Max(.1f, M0.Hyp(ex, ez) - rad), reach = cav ? K.Lance && ChT > 0 ? 3.4f : 2.7f : gar || ef.Form == Form.Garrison ? 3.4f : pk ? 3.5f : u.Spear ? 2.25f : 1.95f;
                     if (e < reach && MathF.Abs(M.Py[foe] - M.Py[m]) < 2.6f && Q.In[foe] < 0)
                     {
-                        eng++; hit = own = true; f.Hit = 1; td = MathF.Atan2(ex, ez); if (cav && u.Charge && u.Speed > 4 && !B.Bodies.Refusing(m)) { W1 = 1; hd = u.Dir; q = vm; }
+                        eng++; hit = own = true; f.Hit = 1; td = MathF.Atan2(ex, ez);
+                        // 对疾驰的战车，换目标后要重新抬手。按 Act.Fight 对准挥击时刻，已经架好的枪矛不必等。
+                        // Vx、Vz 是上次碰撞结算后的速度，别队在这一阶段正改 V。
+                        if (ef.Big == BigK.Chariot && foe != prev && !pk && !(u.Spear && u.Still > 2.5f)
+                            && M0.Hyp(M.Vx[foe], M.Vz[foe]) > 2.2f) M.Sw[m] = MathF.Max(M.Sw[m], .42f);
+                        if (cav && u.Charge && u.Speed > 4 && !B.Bodies.Refusing(m)) { W1 = 1; hd = u.Dir; q = vm; }
                         else { if (W1 == 1) W1 = 0; f.Tw = 1; if (!cav && !gar && f.Ng <= 0 && M.Sw[m] > .75f) { if (e < (pk ? 1.6f : .8f) && rn * 31 % 1 < .7f) { W1 = 5; f.Ng = .35f; } else if (e > (pk ? 3.1f : 1.45f) && ef.Form != Form.Garrison) { W1 = 2; f.Ng = .3f; } } }
                     }
                     else if (seek && !sq && !gar)

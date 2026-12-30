@@ -56,8 +56,9 @@ public sealed partial class BigBrain : Brain, ISystem
         float depth = _ele ? 9 : 8.5f;
         U.Hw = f * Span / 2; U.Hd = r * depth / 2;
         int n = 0;
-        for (int i = 0; i < U.N0; i++)
+        for (int k = 0; k < U.N0; k++)
         {
+            int i = _reverse ? U.N0 - 1 - k : k;
             if (U.State != UState.Wait && B.M.Alive[U.O + i] != 1) continue;
             int row = n / f, count = Math.Max(1, Math.Min(f, U.N - row * f));
             _men[i].A = (MathF.Floor((n % f + .5f) * f / count) - (f - 1) * .5f) * Span;
@@ -134,7 +135,18 @@ public sealed partial class BigBrain : Brain, ISystem
                 if (!e.Here) { Stop(); face = u.Dir; return; }
             }
             if (gap > 60) _shocked = -1;
-            if (gap < 30 && _shocked != e.Id && MathF.Abs(M0.Wrap(face - u.Dir)) < 1)
+            bool wall = !_ele && !K.Scy && Blocks(e);
+            if (wall && gap < 9)
+            {
+                float away = face + C.PI + B.Rng(u.Id, Use.Think, 4).R(-.45f, .45f);
+                x = Math.Clamp(u.X + MathF.Sin(away) * 130, -590, 590);
+                z = Math.Clamp(u.Z + MathF.Cos(away) * 130, -600, 600);
+                var move = Order.Move(x, z, true); move.Dir = M0.Wrap(away + C.PI); move.HasDir = true;
+                u.Dm(Why.Square, 9); Cmd(move);
+                B.Say(new Ev { T = EvT.Msg, A = u.Id, Fac = u.Fac, S = $"{u.Name} 冲不动敌阵，被迫折返" });
+                return;
+            }
+            if (!wall && gap < 30 && _shocked != e.Id && MathF.Abs(M0.Wrap(face - u.Dir)) < 1)
             {
                 _shocked = e.Id; Shock(e);
             }
@@ -168,14 +180,25 @@ public sealed partial class BigBrain : Brain, ISystem
         { x = e.X; z = e.Z; }
     }
 
+    bool Blocks(Unit e)
+    {
+        if (!e.Fights || e.Dis >= 1.4f || e.Morale <= 32 || e.Cls != Cls.Inf || e.Form is Form.Skirm or Form.Loose) return false;
+        if (e.Form == Form.Square) return e.Brain is not FormBrain f || B.T - f.SqT > 5;
+        float side = MathF.Abs(M0.Wrap(MathF.Atan2(U.X - e.X, U.Z - e.Z) - e.Dir));
+        return e.Pike && side < 1.05f || side < .95f && (e.Spear && e.Still > 2.5f && e.Morale > (K.Atk > 2.3f ? 52 : 42) || FormBrain.Staked(e));
+    }
+
     void Shock(Unit e)
     {
         if (!e.Fights || e.Veh != null) return;
-        float p = 12 * Math.Clamp(9f * U.N / Math.Max(20, e.N), .5f, 1.6f) * (_ele ? 1.35f : K.Scy ? 1.45f : 1) * (U.Morale / 85) * (1 - .7f * U.Fat);
+        float p = (_ele ? 12 : 17) * Math.Clamp(9f * U.N / Math.Max(20, e.N), .5f, 1.6f) * (_ele ? 1.35f : K.Scy ? 1.45f : 1) * (U.Morale / 85) * (1 - .7f * U.Fat);
         float side = MathF.Abs(M0.Wrap(MathF.Atan2(U.X - e.X, U.Z - e.Z) - e.Dir));
-        if (e.Form is Form.Square or Form.Garrison) p *= .7f;
+        if (e.Form is Form.Square or Form.Garrison) p *= _ele ? .7f : .15f;
         else if (e.Form != Form.Loose) p *= side > 1.9f ? 1.9f : side > 1 ? 1.5f : 1;
-        if (e.Pike && side < 1.05f) p *= .75f;
+        if (e.Pike && side < 1.05f) p *= _ele ? .75f : .3f;
+        else if (FormBrain.SWall(e) && side < 1.05f) p *= .4f;
+        if (!_ele && e.K.Acav && side < 1.05f) p *= .6f;
+        if (!_ele && e.Brain is FormBrain f) f.Scare = 3;
         e.Dm(Why.Charge, p); e.Shock += p;
         B.Say(new Ev { T = EvT.Charge, P = new(U.X, B.L.Y(U.X, U.Z), U.Z), A = U.Id, B = e.Id, F = p, Fac = U.Fac });
     }

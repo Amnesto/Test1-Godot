@@ -84,13 +84,23 @@ public sealed partial class FormBrain
         var u = U; bool cav = u.Horse; var q = B.Ph.Of(e.K); float at = P.SkA * (1 - .35f * u.Fat), df = MathF.Max(.05f, q.SkD) * (1 - .25f * e.Fat), side = MathF.Abs(M0.Wrap(MathF.Atan2(B.M.X[m] - B.M.X[j], B.M.Z[m] - B.M.Z[j]) - e.Dir)); var f = Of(e); bool firm = e.Dis < 2 && e.State == UState.Ok;
         if (ChT > 0) at *= cav ? K.Lance ? 1.5f : 1.3f : K.Fury ? 1.55f : 1.35f; if (e.K.Sar && !cav && firm && side < .9f) at *= MathF.Min(1, .80f + .012f * (f?.Mt ?? 0)); else if (e.Pike && !e.Horse && !u.Pike && (K.Shd || K.Steel)) at *= K.Steel ? 1.3f : .8f; // 萨里沙方阵正面五排枪尖；打久了阵里会出缺口
         if (cav && e.Cls == Cls.Inf) { if (e.Form == Form.Square && firm) at *= .13f; else if (e.Form == Form.Garrison) at *= .05f; else if (e.Pike && firm && side < 1.05f) at *= .3f; else if ((e.Spear || Staked(e)) && firm && e.Still > 2 && side < 1) at *= .5f; else if (!e.K.Acav) at *= 1.35f; }
-        if (!cav && e.Horse) at *= u.Form == Form.Square ? 1.7f : u.Pike && MathF.Abs(M0.Wrap(B.M.Dir[m] - u.Dir)) < 1.05f ? 1.9f : K.Acav ? 1.55f : u.Spear ? 1.1f : .62f;
+        if (!cav && (e.Horse || e.Big == BigK.Chariot)) at *= u.Form == Form.Square ? 1.7f : u.Pike && MathF.Abs(M0.Wrap(B.M.Dir[m] - u.Dir)) < 1.05f ? 1.9f : K.Acav ? 1.55f : u.Spear ? 1.1f : .62f;
         if (e.Big == BigK.Elephant) at *= cav ? .4f : u.Pike ? .85f : K.Jn > 0 || K.Pil > 0 ? 1.25f : 1; else if (e.Big == BigK.Chariot) at *= B.M.V[j] > 2.2f ? K.Acav || u.Pike ? .9f : .5f : 1.7f; if (SWall(e) && side < 1.1f) df *= 1.1f; if (f != null && f.PinT > B.T && e.K.Shd) df *= .88f;                       // 盾上挂着标枪，举不利索
          if (e.Form == Form.Garrison) df *= 1.7f; if (K.Sar && dist > 2.1f) at *= 1.06f; return at / df * Ground(m, j);
     }
     void Strike(int i, int m, ref Fm f)
     {
-        var M = B.M; M.Sw[m] -= C.DT; if (M.Sw[m] > 0) return; var r = B.Rng(m, Use.Melee, 1); M.Sw[m] = (U.Horse && U.Speed > 4 ? .55f : 1.35f) + r.F() * .7f; short mel = f.Chg != 0 && ChT > 0 && P.Melee2 >= 0 ? P.Melee2 : M.Mel[m] >= 0 ? M.Mel[m] : P.Melee; if (mel < 0) return; if (f.Chg != 0 && ChT > 0) f.Chg = 0;
+        var M = B.M; int foe = M.Foe[m];
+        if (f.Hit == 1 && foe >= 0 && M.Mnt[foe] == Mount.Chariot && M.V[foe] > 2.2f)
+        {
+            // 车已从侧面掠过或前排挡住兵器时，先转身或等空当。1.6 米同 Phys.Melee 的战车半径。
+            M.Set(m, Do.Melee, B.T);
+            float fx = M.X[foe] - M.X[m], fz = M.Z[foe] - M.Z[m]; var (s, c) = MathF.SinCos(M.Dir[m]);
+            if (fx * s + fz * c < 0 || MathF.Abs(fx * c - fz * s) > 1.6f ||
+                !B.Phys.Clear(m, new(M.X[m], M.Y[m] + (U.Horse ? 1.9f : 1.2f), M.Z[m]),
+                    new(M.X[foe], M.Y[foe] + 1.2f, M.Z[foe]), 0, 6, false)) return;
+        }
+        M.Sw[m] -= C.DT; if (M.Sw[m] > 0) return; var r = B.Rng(m, Use.Melee, 1); M.Sw[m] = (U.Horse && U.Speed > 4 ? .55f : 1.35f) + r.F() * .7f; short mel = f.Chg != 0 && ChT > 0 && P.Melee2 >= 0 ? P.Melee2 : M.Mel[m] >= 0 ? M.Mel[m] : P.Melee; if (mel < 0) return; if (f.Chg != 0 && ChT > 0) f.Chg = 0;
         if (f.Hit == 2) { Unit v = null; float vd = 3; foreach (var c in U.Near) if (c.E.Veh != null && c.E.Here) { float d = Hull(c.E, M.X[m], M.Z[m], out _, out _); if (d < vd) { vd = d; v = c.E; } } if (v == null) return; U.Out.Blows.Add(new Blow { Man = m, Foe = -1, FoeUnit = v.Id, Mel = mel, Skill = P.SkA }); }
         else
         {

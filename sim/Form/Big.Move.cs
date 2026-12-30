@@ -4,6 +4,7 @@ namespace Era.Sim;
 
 public sealed partial class BigBrain
 {
+    bool _reverse;
     float Top => (_ele ? U.State == UState.Rout ? 4.3f : U.Charge ? 5.1f : U.Run ? 3.1f : 1.7f
                       : U.State == UState.Rout ? 7.4f : U.Charge ? 9.4f : U.Run ? 6.6f : 2.4f)
                  * (K.Spd > 0 ? K.Spd : 1) * (1 - .3f * U.Fat);
@@ -37,13 +38,29 @@ public sealed partial class BigBrain
                     face = MathF.Atan2(x - u.X, z - u.Z);
                     float cost = B.Nav.Cost(_nav, u.X, u.Z);
                     speed = MathF.Min(d / C.DT, Top * .91f / Math.Clamp(cost, 1, 4));
-                    if (MathF.Abs(M0.Wrap(face - u.Dir)) > .65f) speed *= .15f;
-                    if (_ele && u.Charge && u.Engaged > 0 && u.Dis > 2) speed *= .1f;
-                    else if (u.Dis > 3) speed *= .6f;
+                    if (!_ele)
+                    {
+                        float pace = u.Charge ? 8.6f : _kite > B.T ? 5.6f : u.Run ? 5.4f : 2.1f;
+                        speed = MathF.Min(d / C.DT, pace * (K.Spd > 0 ? K.Spd : 1) * (1 - .35f * u.Fat) / Math.Clamp(cost, 1, 4));
+                        speed *= Math.Clamp(1.55f - u.Dis * .2f, .12f, 1);
+                        if (u.Charge && u.Engaged > 0) speed *= .75f;
+                    }
+                    else
+                    {
+                        if (MathF.Abs(M0.Wrap(face - u.Dir)) > .65f) speed *= .15f;
+                        if (u.Charge && u.Engaged > 0 && u.Dis > 2) speed *= .1f;
+                        else if (u.Dis > 3) speed *= .6f;
+                    }
                 }
             }
         }
-        if (u.Files != Math.Min(files, u.N) || u.Ranks * u.Files < u.N) Layout(files);
+        // 编队的朝向决定下一组车位。掉头时左右翼互换编号，车辆仍须自己减速、转弯。
+        // 若让车位随车轮缓慢转完半圈，翼车会被派到另一侧，回避的几秒都花在横穿队伍上。
+        if (!_ele && float.IsFinite(face) && MathF.Abs(M0.Wrap(face - u.Dir)) > C.PI * .5f)
+        {
+            _reverse = !_reverse; u.Dir = M0.Wrap(face); Layout(files);
+        }
+        else if (u.Files != Math.Min(files, u.N) || u.Ranks * u.Files < u.N) Layout(files);
         if (float.IsFinite(face)) u.Dir = M0.Wrap(M0.To(u.Dir, face, C.DT * (_ele ? .62f : .72f)));
         u.Speed = speed; u.Still = speed < .15f ? u.Still + C.DT : 0;
         u.X += MathF.Sin(u.Dir) * speed * C.DT; u.Z += MathF.Cos(u.Dir) * speed * C.DT;
