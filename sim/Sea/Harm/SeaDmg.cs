@@ -6,6 +6,21 @@ namespace Era.Sim.Sea;
 // 一条船坏在哪里的细账。大家看得到的在 Float Works Comp MastS PartS 里，这里是算它们要用、别人不用管的
 public sealed class SeaDmg
 {
+    public readonly FlightDamage Flight;
+    // 露天钢甲板的破口与舷侧分开，避免把高处爆破面积并入水线上的小孔。
+    public struct Breach { public Vector3 P; public float Radius; public int Comp; }
+    public readonly Breach[] Roof;
+    public int RoofN;
+    public bool Missing(Vector3 p)
+    {
+        for (int i = 0; i < RoofN; i++)
+        {
+            ref readonly var h = ref Roof[i];
+            float dx = p.X - h.P.X, dz = p.Z - h.P.Z;
+            if (MathF.Abs(p.Y - h.P.Y) < .82f && dx * dx + dz * dz < h.Radius * h.Radius) return true;
+        }
+        return false;
+    }
     public struct Leak { public float A, N, X, Y, Z; public bool Big; }                           // 一处破口（挨得近的几个洞并在一起）：共几平方米、几个洞、在哪；Big 几平方米的大口子，木塞堵不上
     public const int PerComp = 4, Bins = 21;
     public readonly Leak[] L; public readonly float[] Fore, Up, Side, Valve, Fuel, Flam, Share, Hot, In1, Hatch, Port; public readonly bool[] Said, Lit; // 按舱：和前舱、上舱、旁舱之间开着几平方米；海底门开着几平方米；还剩几成烧的；多容易烧；船上的人几成在这里；弹药库烤热了几成（−1 已经炸了）；上一轮每秒进几吨；甲板上的舱口、每舷的炮门几平方米；报没报过进水、起火
@@ -27,7 +42,7 @@ public sealed class SeaDmg
     public bool Ballast(HullDef H, int i) => H.Comps[i].K is CompK.Void or CompK.Tank || !_wings && Mid[i] >= 0 && H.Comps[i].K == CompK.Hold; bool _wings;
     public SeaDmg(SeaShip s)
     {
-        var H = s.H; var T = s.T; int n = H.Comps.Length; L = new Leak[n * PerComp]; Fore = new float[n]; Up = new float[n]; Side = new float[n]; Valve = new float[n]; Fuel = new float[n]; Flam = new float[n]; Share = new float[n]; Hot = new float[n]; In1 = new float[n]; Hatch = new float[n]; Port = new float[n]; Mid = new float[n]; Lop = new float[n]; Said = new bool[n]; Lit = new bool[n]; Wood = SeaRounds.WoodHull(T); Open = (Wood || T.Hull == Hull0.Reed) && T.Fb < 2.4f; if (T.Hull is Hull0.Wood or Hull0.Reed && !T.Fixed) Shell = new Planking(Timber.Of(H)); float sum = 0, len = 0;
+        var H = s.H; var T = s.T; if (H.Fly != null) Flight = new FlightDamage(H.Fly); int n = H.Comps.Length; L = new Leak[n * PerComp]; Fore = new float[n]; Up = new float[n]; Side = new float[n]; Valve = new float[n]; Fuel = new float[n]; Flam = new float[n]; Share = new float[n]; Hot = new float[n]; In1 = new float[n]; Hatch = new float[n]; Port = new float[n]; Mid = new float[n]; Lop = new float[n]; Said = new bool[n]; Lit = new bool[n]; Wood = SeaRounds.WoodHull(T); if (H.Real && !Wood && !T.Sub && H.Fly == null) Roof = new Breach[24]; Open = (Wood || T.Hull == Hull0.Reed) && T.Fb < 2.4f; if (T.Hull is Hull0.Wood or Hull0.Reed && !T.Fixed) Shell = new Planking(Timber.Of(H)); float sum = 0, len = 0;
         for (int i = 0; i < n; i++) if (H.Comps[i].K is CompK.Void or CompK.Tank && MathF.Abs(H.Comps[i].X0 + H.Comps[i].X1) > 1) _wings = true;
         for (int i = 0; i < n; i++)
         {

@@ -64,7 +64,20 @@ public sealed partial class SeaFx
     {
         k.Found = true; k.FireAt = _t; k.Hot.Clear(); var q = S.Ships[id]; var H = q.H; float all = 0; for (int c = 0; c < H.Comps.Length; c++)
         {
-            float f = S.B.C[q.CO + c].Fire; if (f < .03f) continue; all += f; ref readonly var d = ref H.Comps[c]; for (int i = 0, n = 1 + (int)(f * 2.2f); i < n; i++) { float u = (id * .37f + c * .618f + i * .291f) % 1, w = (id * .71f + c * .291f + i * .618f) % 1, x = d.X0 + (d.X1 - d.X0) * (.25f + .5f * w), z = d.Z0 + (d.Z1 - d.Z0) * (.15f + .7f * u); k.Hot.Add((Roof(q, x, z), c, f)); }
+            float f = S.B.C[q.CO + c].Fire; if (f < .03f) continue; all += f; ref readonly var d = ref H.Comps[c];
+            // 机库的烟先从破口冒出，补板后再回到通风口。只读画面端收到的船体事件。
+            if (d.K == CompK.Hangar && S.Part<SeaFleetView>() is { V: not null } fleet)
+            {
+                int active = 0;
+                foreach (var scar in fleet[id].Holes)
+                {
+                    if (scar.Deck <= 0 || scar.Patch || scar.R < .35f) continue;
+                    k.Hot.Add((scar.P, c, f));
+                    if (++active >= 1 + (int)(f * 2.2f)) break;
+                }
+                if (active > 0) continue;
+            }
+            for (int i = 0, n = 1 + (int)(f * 2.2f); i < n; i++) { float u = (id * .37f + c * .618f + i * .291f) % 1, w = (id * .71f + c * .291f + i * .618f) % 1, x = d.X0 + (d.X1 - d.X0) * (.25f + .5f * w), z = d.Z0 + (d.Z1 - d.Z0) * (.15f + .7f * u); k.Hot.Add((Roof(q, x, z), c, f)); }
         }
         float top = S.B.S[id].Fire - all * .5f; if (k.Hot.Count == 0 || top > .3f) for (int i = 0; i < 1 + (int)(S.B.S[id].Fire * 2); i++) { float u = (id * .53f + i * .618f) % 1, w = (id * .29f + i * .382f) % 1; k.Hot.Add((Roof(q, (w - .5f) * H.B * .5f, (u - .5f) * H.L * .62f), -1, S.B.S[id].Fire)); }
         if (Timber(q.T) && S.B.S[id].Fire > .45f) for (int m = 0; m < H.Masts.Length; m++) if (S.B.Masts[S.B.MastAt[id] + m].Down == 0) k.Hot.Add((G(H.Masts[m].P) + new Vector3(0, H.Masts[m].H * (.25f + .2f * m % .4f), 0), -1, S.B.S[id].Fire * .8f));                 // 木帆船烧大了，火顺着帆索上桅
@@ -72,22 +85,42 @@ public sealed partial class SeaFx
     }
     Vector3 Roof(SeaShip q, float x, float z) { var H = q.H; return S.Hulls.Ray(q, new System.Numerics.Vector3(x, H.Top + 4, z), new System.Numerics.Vector3(x, -H.Dr, z), out var h) && h.K is not (HitK.Mast or HitK.Sail) && h.P.Y > .3f ? new Vector3(x, h.P.Y, z) : new Vector3(x, H.DeckY(z), z); }
 
+    // 持续燃烧的火焰、烟和光都跟着原来那截船。不要在断口上或已掀走的板上生成新火头。
+    bool FireAt(int id, int comp, SeaFleetView.Vis v, ReadOnlySpan<SeaFleetView.Bit> pieces,
+        Vector3 source, Vector3 spread, out Vector3 point)
+    {
+        if (pieces.IsEmpty) { point = S.At[id] * (source + spread); return true; }
+        point = default;
+        if (comp >= 0 && S.B.C[S.Ships[id].CO + comp].Fire < .03f) return false;
+        int part = 0;
+        while (part + 1 < pieces.Length && source.Z > pieces[part].Hi) part++;
+        ref readonly var bit = ref pieces[part];
+        var at = source + spread;
+        if (at.Z < bit.Lo + .5f || at.Z > bit.Hi - .5f || !SeaFleetView.WoodAt(v, at.X, source.Y, at.Z, .1f)) return false;
+        point = bit.T * at;
+        return point.Y - spread.Y > S.WaterY(point.X, point.Z);
+    }
     [MethodImpl(Warm.FAST)]
     void Fires()
     {
+        var fleet = S.Part<SeaFleetView>();
+        Span<SeaFleetView.Bit> bits = stackalloc SeaFleetView.Bit[4];
         for (int id = 0; id < _k.Length; id++)
         {
             ref var b = ref S.B.S[id]; var k = _k[id]; float f = b.Fire; if (f < .02f || !S.Seen[id] || b.S is SState.Sunk or SState.Fled || b.Depth > 2) { k.SmokeAt = _bt; k.FlameAt = _t; k.Lit = S.Seen[id]; continue; } var t = S.At[id]; float D = Eye(t.Origin); if (D > 30000) continue; if (!k.Found || _t - k.FireAt > 4) Spots(id, k); if (k.Hot.Count == 0) continue;
+            var v = fleet?.V?[id];
+            int count = v is { CutN: > 0, K.Wood: true } ? fleet.PiecesOf(S, v, id, ref b, bits) : 0;
+            var pieces = bits[..count];
             float drown = Down(b.S) ? Cl(1.3f - b.Sink * 1.6f, 0, 1) : 1, sc = k.Sc; var v0 = S.Vel[id] * .7f;
             // 火苗按画面时间，烟按战场时间：快进时火不至于一片闪，烟带还连着船
             float rate = (D < 400 ? 20 + 74 * f : D < 1100 ? 12 + 34 * f : D < 5000 ? 5 + 12 * f : 2 + 5 * f) * _qk * drown; float dt = MathF.Min(.1f, _t - k.FlameAt); k.FlameAt = _t; for (float n = rate * dt + R(); n >= 1; n--)
             {
-                var (l, c, h) = k.Hot[(int)(R() * R() * k.Hot.Count)]; var p = t * (l + new Vector3(C() * 2.6f * sc, .1f, C() * 4.2f * sc)); if (p.Y < S.WaterY(p.X, p.Z) + .1f) continue; float z = (.9f + 1.2f * R()) * (.65f + 1.3f * h) * (.5f + .5f * sc) * (D > 1100 ? 1.8f : 1) * (D > 5000 ? 2 : 1); Smoke.Add(p, v0 + new Vector3(C() * 1.4f, 2.6f + 3.2f * R() + 2.2f * h, C() * 1.4f), .55f + .65f * R(), z * .75f, z * 1.9f, Smog.Flame, 1, _t); if (D < 700 && R() < .10f) Smoke.Add(p, v0 + new Vector3(C() * 5, 5 + 6 * R(), C() * 5), 2 + 2.6f * R(), .035f, .03f, Smog.Ember, 1, _t);
+                var (l, c, h) = k.Hot[(int)(R() * R() * k.Hot.Count)]; if (!FireAt(id, c, v, pieces, l, new Vector3(C() * 2.6f * sc, .1f, C() * 4.2f * sc), out var p)) continue; if (p.Y < S.WaterY(p.X, p.Z) + .1f) continue; float z = (.9f + 1.2f * R()) * (.65f + 1.3f * h) * (.5f + .5f * sc) * (D > 1100 ? 1.8f : 1) * (D > 5000 ? 2 : 1); Smoke.Add(p, v0 + new Vector3(C() * 1.4f, 2.6f + 3.2f * R() + 2.2f * h, C() * 1.4f), .55f + .65f * R(), z * .75f, z * 1.9f, Smog.Flame, 1, _t); if (D < 700 && R() < .10f) Smoke.Add(p, v0 + new Vector3(C() * 5, 5 + 6 * R(), C() * 5), 2 + 2.6f * R(), .035f, .03f, Smog.Ember, 1, _t);
             }
-            for (int i = 0; i < Math.Min(k.Hot.Count, D < 2500 ? 3 : 1); i++) { var (l, _, h) = k.Hot[i]; Lamp(500000 + id * 8 + i, t * (l + new Vector3(0, 2.5f, 0)), (1.6f + 3.4f * h) * drown, 26 + 60 * h * sc, new Vector3(1, .50f, .17f), _t); }
+            for (int i = 0; i < Math.Min(k.Hot.Count, D < 2500 ? 3 : 1); i++) { var (l, c, h) = k.Hot[i]; if (!FireAt(id, c, v, pieces, l, new Vector3(0, 2.5f, 0), out var p)) continue; Lamp(500000 + id * 8 + i, p, (1.6f + 3.4f * h) * drown, 26 + 60 * h * sc, new Vector3(1, .50f, .17f), _t); }
             float gap = (D < 2500 ? .19f : D < 8000 ? .5f : 1.0f) / (_qk * (.7f + .5f * f)); if (!k.Lit) { k.Lit = true; k.SmokeAt = _bt - 34; } else if (_bt - k.SmokeAt > gap * 14) k.SmokeAt = _bt - gap; while (k.SmokeAt < _bt)
             {
-                k.SmokeAt += gap; var (l, c, h) = k.Hot[(int)(R() * Math.Min(4, k.Hot.Count))]; int cls = k.FireN++ & 3; float life = cls == 0 ? 46 : cls == 2 ? 34 : 15, s1 = (6.5f + 11 * h) * sc * (life > 40 ? 1.6f : life > 20 ? 1.15f : .75f) * (D > 8000 ? 1.4f : 1); float te = k.SmokeAt - gap * R(); if (_bt - te > life) continue; var p = t * (l + new Vector3(C() * 3 * sc, 1.4f, C() * 4 * sc)) - S.Vel[id] * (_bt - te); if (p.Y < 0) continue;
+                k.SmokeAt += gap; var (l, c, h) = k.Hot[(int)(R() * Math.Min(4, k.Hot.Count))]; int cls = k.FireN++ & 3; float life = cls == 0 ? 46 : cls == 2 ? 34 : 15, s1 = (6.5f + 11 * h) * sc * (life > 40 ? 1.6f : life > 20 ? 1.15f : .75f) * (D > 8000 ? 1.4f : 1); float te = k.SmokeAt - gap * R(); if (_bt - te > life) continue; if (!FireAt(id, c, v, pieces, l, new Vector3(C() * 3 * sc, 1.4f, C() * 4 * sc), out var p)) continue; p -= S.Vel[id] * (_bt - te); if (p.Y < 0) continue;
                 Smoke.Add(p, v0 + new Vector3(C() * 1.6f, 2.6f + 1.6f * R() + 2.6f * h, C() * 1.6f), life * (.85f + .3f * R()), (2.7f + 2.7f * h) * sc, s1, (.5f + .32f * MathF.Sin(_bt * .43f + id * 2.1f) + .18f * MathF.Sin(_bt * 1.13f + id) + .12f * C() < .45f + .5f * h ? Smog.Black : Smog.Grey) + Smog.Sea, (.50f + .32f * h) * drown, te);
             }
         }

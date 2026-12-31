@@ -59,7 +59,7 @@ public sealed partial class ShipKind
         // 桅脚踩在哪一件上层建筑上：那件塌了桅也就没了
         MastOn = new short[Masts.Length]; for (int m = 0; m < Masts.Length; m++) { MastOn[m] = -1; ref var a = ref Masts[m]; if (a.Dk < h.DeckY(a.Z) + 1.5f) continue; float gap = 7; for (int i = 0; i < h.Parts.Length; i++) { ref readonly var hp = ref h.Parts[i]; float g = a.Dk - hp.C.Y - hp.Half.Y; if (g < -1.5f) continue; g = MathF.Abs(g); if (MathF.Abs(hp.C.X - a.X) < hp.Half.X + .6f && MathF.Abs(hp.C.Z - a.Z) < hp.Half.Z + .6f && g < gap) { gap = g; MastOn[m] = (short)i; } } } Under = Stand(h, MastOn);
         // 每条船那一段里各样东西从第几格起
-        Groups = Math.Max(1, h.ByGroup.Length); NPart = Math.Max(1, h.Pieces.Length); int nm = Math.Max(Masts.Length, h.Corvus + 1); OG = 4; OM = OG + Groups * 2; OP = OM + Math.Max(1, nm) * 3; OO = OP + (NPart + 3) / 4; OS = OO + Math.Max(1, h.OarP.Length); OR = OS + Math.Max(1, h.Screws.Length); OA = OR + Math.Max(1, h.Rudders.Length); OF = OA + Math.Max(1, h.Radars.Length) * 2; Fixed = OF + 3;
+        Groups = Math.Max(1, h.ByGroup.Length); NPart = Math.Max(1, h.Pieces.Length); int nm = Math.Max(Masts.Length, h.Corvus + 1); OG = 4; OM = OG + Groups * 2; OP = OM + Math.Max(1, nm) * 3; OO = OP + (NPart + 3) / 4; OS = OO + Math.Max(1, h.OarP.Length); OR = OS + Math.Max(1, h.Screws.Length); OA = OR + Math.Max(1, h.Rudders.Length); OF = OA + Math.Max(1, h.Radars.Length) * 2; Fixed = OF + 3 + (h.Fly?.Lifts.Length ?? 0);
         // 几成帆时各种帆挂出来多少：先上桅帆、三角帆，再后桅纵帆、上上桅帆，最后大横帆、顶帆；只有一种帆的船就全看它
         var has = new HashSet<int>(h.Sails.Select(q => (int)q.Kind)); int[] ord = [1, 4, 5, 2, 0, 3]; var on = ord.Where(has.Contains).ToArray(); Array.Fill(SailAt, 0); for (int i = 0; i < on.Length; i++) SailAt[on[i]] = i / (float)on.Length;
     }
@@ -74,6 +74,7 @@ public sealed partial class ShipKind
                 m.Pos(i, out float x, out float y, out float z); r.V[i] = new(x, y, z); var (nx, ny, nz) = MeshTier.UnOct(m.N[i * 2], m.N[i * 2 + 1], 10); r.N[i] = new(nx, ny, nz); var q = m.B.AsSpan(i * b, b); r.C[i] = new Color(q[0] / 255f, q[1] / 255f, q[2] / 255f); r.U[i] = new(uv[0] + m.X[i * m.NX] / 65535f * uv[1], uv[2] + m.X[i * m.NX + 1] / 65535f * uv[3]);
                 r.C0[i * 4] = q[ShipPack.Kind]; r.C0[i * 4 + 1] = q[ShipPack.Which]; r.C0[i * 4 + 2] = q[ShipPack.Which + 1]; r.C0[i * 4 + 3] = q[ShipPack.Flags]; int pt = q[ShipPack.Part] | q[ShipPack.Part + 1] << 8; if (what == 1) pt = 4095; r.C1[i * 4] = (byte)pt; r.C1[i * 4 + 1] = (byte)(pt >> 8); r.C1[i * 4 + 2] = q[ShipPack.Mat]; r.C1[i * 4 + 3] = 255;
             }
+            if (H.Fly is { Lifts.Length: > 0 } fly) { CutLifts(r, fly); if (what == 0) Tris[at] = r.I.Length / 3; }
             return r;
         }
         var M = _pk.Mesh("M"); for (int i = 0; i < 4; i++) { var m = M[Math.Min(i, M.Length - 1)]; Tris[i] = m.Tris; if (i < M.Length) L.Add(Body(m, 0, (byte)i)); } foreach (var m in _pk.Mesh("I").Take(1)) L.Add(Body(m, 1, 0));

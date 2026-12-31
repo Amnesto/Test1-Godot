@@ -62,6 +62,12 @@ public sealed partial class SeaPlanes : ISeaPart
         bool deck = b.S is PlaneS.Deck or PlaneS.Taxi && b.Home >= 0, same = a.S is PlaneS.Deck or PlaneS.Taxi == deck && a.Home == b.Home; Transform3D t; if (deck)
         {
             var p = same ? System.Numerics.Vector3.Lerp(a.DeckP, b.DeckP, s.Al) : b.DeckP; float dir = same ? a.DeckDir + M0.Wrap(b.DeckDir - a.DeckDir) * s.Al : b.DeckDir; float tail = b.S == PlaneS.Taxi && b.Leg == 2 ? Math.Clamp((b.Aim.Y - 18) / 14, 0, 1) : 0; float sit = m.Sit * (1 - tail); // 滑跑快了尾巴抬起来
+            // 新上平台的飞机可能只在后一帧里有，仍须紧贴前后帧之间的台面。
+            if (b.Cell is <= -1 and > -20 && s.Ships[b.Home].H.Fly is { } fly)
+            {
+                if (b.Cell <= -2) p.Y = fly.Y - SeaFleetView.LiftDepth(s, b.Home, -2 - b.Cell);
+                if (b.S == PlaneS.Deck || b.Leg is 0 or 6 or 7) p.Z += fly.LiftOffset(d.Look, p.X, p.Z);
+            }
             t = Home(s, b.Home) * new Transform3D(Bas(dir, sit, 0), SeaStage.G(p) + Vector3.Up * m.SitUp);
         }
         else { var p = same ? System.Numerics.Vector3.Lerp(a.P, b.P, s.Al) : b.P; float k = same ? s.Al : 1, dir = a.Dir + M0.Wrap(b.Dir - a.Dir) * k, up = a.Pitch + M0.Wrap(b.Pitch - a.Pitch) * k, bank = a.Bank + M0.Wrap(b.Bank - a.Bank) * k; if (b.S == PlaneS.Fall) { up = b.Pitch; } float w = d.Heli ? .02f : .012f; t = new Transform3D(Bas(dir + w * MathF.Sin(s.T * .7f + o.Seed * 30), up + w * MathF.Sin(s.T * .9f + o.Seed * 17) + (d.Heli ? 0 : Math.Clamp((d.VStall * 1.6f - Flat(b.V)) * .004f, 0, .16f)), -bank + w * MathF.Sin(s.T * 1.1f + o.Seed * 9)), SeaStage.G(p)); }
@@ -72,7 +78,7 @@ public sealed partial class SeaPlanes : ISeaPart
         if (!o.Init) { o.Init = true; o.Fold = fold; o.Gear = gear; o.Rpm = rpm; } float st = MathF.Max(dt, 0); o.Fold += Math.Clamp(fold - o.Fold, -st / 5, st / 5); o.Gear += Math.Clamp(gear - o.Gear, -st / 3, st / 2.2f); o.Rpm += Math.Clamp(rpm - o.Rpm, -st / 9, st / 5); o.Spin += st * o.Rpm; o.Burn += ((b.S == PlaneS.Fall ? .55f : b.Smoke ? .22f : 0) - o.Burn) * MathF.Min(1, st * .8f);
         if (deck ? !s.Seen[b.Home] || !(_ships?[b.Home].Draw ?? true) && t.Origin.DistanceTo(s.Eye) > 600 : !s.SeeAll && !s.Mate(b.Fac) && (b.Seen & me) == 0) { o.Vis = false; return; }
         float dist = MathF.Max(1, t.Origin.DistanceTo(s.Eye)), ppm = _pp / dist; if (ppm * MathF.Max(d.Span, m.Len) < 1.2f) return; bool see = s.Sees(t.Origin, set.K.R), shade = dist < s.ShadowFar && (deck || t.Origin.Y < 200); if (!see && !shade) return; Drawn++;
-        int bo = _bones.Take(set.K.Bones); var B = _bones.At(bo, set.K.Bones); bool wings = o.Fold > .5f; if (o.Fold > .001f && m.Folds) for (int w = 0; w < 2; w++) { float f = o.Fold; if (m.FoldMode is 1 or 3) f = f * f * (3 - 2 * f); var (hp, ax, an) = m.Hinge(w == 0 ? 1 : -1, f); var P = SeaStage.G(hp); var R = new Basis(SeaStage.G(ax).Normalized(), an); B[AirKind.WingL + w] = M(new Transform3D(R, P - R * P)); }
+        int bo = _bones.Take(set.K.Bones); var B = _bones.At(bo, set.K.Bones); bool wings = o.Fold > .5f; if (o.Fold > .001f && m.Folds) for (int w = 0; w < 2; w++) B[AirKind.WingL + w] = M(Wing(m, w == 0 ? 1 : -1, o.Fold));
         if (!m.GearFixed && m.HasGear) { float g = o.Gear; B[AirKind.Gear] = g < .02f ? default : new M34 { Xx = 1, Yy = g, Zz = 1, Oy = (1 - g) * -.35f }; } bool folded = d.Heli && wings; if (!folded) B[AirKind.Folded] = default; float sp = o.Spin * MathF.Tau;
         for (int i = 0; i < m.Props.Length; i++) { var c = SeaStage.G(m.Props[i].P); float an = sp * (o.Rpm > .5f ? 19 : 8) + o.Seed * 9 + i; bool fast = o.Rpm > .55f; if (fast && ppm > .5f) { B[AirKind.Prop + i] = default; _disc.Put(M(t) * M34.At(c.X, c.Y, c.Z + .06f), m.Props[i].R, .30f, m.Props[i].N, an * .13f, 0); } else if (fast) B[AirKind.Prop + i] = default; else B[AirKind.Prop + i] = M(new Transform3D(new Basis(Vector3.Back, an), Vector3.Zero).Translated(c).TranslatedLocal(-c)); }
         for (int i = 0; i < m.Rotors.Length; i++) { ref var r = ref m.Rotors[i]; var c = SeaStage.G(r.P); if (folded) { B[set.K.Rotor + i] = default; continue; } float an = sp * 4.6f * r.Dir + o.Seed * 9 + i; B[set.K.Rotor + i] = M(new Transform3D(new Basis(Vector3.Up, an), Vector3.Zero).Translated(c).TranslatedLocal(-c)); if (o.Rpm > .2f && ppm > .4f) _disc.Put(M(t) * M34.At(c.X, c.Y, c.Z) * new M34 { Xx = 1, Zy = 1, Yz = 1 }, r.R, .16f * o.Rpm, 4, an, 1); }
@@ -81,10 +87,22 @@ public sealed partial class SeaPlanes : ISeaPart
     }
     Transform3D Home(SeaStage s, int i) => _ships != null && _ships[i].K != null && _ships[i].Draw ? _ships[i].At : s.At[i];
 
-    // 挂着的弹：打掉的就不在了。甲板上刚从机库上来、降落回来的不挂
+    static Transform3D Wing(AirModel m, int side, float f)
+    {
+        if (m.FoldMode is 1 or 3) f = f * f * (3 - 2 * f);
+        var (hp, ax, an) = m.Hinge(side, f); var p = SeaStage.G(hp); var r = new Basis(SeaStage.G(ax).Normalized(), an);
+        return new Transform3D(r, p - r * p);
+    }
+    // 翼尖挂弹也要随折翼转动，否则飞机在升降机上时弹会浮在台面上方。
     void Stores(SeaStage s, ref Craft b, PlaneDef d, AirModel m, in Transform3D t, One o, bool shade)
     {
-        if (b.Leg == 7 && b.S is PlaneS.Deck or PlaneS.Taxi) return; void Hang(string look, Vector3 at, float up, in Transform3D t0) { var k = Set(look); if (k == null) return; int bo = _bones.Take(k.K.Bones); float dist = t0.Origin.DistanceTo(s.Eye); k.Add(t0 * new Transform3D(Basis.Identity, at - Vector3.Up * k.K.M.Hi.Y * .55f), new(bo, 0, 0, o.Seed + up), Math.Max(1, Tier(_pp / MathF.Max(1, dist))), s.Eye, shade && dist < 200); }
+        if (b.Leg == 7 && b.S is PlaneS.Deck or PlaneS.Taxi) return;
+        void Hang(string look, Vector3 at, float up, in Transform3D t0)
+        {
+            var k = Set(look); if (k == null) return; int bo = _bones.Take(k.K.Bones); float dist = t0.Origin.DistanceTo(s.Eye);
+            var tp = m.Folds && o.Fold > .001f && MathF.Abs(at.X) > MathF.Abs(m.FoldP.X) ? t0 * Wing(m, MathF.Sign(at.X), o.Fold) : t0;
+            k.Add(tp * new Transform3D(Basis.Identity, at - Vector3.Up * k.K.M.Hi.Y * .55f), new(bo, 0, 0, o.Seed + up), Math.Max(1, Tier(_pp / MathF.Max(1, dist))), s.Eye, shade && dist < 200);
+        }
         int aam = b.A1 + b.A2, n = 0; for (int i = 0; i < m.Aam.Length && n < aam; i++) { var p = SeaStage.G(m.Aam[i]); string l = i < m.Hung.Length ? m.Hung[i] : null; Hang(l, p, .1f, t); n++; if (p.X != 0 && n < aam) { Hang(l, new(-p.X, p.Y, p.Z), .2f, t); n++; } }
         if (b.Load <= 0) return; if (d.Asm != null && s.Db.Msl.TryGetValue(d.Asm, out var am)) { n = 0; for (int i = 0; i < m.Bombs.Length && n < b.Load; i++) { var p = SeaStage.G(m.Bombs[i]); Hang(am.Look, p, .3f, t); n++; if (p.X != 0 && n < b.Load) { Hang(am.Look, new(-p.X, p.Y, p.Z), .4f, t); n++; } } if (m.Bombs.Length == 0) Hang(am.Look, SeaStage.G(m.Hang), .3f, t); return; }
         if (b.Role == 2 || d.Heli && d.Torp != null) Hang(d.Heli ? "tp46" : "ntorp", d.Heli && m.Bombs.Length > 0 ? SeaStage.G(m.Bombs[0]) : SeaStage.G(m.Hang), .3f, t); else if (m.Bombs.Length > 0) { n = 0; for (int i = 0; i < m.Bombs.Length && n < b.Load; i++) { var p = SeaStage.G(m.Bombs[i]); Hang("nbomb", p, .3f, t); n++; if (p.X != 0 && n < b.Load) { Hang("nbomb", new(-p.X, p.Y, p.Z), .4f, t); n++; } } } else Hang("nbomb", SeaStage.G(m.Hang), .3f, t);
@@ -129,6 +147,6 @@ public sealed partial class SeaPlanes : ISeaPart
     }
     // 自检用：画着的敌机里我方看不见的有几架；停在甲板上的离它该在的位置最远差几米
     public int Leaks(SeaStage s) { int n = 0, me = 1 << s.TeamOf(s.Me); foreach (var (id, o) in _one) { int k = s.B.Planes.Find(id); if (k < 0 || !o.Vis || s.SeeAll) continue; ref var p = ref s.B.Planes[k]; if (!s.Mate(p.Fac) && (o.Deck ? !s.Seen[p.Home] : (p.Seen & me) == 0)) n++; } return n; }
-    public (int n, float worst) Slip(SeaStage s) { int n = 0; float w = 0; foreach (var (id, o) in _one) { int k = s.B.Planes.Find(id), a = s.A.Planes.Find(id); if (k < 0 || a < 0 || !o.Deck || !o.Vis || o.OffK > 0) continue; ref var p = ref s.B.Planes[k]; ref var q = ref s.A.Planes[a]; if (p.S != PlaneS.Deck || q.S != PlaneS.Deck || p.Home != q.Home || (p.DeckP - q.DeckP).LengthSquared() > 1e-6f) continue; var x = Home(s, p.Home).AffineInverse() * o.At.Origin; n++; w = MathF.Max(w, new Vector2(x.X - p.DeckP.X, x.Z - p.DeckP.Z).Length()); } return (n, w); }
+    public (int n, float worst) Slip(SeaStage s) { int n = 0; float w = 0; foreach (var (id, o) in _one) { int k = s.B.Planes.Find(id), a = s.A.Planes.Find(id); if (k < 0 || a < 0 || !o.Deck || !o.Vis || o.OffK > 0) continue; ref var p = ref s.B.Planes[k]; ref var q = ref s.A.Planes[a]; if (p.S != PlaneS.Deck || q.S != PlaneS.Deck || p.Home != q.Home || (p.DeckP - q.DeckP).LengthSquared() > 1e-6f) continue; var x = Home(s, p.Home).AffineInverse() * o.At.Origin; float shift = p.Cell is <= -1 and > -20 && s.Ships[p.Home].H.Fly is { } f ? f.LiftOffset(s.Db.Planes[p.Def].Look, p.DeckP.X, p.DeckP.Z) : 0; n++; w = MathF.Max(w, new Vector2(x.X - p.DeckP.X, x.Z - p.DeckP.Z - shift).Length()); } return (n, w); }
     public void Unload(SeaStage s) { foreach (var a in _sets.Values) a.Free(); _sets.Clear(); _kinds.Clear(); _bones?.Free(); _disc?.Free(); _mines?.Free(); _drums?.Free(); foreach (var r in new[] { _ball, _ballMat, _drum, _drumMat }) if (r.IsValid) RenderingServer.FreeRid(r); }
 }

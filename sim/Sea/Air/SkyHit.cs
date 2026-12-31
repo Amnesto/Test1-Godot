@@ -200,6 +200,7 @@ public sealed partial class SeaSky
     // 垂直降落：从船尾方向慢慢追上来，悬在那一点上面，再落下去
     void LandUp(ref Craft c, PlaneDef d, SkyDeck k)
     {
+        if (!k.Ok) { Off(ref c); c.S = PlaneS.Circle; c.Leg = 0; c.T = 0; return; }
         var s = k.S; var spot = c.Aim; var over = s.A.World(spot); float far = SeaM.Dist(c.P.X, c.P.Z, over.X, over.Z), hi = k.Pad ? 14 : 18; if (c.Leg == 0) { var back = Heading(s.P.Dir); var p = over - back * (k.Pad ? 70 : 60) + new Vector3(back.Z, 0, -back.X) * (k.Pad ? 0 : k.HalfW + 18); p.Y = over.Y + hi + (far > 600 ? 40 : 0); float x = SeaM.Dist(c.P.X, c.P.Z, p.X, p.Z); Hover(ref c, d, p, s.Vel, d.Heli ? d.V : MathF.Min(d.V, 120)); if (x < 14 && c.P.Y - over.Y < hi + 12) c.Leg = 1; if (c.T > 500) { Off(ref c); c.S = PlaneS.Circle; c.Leg = 0; } return; }
         bool ok = k.Pad ? k.S.Air.Busy < 20 : B.T - k.TrapAt > 1 && FreeAt(k, c.Id, spot.X, spot.Z, 0, MathF.Max(d.Span, _pf[c.Def].Len) * .5f, d.Span * .5f, .1f) && !OnWay(k, spot.X, spot.Z, MathF.Max(d.Span, _pf[c.Def].Len) * .5f, d.Span * .5f); var q = over + new Vector3(0, far < 1.8f && ok ? 0 : 7, 0); Hover(ref c, d, q, s.Vel, 9, s.P.Dir); if (!ok && c.T > 200) { Off(ref c); c.S = PlaneS.Circle; c.Leg = 0; return; } if (far > 2.2f || c.P.Y - over.Y > .6f || !ok) return;
         k.TrapAt = B.T; c.S = PlaneS.Deck; c.Leg = 7; c.Wait = 0; c.DeckP = spot; c.DeckDir = 0; c.Wing = -1; if (!k.Pad) c.Cell = -1; c.Pitch = c.Bank = 0; s.Air.Land++; B.Say(EvT.Trap, c.P, s.Id, c.Id, c.Def, 0, fac: c.Fac);

@@ -43,7 +43,7 @@ public sealed partial class SeaDamage
             {
                 case HarmK.Hole:
                     {
-                        if (H.Fly != null && h.P.Y > H.Fly.Y - 2.5f) s.Air.Hurt = MathF.Min(1, s.Air.Hurt + MathF.Min(.05f, h.A * .3f));
+                        if (DeckPierced(s, h, o)) { s.Tally.Holes += h.A; break; }
                         int c = Comp(s, h.Comp, h.P); if ((h.Flag & HarmF.Inner) != 0) { int to = h.To - 1; if ((uint)to < s.CN) Pierce(s, c, to, h.A); break; } float hole = Board(s, h, c, o); s.Tally.Holes += hole; Leak(s, c, h.P, hole, 1, hole > .3f); if (h.A > .3f) { if (d.Shell != null) { float tall = h.C > 0 ? h.C : MathF.Sqrt(h.A) * .5f; Smash(s, h.P, h.A / (4 * tall), tall, o, h.Fac, h.V); } else Weaken(s, h.P.Z, 1.2f * MathF.Sqrt(h.A)); } if (h.Ammo < 0) { ref var e = ref o.Say(EvT.ShipHole, h.P, s.Id, c, -1, 2000 * MathF.Sqrt(h.A / C.PI)); e.V = h.V.LengthSquared() > 1e-4f ? Vector3.Normalize(h.V) : new Vector3(-MathF.Sign(h.P.X), 0, 0); e.Fac = h.Fac; } break;
                     }
                 case HarmK.Frag: Frags(s, h, ref r); break;
@@ -60,7 +60,10 @@ public sealed partial class SeaDamage
                 case HarmK.Heat: { int c = h.Comp; float f = MathF.Min(.5f, .16f * MathF.Pow(h.A / 4e5f, .6f)) * s.K.N.Burn * (wood ? 1 : .35f); if (c < 0) { Ignite(s, -1, f, o); if (s.Masts.Length > 0 && r.P(f)) { ref var m = ref s.Masts[r.I(s.Masts.Length)]; m.SailK = MathF.Max(0, m.SailK - f); } } else Ignite(s, c, f, o); break; }
                 case HarmK.Men: Kill(s, h.A, .36f, ref r, -1, h.Idx); break;
                 case HarmK.Water: Quake(s, h, ref r, o); break;
-                case HarmK.Shock: { if (h.Arm == Weap.Self) { s.Air.Hurt = MathF.Max(0, s.Air.Hurt - h.B); break; } float e = h.A / MathF.Max(1, s.F.Mass); if ((h.Flag & HarmF.Lodged) != 0) break; if (e > 1.5f) { float p = Terminal.Ramp(e, 1.5f, 40); d.Gears = MathF.Max(0, d.Gears - p * .3f * r.F()); Kill(s, p * s.Men.Fit * .02f, .1f, ref r); for (int i = 0; i < s.MN; i++) if (s.Mounts[i].S == MState.Ok && r.P(p * .05f)) Out(s, i, MState.Jam, o); for (int i = 0; i < s.Masts.Length; i++) if (s.Masts[i].Down < 2 && r.P(p * .25f)) Fell(s, i, r.P(.6f) ? (byte)1 : (byte)2, h.P, ref r, o); } break; }
+                case HarmK.Shock: {
+                    if (d.Flight != null && h.Arm == Weap.Bomb && h.P.Y >= H.Fly.Y - .25f)
+                        d.Flight.Entry(h.P, h.V, h.D * .5f);
+                    if (h.Arm == Weap.Self) { d.Flight?.Mend(s, h.B, o); break; } float e = h.A / MathF.Max(1, s.F.Mass); if ((h.Flag & HarmF.Lodged) != 0) break; if (e > 1.5f) { float p = Terminal.Ramp(e, 1.5f, 40); d.Gears = MathF.Max(0, d.Gears - p * .3f * r.F()); Kill(s, p * s.Men.Fit * .02f, .1f, ref r); for (int i = 0; i < s.MN; i++) if (s.Mounts[i].S == MState.Ok && r.P(p * .05f)) Out(s, i, MState.Jam, o); for (int i = 0; i < s.Masts.Length; i++) if (s.Masts[i].Down < 2 && r.P(p * .25f)) Fell(s, i, r.P(.6f) ? (byte)1 : (byte)2, h.P, ref r, o); } break; }
                 case HarmK.Break: if (h.Flag == 0) { Weaken(s, h.A * H.L * .5f, 9e9f); Snap(s, h.A, s.F.Why == Fate.Magazine ? Fate.Magazine : Fate.Break, o); } break;
             }
         }
@@ -81,25 +84,35 @@ public sealed partial class SeaDamage
         // 外面飞来的：人、天线、帆、薄船壳
         float face = H.L * (H.Fb + 2); Kill(s, h.B * .45f * men / face * hit, .3f, ref r); float e = h.B * h.A; for (int i = 0; i < H.Parts.Length; i++) if ((H.Parts[i].Eye || H.Parts[i].Radar) && s.Parts[i].Down == 0 && h.C < 40 && r.P(Terminal.Ramp(e, 3e4f, 6e6f) * .35f)) { s.Parts[i].Down = 1; s.Parts[i].At = B.Tick; s.Parts[i].K = MathF.Min(s.Parts[i].K, .6f); }
         for (int i = 0; i < s.Masts.Length; i++) if (s.Masts[i].Down < 2) s.Masts[i].SailK = MathF.Max(0, s.Masts[i].SailK - h.B * 2e-4f / s.Masts.Length);
-        if (!s.Dmg.Wood && h.D > 0 && h.A > Terminal.EReq(3, h.D, H.Skin * 1000, Terminal.Mild, .8f)) { float k = h.B * .3f; Leak(s, Near(H, h.P), new Vector3(h.P.X, MathF.Min(h.P.Y, .4f) + r.R(-.5f, 1), h.P.Z), k * C.PI * .25f * h.D * h.D * 1.5f, k); }
+        if (!s.Dmg.Wood && h.P.Y <= 1.4f && h.D > 0 && h.A > Terminal.EReq(3, h.D, H.Skin * 1000, Terminal.Mild, .8f)) { float k = h.B * .3f; Leak(s, Near(H, h.P), new Vector3(h.P.X, h.P.Y + r.R(-.5f, 1), h.P.Z), k * C.PI * .25f * h.D * h.D * 1.5f, k); }
     }
 
     // 在船里、嵌在船壳里、贴着外壳炸了
     void Blasted(SeaShip s, in Harm h, ref Rand r, SeaOut o)
     {
         var H = s.H; var d = s.Dmg; int c = Comp(s, h.Comp, h.P); ref readonly var q = ref H.Comps[c]; ref var m = ref s.Comps[c]; float kg = h.A, cb = MathF.Cbrt(kg); bool outside = (h.Flag & HarmF.Outside) != 0, lodged = (h.Flag & HarmF.Lodged) != 0; var a = h.Ammo >= 0 ? B.Db.AmmoOf(h.Ammo) : null; var w = a != null && a.Burst >= 0 ? B.Db.BurstOf(a.Burst) : null;
+        bool held = H.Fly != null ? DeckBlast(s, h, outside, o, out float escaped)
+                                  : WeatherDeck(s, h, c, outside, o, out escaped);
         // 船壳上开多大的口子：炸的地方离船壳越远越小
-        float hx = H.HalfAt(h.P.Z, h.P.Y), side = outside || lodged ? 0 : MathF.Min(MathF.Abs(hx - MathF.Abs(h.P.X)), MathF.Max(0, h.P.Y + H.Dr) + 1), mm = ShellMm(s, h.P, outside && h.D > 0), rad = Tear(kg, mm * .001f, d.Wood) * (outside ? .5f : lodged ? 1 : .6f) * MathF.Max(0, 1 - (outside ? h.C : side) / (1.2f * cb + .3f)); bool deck = outside && h.D > 0; float vol = MathF.Max(8, q.Vol * MathF.Max(.3f, q.Perm) * (1 - Wet(s, c))) * (q.Tight ? 1 : 1.5f), vent = outside ? 0 : .4f * cb * cb * Terminal.Ramp(Room(kg, vol), 1.2f, 9) * MathF.Min(1, 14 / MathF.Max(1, d.Wood ? mm * .03f : mm)); if (rad > (d.Wood ? .05f : mm * .002f) || vent > .02f) { float area = .6f * C.PI * rad * rad + vent; if (vent > 0) rad = MathF.Sqrt(area / (.6f * C.PI)); if (!deck) { var at = new Vector3(MathF.Sign(h.P.X == 0 ? 1 : h.P.X) * hx, h.P.Y, h.P.Z); Leak(s, c, at, area, 1, area > .3f); s.Tally.Holes += area; Weaken(s, h.P.Z, 1.2f * rad); if (area > .03f) { ref var ev = ref o.Say(EvT.ShipHole, at, s.Id, c, -1, rad * 2000, kg); ev.V = new Vector3(-MathF.Sign(at.X), 0, 0); ev.Fac = h.Fac; } } }
-        if (H.Fly != null) { float g = MathF.Abs(H.Fly.Y - h.P.Y) / (2.2f * cb); if (g < 1) s.Air.Hurt = 1 - (1 - s.Air.Hurt) * (1 - MathF.Min(.7f, .025f * cb * cb) * (1 - g * g) * (ShellMm(s, h.P, true) > 50 + H.Skin * 1000 ? .25f : 1)); }                             // 飞行甲板炸开一个坑：装甲甲板只凹下去一块
-        if (outside) { Kill(s, Outside(s) / MathF.Max(6, H.Deck) * C.PI * 9 * cb * cb * (deck ? .5f : .12f), .4f, ref r); if (rad <= (d.Wood ? .05f : mm * .002f)) return; kg *= .3f; }
-        float bar = Room(kg, vol), n = w != null ? w.NFrag * (w.FragEff > 0 ? w.FragEff : .3f) : 30 * MathF.Sqrt(kg), men = Inside(s, c), skin = 6 * MathF.Pow(vol, .667f), cover = 1 - MathF.Exp(-n * .5f * .6f / skin);
-        float down = MathF.Max(Terminal.Ramp(bar * 100, 50, 400), cover); Kill(s, men * down, .45f, ref r, c); float hurt = 1 - MathF.Exp(-bar / 2.5f); m.Hurt = 1 - (1 - m.Hurt) * (1 - hurt); Weaken(s, h.P.Z, .6f * cb);
+        float hx = H.HalfAt(h.P.Z, h.P.Y), side = outside || lodged ? 0 : MathF.Min(MathF.Abs(hx - MathF.Abs(h.P.X)), MathF.Max(0, h.P.Y + H.Dr) + 1), mm = ShellMm(s, h.P, outside && h.D > 0), rad = Tear(kg, mm * .001f, d.Wood) * (outside ? .5f : lodged ? 1 : .6f) * MathF.Max(0, 1 - (outside ? h.C : side) / (1.2f * cb + .3f)); bool deck = outside && h.D > 0; float vol = MathF.Max(8, q.Vol * MathF.Max(.3f, q.Perm) * (1 - Wet(s, c))) * (q.Tight ? 1 : 1.5f), vent = outside || q.K == CompK.Hangar ? 0 : .4f * cb * cb * Terminal.Ramp(Room(kg, vol), 1.2f, 9) * MathF.Min(1, 14 / MathF.Max(1, d.Wood ? mm * .03f : mm)); bool panels = BlastBoards(s, h, o, cb, outside, deck);
+        if (!panels && (rad > (d.Wood ? .05f : mm * .002f) || vent > .02f)) { float area = .6f * C.PI * rad * rad + vent; if (vent > 0) rad = MathF.Sqrt(area / (.6f * C.PI)); if (!deck) { var at = new Vector3(MathF.Sign(h.P.X == 0 ? 1 : h.P.X) * hx, h.P.Y, h.P.Z); Leak(s, c, at, area, 1, area > .3f); s.Tally.Holes += area; Weaken(s, h.P.Z, 1.2f * rad); if (area > .03f) { ref var ev = ref o.Say(EvT.ShipHole, at, s.Id, c, -1, rad * 2000, kg); ev.V = new Vector3(-MathF.Sign(at.X), 0, 0); ev.Fac = h.Fac; } } }
+        if (outside) { Kill(s, Outside(s) / MathF.Max(6, H.Deck) * C.PI * 9 * cb * cb * (deck ? .5f : .12f), .4f, ref r); if (held || !panels && rad <= (d.Wood ? .05f : mm * .002f)) return; kg *= .3f; }
+        if (q.K == CompK.Hangar) d.Flight?.Hangar(q, 2.2f * MathF.Cbrt(kg), 1 - escaped);
+        float bar = Room(kg * (1 - escaped), vol), n = w != null ? w.NFrag * (w.FragEff > 0 ? w.FragEff : .3f) : 30 * MathF.Sqrt(kg), men = Inside(s, c), skin = 6 * MathF.Pow(vol, .667f), cover = 1 - MathF.Exp(-n * .5f * .6f / skin);
+        float down = MathF.Max(Terminal.Ramp(bar * 100, 50, 400), cover); Kill(s, men * down, .45f, ref r, c); float hurt = 1 - MathF.Exp(-bar / 2.5f); m.Hurt = 1 - (1 - m.Hurt) * (1 - hurt); if (!panels) Weaken(s, h.P.Z, .6f * cb);
         // 舱壁、甲板撑不住就塌：普通舱壁扛半个到三个大气压
-        float open = Terminal.Ramp(bar, .5f, 3); if (open > 0 || n > 0) for (int k = 0; k < 6; k++) { int t = k switch { 0 => q.Fore, 1 => q.Aft, 2 => q.Up, 3 => q.Side, 4 => Below(H, c), _ => Below(H, c) }; if (k == 5 || (uint)t >= s.CN) continue; float gap = r.F() < open ? r.R(.3f, 1) * MathF.Min(8, .4f * cb * cb) : 0; gap += MathF.Min(.1f, n * 2e-5f * r.F()); if (gap > 0) Pierce(s, c, t, gap); if (gap > .3f) { ref var z = ref s.Comps[t]; z.Hurt = 1 - (1 - z.Hurt) * (1 - hurt * .4f); Kill(s, Inside(s, t) * down * .3f, .4f, ref r, t); if (H.Comps[t].K == CompK.Magazine && r.P(.5f * (1 - MathF.Exp(-kg / 40)) * (1 - Damp(s, t)) * Low(s, t, h.P.Y, kg, cb))) Boom(s, t, h, ref r, o); } }
-        for (int i = 0; i < s.MN; i++) { ref readonly var g = ref H.Mounts[i]; if (g.Comp != c || s.Mounts[i].S >= MState.Out) continue; bool shut = g.K is MountK.Port or MountK.Casemate; float l = Vector3.Distance(shut ? g.P : new Vector3(g.P.X, MathF.Min(g.P.Y, h.P.Y + 2), g.P.Z), h.P), kpa = Terminal.Kpa(kg * (shut ? 1.6f : 1), MathF.Max(.5f, l)), p = Terminal.Ramp(kpa, 200, 1600) * (shut ? 1 : g.Plate > 60 ? .2f : .6f); if (r.P(p)) Out(s, i, kpa > 2500 && shut ? MState.Gone : r.P(.45f) ? MState.Jam : MState.Out, o); }
+        float open = Terminal.Ramp(bar, .5f, 3); if (open > 0 || n > 0) for (int k = 0; k < 5; k++) { int t = k switch { 0 => q.Fore, 1 => q.Aft, 2 => q.Up, 3 => q.Side, _ => DirectlyBelow(H, c, h.P) }; if ((uint)t >= s.CN) continue; float gap = r.F() < open ? r.R(.3f, 1) * MathF.Min(8, .4f * cb * cb) : 0; gap += MathF.Min(.1f, n * 2e-5f * r.F()); if (gap > 0) Pierce(s, c, t, gap); if (gap > .3f) {
+                if (t == H.Hang && t == q.Up)
+                {
+                    float dz = MathF.Max(.5f, H.Comps[t].Y0 - h.P.Y);
+                    float share = gap / (gap + C.PI * dz * dz);
+                    d.Flight?.Hangar(H.Comps[t], 2.2f * cb, share);
+                }
+                ref var z = ref s.Comps[t]; z.Hurt = 1 - (1 - z.Hurt) * (1 - hurt * .4f); Kill(s, Inside(s, t) * down * .3f, .4f, ref r, t); if (H.Comps[t].K == CompK.Magazine && r.P(.5f * (1 - MathF.Exp(-kg / 40)) * (1 - Damp(s, t)) * Low(s, t, h.P.Y, kg, cb))) Boom(s, t, h, ref r, o); } }
+        for (int i = 0; i < s.MN; i++) { ref readonly var g = ref H.Mounts[i]; if (g.Mate < 0 || g.Comp != c || s.Mounts[i].S >= MState.Out) continue; bool shut = g.K is MountK.Port or MountK.Casemate; float l = Vector3.Distance(shut ? g.P : new Vector3(g.P.X, MathF.Min(g.P.Y, h.P.Y + 2), g.P.Z), h.P), kpa = Terminal.Kpa(kg * (shut ? 1.6f : 1), MathF.Max(.5f, l)), p = Terminal.Ramp(kpa, 200, 1600) * (shut ? 1 : g.Plate > 60 ? .2f : .6f); if (r.P(p)) Out(s, i, kpa > 2500 && shut ? MState.Gone : r.P(.45f) ? MState.Jam : MState.Out, o); }
         for (int i = 0; i < s.Masts.Length; i++) if (s.Masts[i].Down < 2 && MathF.Abs(H.Masts[i].P.Z - h.P.Z) < 1.2f * cb + H.Masts[i].Dia) { s.Masts[i].K -= .35f * kg / (kg + 3); if (s.Masts[i].K < .3f) Fell(s, i, 2, H.Masts[i].P, ref r, o); }
         if (q.K is CompK.Engine or CompK.Boiler) d.Gears = MathF.Max(0, d.Gears - hurt * .12f); if (q.K == CompK.Steering && r.P(hurt + .1f)) Helm(s, 0, kg, ref r); d.Elec = MathF.Max(.05f, d.Elec - hurt * (.25f * r.F() + MathF.Min(1, kg / (.008f * MathF.Max(60, s.Mass0))) * r.R(.2f, .8f))); if (d.Mid[c] >= 0 && r.F() < Terminal.Ramp(bar, .5f, 3)) d.Mid[c] += r.R(.3f, 1) * MathF.Min(8, .4f * cb * cb); // 药量和船比，小船挨一下全船断电
-        float spark = MathF.Min(1, (.22f * MathF.Sqrt(kg) + (w?.Fire ?? 0) * .5f) * s.K.N.Burn); if (r.P(spark)) Ignite(s, c, (.03f + .1f * r.F()) * (1 + (w is { Fire: > 1 } ? 2 : 0) + MathF.Min(1, kg * .012f)), o); if (q.K == CompK.Magazine && r.P(.8f * (1 - MathF.Exp(-kg / 1.5f)) * (1 - .9f * Damp(s, c)) * Low(s, c, h.P.Y, kg, cb))) Boom(s, c, h, ref r, o); // 炸在弹药库上面几层的，火要顺着舱口、扬弹井下去才行
+        float spark = MathF.Min(1, (.22f * MathF.Sqrt(kg) + (w?.Fire ?? 0) * .5f) * s.K.N.Burn); if (r.P(spark)) Ignite(s, c, (1 - escaped) * (.03f + .1f * r.F()) * (1 + (w is { Fire: > 1 } ? 2 : 0) + MathF.Min(1, kg * .012f)), o); if (q.K == CompK.Magazine && r.P(.8f * (1 - MathF.Exp(-kg / 1.5f)) * (1 - .9f * Damp(s, c)) * Low(s, c, h.P.Y, kg, cb))) Boom(s, c, h, ref r, o); // 炸在弹药库上面几层的，火要顺着舱口、扬弹井下去才行
     }
     // 在弹药库那一段炸了，够不够得着弹药。炸在库里：弹药只占舱里一块（每立方米约 250 公斤，连架子带过道），离它一个药量立方根以内才引得爆，照体积比算。
     // 炸在上面几层：火要顺着扬弹井下去，大弹才有几分可能（日德兰的英国船约百分之几），中小口径的很少（定远、镇远各挨一两百发没炸）
@@ -115,6 +128,12 @@ public sealed partial class SeaDamage
     void Out(SeaShip s, int i, MState to, SeaOut o)
     {
         ref var m = ref s.Mounts[i]; if (m.S >= to && m.S != MState.Flooded) return; m.S = to; m.Load = 0; m.Hurt = to switch { MState.Jam => .5f, MState.Out => .8f, _ => 1 }; o.Say(EvT.MountOut, s.World(s.H.Mounts[i].P), s.Id, i, (int)to, Tons(s.H.Mounts[i]) * 1000);
+        if (s.H.Mounts[i].Mate > 0 && to is MState.Out or MState.Gone)
+        {
+            // 炮塔整个报废时第二管也不能再放。只有一个网格和一条炮塔飞走的事件。
+            ref var other = ref s.Mounts[i + 1];
+            if (other.S < to || other.S == MState.Flooded) { other.S = to; other.Load = 0; other.Hurt = m.Hurt; }
+        }
     }
     void Gun(SeaShip s, in Harm h, ref Rand r, SeaOut o)
     {

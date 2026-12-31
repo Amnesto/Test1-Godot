@@ -149,6 +149,20 @@ public sealed partial class SeaHulls
                     // 平时朝哪：资料写了就照资料（收在射界里），没写就是射界正中。两舷都能打的中线炮（无畏舰中部的炮塔、炮艇上的旋座炮）左右各有一个射界，中间隔着上层建筑：正中定在平时收着的那一头，朝前或者朝后，两舷各转到 Arc，头 Blind 那么多被挡住
                     float home = M0.Wrap(dir + Math.Clamp(M0.Wrap(e * m.Rest - dir), -m.Arc, m.Arc)), arc = m.Arc, blind = 0; if (m.Both) { float a0 = MathF.Max(0, MathF.Abs(M0.Wrap(m.Dir)) - m.Arc), a1 = MathF.Min(C.PI, MathF.Abs(M0.Wrap(m.Dir)) + m.Arc); bool aft = MathF.Abs(M0.Wrap(m.Rest - m.Dir)) > .01f ? MathF.Abs(M0.Wrap(m.Rest)) > C.PI / 2 : z < -.05f * t.L; dir = home = aft ? C.PI : 0; arc = aft ? C.PI - a0 : a1; blind = aft ? C.PI - a1 : a0; }
                     bool boss = g.Cal >= main * .75f && k is MountK.Turret; var ar = boss ? tur : sh; float own = k == MountK.Turret ? g.Cal >= 100 ? 25 : 10 : k == MountK.Open && g.Cal >= 76 ? 6 : 0; Put(new MountDef { K = k, Roles = g.Roles, Side = (sbyte)(MathF.Abs(px) < .8f ? 0 : MathF.Sign(px)), Gun = (short)g.Id, Def = -1, Barrels = (byte)Math.Max(1, m.N), P = new Vector3(px, m.Y, z), Len = g.Len, Gap = m.N > 1 ? g.Cal * .007f : 0, Dir = dir, Arc = arc, Blind = blind, ElMin = g.ElMin, ElMax = g.ElMax, PortY = m.PortY > 0 ? m.PortY : m.Y - 1, Plate = ar.Mm > 0 ? ar.Mm : own, Steel = ar.Mm > 0 ? ar.Steel : d.Mild, Ring = boss ? bar.Mm : 0, Top = boss && top.Mm > 0 ? top.Mm : (ar.Mm > 0 ? ar.Mm * .4f : own) }, best, home);
+                    // 同塔两种火炮各算炮手、备弹和装填。炮塔网格、座圈、受弹碰撞仍只属于第一管。
+                    if (m.Gun2 != null && db.Gun.TryGetValue(m.Gun2, out var other))
+                    {
+                        var first = L[^1];
+                        first.Mate = 1;
+                        first.Gap = best is { Gap: > 0 } ? best.Gap : .0029f * (g.Cal + other.Cal);
+                        L[^1] = first;
+                        var second = first;
+                        second.Mate = -1;
+                        second.Gun = (short)other.Id; second.Barrels = 1; second.Roles = other.Roles;
+                        second.ElMin = other.ElMin; second.ElMax = other.ElMax;
+                        second.Group = -1; second.Piece = 0; second.Ring = 0;
+                        L.Add(second);
+                    }
                 }
         }
         // 小口径高射炮：资料里没单列、模型上有的，按管数挑一种自动炮
@@ -206,6 +220,7 @@ public sealed partial class SeaHulls
         {
             var k = new DeckDef { Y = F(f, "y"), Z0 = F(f, "z0"), Z1 = F(f, "z1"), LandDir = F(f, "dir"), Stop = F(f, "stop"), Barrier = F(f, "bar"), Front = F(f, "front") }; k.Edge = [.. f.GetProperty("edge").EnumerateArray().Select(e => (e[0].GetSingle(), e[1].GetSingle(), e[2].GetSingle()))]; var td = f.GetProperty("td"); k.Touch = new Vector3(td[0].GetSingle(), k.Y, td[1].GetSingle());
             k.Blocks = [.. f.GetProperty("ob").EnumerateArray().Select(e => { var r = new RectDef { X0 = e[0].GetSingle(), X1 = e[1].GetSingle(), Z0 = e[2].GetSingle(), Z1 = e[3].GetSingle(), Top = k.Y + 3 }; foreach (ref readonly var p in d.Parts.AsSpan()) if (p.K != 12 && p.C.X > r.X0 - 1 && p.C.X < r.X1 + 1 && p.C.Z > r.Z0 - 1 && p.C.Z < r.Z1 + 1) r.Top = MathF.Max(r.Top, p.C.Y + p.Half.Y); return r; })]; k.Lifts = [.. f.GetProperty("lf").EnumerateArray().Select(e => new LiftDef { X = e[0].GetSingle(), Z = e[1].GetSingle(), HalfX = e[2].GetSingle(), HalfZ = e[3].GetSingle(), Down = F(f, "down", 5.8f) })];
+            k.FitLifts(t.Air);
             k.Cats = [.. f.GetProperty("ct").EnumerateArray().Select(e => { float x0 = e[0].GetSingle(), z0 = e[1].GetSingle(), dx = e[2].GetSingle() - x0, dz = e[3].GetSingle() - z0; return new CatDef { P = new Vector3(x0, k.Y, z0), Dir = MathF.Atan2(dx, dz), Len = MathF.Sqrt(dx * dx + dz * dz) }; })]; k.Ski = F(f, "ski") > 0; k.Spots = [.. f.GetProperty("vs").EnumerateArray().Select(e => new Vector3(e[0].GetSingle(), k.Y, e[1].GetSingle()))]; if (Has(f, "strip", out var s)) k.Strip = [.. s.EnumerateArray().Select(e => e.GetSingle())]; d.Fly = k; return;
         }
         if (Has(h, "helo", out var g)) { var e = g[0]; float z0 = F(e, "z0"), z1 = F(e, "z1"), w = F(e, "w"), x = F(e, "x"), y = F(e, "b") > 0 ? d.Fb + F(e, "b") : d.DeckY((z0 + z1) / 2), m = (z0 + z1) / 2; d.Fly = new DeckDef { Y = y, Z0 = z0, Z1 = z1, Edge = [(z0, w + x, w - x), (z1, w + x, w - x)], Touch = new Vector3(x, y, m), Stop = 0, Barrier = z1 - .02f * (z1 - z0), Front = z1 - .02f * (z1 - z0), Helo = true, Spots = [.. g.EnumerateArray().Select(q => new Vector3(F(q, "x"), F(q, "b") > 0 ? d.Fb + F(q, "b") : d.DeckY((F(q, "z0") + F(q, "z1")) / 2), (F(q, "z0") + F(q, "z1")) / 2))] }; }

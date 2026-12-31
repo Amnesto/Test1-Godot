@@ -19,7 +19,7 @@ public sealed partial class SeaFleetView : ISeaPart
         public ShipKind K; public Set Of; public int Paint, Art, Seed; public Vector4[] Part; public int Sig = -1; public float InL, InR, Oar, Screw, Radar, Lit, Scorch; public Transform3D At; public bool Draw; public float Dist, Ppm; public int Lod; // At 画在哪（沉下去以后画面自己接着往下送）；Ppm 一米占几个像素
         public readonly List<Hole> Holes = []; public Vector4[] Bins; public bool Dirty; public float MaxR; public HashSet<int> Lost = []; public double SunkAt = -1; public float Fall = -1; public float BrokeAt = -1, Rud,  BrkL, BrkR, Corvus; public string Flag, Prize, Adm, Pen; public float HoistAt = -1, HoistSide = 1; public int HoistKey; public float[] SailK = new float[8]; public bool SailInit; public int CutN; public readonly float[] Cuts = new float[3], CutT = new float[3]; // 断了几处、各断在哪（米）、什么时候断的，按先后排
     }
-    public struct Hole { public Vector3 P, V; public float R, Soot, Asp; } // Asp：木板顺着木纹撕开的口子，长是高的几倍；0 是圆洞
+    public struct Hole { public Vector3 P, V; public float R, Soot, Asp, Burn; public int Deck; public bool Patch; } // Asp：木板顺着木纹撕开的口子，长是高的几倍；0 是圆洞
     // 一种船型的几批
     public sealed class Set
     {
@@ -123,6 +123,8 @@ public sealed partial class SeaFleetView : ISeaPart
         float aim = k.Main >= 0 ? s.B.M[q.MO + k.Main].Yaw : 0; for (int g = 0; g < h.Radars.Length; g++) { ref readonly var e = ref h.Radars[g]; float st = e.Part >= 0 && e.Part < h.Parts.Length ? s.B.Parts[s.B.PartAt[i] + e.Part].Down : 0; D[k.OA + g * 2] = new(e.P.X, e.P.Y, e.P.Z, e.K == 1 ? st > 0 ? g : v.Radar * (1 - .13f * (g % 3)) + g * 1.3f : aim); D[k.OA + g * 2 + 1] = new(e.Mast, st == 1 ? .8f : st, 0, 0); }
         // 帆：各种挂出几成；横帆、纵帆鼓多少，抖不抖
         var sk = v.SailK; D[k.OF] = new(sk[0], sk[1], sk[2], sk[3]); D[k.OF + 1] = new(sk[4], sk[5], sk[6], sk[7]); float wk = new Vector2(s.Wind.X, s.Wind.Z).Length(), f = M0.Wrap(MathF.Atan2(s.Wind.X, s.Wind.Z) - s.At[i].Basis.GetEuler().Y), fl = MathF.Cos(f - b.Brace), w9 = Math.Clamp(wk / 4.6f, .35f, 1.25f); D[k.OF + 2] = new(Math.Clamp(fl * 2.2f, -.55f, 1) * w9, MathF.Sin(f) * w9, MathF.Abs(fl) < .12f ? 1 : 0, Math.Clamp(wk / 8, .2f, 1.2f));
+        // 从破洞表的前一格倒着数，每部升降机一格，和飞机共用同一帧的高度。
+        if (h.Fly is { } fly) for (int j = 0; j < fly.Lifts.Length; j++) D[k.Fixed - 1 - j] = new(LiftDepth(s, i, j), 0, 0, 0);
         if (hurt) { v.Bins ??= new Vector4[Bin]; v.Bins.CopyTo(D[k.Fixed..]); } return o;
     }
     static bool Falling(SeaStage s, int i) { int a = s.B.MastAt[i]; for (int m = 0; m < s.Ships[i].H.Masts.Length; m++) if (s.B.Masts[a + m].Down == 2 && s.T - s.B.Masts[a + m].At * SeaC.DT < HangT) return true; return false; }

@@ -121,7 +121,7 @@ public sealed partial class SeaSky
         if (o.C is SeaCmd.Launch or SeaCmd.Recall)
         {
             if ((uint)o.Ship >= _n || B.Ships[o.Ship].Own != o.Fac) return; var s = B.Ships[o.Ship]; var k = _dk[o.Ship]; if (k == null) { No(o, $"{s.Name}没有飞机"); return; } if (o.C == SeaCmd.Recall) { foreach (var q in _w) if (q.Live && q.Home == s.Id) { q.Do = Job.Home; q.Own = true; CancelAsk(q); } return; }
-            if (!s.Fights || s.Air.Hurt >= .55f || k.G.Length == 0) { No(o, $"{s.Name}的甲板放不了飞机"); return; } if (o.Tgt >= 0 && (o.Tgt >= _n || !B.Ships[o.Tgt].Here)) return; bool foe = o.Tgt >= 0 && B.Foe(o.Fac, B.Ships[o.Tgt].Own); int left = o.Arg == 0 ? 99 : o.Arg, sent = 0; bool dark = false; for (int g = 0; g < k.G.Length && left > 0; g++)
+            if (!s.Fights || s.Air.Hurt >= .55f || s.Dmg.Flight?.Closed == true || k.G.Length == 0) { No(o, $"{s.Name}的甲板放不了飞机"); return; } if (o.Tgt >= 0 && (o.Tgt >= _n || !B.Ships[o.Tgt].Here)) return; bool foe = o.Tgt >= 0 && B.Foe(o.Fac, B.Ships[o.Tgt].Own); int left = o.Arg == 0 ? 99 : o.Arg, sent = 0; bool dark = false; for (int g = 0; g < k.G.Length && left > 0; g++)
             {
                 if (k.G[g].Role != o.Wing) continue; if (!Flyable(k.G[g].Def)) { dark = true; continue; } int n = Math.Min(left, Avail(k, g)); if (n <= 0) continue; if (k.Pad) n = Math.Min(n, 1); var w = Want(k, g, n, foe ? w0(o.Wing) : o.Tgt >= 0 ? Job.Guard : k.G[g].Role == 3 ? Job.Hunt : Job.Patrol); w.Own = true; w.Tgt = o.Tgt; if (o.Tgt < 0) { w.X = o.X; w.Z = o.Z; w.Fixed = true; } sent += n; left -= n;
             }

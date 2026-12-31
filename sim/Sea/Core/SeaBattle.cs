@@ -121,7 +121,14 @@ public sealed partial class SeaBattle
     public ulong Hash()
     {
         ulong h = 1469598103934665603; void U(uint v) { h = (h ^ v) * 1099511628211; } void F(float v) => U((uint)BitConverter.SingleToInt32Bits(v)); void V(Vector3 v) { F(v.X); F(v.Y); F(v.Z); }
-        U((uint)Tick); foreach (var s in Ships) { U((uint)s.S | (uint)s.Own << 8); F(s.P.X); F(s.P.Y); F(s.P.Z); F(s.P.Dir); F(s.P.Pitch); F(s.P.Roll); F(s.Way.V); F(s.F.Flood); F(s.F.List); F(s.W.Fire); F(s.W.Engine); U((uint)s.Men.Fit); F(s.Men.Heart); F(s.Sub.Depth); U((uint)s.Plan.Tgt); foreach (ref readonly var m in s.Mounts) { F(m.Yaw); F(m.El); F(m.Load); U((uint)m.S | (uint)m.Left << 4); } foreach (ref readonly var c in s.Comps) { F(c.Water); F(c.Fire); } foreach (ref readonly var p in s.Parts.AsSpan()) U((uint)BitConverter.SingleToInt32Bits(p.K) ^ p.Down); U((uint)(s.Men.Away | s.Deck.Sum() << 16)); }
+        U((uint)Tick); foreach (var s in Ships) { U((uint)s.S | (uint)s.Own << 8); F(s.P.X); F(s.P.Y); F(s.P.Z); F(s.P.Dir); F(s.P.Pitch); F(s.P.Roll); F(s.Way.V); F(s.F.Flood); F(s.F.List); F(s.W.Fire); F(s.W.Engine);
+            if (s.Dmg?.Flight is { } deck)
+            {
+                F(s.Air.Hurt); F(deck.Open); U(deck.Closed ? 1u : 0u);
+                foreach (var y in deck.Drop) F(y);
+            }
+            if (s.Dmg != null) for (int i = 0; i < s.Dmg.RoofN; i++) { V(s.Dmg.Roof[i].P); F(s.Dmg.Roof[i].Radius); }
+            U((uint)s.Men.Fit); F(s.Men.Heart); F(s.Sub.Depth); U((uint)s.Plan.Tgt); foreach (ref readonly var m in s.Mounts) { F(m.Yaw); F(m.El); F(m.Load); U((uint)m.S | (uint)m.Left << 4); } foreach (ref readonly var c in s.Comps) { F(c.Water); F(c.Fire); } foreach (ref readonly var p in s.Parts.AsSpan()) U((uint)BitConverter.SingleToInt32Bits(p.K) ^ p.Down); U((uint)(s.Men.Away | s.Deck.Sum() << 16)); }
         foreach (ref var q in Shots.Span) { U((uint)q.Id); V(q.P); V(q.V); } foreach (ref var q in Torps.Span) { U((uint)q.Id); V(q.P); } foreach (ref var q in Msls.Span) { U((uint)q.Id); V(q.P); } foreach (ref var q in Planes.Span) { U((uint)q.Id); V(q.P); } foreach (ref var q in Mines.Span) U((uint)q.Id); foreach (ref var q in Charges.Span) V(q.P); foreach (ref var q in Clouds.Span) V(q.P); foreach (ref var q in Rafts.Span) U((uint)q.Men); foreach (ref var k in Know.AsSpan()) { F(k.X); F(k.Z); U((uint)k.At); } return h;
     }
 }

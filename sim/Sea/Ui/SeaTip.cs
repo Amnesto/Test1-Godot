@@ -32,7 +32,7 @@ public static class SeaTip
         // 距离按消息里的位置算，不许拿真位置
         SeaShip q = null; float d = 1e9f; foreach (int i in sel) { var k = b.Ships[i]; float e = SeaM.Dist(k.X, k.Z, c.X, c.Z); if (k.Fights && e < d) { d = e; q = k; } } if (q == null) return; o.Say($"离{SeaTxt.Gap(SeaTxt.Nm(q)).TrimEnd()}大约 {SeaTxt.Far(d)}"); Planes(q, c.Sub, o); if (c.Sub) o.Say("在水下，炮打不着；要靠深水炸弹、鱼雷", Tone.Warn); Msl(b, q, d, c.Sub, o); Torp(b, q, d, o); o.Say("右键：照这个消息去打它");
     }
-    static void Planes(SeaShip q, bool under, SeaInfo o) { if (q.T.Air.Length > 0) o.Say(q.Air.Hurt > .95f ? "飞行甲板毁了，飞不了" : under ? "它在水下，要派反潜的飞机" : "右键：派飞机去打它", q.Air.Hurt > .95f ? Tone.Bad : under ? Tone.Warn : Tone.Good); }
+    static void Planes(SeaShip q, bool under, SeaInfo o) { if (q.T.Air.Length > 0) o.Say(q.Air.Hurt > .95f ? "飞行甲板毁了，飞不了" : q.Air.Hurt >= .55f || q.Dmg.Flight?.Closed == true ? "正在抢修甲板，暂停起降" : under ? "它在水下，要派反潜的飞机" : "右键：派飞机去打它", q.Air.Hurt >= .55f || q.Dmg.Flight?.Closed == true ? Tone.Bad : under ? Tone.Warn : Tone.Good); }
     static void Msl(SeaBattle b, SeaShip q, float d, bool under, SeaInfo o)
     {
         if (q.T.Ssm.Length == 0) return; float r = b.Sys.Air.MslReach(q, out int left), min = 1e9f; foreach (var m in q.T.Ssm) min = MathF.Min(min, b.Db.Msl[m.Key].Min); if (left <= 0) o.Say("反舰导弹打光了", Tone.Bad); else if (q.Plan.Msl == MslP.Hold) o.Say("导弹已下令不发射", Tone.Bad); else if (under) { } else if (d < min) o.Say("太近，导弹来不及开雷达", Tone.Warn); else o.Say(d <= r ? $"导弹够得着，还有 {left} 枚" : $"导弹最远打 {SeaTxt.Far(r)}", d <= r ? Tone.Good : Tone.Warn);
@@ -69,7 +69,7 @@ public static class SeaTip
         float best = 0; bool any = false; float br = s.Bearing(q.X, q.Z); var ms = q.Mounts; int last = -2; for (int i = 0; i < ms.Length; i++) { if (ms[i].S != MState.Ok || ms[i].Ammo < 0 || q.H.Mounts[i].Gun < 0) continue; int gun = q.H.Mounts[i].Gun; if (gun == last) continue; last = gun; foreach (short a in b.Db.Guns[gun].Shells) { any = true; best = MathF.Max(best, b.Sys.Shots.Effect(b.Db.AmmoOf(a), s, d, br)); } } if (any && best <= 0) o.Say("这个距离打不穿它，只能伤上层", Tone.Bad);
     }
     // 提示里的状态和卡片上的用同一套话，所以把活的船临时抄成快照的样子
-    static ShipSnap Snap(SeaBattle b, SeaShip s) { int foe = 0; for (int f = 0; f < b.Fac.Length; f++) if (b.Foe(f, s.Own)) foe += s.Deck.Men[f]; return new ShipSnap { Plan = s.Plan, S = s.S, Own = s.Own, Aground = s.Way.Aground, Smoking = s.Eye.Smoke, V = s.Way.V, List = s.F.List, Flood = s.F.Flood / MathF.Max(1, s.Mass0), Sink = s.F.Sink, Fire = s.W.Fire, Engine = s.W.Engine, Heart = s.Men.Heart, Depth = s.Sub.Depth, FoeDeck = foe, DeckHurt = s.Air.Hurt, DeckMode = s.Air.Mode, FiredAt = s.FiredAt, Why = s.F.Why }; }
+    static ShipSnap Snap(SeaBattle b, SeaShip s) { int foe = 0; for (int f = 0; f < b.Fac.Length; f++) if (b.Foe(f, s.Own)) foe += s.Deck.Men[f]; return new ShipSnap { Plan = s.Plan, S = s.S, Own = s.Own, Aground = s.Way.Aground, Smoking = s.Eye.Smoke, V = s.Way.V, List = s.F.List, Flood = s.F.Flood / MathF.Max(1, s.Mass0), Sink = s.F.Sink, Fire = s.W.Fire, Engine = s.W.Engine, Heart = s.Men.Heart, Depth = s.Sub.Depth, FoeDeck = foe, DeckHurt = s.Air.Hurt, DeckClosed = s.Dmg.Flight?.Closed == true, DeckGap = s.Dmg.Flight?.Open ?? 0, DeckMode = s.Air.Mode, FiredAt = s.FiredAt, Why = s.F.Why }; }
 }
 
 // 一条船各个方向打得到多远：画射界用。N 个方向，0 是船头，往左舷转

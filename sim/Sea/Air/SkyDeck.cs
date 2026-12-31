@@ -19,7 +19,7 @@ public sealed partial class SeaSky
     {
         public SeaShip S; public DeckDef D; public Kind[] G; public Cell[] C = []; public Lift[] L = []; public Cata[] K = []; public Vector3[] Spots = []; public readonly int[] On = new int[128]; public int OnN; public bool Pad, Angled, Vert, Swap;
         public int Mov, MovN, MovCell; public float MovS; public readonly float[] Px = new float[256], Pz = new float[256], Pd = new float[256]; public byte Then; public bool Hot;    // 正在挪的那一架和它的路；Then 到了以后：0 停下 1 滑跑 2 上弹射器 3 上升降机 4 垂直起飞；Hot 这条路要横过跑道
-        public float RunX, HalfW, HalfL, Y, Z0, Z1, Front, Barrier, LandDir, Stop, TryAt, LandNext, Hurt0, Stuck, LineAt, LaneAt, TrapAt = -99, SlotAt, Wait4, Wide, StripW = 7.5f; public Vector3 Touch; public int Circ, Fin, Ask, Guest; public byte Mode; public bool Ok, Jets;
+        public float RunX, HalfW, HalfL, Y, Z0, Z1, Front, Barrier, LandDir, Stop, TryAt, LandNext, Stuck, LineAt, LaneAt, TrapAt = -99, SlotAt, Wait4, Wide, StripW = 7.5f; public Vector3 Touch; public int Circ, Fin, Ask, Guest; public byte Mode; public bool Ok, Jets;
     }
     public SkyDeck[] _dk; int[] _decks = []; const float LaneW = 3;
 
@@ -95,6 +95,7 @@ public sealed partial class SeaSky
     public float HalfOf(in Craft c) { ref var g = ref _pf[c.Def]; return c.S == PlaneS.Taxi && c.Leg is 1 or 2 or 3 or 9 ? g.Heli ? g.Fold * .5f : B.Db.Planes[c.Def].Span * .5f : g.Fold * .5f; }
     bool FreeAt(SkyDeck k, int self, float x, float z, float dir, float hl, float hw, float gap = .4f)
     {
+        if (k.S.Dmg.Flight?.Gap(x, z, .85f) == true) return false;
         for (int i = 0; i < k.OnN; i++) { ref var o = ref B.Planes.A[k.On[i]]; if (o.Id == self || o.Dead) continue; if (Box(x, z, dir, hl + gap, hw + gap, o.DeckP.X, o.DeckP.Z, o.DeckDir, _pf[o.Def].Len * .5f, HalfOf(o))) return false; }
         if (k.D == null) return true; foreach (ref readonly var b in k.D.Blocks.AsSpan()) if (Box(x, z, dir, hl + gap, hw + gap, (b.X0 + b.X1) * .5f, (b.Z0 + b.Z1) * .5f, 0, (b.Z1 - b.Z0) * .5f, (b.X1 - b.X0) * .5f)) return false; for (int i = 0; i < k.L.Length; i++) { if (k.L[i].Y < .05f && k.L[i].St == 0) continue; ref readonly var q = ref k.D.Lifts[i]; if (k.L[i].Who != self && Box(x, z, dir, hl, 2.6f, q.X, q.Z, 0, q.HalfZ, q.HalfX)) return false; } return true;
     }
@@ -150,7 +151,9 @@ public sealed partial class SeaSky
         foreach (int i in _decks)
         {
             var k = _dk[i]; var s = k.S; if (!s.Alive || s.S == SState.Sinking || !s.Here) { if (k.Ok || k.OnN > 0 || B.Tick < 3) Gone(k); continue; }
-            Haul(k); if (s.Air.Hurt > k.Hurt0 + .012f) Blown(k, s.Air.Hurt - k.Hurt0); k.Hurt0 = s.Air.Hurt; if (B.Due(i, 5)) { k.Ok = s.Fights && !s.Under && Crewed(s) >= .1f && s.Air.Hurt < .55f && MathF.Abs(s.F.List) < .16f && s.W.Fire < .55f && s.Own == s.Fac; Serve(k); if (k.Ok) Boss(k); s.Air.Mode = k.Mode; }
+            if (s.Dmg.Flight is { Pending: true } blast) { Blown(k, blast); blast.Clear(); }
+            if (s.Dmg.Flight?.Closed == true || s.Air.Hurt >= .55f) k.Ok = false;
+            Haul(k); if (B.Due(i, 5)) { k.Ok = s.Fights && !s.Under && Crewed(s) >= .1f && s.Air.Hurt < .55f && s.Dmg.Flight?.Closed != true && MathF.Abs(s.F.List) < .16f && s.W.Fire < .55f && s.Own == s.Fac; Serve(k); if (k.Ok) Boss(k); s.Air.Mode = k.Mode; }
         }
     }
     void Gone(SkyDeck k) { k.Ok = false; for (int j = 0; j < k.OnN; j++) { ref var c = ref B.Planes.A[k.On[j]]; if (c.Dead) continue; k.G[c.Grp].Lost++; c.Dead = true; } k.OnN = 0; k.Mov = 0; foreach (ref var g in k.G.AsSpan()) { g.Lost += g.Ready + g.RestN; g.Ready = g.RestN = 0; } k.S.Air.Mode = 0; }
@@ -165,11 +168,33 @@ public sealed partial class SeaSky
         if (s.W.Fire < .05f) s.Air.Fire = false;
     }
     // 甲板挨了炸：停在上面的飞机被掀翻、点着，挂着弹的会跟着炸
-    void Blown(SkyDeck k, float dh)
+    void Blown(SkyDeck k, FlightDamage blast)
     {
-        var s = k.S; s.Air.Busy = MathF.Max(s.Air.Busy, 60 + 300 * dh); for (int j = 0; j < k.OnN; j++)
+        var s = k.S;
+        if (blast.HangarRisk > 0)
         {
-            ref var c = ref B.Planes.A[k.On[j]]; if (c.Dead) continue; var r = B.Rng(c.Id, Use.SeaDeck, 3); if (!r.P(MathF.Min(.75f, dh * 2.2f))) continue; var p = c.DeckP; bool load = c.Load > 0; float kg = MathF.Max(60, B.Db.Planes[c.Def].Bomb * .4f); Lose(ref c, -1, EvT.PlaneLost); s.Air.Fire = true; ref var a = ref B.Main.Hurt(s.Id, HarmK.Heat, Weap.Self, -1, 255, load ? 9e4f : 5e4f); a.P = p; if (load && r.P(.3f)) { var q = s.World(p + new Vector3(0, .8f, 0)); B.Say(EvT.Boom, q, -1, f: kg, fac: s.Own); ref var b = ref B.Main.Hurt(s.Id, HarmK.Blast, Weap.Self, -1, 255, kg); b.P = p; b.Comp = (short)B.Sys.Hulls.CompAt(s.H, p + new Vector3(0, -3, 0)); }
+            var dice = B.Rng(s.Id, Use.SeaDeck, 320);
+            int lost = 0;
+            foreach (ref var group in k.G.AsSpan())
+            {
+                int ready = group.Ready, servicing = group.RestN;
+                for (int i = 0; i < ready + servicing; i++)
+                {
+                    if (!dice.P(blast.HangarRisk)) continue;
+                    if (i < ready) group.Ready--; else group.RestN--;
+                    group.Lost++; s.Air.Lost++; lost++;
+                }
+            }
+            if (lost > 0)
+            {
+                ref var fire = ref B.Main.Hurt(s.Id, HarmK.Heat, Weap.Self, -1, 255, lost * 5e4f);
+                fire.Comp = s.H.Hang;
+                s.Air.Fire = true;
+            }
+        }
+        for (int j = k.OnN - 1; j >= 0; j--)
+        {
+            ref var c = ref B.Planes.A[k.On[j]]; if (c.Dead) continue; var r = B.Rng(c.Id, Use.SeaDeck, 3); if (!blast.Struck(c.DeckP, c.DeckDir, _pf[c.Def].Len, HalfOf(c)) && !r.P(blast.Exposure(c.DeckP))) continue; var p = c.DeckP; bool load = c.Load > 0; float kg = MathF.Max(60, B.Db.Planes[c.Def].Bomb * .4f); Lose(ref c, -1, EvT.PlaneLost); s.Air.Fire = true; ref var a = ref B.Main.Hurt(s.Id, HarmK.Heat, Weap.Self, -1, 255, load ? 9e4f : 5e4f); a.P = p; if (load && r.P(.3f)) { var q = s.World(p + new Vector3(0, .8f, 0)); B.Say(EvT.Boom, q, -1, f: kg, fac: s.Own); ref var b = ref B.Main.Hurt(s.Id, HarmK.Blast, Weap.Self, -1, 255, kg); b.P = p; b.Comp = (short)B.Sys.Hulls.CompAt(s.H, p + new Vector3(0, -3, 0)); if (k.D != null && p.Y >= k.D.Y - .2f) { b.Flag = HarmF.Flight | HarmF.Outside; b.D = 1; } }
         }
     }
 
@@ -185,6 +210,7 @@ public sealed partial class SeaSky
                 case 2: l.T -= dt * pace; break;
                 case 3: l.Y -= .8f * dt; if (l.Y <= 0) { l.Y = 0; l.St = 0; } break;
             }
+            s.Dmg.Flight.Drop[i] = l.Y;
         }
         for (int j = 0; j < k.OnN; j++)
         {
@@ -195,11 +221,15 @@ public sealed partial class SeaSky
                 {
                     float was = k.MovS; k.MovS += (k.Pad ? 1.2f : c.Leg == 7 && k.Hot ? 6.5f : 3.2f) * pace * dt / 1.5f; { int nx = Math.Min(k.MovN - 1, (int)k.MovS + 1); if (!k.Pad && nx > (int)was && c.S == PlaneS.Taxi && (!FreeAt(k, c.Id, k.Px[nx], k.Pz[nx], k.Pd[nx], g.Len * .5f, g.Fold * .5f, .05f) || Cuts(k, c, k.Px[nx], k.Pz[nx], k.Pd[nx], g))) { k.MovS = was; k.Wait4 += dt; if (k.Wait4 > 40) { k.Wait4 = 0; k.Mov = 0; Leave(k, ref c); c.S = PlaneS.Deck; continue; } } else k.Wait4 = 0; }     // 前头冒出东西来了就停下等，等久了不走这条路，重新找
                     int q = Math.Min(k.MovN - 1, (int)k.MovS); if (k.MovN > 0) { float u = Cl(k.MovS - q, 0, 1); int p = Math.Max(0, q - 1); c.DeckP.X = M0.Mix(k.Px[p], k.Px[q], q == p ? 1 : u); c.DeckP.Z = M0.Mix(k.Pz[p], k.Pz[q], q == p ? 1 : u); c.DeckDir = M0.Wrap(k.Pd[p] + M0.Wrap(k.Pd[q] - k.Pd[p]) * (q == p ? 1 : u)); if (k.MovS >= k.MovN) { c.DeckP.X = k.Px[k.MovN - 1]; c.DeckP.Z = k.Pz[k.MovN - 1]; c.DeckDir = k.Pd[k.MovN - 1]; } }
+                    // 到位前用折翼宽度滑行，展翼的瞬间再核对整条正在使用的弹射道。
+                    if (!k.Pad && k.MovS >= k.MovN && k.Then is 1 or 2 or 4 && !g.Heli &&
+                        Cuts(k, c, c.DeckP.X, c.DeckP.Z, c.DeckDir, g, B.Db.Planes[c.Def].Span * .5f))
+                        k.MovS = k.MovN - .001f;
                     if (k.MovS >= k.MovN) { k.Mov = 0; c.Cell = k.MovCell; switch (k.Then) { case 0: c.S = PlaneS.Deck; break; case 1: c.Leg = 1; c.Wait = 3 / pace; break; case 2: c.Leg = 1; c.Wait = 11 / pace; break; case 3: c.S = PlaneS.Deck; k.L[-2 - k.MovCell].St = 1; break; case 4: c.Leg = 3; c.Wait = g.Heli ? 5 : 8; break; } }
                 }
-                else if (c.Leg == 1) { c.Wait -= dt; if (c.Wait <= 0) { if (c.Cell <= -20 && k.K[-20 - c.Cell].D.Len is var run && (!Lane(k, c, run) || Crowded(k, c, run))) c.Wait = .5f; else Shoot(k, ref c, g); } }
+                else if (c.Leg == 1 && k.Ok && s.Air.Busy <= 20) { c.Wait -= dt; if (c.Wait <= 0) { if (c.Cell <= -20 && k.K[-20 - c.Cell].D.Len is var run && (!Lane(k, c, run) || Crowded(k, c, run))) c.Wait = .5f; else Shoot(k, ref c, g); } }
                 else if (c.Leg == 2) { float v = MathF.Min(c.Look, c.Aim.Y + c.Aim.X * dt); c.Aim.Y = v; var h = Heading(c.DeckDir); c.DeckP += h * (v * dt); rel = h * v; c.Gun -= v * dt; if (c.Gun <= 0 || c.Cell > -20 && v >= c.Look || !Over(k, c.DeckP)) { Airborne(k, ref c, g, rel); j--; continue; } }
-                else if (c.Leg == 3) { c.Wait -= dt; if (c.Wait <= 0) { B.Say(EvT.CatShot, c.P, s.Id, c.Id, c.Def, 2, fac: c.Fac); Airborne(k, ref c, g, new Vector3(0, 1.5f, 0)); j--; continue; } }
+                else if (c.Leg == 3 && k.Ok && s.Air.Busy <= 20) { c.Wait -= dt; if (c.Wait <= 0) { B.Say(EvT.CatShot, c.P, s.Id, c.Id, c.Def, 2, fac: c.Fac); Airborne(k, ref c, g, new Vector3(0, 1.5f, 0)); j--; continue; } }
                 else if (c.Leg == 9) { float v = MathF.Max(0, c.Look - c.Aim.X * dt); c.Look = v; var h = Heading(c.DeckDir); c.DeckP += h * (v * dt); rel = h * v; if (v <= 0) { c.Leg = 7; c.S = PlaneS.Deck; c.Cell = -1; } }
             }
             c.P = s.A.World(c.DeckP); c.V = s.Vel + s.A.Rot(rel); c.Dir = M0.Wrap(s.P.Dir + c.DeckDir); c.Pitch = -s.P.Pitch; c.Bank = -s.P.Roll;
@@ -208,7 +238,7 @@ public sealed partial class SeaSky
     // 弹射道上干不干净：从弹射器上的飞机往前一直到放飞的地方，张开翅膀那么宽，不许有别的飞机
     bool Lane(SkyDeck k, in Craft c, float len) { var h = Heading(c.DeckDir) * (len * .5f); float hl = len * .5f + _pf[c.Def].Len * .5f, hw = HalfOf(c); for (int i = 0; i < k.OnN; i++) { ref var o = ref B.Planes.A[k.On[i]]; if (!o.Dead && o.Id != c.Id && Box(c.DeckP.X + h.X, c.DeckP.Z + h.Z, c.DeckDir, hl, hw, o.DeckP.X, o.DeckP.Z, o.DeckDir, _pf[o.Def].Len * .5f, HalfOf(o))) return false; } return true; }
     // 挪动的飞机下一步会不会走进正在弹射、滑跑、刚落下还在往前冲的那架前头去
-    bool Cuts(SkyDeck k, in Craft c, float x, float z, float dir, in Pf g) { for (int i = 0; i < k.OnN; i++) { ref var o = ref B.Planes.A[k.On[i]]; if (o.Dead || o.Id == c.Id || o.S != PlaneS.Taxi || o.Leg is not (2 or 9)) continue; float len = o.Leg == 2 ? MathF.Max(0, o.Gun) : o.Look * o.Look / (2 * MathF.Max(1, o.Aim.X)); var h = Heading(o.DeckDir) * (len * .5f); if (Box(x, z, dir, g.Len * .5f, g.Fold * .5f, o.DeckP.X + h.X, o.DeckP.Z + h.Z, o.DeckDir, len * .5f + _pf[o.Def].Len * .5f, HalfOf(o))) return true; } return false; }
+    bool Cuts(SkyDeck k, in Craft c, float x, float z, float dir, in Pf g, float expanded = 0) { for (int i = 0; i < k.OnN; i++) { ref var o = ref B.Planes.A[k.On[i]]; if (o.Dead || o.Id == c.Id || o.S != PlaneS.Taxi || o.Leg is not (2 or 9)) continue; float len = o.Leg == 2 ? MathF.Max(0, o.Gun) : o.Look * o.Look / (2 * MathF.Max(1, o.Aim.X)); var h = Heading(o.DeckDir) * (len * .5f); if (Box(x, z, dir, g.Len * .5f, MathF.Max(expanded, g.Fold * .5f), o.DeckP.X + h.X, o.DeckP.Z + h.Z, o.DeckDir, len * .5f + _pf[o.Def].Len * .5f, HalfOf(o))) return true; } return false; }
     static bool Over(SkyDeck k, Vector3 p) => p.Z < k.Z1 && p.Z > k.Z0 && p.X < k.D.Left(p.Z) + 1 && p.X > -k.D.Right(p.Z) - 1;
     // 松开：弹射器或者自己滑跑。Aim.X 加速度，Aim.Y 现在多快，Look 要到多快，Gun 还剩多长（借这几格用，飞起来以后重填）
     void Shoot(SkyDeck k, ref Craft c, in Pf g)
@@ -260,7 +290,9 @@ public sealed partial class SeaSky
         float tail = 1e9f; if (clear && !k.Angled) for (int j = 0; j < k.OnN; j++) { ref var c = ref B.Planes.A[k.On[j]]; if (!c.Dead && (c.Wing >= 0 && c.Cell >= 0 && c.S == PlaneS.Deck || c.S == PlaneS.Taxi && c.Leg is 1 or 2 or 6)) tail = MathF.Min(tail, c.DeckP.Z - k.HalfL); }     // 直通甲板排着队放飞的时候，升降机不许在滑跑的路上开口子
         int room = 0, all = 0; foreach (ref var c in k.C.AsSpan()) if (!clear || c.Aft) { all++; if (c.Who == 0) room++; } if (k.Angled || k.Vert) room -= all / 4; for (int i = 0; i < k.L.Length; i++)
         {
-            ref var l = ref k.L[i]; int g = k.Ask > 0 && room > 0 && !(clear && k.Mode == 2) ? AskGrp(k) : -1; if (l.St == 2 && l.T <= 0) { if (g >= 0) { ref readonly var q = ref k.D.Lifts[i]; l.St = 3; ref var c = ref Bring(k, g, -2 - i, new Vector3(q.X, k.Y - l.Y, q.Z), 0); Asked(k, ref c); room--; } else l.St = 3; }
+            ref var l = ref k.L[i]; int g = k.Ask > 0 && room > 0 && !(clear && k.Mode == 2) ? AskGrp(k) : -1;
+            if (g >= 0 && (!k.D.FitsLift(i, B.Db.Planes[k.G[g].Def].Look) || s.Dmg.Flight.LiftBlocked(i))) g = -1;
+            if (l.St == 2 && l.T <= 0) { if (g >= 0) { ref readonly var q = ref k.D.Lifts[i]; l.St = 3; ref var c = ref Bring(k, g, -2 - i, new Vector3(q.X, k.Y - l.Y, q.Z), 0); Asked(k, ref c); room--; } else l.St = 3; }
             else if (l.St == 0 && l.Who == 0 && g >= 0 && back == 0) { ref readonly var q = ref k.D.Lifts[i]; bool on = q.Z + q.HalfZ > tail; for (int j = 0; j < k.OnN && !on; j++) { ref var c = ref B.Planes.A[k.On[j]]; if (!c.Dead && Box(c.DeckP.X, c.DeckP.Z, c.DeckDir, _pf[c.Def].Len * .5f, HalfOf(c), q.X, q.Z, 0, q.HalfZ, q.HalfX)) on = true; } if (!on && k.Mov == 0) l.St = 4; }
         }
         // 叫一架下来
@@ -272,7 +304,21 @@ public sealed partial class SeaSky
     }
     bool ToLift(SkyDeck k, ref Craft c, float from = -1e9f)                                        // from：只用这条线以前的升降机（后面还有要落的，后头那部开了口子就落不下来）
     {
-        for (int t = 0; t < k.L.Length; t++) { int best = -1; float bs = 1e9f; for (int i = 0; i < k.L.Length; i++) { ref var l = ref k.L[i]; if (l.St != 0 || l.Who != 0 || l.Y > 0 || k.D.Lifts[i].Z - k.D.Lifts[i].HalfZ < from) continue; float w = MathF.Abs(k.D.Lifts[i].X - c.DeckP.X) + MathF.Abs(k.D.Lifts[i].Z - c.DeckP.Z) + (t > 0 && i % 2 == t % 2 ? 1000 : 0); if (w < bs) { bs = w; best = i; } } if (best < 0) return false; ref readonly var q = ref k.D.Lifts[best]; if (Route(k, ref c, q.X, q.Z, 0)) { Go(k, ref c, -2 - best, 3); return true; } } return false;
+        string look = B.Db.Planes[c.Def].Look;
+        for (int t = 0; t < k.L.Length; t++)
+        {
+            int best = -1; float bs = 1e9f;
+            for (int i = 0; i < k.L.Length; i++)
+            {
+                ref var l = ref k.L[i]; ref readonly var q = ref k.D.Lifts[i];
+                if (l.St != 0 || l.Who != 0 || l.Y > 0 || q.Z - q.HalfZ < from || !k.D.FitsLift(i, look) || k.S.Dmg.Flight.LiftBlocked(i)) continue;
+                float w = MathF.Abs(q.X - c.DeckP.X) + MathF.Abs(q.Z - c.DeckP.Z) + (t > 0 && i % 2 == t % 2 ? 1000 : 0);
+                if (w < bs) { bs = w; best = i; }
+            }
+            if (best < 0) return false;
+            if (Route(k, ref c, k.D.Lifts[best].X, k.D.Lifts[best].Z, 0)) { Go(k, ref c, -2 - best, 3); return true; }
+        }
+        return false;
     }
     static bool OnTop(SkyDeck k, in Craft c) => c.Cell is <= -2 and > -20 && k.L[-2 - c.Cell] is { St: 0, Y: <= 0 };
     // 送去起飞的地方：弹射器、滑跑起点，或者垂直起飞的一块空地

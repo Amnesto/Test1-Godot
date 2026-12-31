@@ -178,7 +178,7 @@ public sealed partial class SeaSnap { public float[] Mine = []; partial void Tak
 
 ### 事件表
 
-`EvT` 从 `Broadside` 到 `SeaEnd`。没填的编号一律 −1；`Fac` 没填是 255；`P` 是世界坐标，**只有 `ShipHole`、`HullHit` 的 `P V` 是船坐标**（船开走了、换了画质，洞还在船上；画面用 `S.Where(e)` 换）；`Time` 由收拢时填，要在一步里分先后就自己填。`SeaEnd` 只是末尾的记号，不发。事件只给画面、声音、战报用，规则不许靠它传话。
+`EvT` 从 `Broadside` 到 `SeaEnd`。没填的编号一律 −1；`Fac` 没填是 255；`P` 是世界坐标，**`ShipHole`、`HullHit`、`Planks`、`DeckHit` 的 `P V` 是船坐标**（船开走了、换了画质，洞还在船上；画面用 `S.Where(e)` 换）；`Time` 由收拢时填，要在一步里分先后就自己填。`SeaEnd` 只是末尾的记号，不发。事件只给画面、声音、战报用，规则不许靠它传话。
 
 **“放出去了”的事件要真编号**：东西放进 `o` 的时候还没有编号，紧接着写 `o.Go(EvT.TorpGo, PoolK.Torp, …)`，收拢的人把 `B` 填成池子里的真编号。`TorpGo MslGo ChargeGo MineLay CatShot ManOver` 都这样发，不自己填 `B`。
 
@@ -200,6 +200,7 @@ public sealed partial class SeaSnap { public float[] Mine = []; partial void Tak
 | `Volley` `Arrow` 火枪、弓弩齐放 | 5 | 船 | ±1 舷 | 弹种 | 几支 | | V 方向 |
 | `Ciws` 近防、小高炮一阵 | 7 | 船 | 第几座 | 弹种 | 几发 | 目标多远 | V 方向；一阵一条，不是一发一条 |
 | `ShipHole` 打穿 / `HullHit` 没穿 | 3 | 挨打的船 | 舱 | 弹种 | 口径毫米 | 炸了几千克 TNT | **P V 船坐标**，V 弹来的方向；Fac 谁打的。船壳上每开一个洞都要发，撞角、鱼雷、水雷、触礁开的也要（弹种 −1，口径写洞的直径毫米），不然画面没有洞 |
+| `DeckHit` 甲板冲击与补板 | 3 | 挨打的船 | 下方舱或 −1 | 破口编号或 −1 | 破口半径（米） | 熏黑半径（米），补板时取负 | P 是船坐标。同船同编号的活动破口只留最新形状。半径为零时仅有冲击痕。0–31 属于飞行甲板，32–55 属于普通钢甲板。 |
 | `Splash` 落水 | 3、7 | 打的船 | 瞄的船 | 弹种 | 弹重千克 | | |
 | `Boom` `Airburst` 水面、空中炸开 | 3、7 | 弹种 | | | 千克 TNT | | 和陆战同一个含义 |
 | `ShipHurt` 上层零件坏了 | 3 | 船 | `H.Parts` 第几个 | 1 坏 2 塌掉 | 剩几成 | | |

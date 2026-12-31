@@ -10,7 +10,8 @@ public sealed class Timber
 {
     public const int Rows = 8;                                                                   // 每舷从龙骨到舷缘分八条
     public readonly int N; public readonly float Dz, T, Sf, Wf, Rec, Rho, Sever; readonly HullDef _h; // 分几站、一站多长；板厚；肋骨隔多远、多宽（0 没有肋骨）；断了的板隔多远才重新吃上力；木头密度；拦腰切断要多少焦
-    public readonly float[] W, Y, M0, Safe; readonly float[] _top; readonly float _keel, _deck;     // 每站每条板多宽、中间离水多高；完好时的抗弯（相对）；完好时能扛几倍设计浪
+    public readonly float[] W, X, Y, M0, Safe; readonly float[] _top; readonly float _keel, _deck;     // 每站每条板多宽、中心坐标；完好时的抗弯（相对）；完好时能扛几倍设计浪
+    public readonly float SpanM, BendKpa;
     static readonly ConditionalWeakTable<HullDef, Timber> _all = []; public static Timber Of(HullDef h) => _all.GetValue(h, q => new Timber(q));
 
     // 造法。肋骨间距、宽（米），接缝的恢复长度，接头效率，密度（千克每立方米），湿木头的抗弯（兆帕，约是干木头的六成五）
@@ -29,11 +30,22 @@ public sealed class Timber
     Timber(HullDef h)
     {
         _h = h; var t = h.T; N = Math.Clamp((int)(h.L / .9f), 12, 40); Dz = h.L / N; T = Math.Clamp(h.Skin, .02f, .9f); (Sf, Wf, Rec, float e, Rho, float mor) = Built(t, T); W = new float[N]; Y = new float[N * Rows]; M0 = new float[N]; Safe = new float[N]; _top = new float[N];
-        _keel = Wf <= 0 ? 0 : 2 * T * MathF.Max(.12f, T); _deck = t.Fb < 2.4f ? 0 : .8f * h.B * MathF.Min(.1f, .4f * T + .02f); float girth = 0; Span<float> gy = stackalloc float[25], gs = stackalloc float[25];
+        // 板跨肋骨，没肋骨的靠相邻接缝传力。简支板在均布压力下最大弯应力 3 p l² / (4 t²)，接头沿用船体效率。
+        SpanM = MathF.Min(Rec, Sf);
+        BendKpa = 4000f / 3 * mor * e * (T / SpanM) * (T / SpanM);
+        X = new float[Y.Length];
+        _keel = Wf <= 0 ? 0 : 2 * T * MathF.Max(.12f, T); _deck = t.Fb < 2.4f ? 0 : .8f * h.B * MathF.Min(.1f, .4f * T + .02f); float girth = 0; Span<float> gx = stackalloc float[25], gy = stackalloc float[25], gs = stackalloc float[25];
         for (int i = 0; i < N; i++)
         {
-            float z = Z(i), top = MathF.Max(.2f, h.DeckY(z)), x0 = 0, s = 0; _top[i] = top; for (int k = 0; k <= 24; k++) { float y = -h.Dr + (top + h.Dr) * k / 24, x = h.HalfAt(z, y); s += k == 0 ? x : MathF.Sqrt((x - x0) * (x - x0) + (top + h.Dr) * (top + h.Dr) / 576); x0 = x; gy[k] = y; gs[k] = s; }
-            W[i] = MathF.Max(.05f, s / Rows); girth = MathF.Max(girth, 2 * s); for (int j = 0; j < Rows; j++) { float want = (j + .5f) * s / Rows; int k = 0; while (k < 23 && gs[k + 1] < want) k++; Y[i * Rows + j] = want <= gs[0] ? gy[0] : M0Mix(gy[k], gy[k + 1], (want - gs[k]) / MathF.Max(1e-4f, gs[k + 1] - gs[k])); }
+            float z = Z(i), top = MathF.Max(.2f, h.DeckY(z)), x0 = 0, s = 0; _top[i] = top; for (int k = 0; k <= 24; k++) { float y = -h.Dr + (top + h.Dr) * k / 24, x = h.HalfAt(z, y); s += k == 0 ? x : MathF.Sqrt((x - x0) * (x - x0) + (top + h.Dr) * (top + h.Dr) / 576); x0 = gx[k] = x; gy[k] = y; gs[k] = s; }
+            W[i] = MathF.Max(.05f, s / Rows); girth = MathF.Max(girth, 2 * s);
+            for (int j = 0; j < Rows; j++)
+            {
+                float want = (j + .5f) * s / Rows; int k = 0; while (k < 23 && gs[k + 1] < want) k++;
+                float f = (want - gs[k]) / MathF.Max(1e-4f, gs[k + 1] - gs[k]);
+                X[i * Rows + j] = want <= gs[0] ? want : M0Mix(gx[k], gx[k + 1], f);
+                Y[i * Rows + j] = M0Mix(gy[k], gy[k + 1], f);
+            }
         }
         float load = t.Fixed ? 1 : h.Mass * 9810 * h.L / 35; for (int i = 0; i < N; i++) { M0[i] = Bend(i, null, out float c); float u = 2 * Z(i) / h.L; Safe[i] = Math.Clamp(M0[i] * mor * 1e6f * e / MathF.Max(1, load * MathF.Max(.15f, 1 - u * u)), 1.6f, 12); }   // 设计浪：船长二十分之一高的浪托着中间，弯矩约是排水量乘船长除以三十五（造船手册的老算法）；开得出海的船至少留六成余地
         Seats(); Sever = 1.5f * .5f * girth * 5e6f * T;                                                      // 沿船身一圈撕开半米宽的一条缝，龙骨、肋骨再添一半；每立方米木头撕碎要五百万焦，和 Keel.Tough 同一个数
@@ -53,7 +65,9 @@ public sealed class Timber
     // 第 i 站还剩多大的抗弯（截面模数，立方米）。一条板断了，前后 Rec 以内都使不上全劲；肋骨断了板子会鼓，再打折
     public float Bend(int i, Planking s, out float c)
     {
-        float a = _keel, q = -_keel * _h.Dr, ii = _keel * _h.Dr * _h.Dr, one = W[i] * T, top = _top[i]; if (_deck > 0) { a += _deck; q += _deck * top; ii += _deck * top * top; }
+        // 两侧接头都被扯开后，脱开的龙骨和甲板不能再与船舷合成一根梁。
+        float tied = s == null ? 1 : 1 - MathF.Min(s.Joint[2 * i], s.Joint[2 * i + 1]);
+        float a = _keel * tied, q = -a * _h.Dr, ii = a * _h.Dr * _h.Dr, one = W[i] * T, top = _top[i]; if (_deck > 0) { float deck = _deck * tied; a += deck; q += deck * top; ii += deck * top * top; }
         for (int side = 0; side < 2; side++) for (int j = 0; j < Rows; j++) { float left = s == null ? 1 : s.Left(i, side, j), y = Y[i * Rows + j], m = one * left; a += m; q += m * y; ii += m * y * y; }
         if (a < 1e-6f) { c = 1; return 0; } float na = q / a; c = MathF.Max(top - na, na + _h.Dr); return MathF.Max(0, ii - a * na * na) / MathF.Max(.1f, c);
     }
@@ -63,11 +77,35 @@ public sealed class Timber
 public sealed class Planking(Timber t)
 {
     public readonly Timber K = t; public readonly float[] Cut = new float[t.N * Timber.Rows * 2], Rib = new float[t.N * 2]; public bool Any, Dirty; public int Breaks; public float Worst = 1; public readonly float[] At = [9, 9, 9]; // 每站每条板断了几成；每站左右肋骨断了几成；断了几处、断在哪（船长几成）；最弱的一站还剩几成
+    public readonly float[] Joint = new float[t.N * 2]; // 横向冲击扯开的接头，左右舷分开记
     public static int Of(int i, int side, int j) => (i * 2 + side) * Timber.Rows + j;
     public float Left(int i, int side, int j)
     {
-        int n = Math.Max(0, (int)(K.Rec / K.Dz)); float cut = 0, rib = 0; for (int k = Math.Max(0, i - n); k <= Math.Min(K.N - 1, i + n); k++) { float f = 1 - MathF.Abs(k - i) * K.Dz / (K.Rec + K.Dz); cut = MathF.Max(cut, Cut[Of(k, side, j)] * f); rib = MathF.Max(rib, Rib[k * 2 + side] * f); }
-        return MathF.Max(0, 1 - cut) * (1 - .4f * rib);
+        // 相邻站的边缘就在本站旁边，恢复长度不足一整站时仍有一部分接头在分担拉力。
+        int n = (int)MathF.Ceiling(K.Rec / K.Dz);
+        float cut = 0, rib = 0, joint = 0;
+        for (int k = Math.Max(0, i - n); k <= Math.Min(K.N - 1, i + n); k++)
+        {
+            float f = 1 - MathF.Abs(k - i) * K.Dz / (K.Rec + K.Dz);
+            cut = MathF.Max(cut, Cut[Of(k, side, j)] * f);
+            rib = MathF.Max(rib, Rib[k * 2 + side] * f);
+            joint = MathF.Max(joint, Joint[k * 2 + side] * f);
+        }
+        return MathF.Max(0, 1 - cut) * (1 - .4f * rib) * (1 - joint);
+    }
+    // 撞碎一跨船板后，过载会沿着肋骨拉开纵向接头。只用这一舷实际留下的动量和能量，
+    // 不把穿出去的弹丸还带着的动能算进来。这里的质量是局部受冲击板和相交肋骨的估计。
+    public void Impact(int i, int side, float push, float energy, float wide, float ribs)
+    {
+        float mass = K.Rho * wide * (K.T * K.SpanM + ribs * K.Wf * K.Wf);
+        float work = MathF.Min(energy, push * push / (2 * mass));
+        // 沿用裂板的单位弯曲储能。先花一份功把周围接头拉到极限，余量决定实际脱开比例（估）。
+        float limit = 11e3f * K.W[i] * Timber.Rows * K.T * K.Rec;
+        float f = Math.Clamp(work / limit - 1, 0, 1);
+        if (f <= 0) return;
+        ref float joint = ref Joint[2 * i + side];
+        joint += (1 - joint) * f;
+        Any = Dirty = true;
     }
     // 从 (z, y) 这一点起，前后各 hz 米、上下各 hy 米的板子断了 f 成
     public void Tear(float z, float y, int side, float hz, float hy, float f = 1)
@@ -96,10 +134,82 @@ public sealed partial class SeaDamage
         var w = s.Dmg.Shell; if (w == null || h.D <= .02f || h.B <= 0 || h.A > .3f) return h.A; var k = w.K; bool exit = (h.Flag & HarmF.Exit) != 0; float D = h.D, n = MathF.Max(1, MathF.Round(h.A / (.5f * Pi4s * D * D))), thin = 1 - Terminal.Ramp(k.T / D, .5f, 2), tall = D + (exit ? 1.6f : .3f) * k.T * thin; int side = h.P.X >= 0 ? 0 : 1, i = k.At(h.P.Z);
         // 弹丢掉的动量给了船板：板子被带着往外甩，劈开、弯断要吃掉这些动能。每平方米新裂口 300 焦（木材顺纹断裂能），弯断前每立方米存 1.1 万焦
         float push = h.B / MathF.Max(20, h.C), wide = MathF.Max(MathF.Min(.25f, k.W[i]), D + 2 * k.T), len = MathF.Min(6, push / MathF.Sqrt(2 * k.Rho * wide * k.T * (4 * k.T * 300 + 11e3f * wide * k.T))); len = MathF.Max(len, D);
-        w.Tear(h.P.Z, h.P.Y, side, .01f, tall * .5f); float ribs = w.Ribs(h.P.Z, side, D * .5f), area = M0.Mix(h.A, n * Pi4s * tall * (tall + .5f * MathF.Max(0, len - D)), thin); bool cave = Cave(s, w, i, side, h.P, o, h.Fac, out float more, out float cl, out float ch); if (cave) { len = MathF.Max(len, cl); tall = MathF.Max(tall, ch); }
+        float remaining = 1 - w.Cut[Planking.Of(i, side, k.Row(i, h.P.Y))];
+        w.Tear(h.P.Z, h.P.Y, side, D * .5f, tall * .5f);
+        // 裂口沿木纹往两头收窄。原来只在弹心前后各一厘米记损伤，画面上的长裂口在模拟里并不存在。
+        if (thin > 0 && len > D)
+        {
+            for (int q = k.At(h.P.Z - len * .5f); q <= k.At(h.P.Z + len * .5f); q++)
+            {
+                float gap = MathF.Abs(k.Z(q) - h.P.Z) - k.Dz * .5f;
+                if (gap <= D * .5f || gap >= len * .5f) continue;
+                w.Tear(k.Z(q), h.P.Y, side, 0, tall * .5f, thin * .5f * (len - 2 * gap) / (len - D));
+            }
+        }
+        float ribs = w.Ribs(h.P.Z, side, D * .5f);
+        float transverse = MathF.Abs(h.V.X);
+        float split = len * (4 * k.T * 300 + 11e3f * wide * k.T);
+        w.Impact(i, side, push * transverse * remaining * thin, MathF.Max(0, h.B - split), wide, ribs);
+        float area = M0.Mix(h.A, n * Pi4s * tall * (tall + .5f * MathF.Max(0, len - D)), thin); bool cave = Cave(s, w, i, side, h.P, o, h.Fac, out float more, out float cl, out float ch); if (cave) { len = MathF.Max(len, cl); tall = MathF.Max(tall, ch); }
         if (thin > .05f) { ref var e = ref o.Say(EvT.Planks, h.P, s.Id, c, (int)ribs, len, tall); e.V = h.V; e.Fac = h.Fac; } return area + more;
     }
     const float Pi4s = MathF.PI * .25f;
+    // 爆心在船内时两舷分别承压，在船外时对舷有遮挡。以各块板的实际位置取压，
+    // 由失去承载的板估算漏口。每舷只报一个破口，避免再叠加原来的等效圆洞。
+    bool BlastBoards(SeaShip s, in Harm h, SeaOut o, float cb, bool outside, bool deck)
+    {
+        var w = s.Dmg.Shell;
+        if (w == null || !(cb > 0)) return false;
+        var k = w.K;
+        float reach = 3 * cb, gap = outside ? MathF.Max(0, h.C) : 0;
+        bool any = false;
+        for (int side = 0; side < 2; side++)
+        {
+            int sign = side == 0 ? 1 : -1;
+            if (outside && !deck && h.P.X * sign < 0) continue;
+            float area = 0, y0 = 1e6f, y1 = -1e6f, z0 = 1e6f, z1 = -1e6f, count = 0;
+            Vector3 center = default;
+            for (int i = k.At(h.P.Z - reach); i <= k.At(h.P.Z + reach); i++)
+            {
+                float z = k.Z(i), worst = 0;
+                for (int j = 0; j < Timber.Rows; j++)
+                {
+                    int b = i * Timber.Rows + j;
+                    var p = new Vector3(sign * k.X[b], k.Y[b], z);
+                    float distance = Vector3.Distance(p, h.P) + gap;
+                    if (distance >= reach) continue;
+                    // 脉冲很短，超压越过静载极限才开始劈开，升到两倍时整条板都不再传力（估）。
+                    float load = Terminal.Kpa(h.A, distance) * (outside ? .5f : 1);
+                    float f = Math.Clamp(load / k.BendKpa - 1, 0, 1);
+                    if (f <= 0) continue;
+                    any = true; // 已经炸空的地方也不能退回等效圆洞再漏一次
+                    ref float cut = ref w.Cut[Planking.Of(i, side, j)];
+                    float loss = f * (1 - cut);
+                    if (loss <= 0) continue;
+                    cut += loss;
+                    float hole = loss * k.Dz * k.W[i] * .6f; // 同等效圆洞，碎木还挂住约四成
+                    center += p * hole; area += hole;
+                    y0 = MathF.Min(y0, p.Y - k.W[i] * .5f); y1 = MathF.Max(y1, p.Y + k.W[i] * .5f);
+                    z0 = MathF.Min(z0, z - k.Dz * .5f); z1 = MathF.Max(z1, z + k.Dz * .5f);
+                    worst = MathF.Max(worst, f);
+                }
+                if (worst < .5f) continue;
+                count += w.Ribs(z, side, k.Dz * .5f * worst);
+                float clear = 1;
+                for (int j = 0; j < Timber.Rows; j++) clear = MathF.Min(clear, w.Cut[Planking.Of(i, side, j)]);
+                w.Joint[i * 2 + side] = MathF.Max(w.Joint[i * 2 + side], clear);
+            }
+            if (area < 1e-5f) continue;
+            w.Any = w.Dirty = true;
+            center /= area;
+            int c = Near(s.H, center);
+            Leak(s, c, center, area, 1, area > .3f);
+            s.Tally.Holes += area;
+            ref var ev = ref o.Say(EvT.Planks, center, s.Id, c, (int)count, z1 - z0, y1 - y0);
+            ev.V = new Vector3(outside ? -sign : sign, 0, 0); ev.Fac = h.Fac;
+        }
+        return any;
+    }
     // 挨在一起的几条板都断了，肋骨也没了，中间那一片就整块掉下来
     bool Cave(SeaShip s, Planking w, int i, int side, Vector3 p, SeaOut o, byte fac, out float area, out float len, out float tall)
     {

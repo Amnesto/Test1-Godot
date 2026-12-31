@@ -51,7 +51,7 @@ public static class SeaTxt
         if (a.S is SState.Sunk or SState.Sinking && a.Why == Fate.Magazine) return ("炸沉", Tone.Out); if (a.S == SState.Sunk) return (a.Why switch { Fate.Capsize => "翻沉", Fate.Break => "断成两截", Fate.Fire => "烧毁", _ => "沉没" }, Tone.Out); if (a.S == SState.Scuttled) return ("自沉", Tone.Out); if (a.S == SState.Sinking) return ("正在沉", Tone.Out);
         if (a.S == SState.Fled) return ("已脱离", Tone.Out); if (a.S == SState.Struck) return (old ? "投降" : "降旗", Tone.Out); if (a.Own != fac) return ("被夺", Tone.Out);
         if (T.FireShip && a.Fire > .3f) return ("点着了", Tone.Warn); if (a.Sink > .55f || a.Flood > .45f) return ("在下沉", Tone.Bad); if (a.Fire > .15f) return ("着火", Tone.Warn);
-        if (T.Air.Length > 0) { if (a.DeckHurt > .95f) return ("甲板毁了", Tone.Bad); if (a.DeckHurt > .35f) return ("抢修甲板", Tone.Warn); if (a.Act != Act.Dodge) { if (a.DeckMode == 1) return ("放飞", Tone.Plain); if (a.DeckMode == 2) return ("收飞机", Tone.Plain); } }
+        if (T.Air.Length > 0) { if (a.DeckHurt > .95f) return ("甲板毁了", Tone.Bad); if (a.DeckClosed || a.DeckHurt >= .55f) return ("甲板停飞", Tone.Bad); if (a.DeckHurt > .35f) return ("抢修甲板", Tone.Warn); if (a.Act != Act.Dodge) { if (a.DeckMode == 1) return ("放飞", Tone.Plain); if (a.DeckMode == 2) return ("收飞机", Tone.Plain); } }
         if (a.Act == Act.Dodge) return ("躲避", Tone.Warn); if (a.FoeDeck > 0) return ("白刃战", Tone.Warn); if (a.Smoking) return ("放烟幕", Tone.Plain); if (a.Heart < .22f) return ("快撑不住", Tone.Bad);
         if (T.Prop >= Prop.Steam && a.Engine < .08f) return ("开不动了", Tone.Bad); if (MathF.Abs(a.List) > .13f) return ("倾斜", Tone.Warn); if (a.Flood > .12f) return ("进水", Tone.Warn); if (a.Aground) return ("搁浅", Tone.Warn);
         if (a.Depth > 2) return (T.Deep > 0 && a.Depth > T.Deep * .6f ? "深潜" : "潜航", Tone.Plain); if (tick - a.FiredAt < 300 * SeaC.HZ) return ("交战", Tone.Plain);
@@ -76,7 +76,13 @@ public static class SeaTxt
         if (a.Fire > .03f) L.Add((a.Fire > .5f ? "着火，控制不住了" : a.Fire > .15f ? "着火" : "小火，正在扑", a.Fire > .15f ? Tone.Bad : Tone.Warn)); if (a.Hot > .4f) L.Add(("火快烧到弹药库", Tone.Bad));
         if (a.Flood > .02f) L.Add(($"进水 {Pct(a.Flood)}", a.Flood > .12f ? Tone.Bad : Tone.Warn)); if (MathF.Abs(a.List) > .035f) L.Add(($"{(a.List > 0 ? "右" : "左")}倾 {MathF.Abs(a.List) * 180 / MathF.PI:0} 度", MathF.Abs(a.List) > .13f ? Tone.Bad : Tone.Warn)); if (a.Broken) L.Add(("龙骨断了", Tone.Bad));
         if (a.Aground) L.Add(("搁浅，正在退出来", Tone.Bad)); if (a.Jam) L.Add(("舵卡住了", Tone.Bad)); else if (a.RudderK < .5f) L.Add((a.RudderK < .05f ? "舵没了" : "舵打坏了", Tone.Bad));
-        if (T.Prop >= Prop.Steam && a.Engine < .85f) L.Add((a.Engine < .08f ? "主机停了" : $"主机剩 {Pct(a.Engine)}", a.Engine < .5f ? Tone.Bad : Tone.Warn)); if (T.Air.Length > 0 && a.DeckHurt > .1f) L.Add((a.DeckHurt > .95f ? "飞行甲板毁了" : "飞行甲板有洞，在抢修", Tone.Bad)); if (down > 0) L.Add(($"断桅 {down} 根", Tone.Warn)); if (a.SailK < .6f && T.Prop is Prop.Sail or Prop.OarSail && masts.Length > 0) L.Add(($"帆剩 {Pct(a.SailK)}", Tone.Warn));
+        if (T.Prop >= Prop.Steam && a.Engine < .85f) L.Add((a.Engine < .08f ? "主机停了" : $"主机剩 {Pct(a.Engine)}", a.Engine < .5f ? Tone.Bad : Tone.Warn)); if (T.Air.Length > 0 && (a.DeckHurt > .01f || a.DeckGap > .1f))
+        {
+            string damage = a.DeckGap > .05f ? $"飞行甲板最大破口约 {a.DeckGap * 2:F1} 米" : "飞行甲板受冲击";
+            bool stop = a.DeckClosed || a.DeckHurt >= .55f;
+            L.Add((a.DeckHurt > .95f ? "飞行甲板毁了" : damage + (stop ? "，暂停起降，正在抢修" : "，正在清理抢修"), stop ? Tone.Bad : Tone.Warn));
+        }
+        if (down > 0) L.Add(($"断桅 {down} 根", Tone.Warn)); if (a.SailK < .6f && T.Prop is Prop.Sail or Prop.OarSail && masts.Length > 0) L.Add(($"帆剩 {Pct(a.SailK)}", Tone.Warn));
         if (T.Sub && a.Depth > 2) L.Add(($"水下 {a.Depth:0} 米{(T.Nuke ? "" : $"，电池 {Pct(a.Battery)}")}", !T.Nuke && a.Battery < .2f ? Tone.Bad : Tone.Plain)); return L;
     }
     // 从船上看，一样东西从哪边来：rel 是相对船头的角，右边为正

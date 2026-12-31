@@ -81,7 +81,18 @@ public static class CrewPlan
     {
         var at = new List<(Vector3 p, int who, Job k)>(); Span<Vector3> o = stackalloc Vector3[9]; Map map = null; HashSet<(int, int)> box = null;
         for (int i = 0; i < L.Count; i++) if (!Moves(L[i].K)) { int n = Spots(h, L[i], old, o); for (int k = 0; k < n; k++) at.Add((o[k], i, L[i].K)); }
-        bool Free(in Post p, Span<Vector3> o) { int n = Spots(h, p, old, o); for (int k = 0; k < n; k++) foreach (var (q, _, j) in at) { float g = Apart(p.K, j); if (MathF.Abs(q.Y - o[k].Y) < 1.5f && (q.X - o[k].X) * (q.X - o[k].X) + (q.Z - o[k].Z) * (q.Z - o[k].Z) < g * g) return false; } return true; }
+        bool Free(in Post p, Span<Vector3> o)
+        {
+            int n = Spots(h, p, old, o);
+            for (int k = 0; k < n; k++)
+            {
+                // 飞行甲板的静态站位也要让开会降下去的台面。
+                if (h.Fly is { } d && MathF.Abs(o[k].Y - d.Y) < 1.5f)
+                    foreach (var l in d.Lifts) if (MathF.Abs(o[k].X - l.X) < l.HalfX + .65f && MathF.Abs(o[k].Z - l.Z) < l.HalfZ + .65f) return false;
+                foreach (var (q, _, j) in at) { float g = Apart(p.K, j); if (MathF.Abs(q.Y - o[k].Y) < 1.5f && (q.X - o[k].X) * (q.X - o[k].X) + (q.Z - o[k].Z) * (q.Z - o[k].Z) < g * g) return false; }
+            }
+            return true;
+        }
         // 挪过去的地方：同一层甲板，走的那条路上没有舱口、天窗、绞盘、桅
         bool Clear(in Post p, Span<Vector3> o) { int n = Spots(h, p, old, o); for (int k = 0; k < n; k++) for (int e = 0; e < 5; e++) { float x = o[k].X + (e == 1 ? .3f : e == 2 ? -.3f : 0), z = o[k].Z + (e == 3 ? .3f : e == 4 ? -.3f : 0); if (MathF.Abs(map.Raw(x, z) - p.P.Y) > .35f || box.Contains(((int)MathF.Floor(x * 2), (int)MathF.Floor(z * 2)))) return false; } return true; }
         void Look() { if (map != null) return; map = new Map(h, m, !old); box = Boxes(m, map); }

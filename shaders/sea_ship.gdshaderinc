@@ -28,6 +28,7 @@ void vertex() {
 	} else if (k == 3) { vec4 a = pl(int(h1.x) + w); az = a.z; vec2 r = p.xy - a.xy; float c = cos(a.w), s = sin(a.w); p.xy = a.xy + vec2(c * r.x - s * r.y, s * r.x + c * r.y); n.xy = vec2(c * n.x - s * n.y, s * n.x + c * n.y); vS = vec2(0.); }
 	else if (k == 7) { vec4 a = pl(int(h1.y) + w); az = a.z; vec2 r = p.xz - a.xz; turn2(r, a.w); p.xz = a.xz + r; turn2(n.xz, a.w); }
 	else if (k == 5) { vec4 a = pl(int(h1.z) + w * 2), b = pl(int(h1.z) + w * 2 + 1); az = a.z; vec2 r = p.xz - a.xz; turn2(r, a.w); p.xz = a.xz + r; turn2(n.xz, a.w); off = off || b.y > 1.5; burn = max(burn, b.y); if (b.x >= 0.) off = !mast(int(h0.y), int(b.x), false, true, p, n) || off; }
+	else if (k == 8) { p.y -= pl(int(h1.w) - 1 - w).x; k = 0; } // 升降机随船身一起断，弹孔跟着台面
 #if defined(HURT) || defined(SHADOW)
 	if (INSTANCE_CUSTOM.y != INSTANCE_CUSTOM.z && az < 1e5 && (az < INSTANCE_CUSTOM.y || az > INSTANCE_CUSTOM.z)) off = true; // 断开以后，炮、桨、桅各跟各的那一截
 #endif
@@ -67,7 +68,41 @@ vec4 holes(vec3 p, vec3 fn, float jr, out float raw) { // fn 这块板朝哪边�
 	raw = 0.; vec3 gt = fn.x * fn.x + fn.z * fn.z > .06 ? normalize(vec3(fn.z, 0., -fn.x)) : vec3(0., 0., 1.); if (gt.z < 0.) gt = -gt; vec3 gb = cross(fn, gt); if (gb.y + gb.x * sign(p.x) < 0.) gb = -gb; // 沿着板子的方向、横着板子的方向
 	vec4 r = vec4(0., 0., 0., 9.); int o = int(vH.x + .5); vec4 h = pl(o); if (h.x < .5) return r; int b = clamp(int((p.z / h.y * .5 + .5) * 32.), 0, 31), n = int(pl(o + 1 + b * 17).x + .5);
 	for (int i = 0; i < n; i++) {
-		vec4 c = pl(o + 2 + b * 17 + i * 2), e = pl(o + 3 + b * 17 + i * 2); vec3 d = p - c.xyz; float R = c.w, as = floor(e.w * .5) * .25, so = mod(e.w, 2.), far = R * max(as, 1.) * 3.2 + .3; if (dot(d, d) > far * far) continue;
+		vec4 c = pl(o + 2 + b * 17 + i * 2), e = pl(o + 3 + b * 17 + i * 2); vec3 d = p - c.xyz;
+		// 飞行甲板：只裁这一层，保留下面的机库和舱壁。e.w 的绝对值是熏黑半径，e.y 表示已修补。
+		if (e.w < 0.) {
+			float burn = -e.w;
+			if (abs(d.y) > .82 || dot(d.xz, d.xz) > burn * burn * 1.44) continue;
+			vec2 u = d.xz / max(.25, c.w);
+			float grain = nz(p.xz * .39).r - .5;
+			float rag = (nz(u * .54 + c.xz).g - .5) * .37 + grain * .15 + (nz(p.xz * 1.75).r - .5) * .05;
+			float dist = length(d.xz);
+			float shade = 1. - smoothstep(burn * .35, burn, dist * (1. + rag));
+			if (shade > .0) raw = -1.;
+			if (e.y > .5) {
+				vec2 a = abs(d.xz);
+				float seam = max(a.x, a.y) - c.w * 1.12 - .14;
+				if (c.w > .12 && seam < 0.) {
+					float join = 1. - smoothstep(.01, .05, min(-seam, abs(fract(d.z / 1.8) - .5)));
+					r.z = max(r.z, .52 + .32 * join);
+					r.y = max(r.y, .22 + .35 * join);
+					r.w = min(r.w, -seam);
+				} else r.y = max(r.y, .42 * shade);
+			} else if (c.w > .0) {
+				float edge = dist - c.w * (1. + rag);
+				if (edge < 0.) r.x = 1.;
+				float lip = 1. - smoothstep(.0, .05 + min(c.w * .2, .68), edge);
+				r.w = min(r.w, edge);
+				r.z = max(r.z, lip);
+				r.y = max(r.y, clamp(shade * (1.12 + .32 * grain) * (1. - .60 * lip), 0., 1.));
+			} else {
+				r.y = max(r.y, shade * (.96 + .16 * grain));
+				r.z = max(r.z, .65 * (1. - smoothstep(0., burn * .37, dist)));
+				r.w = min(r.w, dist / burn);
+			}
+			continue;
+		}
+		float R = c.w, as = floor(e.w * .5) * .25, so = mod(e.w, 2.), far = R * max(as, 1.) * 3.2 + .3; if (dot(d, d) > far * far) continue;
 		float al = dot(d, e.xyz); if (abs(as > 0. ? dot(d, fn) : al) > max(R * 1.2, as > 0. ? .45 : .7)) continue; // 木板的口子按离板面多远算，斜着打进来的也不会被切出一道直边
 	 vec3 q = d - al * e.xyz; float l = length(q), s;
 		if (as > 0.) {
@@ -152,7 +187,10 @@ void fragment() {
 	bool snap = spl < 8. && (back || spl < .5); if (snap && back) { c = (m > 2.5 && m < 3.5 ? vec3(.42, .31, .18) : vec3(.05, .045, .04)) * (.6 + .7 * nz(vec2(vL.x * 3. + vL.z * 2., vL.y * .2)).r); ao = .5; ro = .95; me = 0.; em = 0.; }
 	else if (back) { float rb = smoothstep(.12, .16, abs(fract(vL.z / .85) - .5)); c = mix(vec3(.085, .06, .045), vec3(.10, .068, .04), wood ? 1. : 0.) * (.45 + .7 * nz(vL.zy * .21).r) * mix(1.4, .6, rb); ao = .28; ro = .92; me = 0.; em = 0.; }
 	if (!back && snap) c = mix((m > 2.5 && m < 3.5 ? vec3(.42, .31, .18) : vec3(.05, .045, .04)) * (.6 + .7 * nz(vec2(vL.x * 3. + vL.z * 2., vL.y * .2)).r), c, smoothstep(.05, .5, spl));
-	if (hl.z + hl.y > .001) { bool wd = wood || row.w < -.5; vec3 sp = wd ? mix(vec3(.24, .155, .08), vec3(.46, .34, .20), nz(vec2(vS.x * .4, jr * .31)).r) : mix(vec3(.05, .04, .035), vec3(.30, .27, .25), step(.62, nz(vL.zy * 2.3).r)); if (wd) sp = mix(sp, mix(vec3(.40, .29, .17), vec3(.66, .52, .34), nz(vec2(vL.z * .35, vL.y * 9. + vL.x * 5.)).r), raw); c = mix(c, sp, hl.z * .92); c = mix(c, vec3(.018, .015, .013), clamp(hl.y * .9, 0., .94)); ro = mix(ro, .95, max(hl.z, hl.y)); if (!wd) rl += .05 * smoothstep(.0, .25, hl.w) * hl.z; else ao = mix(ao, .8, raw * hl.z); em *= 1. - hl.y; }
+	if (hl.z + hl.y > .001) { bool wd = raw >= 0. && (wood || row.w < -.5); vec3 sp = wd ? mix(vec3(.24, .155, .08), vec3(.46, .34, .20), nz(vec2(vS.x * .4, jr * .31)).r) : mix(vec3(.05, .04, .035), vec3(.30, .27, .25), step(.62, nz(vL.zy * 2.3).r)); if (wd) sp = mix(sp, mix(vec3(.40, .29, .17), vec3(.66, .52, .34), nz(vec2(vL.z * .35, vL.y * 9. + vL.x * 5.)).r), raw); c = mix(c, sp, hl.z * .92); c = mix(c, vec3(.018, .015, .013), clamp(hl.y * .9, 0., .94)); ro = mix(ro, .95, max(hl.z, hl.y)); if (raw < 0.) {
+			float dent = 1. - smoothstep(.0, .26, hl.w);
+			rl += hl.z * (.095 * (1. - dent) - .16 * dent);
+		} else if (!wd) rl += .05 * smoothstep(.0, .25, hl.w) * hl.z; else ao = mix(ao, .8, raw * hl.z); em *= 1. - hl.y; }
 #endif
 	if (rl != 0. && D < 160.) N = normalize(mix(N, grain(N, VERTEX, rl), 1. - smoothstep(60., 160., D)));
 	float sn = g_snow * smoothstep(.55, .85, (INV_VIEW_MATRIX * vec4(N, 0.)).y) * step(1.2, w.y); c = mix(c, vec3(.75, .78, .82), sn * .8); ro = mix(ro, .85, sn);

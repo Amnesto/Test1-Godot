@@ -22,6 +22,24 @@ public sealed partial class SeaFleetView
     {
         if ((uint)e.A >= (uint)V.Length) return; var v = V[e.A]; if (v.K == null) return; var h = s.Ships[e.A].H; switch (e.T)
         {
+            case EvT.DeckHit:
+                {
+                    // 每个破口只有一个当前状态。入射弹孔随后可被爆炸扩大，也可被抢修队补上。
+                    int slot = e.C < 0 ? int.MaxValue : e.C + 1;
+                    var p = SeaStage.G(e.P);
+                    for (int j = v.Holes.Count - 1; j >= 0; j--)
+                    {
+                        var old = v.Holes[j];
+                        if (e.C >= 0 && old.Deck == slot && !old.Patch ||
+                            old.Deck == 0 && old.Asp == 0 && MathF.Abs(old.V.Y) > .1f && old.P.DistanceSquaredTo(p) < .09f)
+                            v.Holes.RemoveAt(j);
+                    }
+                    v.Holes.Add(new Hole { P = p, V = Vector3.Down, R = e.F, Burn = MathF.Abs(e.G), Deck = slot, Patch = e.G < 0 });
+                    if (e.G > 0 && e.F > .4f) Blow(v, h, p, e.F * 1.25f);
+                    if (v.Holes.Count > 420) Thin(v);
+                    v.Dirty = true;
+                    break;
+                }
             case EvT.ShipHole:
                 {
                     float cal = e.F * .001f, kg = MathF.Max(0, e.G), r = e.C < 0 ? cal * .5f : MathF.Max(.05f, cal * .62f); if (r < .03f) return; if (e.C < 0 && v.K.Wood && v.Holes.Count > 0 && v.Holes[^1].Asp > 0 && (v.Holes[^1].P - SeaStage.G(e.P)).LengthSquared() < .12f) break; var d = SeaStage.G(e.V); d = d.LengthSquared() > 1e-6f ? d.Normalized() : new Vector3(-MathF.Sign(e.P.X), 0, 0); v.Holes.Add(new Hole { P = SeaStage.G(e.P), V = d, R = MathF.Min(r, 9), Soot = kg > .3f ? .95f : v.K.Wood ? .12f : .3f }); if (v.Holes.Count > 420) Thin(v); v.Dirty = true;
@@ -38,8 +56,20 @@ public sealed partial class SeaFleetView
             case EvT.Sunk: v.SunkAt = e.Time; break; case EvT.Taken: v.Prize = SeaTex.Get?.Ensign(s.Setup.Fleets[Math.Clamp((int)e.Fac, 0, s.Setup.Fleets.Count - 1)].Nation); break;
         }
     }
-    // 太多了：小的弹孔隔一个丢一个，大的一个不丢
-    static void Thin(Vis v) { var c = new List<float>(); foreach (var q in v.Holes) c.Add(q.R); c.Sort(); float mid = c[c.Count / 2]; int n = 0; v.Holes.RemoveAll(q => q.R <= mid && (n++ & 1) == 1); }
+    // 每个船段能同时画八处破口。补片和空爆灼痕不能挤掉尚未修好的通道。
+    static float Extent(Hole q) => q.Deck > 0 ? q.Burn : q.R * MathF.Max(1, q.Asp);
+    static int CompareHoles(Hole a, Hole b)
+    {
+        static int Priority(Hole q) => q.Deck is > 0 and < int.MaxValue && !q.Patch ? (q.R > .15f ? 2 : 1)
+            : q.Deck == 0 && q.R > .15f ? 1 : 0;
+        int order = Priority(b).CompareTo(Priority(a));
+        return order != 0 ? order : Extent(b).CompareTo(Extent(a));
+    }
+    static void Thin(Vis v)
+    {
+        v.Holes.Sort(CompareHoles);
+        if (v.Holes.Count > 320) v.Holes.RemoveRange(320, v.Holes.Count - 320);
+    }
     // 没有归进上层建筑的小零件（小艇、通风筒、栏杆）离炸点近的直接炸没
     static void Blow(Vis v, HullDef h, Vector3 p, float r) { for (int k = 1; k < h.Pieces.Length; k++) { ref readonly var q = ref h.Pieces[k]; if (q.Def >= 0 || q.Mount >= 0 || q.Mast >= 0 || MathF.Max(q.Half.X, MathF.Max(q.Half.Y, q.Half.Z)) > r * 1.6f) continue; if ((SeaStage.G(q.C) - p).LengthSquared() < r * r) v.Lost.Add(k); } }
 
@@ -54,15 +84,23 @@ public sealed partial class SeaFleetView
         }
         if (v.Dirty)
         {
-            v.Dirty = false; var B = v.Bins ??= new Vector4[Bin]; Array.Clear(B); if (v.Holes.Count > 0) { B[0] = new(1, h.L * .55f, 0, 0); v.MaxR = 0; v.Holes.Sort((x, y) => (y.R * MathF.Max(1, y.Asp)).CompareTo(x.R * MathF.Max(1, x.Asp))); foreach (var q in v.Holes) { float ext = q.R * MathF.Max(1, q.Asp); v.MaxR = MathF.Max(v.MaxR, ext); float z = q.P.Z / B[0].Y * .5f + .5f, w = (ext * (q.Asp > 0 ? 2.4f : 3) + .3f) / B[0].Y * .5f; for (int b = Math.Clamp((int)((z - w) * Seg), 0, Seg - 1), e = Math.Clamp((int)((z + w) * Seg), 0, Seg - 1); b <= e; b++) { int o = 1 + b * (1 + Per * 2), n = (int)B[o].X; if (n >= Per) continue; B[o].X = n + 1; B[o + 1 + n * 2] = new(q.P.X, q.P.Y, q.P.Z, q.R); B[o + 2 + n * 2] = new(q.V.X, q.V.Y, q.V.Z, q.Soot + 2 * MathF.Round(q.Asp * 4)); } } }
+            v.Dirty = false; var B = v.Bins ??= new Vector4[Bin]; Array.Clear(B); if (v.Holes.Count > 0) { B[0] = new(1, h.L * .55f, 0, 0); v.MaxR = 0; v.Holes.Sort(CompareHoles); foreach (var q in v.Holes) { float ext = Extent(q); v.MaxR = MathF.Max(v.MaxR, ext); float z = q.P.Z / B[0].Y * .5f + .5f, w = (ext * (q.Deck > 0 ? 1.2f : q.Asp > 0 ? 2.4f : 3) + .3f) / B[0].Y * .5f; for (int b = Math.Clamp((int)((z - w) * Seg), 0, Seg - 1), e = Math.Clamp((int)((z + w) * Seg), 0, Seg - 1); b <= e; b++) { int o = 1 + b * (1 + Per * 2), n = (int)B[o].X; if (n >= Per) continue; B[o].X = n + 1; B[o + 1 + n * 2] = new(q.P.X, q.P.Y, q.P.Z, q.R); B[o + 2 + n * 2] = q.Deck > 0 ? new(0, q.Patch ? 1 : 0, 0, -q.Burn) : new(q.V.X, q.V.Y, q.V.Z, q.Soot + 2 * MathF.Round(q.Asp * 4)); } } }
         }
     }
     // 塌了几成、堆在多高的地方：底下那件也塌了就一路落到它的底下
     static float Heap(SeaStage s, Vis v, HullDef h, int a, int def, int at) { int d = def; for (int k = 0; k < 8 && h.Parts[d].On >= 0 && s.B.Parts[a + h.Parts[d].On].Down == 2; k++) d = h.Parts[d].On; float y = h.Parts[d].C.Y - h.Parts[d].Half.Y, t0 = at * SeaC.DT, t = Math.Clamp((s.T - t0) / 2.6f, 0, 1); if (t < 1) v.Fall = MathF.Max(v.Fall, t0 + 2.8f); return 1000 + MathF.Round((Math.Clamp(y, -40, 80) + 50) * 10) + t * .99f; }
     // 断成几截：每一截从船长哪里到哪里、现在在哪。一处一处按先后算，后断的接着前面的样子往下动，不会跳。
     // 钢船断口往下折，船头船尾各自翘起来；木头船的几截都浮着，慢慢漂开、歪向一边
-    struct Bit { public Transform3D T; public float Lo, Hi; }
-    int PiecesOf(SeaStage s, Vis v, int i, ref ShipSnap b, Span<Bit> P)
+    internal struct Bit { public Transform3D T; public float Lo, Hi; }
+    // 木质断面上的破洞同时限制落脚点和着火点。沿纹裂口用纵向半长。
+    internal static bool WoodAt(Vis v, float x, float y, float z, float margin)
+    {
+        foreach (var hole in v.Holes)
+            if (!hole.Patch && MathF.Abs(z - hole.P.Z) <= hole.R * MathF.Max(1, hole.Asp) + margin
+                && MathF.Abs(x - hole.P.X) <= hole.R + margin && MathF.Abs(y - hole.P.Y) <= hole.R + margin) return false;
+        return true;
+    }
+    internal int PiecesOf(SeaStage s, Vis v, int i, ref ShipSnap b, Span<Bit> P)
     {
         if (v.CutN == 0) return 0; var h = s.Ships[i].H; bool wood = v.K.Wood; float L = h.L; Span<float> z = stackalloc float[3]; for (int k = 0; k < v.CutN; k++) z[k] = v.Cuts[k]; z = z[..v.CutN]; z.Sort(); for (int n = 0; n <= v.CutN; n++)
         {

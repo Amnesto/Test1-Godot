@@ -28,6 +28,8 @@ public static partial class SeaHarmTest
     // ---- 木船结构：自动跑的一组 ----
     static void Woods()
     {
+        HeavyShot();
+        MixedTurret();
         // 74 炮舰的 24 磅弹打青铜、铁器时代的桨船：几发到十几发就完，不会挨了还完好
         foreach (var (k, m) in new[] { ("my_pen", 15), ("eg_big", 30), ("nv_big", 50) }) { var q = Batter(k, "sb24_ball", 60, 9, 15); Console.WriteLine($"    {SeaDb.Get.Ship[k].Name} 挨 24 磅弹：中位第 {q.hits} 发不行了，打倒 {q.men * 100:0}%，断开 {q.broke * 100:0}%"); Ok(q.hits >= 3 && q.hits <= m, $"{k} 第 {q.hits} 发才不行（要在 3 到 {m} 发之间）"); }
         { var t = new Tub("my_pen", .8f); t.Shoot(SeaDb.Get.AmmoBy["sb24_ball"], 150, new Vector3(0, .3f, 0)); t.Go(2); var L = t.Ev.Where(e => e.T == EvT.Planks).ToArray(); float cond = t.D.Condition(t.S).Hull; Ok(L.Length == 2, $"穿过去应当打裂两舷的板，报了 {L.Length} 处"); Ok(L.All(e => e.F is > .4f and < 3 && e.G is > .1f and < .6f), "裂口的长、高不对：" + string.Join(" ", L.Select(e => $"{e.F:0.00}×{e.G:0.00}"))); Ok(cond < .995f, $"挨了一发 24 磅弹，船壳还算完好 {cond:0.000}"); Ok(t.S.Tally.Holes > .06f, $"洞太小 {t.S.Tally.Holes:0.000}"); }
@@ -38,7 +40,84 @@ public static partial class SeaHarmTest
         // 撞
         { var a = Rammed("gk_tri", "gk_tri", 2); Ok(a.hole <= 0 && a.end == SState.Ok, "两节轻碰不该破"); a = Rammed("gk_tri", "gk_tri", 9); Ok(a.hole is > .4f and < 2.5f && a.ribs > 0 && a.end == SState.Sinking && a.sec < 300, $"九节撞进去：破口 {a.hole:0.00}，断肋骨 {a.ribs}，{a.end}"); Ok(!a.broke, "撞角只捅一个洞，不该把船切断"); a = Rammed("xd_z", "gk_tri", 30); Ok(a.broke, "三十节的驱逐舰应当把三列桨船拦腰切断"); a = Rammed("gk_tri", "b74", 9); Ok(!a.broke && a.end == SState.Ok, "三列桨船撞不垮战列舰"); }
         // 每型木船造好时都撑得住自己
-        foreach (var ty in SeaDb.Get.Ship.Values.Where(q => q.Hull is Hull0.Wood or Hull0.Reed && !q.Fixed)) { ShipType tt = ty; SeaDmg d; try { d = new Tub(ty.Key).S.Dmg; } catch (IndexOutOfRangeException) { continue; } var b = d.Shell?.K; Ok(b != null && b.Safe.All(q => q >= 1.6f && float.IsFinite(q)) && b.W.All(float.IsFinite) && b.Y.All(float.IsFinite), $"{tt.Key} 的船壳账不对"); }
+        foreach (var ty in SeaDb.Get.Ship.Values.Where(Wooden))
+        {
+            var b = new Tub(ty.Key).S.Dmg.Shell?.K;
+            Ok(b != null && b.Safe.All(q => q >= 1.6f && float.IsFinite(q)) && b.W.All(float.IsFinite)
+                && b.X.All(float.IsFinite) && b.Y.All(float.IsFinite) && float.IsFinite(b.BendKpa) && b.BendKpa > 0, $"{ty.Key} 的船壳账不对");
+        }
+    }
+    static bool Wooden(ShipType t) => t.Hull is Hull0.Wood or Hull0.Reed && !t.Fixed && t.Eras.Length > 0 && t.Nats.Length > 0;
+
+    // 同一座炮塔，两门口径不同的炮。用真实开火过程验证各自装填和弹药，不要求打中。
+    static void MixedTurret()
+    {
+        var b = new SeaBattle(SeaSkirmish.Build(SeaField.Opt("us:in=us_mon*1,my:bz=my_pen*1", null, 2, 120, 400)), true);
+        var ship = b.Ships[0];
+        var h = ship.H;
+        int i = Array.FindIndex(h.Mounts, m => m.Mate == 1);
+        Ok(i >= 0 && i + 1 < h.Mounts.Length, "同塔 11 寸炮没有装上");
+        if (i < 0 || i + 1 >= h.Mounts.Length) return;
+        var d = h.Mounts[i]; var other = h.Mounts[i + 1];
+        Ok(other.Mate == -1 && d.Group >= 0 && other.Group < 0 && d.P == other.P && d.Mag == other.Mag, "共塔应有一层碰撞和同一处供弹");
+        Ok(MathF.Abs(Vector3.Distance(h.Muzzle(i, 1, 0), h.Muzzle(i + 1, 1, 0)) - 1.90f) < .03f, "两管的开火位置应和模型炮口一致");
+        int rounds = ship.Mounts[i].Left, rounds2 = ship.Mounts[i + 1].Left;
+        bool shared = true, fired = false, fired2 = false;
+        for (int tick = 0; tick < 300 * SeaC.HZ && !b.Over; tick++)
+        {
+            b.Step();
+            if (ship.Mounts[i].Tgt >= 0 && ship.Mounts[i + 1].Tgt >= 0)
+                shared &= ship.Mounts[i].Yaw == ship.Mounts[i + 1].Yaw && ship.Mounts[i].Tgt == ship.Mounts[i + 1].Tgt;
+            foreach (var e in b.Events)
+            {
+                if (e.T != EvT.Gun || e.A != ship.Id) continue;
+                if (e.B == i) fired |= b.Db.Guns[d.Gun].Shells.Contains((short)e.C);
+                if (e.B == i + 1) fired2 |= b.Db.Guns[other.Gun].Shells.Contains((short)e.C);
+            }
+            b.Events.Clear();
+            if (fired && fired2) break;
+        }
+        Ok(shared && fired && fired2, "共塔两管应该一起转向，各按自己的口径开火");
+        Ok(ship.Mounts[i].Left == rounds - 1 && ship.Mounts[i + 1].Left == rounds2 - 1, "两管各耗一发弹药");
+        var t = new Tub("us_mon");
+        t.Hurt(HarmK.Mount, 0, 1, 0, Weap.Fire).Idx = (short)i;
+        t.Step();
+        Ok(t.S.Mounts[i].S == MState.Gone && t.S.Mounts[i + 1].S == MState.Gone && t.Count(EvT.MountOut) == 1, "同塔两管随炮塔一起炸飞，只报一次");
+    }
+    // 用弹道试验池排除瞄准误差，不能把炮弹飞走时还带着的动能记到船上。
+    static void HeavyShot()
+    {
+        var db = SeaDb.Get;
+        (Tub t, float left) Across(string ship, string ammo, float y, float z = 0)
+        {
+            var t = new Tub(ship, .8f);
+            t.Shoot(db.AmmoBy[ammo], 150, new Vector3(0, y, z));
+            t.Step();
+            if (ship == "my_pen" && ammo == "d15_ball" && y < 1)
+            {
+                Ok(t.B.Shots.N == 1 && t.B.Shots.A[0].V.Length() is > 300 and < 325, "重弹穿透两舷后应继续飞行并损失一部分能量");
+                Ok(t.Count(EvT.Planks) == 2, "横穿两舷应各有一个撕裂口");
+            }
+            t.Go(2);
+            return (t, t.S.Dmg.Shell.Worst);
+        }
+        var heavy = Across("my_pen", "d15_ball", .3f);
+        var mid = Across("my_pen", "d11_ball", .3f);
+        var light = Across("my_pen", "sb24_ball", .3f);
+        var oak = Across("b74", "d15_ball", 1);
+        var miss = Across("my_pen", "d15_ball", 5, 5);
+        Console.WriteLine($"    正横穿舷，五十桨船最弱截面剩 24 磅 {light.left:P1}、11 寸 {mid.left:P1}、15 寸 {heavy.left:P1}，三级舰挨 15 寸剩 {oak.left:P1}");
+        Ok(heavy.t.S.F.Broken && heavy.t.Count(EvT.Breakup) == 1 && MathF.Abs(heavy.t.S.F.Break) < .08f, "15 寸实心弹横穿五十桨船中部肋骨，断口应在命中段");
+        Ok(mid.left < light.left && !light.t.S.F.Broken, "较轻的实心弹不能都把船切断");
+        Ok(oak.left > .8f && !oak.t.S.F.Broken, "一发重弹不该切断厚板战列舰");
+        Ok(!miss.t.S.Dmg.Shell.Any, "飞过船舷上方的炮弹不应伤及船板");
+        var t = new Tub("my_pen", .8f);
+        var shell = db.AmmoBy["d15_hol"];
+        ref var blast = ref t.Hurt(HarmK.Blast, db.BurstOf(shell.Burst).W);
+        blast.Comp = (short)t.At(0); blast.P = new Vector3(0, .25f, 0); blast.Ammo = (short)shell.Id;
+        t.Go(2);
+        Ok(t.Count(EvT.Planks) >= 2 && t.S.Dmg.Shell.Rib.Sum() > 0, "在小船正中爆炸要掀开两舷的船板并损伤肋骨");
+        Ok(t.S.Dmg.Shell.Cut[Planking.Of(0, 0, 0)] == 0, "船中爆炸不该震碎整条船");
     }
     // 甲以 kt 节撞乙，乙后来怎么样：seaharmtest ram pair=gk_tri/gk_tri,xd_z/gk_tri kt=8 at=0 ang=90
     static (float hole, float left, bool broke, float sec, SState end, int ribs) Rammed(string a, string b, float kt, float at = 0, float ang = 90, bool say = true)
@@ -60,6 +139,6 @@ public static partial class SeaHarmTest
     // seaharmtest timber ship=my_pen：板厚、肋骨、能扛几倍设计浪、切断要多少能量
     static void Timbers(string[] a)
     {
-        var keys = SeaField.Arg(a, "ship", "") is { Length: > 0 } one ? one.Split(',') : SeaDb.Get.Ship.Values.Where(t => t.Hull is Hull0.Wood or Hull0.Reed && !t.Fixed).Select(t => t.Key).ToArray(); foreach (string k in keys) { var h = new Tub(k).S.H; var b = Timber.Of(h); int m = b.N / 2; Console.WriteLine($"    {k,-8} {h.T.Name} {h.T.Fam} 长 {h.L:0} 板 {b.T * 1000:0} 毫米 肋骨 {b.Wf * 1000:0}/{b.Sf * 1000:0} 站 {b.N}×{b.Dz:0.00} 板宽 {b.W[m]:0.00} 抗弯 {b.M0[m]:0.000} 立方米 能扛 {b.Safe.Skip(b.N / 5).Take(b.N * 3 / 5).Min():0.0} 倍 切断 {b.Sever / 1e6f:0.0} 兆焦；干舷 {h.Fb:0.00} 船舷 {h.DeckY(0):0.00} 顶 {SeaStab.Of(h).Roof(0):0.00} 桨手 {h.T.Rowers} 陆战 {h.T.Marines} 共 {h.T.Crew} 桨 {h.OarP.Length} 高 {string.Join(" ", h.OarP.GroupBy(q => MathF.Round(q.P.Y, 1)).OrderBy(q => q.Key).Select(q => $"{q.Key:0.0}×{q.Count()}"))}"); }
+        var keys = SeaField.Arg(a, "ship", "") is { Length: > 0 } one ? one.Split(',') : SeaDb.Get.Ship.Values.Where(Wooden).Select(t => t.Key).ToArray(); foreach (string k in keys) { var h = new Tub(k).S.H; var b = Timber.Of(h); int m = b.N / 2; Console.WriteLine($"    {k,-8} {h.T.Name} {h.T.Fam} 长 {h.L:0} 板 {b.T * 1000:0} 毫米 肋骨 {b.Wf * 1000:0}/{b.Sf * 1000:0} 站 {b.N}×{b.Dz:0.00} 板宽 {b.W[m]:0.00} 抗弯 {b.M0[m]:0.000} 立方米 能扛 {b.Safe.Skip(b.N / 5).Take(b.N * 3 / 5).Min():0.0} 倍 切断 {b.Sever / 1e6f:0.0} 兆焦；干舷 {h.Fb:0.00} 船舷 {h.DeckY(0):0.00} 顶 {SeaStab.Of(h).Roof(0):0.00} 桨手 {h.T.Rowers} 陆战 {h.T.Marines} 共 {h.T.Crew} 桨 {h.OarP.Length} 高 {string.Join(" ", h.OarP.GroupBy(q => MathF.Round(q.P.Y, 1)).OrderBy(q => q.Key).Select(q => $"{q.Key:0.0}×{q.Count()}"))}"); }
     }
 }

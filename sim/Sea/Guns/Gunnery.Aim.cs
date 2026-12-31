@@ -40,9 +40,11 @@ public sealed partial class Gunnery
     void Pick(SeaShip s, int k)
     {
         var g = s.Gun; ref var b = ref g.Bats[k]; ref readonly var p = ref s.Plan; if (b.Shell < 0 || p.Fire == FireP.Hold) { b.Tgt = -1; b.Good = false; return; } var G = B.Db.Guns[b.Gun]; var ms = s.Mounts; var a = B.Db.AmmoOf(b.Shell); int want = b.Main || p.Tgt2 < 0 ? p.Tgt : p.Tgt2, best = -1; float bv = 0, reach = b.Auto ? MathF.Min(b.Far, 3500) : b.Far * .97f, lim = p.Fire == FireP.Close ? s.K.CloseIn : s.K.OpenFire;
+        int lead = g.List[b.At];
+        int coupled = s.H.Mounts[lead].Mate < 0 ? g.Bats[g.Of[lead - 1]].Tgt : -1;
         for (int i = 0; i < g.FoeN; i++)
         {
-            ref readonly var f = ref g.Foes[i]; var t = B.Ships[f.Id]; bool named = f.Id == want; if (f.D > reach + (b.Far < Stubby ? .38f * t.H.L * MathF.Abs(MathF.Cos(t.P.Dir - s.P.Dir - f.Br)) + MathF.Max(0, b.C.X * MathF.Sin(f.Br) + b.C.Z * MathF.Cos(f.Br)) : 0) || f.D > lim && !(named && p.ByPlayer && p.Fire == FireP.Free)) continue; float half = MathF.Atan2(.35f * t.H.L * MathF.Abs(MathF.Sin(t.P.Dir - s.P.Dir - f.Br)), MathF.Max(1, f.D)); int c = 0; for (int q = b.At; q < b.At + b.N; q++) { int j = g.List[q]; ref readonly var m = ref s.H.Mounts[j]; if (ms[j].S == MState.Ok && ms[j].Left > 0 && ms[j].Duty == 0 && m.Can(f.Br, half * .7f)) c++; } if (c == 0) continue;
+            ref readonly var f = ref g.Foes[i]; if (coupled >= 0 && f.Id != coupled) continue; var t = B.Ships[f.Id]; bool named = f.Id == want; if (f.D > reach + (b.Far < Stubby ? .38f * t.H.L * MathF.Abs(MathF.Cos(t.P.Dir - s.P.Dir - f.Br)) + MathF.Max(0, b.C.X * MathF.Sin(f.Br) + b.C.Z * MathF.Cos(f.Br)) : 0) || f.D > lim && !(named && p.ByPlayer && p.Fire == FireP.Free)) continue; float half = MathF.Atan2(.35f * t.H.L * MathF.Abs(MathF.Sin(t.P.Dir - s.P.Dir - f.Br)), MathF.Max(1, f.D)); int c = 0; for (int q = b.At; q < b.At + b.N; q++) { int j = g.List[q]; ref readonly var m = ref s.H.Mounts[j]; if (ms[j].S == MState.Ok && ms[j].Left > 0 && ms[j].Duty == 0 && m.Can(f.Br, half * .7f)) c++; } if (c == 0) continue;
             float hit = Odds(s, G, a, t, f.D, f.Br, f.Id == b.Tgt ? b.Falls : 0), v = (hit + .002f) * c / b.N * MathF.Sqrt(MathF.Max(1, t.Cost)) * (named ? p.ByPlayer ? 60 : 3 : 1) * (f.Id == b.Tgt ? 1.4f : 1); if (v * 1.02f <= bv) continue;   // 功效最多 1，连这都比不过就不用细算
             float eff = b.Main && !named ? B.Sys.Shots.Effect(a, t, f.D, t.Bearing(s.P.X, s.P.Z)) : 1; v *= .02f + eff / (eff + .003f); if (v > bv) { bv = v; best = f.Id; }
         }

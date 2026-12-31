@@ -25,12 +25,26 @@ public sealed partial class Gunnery
             bool aim = b.Tgt >= 0 && b.Good, fire = aim && !b.Blocked && s.Plan.Fire != FireP.Hold && b.Cover < .93f; float age = (tick - b.SolvedAt) * dt; var to = b.To + b.V * age; var ax = b.Ax; SeaShip t = b.Tgt >= 0 ? B.Ships[b.Tgt] : null; float shut = b.Port ? Shut(s, b) : 0; int ready = 0, can = 0;
             for (int q = b.At; q < b.At + b.N; q++)
             {
-                int i = g.List[q]; ref var m = ref ms[i]; if (m.S != MState.Ok || m.Duty != 0) { g.Due[i] = -1; continue; } ref readonly var d = ref H.Mounts[i]; if (m.Load < 1 && m.Left > 0) { float slow = Slow(s, G, m); m.Load = MathF.Min(1, m.Load + dt / slow); if (m.Load < 1) busy += m.Full; } if (b.Port && aim && m.Load < .95f && m.Tgt == b.Tgt) { if (d.Can(m.YawWant)) can++; g.Due[i] = -1; continue; }
+                int i = g.List[q]; ref var m = ref ms[i]; if (m.S != MState.Ok || m.Duty != 0 || H.Mounts[i].Mate < 0 && ms[i - 1].S != MState.Ok) { g.Due[i] = -1; continue; } ref readonly var d = ref H.Mounts[i]; if (m.Load < 1 && m.Left > 0) { float slow = Slow(s, G, m); m.Load = MathF.Min(1, m.Load + dt / slow); if (m.Load < 1) busy += m.Full; } if (b.Port && aim && m.Load < .95f && m.Tgt == b.Tgt) { if (d.Can(m.YawWant)) can++; g.Due[i] = -1; continue; }
                 if (!aim) { if (m.Tgt >= 0 || MathF.Abs(m.Yaw - d.Dir) > .001f) { m.Tgt = -1; m.YawWant = d.Dir; m.ElWant = d.Rest; m.Yaw = M0.To(m.Yaw, d.Dir, G.Turn * dt); m.El = M0.To(m.El, d.Rest, G.Elev * dt); } g.Due[i] = -1; continue; }
                 // 三百米以内每门炮瞄目标身上离自己最近的那一段，排炮不会全挤在正中间；远了看过去只有那么一点大，都瞄船中间
                 var p0 = up.World(d.P); float along = b.Near != 0 ? 0 : Math.Clamp(Vector3.Dot(p0 - up.O, ax), -.3f * t.H.L, .3f * t.H.L) * M0.Clamp01(1.5f - b.D / 600); var at = to + ax * along; if (m.Rig && t.H.Masts.Length > 0) at.Y = .45f * t.H.Top; float dx = at.X - p0.X, dz = at.Z - p0.Z, D = MathF.Sqrt(dx * dx + dz * dz), sup = b.Lob ? b.Sup : b.Sup * D / b.D; if (!b.Lob && (m.Ammo != b.Loaded || m.Twin)) sup *= Drop(b, m, D);
                 float yw = MathF.Atan2(dx, dz) + b.Side1, el = MathF.Atan2(at.Y - p0.Y, D) + sup; var (se, ce) = MathF.SinCos(el); var (sy, cy) = MathF.SinCos(yw); var dir = up.UnRot(new Vector3(sy * ce, se, cy * ce)); m.YawWant = MathF.Atan2(dir.X, dir.Z); m.ElWant = MathF.Asin(Math.Clamp(dir.Y, -1, 1)); float off = M0.Wrap(m.YawWant - d.Dir); bool bears = d.Can(m.YawWant);
-                float yt = d.Dir + Math.Clamp(off, -d.Arc, d.Arc), room = d.Arc < 3.1f ? d.Dir + Math.Clamp(M0.Wrap(m.Yaw - d.Dir) + Math.Clamp(M0.Wrap(yt - d.Dir) - M0.Wrap(m.Yaw - d.Dir), -G.Turn * dt, G.Turn * dt), -d.Arc, d.Arc) : M0.To(m.Yaw, yt, G.Turn * dt); m.Yaw = M0.Wrap(room); float et = Math.Clamp(m.ElWant, d.ElMin, d.ElMax); m.El += Math.Clamp(et - m.El, -G.Elev * dt, G.Elev * dt); m.Tgt = b.Tgt; if (!bears || m.Left <= 0) { g.Due[i] = -1; continue; }
+                // 同塔两管可各自装填、抬炮，水平转向只有一套。第一管没有目标时第二管也可以带着炮塔转。
+                bool follow = d.Mate < 0 && ms[i - 1].Tgt >= 0;
+                float yt = d.Dir + Math.Clamp(off, -d.Arc, d.Arc), room = d.Arc < 3.1f ? d.Dir + Math.Clamp(M0.Wrap(m.Yaw - d.Dir) + Math.Clamp(M0.Wrap(yt - d.Dir) - M0.Wrap(m.Yaw - d.Dir), -G.Turn * dt, G.Turn * dt), -d.Arc, d.Arc) : M0.To(m.Yaw, yt, G.Turn * dt); m.Yaw = M0.Wrap(room);
+                if (d.Mate < 0)
+                {
+                    ref var first = ref ms[i - 1];
+                    if (follow)
+                    {
+                        m.Yaw = first.Yaw;
+                        bears &= first.Tgt == b.Tgt && MathF.Abs(M0.Wrap(m.YawWant - first.YawWant)) < .01f + b.Sig;
+                        m.YawWant = first.YawWant;
+                    }
+                    else first.Yaw = m.Yaw;
+                }
+                float et = Math.Clamp(m.ElWant, d.ElMin, d.ElMax); m.El += Math.Clamp(et - m.El, -G.Elev * dt, G.Elev * dt); m.Tgt = b.Tgt; if (!bears || m.Left <= 0) { g.Due[i] = -1; continue; }
                 can++; if (m.Load < 1) continue; if (MathF.Abs(M0.Wrap(m.Yaw - m.YawWant)) > .01f + b.Sig || MathF.Abs(m.ElWant - m.El) > .004f + b.Sig || shut > 0 && Closed(shut, i)) { if (g.Due[i] >= 0 && g.Due[i] <= tick) g.Due[i] = tick + 1 + (i * 29 + tick & 15); continue; } ready++;
             }
             if (!fire || can == 0) { b.WaitAt = -1; if (!aim) b.Held = true; continue; } if (ready > 0) Go(s, k, G, ready, can, ref nl, ref nr, o);

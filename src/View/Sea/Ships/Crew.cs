@@ -96,7 +96,7 @@ public sealed partial class SeaCrew : ISeaPart
         for (int i = 0; i < s.B.Shots.N; i++) { ref var q = ref s.B.Shots[i]; if (q.Arm is Weap.Arrow or Weap.Small && (uint)q.Ship < (uint)_d.Length && _d[q.Ship] is { } o) o.Mus = s.T; }
         for (int i = 0; i < _d.Length; i++)
         {
-            var v = _ships[i]; if (!v.Draw || v.K == null || v.Dist > far + s.Ships[i].H.L * .5f) continue; ref var b = ref s.B.S[i]; if (b.S is SState.Sunk or SState.Fled || b.Depth > 1.5f || v.BrokeAt >= 0) continue; float up = v.At.Basis.Y.Y; if (up < .45f || b.Sink > .6f) continue; var d = _d[i] ??= Man1(s, i); if (d == null) continue; Work(s, i, v, d, ref b, dt);
+            var v = _ships[i]; if (!v.Draw || v.K == null || v.Dist > far + s.Ships[i].H.L * .5f) continue; ref var b = ref s.B.S[i]; if (b.S is SState.Sunk or SState.Fled || b.Depth > 1.5f || v.BrokeAt >= 0 && (!v.K.Wood || v.CutN == 0)) continue; float up = v.At.Basis.Y.Y; if (up < .45f || b.Sink > .6f) continue; var d = _d[i] ??= Man1(s, i); if (d == null) continue; Work(s, i, v, d, ref b, dt);
         }
         Crossing(s); Grapnels(s); Moorings(s); Afloat(s); _rope.Flush(); long t = _t.Count().tris; float cap = s.Q.Level switch { 0 => 1.2e6f, 1 => 2.4e6f, 2 => 4e6f, _ => 11e6f }, want = Math.Clamp(MathF.Sqrt(cap / MathF.Max(t, 1)) * _scale, .35f, 1); if (want < _scale - .02f || want > _scale + .04f) { _scale += (want - _scale) * MathF.Min(1, s.Dt * 3); _tickP = 0; } _t.Flush();
     }
@@ -132,10 +132,32 @@ public sealed partial class SeaCrew : ISeaPart
         int fire = -1; float hot = .06f; for (int c = 0; c < ship.CN; c++) { float q = s.B.C[ship.CO + c].Fire; if (q > hot) { hot = q; fire = c; } } Vector3 fp = default; if (fire >= 0) { ref readonly var c = ref h.Comps[fire]; fp = new((c.X0 + c.X1) * .5f, (c.Y0 + c.Y1) * .5f, (c.Z0 + c.Z1) * .5f); }
         // 人站直的方向：船歪的时候身子往回找平
         var Y = at.Basis.Y.Lerp(Vector3.Up, .55f).Normalized(); var Zf = at.Basis.Z; Zf = (Zf - Y * Zf.Dot(Y)).Normalized(); var B0 = new Basis(Y.Cross(Zf), Y, Zf); bool big = v.Dist < h.L * 1.6f; int fighters = 0; var oar = v.Oar / MathF.Tau;
+        Span<SeaFleetView.Bit> pieces = stackalloc SeaFleetView.Bit[4];
+        int splits = v.CutN > 0 ? _ships.PiecesOf(s, v, i, ref b, pieces) : 0;
         for (int j = 0; j < d.M.Length; j++)
         {
             ref var m = ref d.M[j]; if (m.St >= 4) continue; ref var p = ref m.P; var kv = _kv[m.Kind]; if (kv == null) continue; var An = kv.A.Anim; float x = p.P.X, y = p.P.Y, z = p.P.Z, a = p.A, f = -1, sp = 1; int n = Q.gidle; bool walk = false, fol = false; Vector3 pin = default; bool pull = false;
             if (p.On >= 0 && m.St == 0 && s.B.Parts[s.B.PartAt[i] + p.On].Down == 2) { d.Live--; if (fresh) { m.St = 4; continue; } m.St = 1; m.Die = now; } // 镜头刚到、那座台子早塌了的，人早没了，不要现掉下来
+            if (splits > 0)
+            {
+                // 木船折断后，甲板幸存者跟着各自的船段漂。断口、塌落的平台和桨座上不再站人。
+                if (m.St == 1 || p.K == Job.Row) continue;
+                int piece = 0;
+                while (piece + 1 < splits && m.Z > pieces[piece].Hi) piece++;
+                ref readonly var bit = ref pieces[piece];
+                if (bit.T.Basis.Y.Y < .65f || m.Z < bit.Lo + 1 || m.Z > bit.Hi - 1) continue;
+                if (m.Rl && (m.R.Z < bit.Lo + 1 || m.R.Z > bit.Hi - 1)) m.Rl = false;
+                if (m.St >= 2 || d.Gone >= 0 && now - d.Gone > 4 + m.S * 6 && 1 - m.S > stay)
+                {
+                    if (!Leap(s, h, ref m, An, bit.T, now, dt, out x, out y, out z, out a, out n, out f)) continue;
+                }
+                else { x = m.X; y = m.Y; z = m.Z; a = m.A; n = Rest(d.Ww, m.S, now, out f); }
+                var feet = bit.T * new Vector3(x, y, z);
+                if (m.St < 3 && (feet.Y < s.WaterY(feet.X, feet.Z) || !SeaFleetView.WoodAt(v, x, y, z, .25f))) continue;
+                m.On = true;
+                Put(ref m, kv, new Transform3D(bit.T.Basis * new Basis(Vector3.Up, a), feet), n, f, 1, now, false);
+                continue;
+            }
             if (m.St == 1) { if (now - m.Die > 45) { m.St = 4; continue; } Fallen(ref m, An, now, out n, out f); x = m.X; y = m.Y; z = m.Z; a = m.A; if (p.On >= 0 && s.B.Parts[s.B.PartAt[i] + p.On].Down == 2) { float g = MathF.Min(now - m.Die, 1.1f); y = MathF.Max(h.DeckY(z), y - 4.9f * g * g); } goto Draw; }
             // 弃船：往船边跑，翻过舷墙跳下去
             if (d.Gone >= 0 && (now - d.Gone > 4 + m.S * 6 && 1 - m.S > stay || now - d.Gone > 400) || m.St >= 2) { if (Leap(s, h, ref m, An, at, now, dt, out x, out y, out z, out a, out n, out f)) goto Draw; continue; }
@@ -180,7 +202,7 @@ public sealed partial class SeaCrew : ISeaPart
         Draw:
             m.On = true; var o = at * new Vector3(x, y, z); if (d.Gone >= 0) { if (o.Y + .9f < s.WaterY(o.X, o.Z)) { m.St = 4; continue; } if (at.Basis.Y.Y < .62f && m.St == 0) { m.St = 3; m.GoAt = now; m.X = x; m.Y = y; m.Z = z; } } if (big && !s.Sees(o + Vector3.Up, 1.8f) && o.DistanceTo(_eye) > 40) continue; if (pull && n == Qs.ghaul && v.Dist < 260 + h.L * .5f && MathF.Abs(M0.Wrap(MathF.Atan2(pin.X - x, pin.Z - z) - a)) < .7f) { var (sn, cs) = MathF.SinCos(a); var hand = at * new Vector3(x + sn * .36f, y + 1.12f, z + cs * .36f); Rope(hand, at * pin, .016f); if (p.K == Job.Hand) Rope(hand, at * new Vector3(x - sn * .55f + cs * .2f, y + .03f, z - cs * .55f - sn * .2f), .016f); } Put(ref m, kv, new Transform3D(B0 * new Basis(Vector3.Up, a), o), n, f, sp, now, m.St == 1);
         }
-        d.Fold += (b.Brace - d.Fold) * MathF.Min(1, dt * .25f); if (fight) Foes(s, i, h, d, ref b, at, B0, hook, hs, now);
+        d.Fold += (b.Brace - d.Fold) * MathF.Min(1, dt * .25f); if (fight && splits == 0) Foes(s, i, h, d, ref b, at, B0, hook, hs, now);
     }
     static float On(HullDef h, float x, float z, float y) { float q = h.DeckY(z); return MathF.Abs(q - y) < 1.2f ? q : y; }
     static void Kill(Deck d, int n, bool quiet, float now)

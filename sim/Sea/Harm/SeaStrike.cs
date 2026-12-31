@@ -6,7 +6,7 @@ namespace Era.Sim.Sea;
 // 弹打中船以后：沿着弹道一层一层走，板挡、木头挡、跳开、引信起动、走多远炸，穿过的舱里打着人、炮、机器。
 // 这里只定“打到了什么、剩多少劲、在哪炸”，后果写成一条条 Harm，由 SeaDamage 在这条船自己的那一段里结算
 public partial struct Harm { public short To; public float D; public byte Flag; }               // To 隔壁那一头的舱号 + 1（打穿舱壁时，0 没有）；D 弹径或洞径（米）；Flag 见 HarmF
-public static class HarmF { public const byte Inner = 1, Exit = 2, Outside = 4, Path = 8, Lodged = 16; }    // 舱壁上的洞；从里往外的洞；在船壳外面炸的；弹自己走过的一段路（不是破片）；嵌在船壳里炸的
+public static class HarmF { public const byte Inner = 1, Exit = 2, Outside = 4, Path = 8, Lodged = 16, Flight = 32; }    // 舱壁上的洞；从里往外的洞；在船壳外面炸的；弹自己走过的一段路（不是破片）；嵌在船壳里炸的
 
 public sealed partial class SeaRounds
 {
@@ -98,7 +98,7 @@ public sealed partial class SeaRounds
                         if (y == Layer.Ricochet) { if (gash) Hurt(o, HarmK.Hole, s, mult * area * .5f, 0, h.P, u, room); Bounce(ref u, h.N, ref t, ref r); cur = -2; j = n; break; }
                         if (y == Layer.Stopped)
                         {
-                            if (w != null && a.Fuze > 0) { bool broke = !wood && h.Mm * .001f > a.TBreak * a.Dc; Blow(ref s, a, w, o, h.P, wood ? room : cur, true, mult * (broke ? .4f : 1), ref r, tell); } else if (t.Kind != Contact2.Jet && a.M > 2) { ref var k = ref Hurt(o, HarmK.Shock, s, e0 * .001f, 0, h.P, u, room); if (wood && cur < 0) k.Flag = HarmF.Lodged; } gone = true; j = n; break;
+                            if (w != null && a.Fuze > 0) { bool broke = !wood && h.Mm * .001f > a.TBreak * a.Dc; Blow(ref s, a, w, o, h.P, wood ? room : cur, shell, mult * (broke ? .4f : 1), ref r, tell); } else if (t.Kind != Contact2.Jet && a.M > 2) { ref var k = ref Hurt(o, HarmK.Shock, s, e0 * .001f, 0, h.P, u, room); if (wood && cur < 0) k.Flag = HarmF.Lodged; } gone = true; j = n; break;
                         }
                         // 铁弹穿过橡木，木头会合拢一大半；钢板上的洞是弹径大小，斜着打拉长；导弹带着翅膀和发动机一起进去，薄板上撕得更开
                         { ref var k = ref Hurt(o, HarmK.Hole, s, mult * area * (wood ? next < 0 ? .5f : .25f : 1.15f / MathF.Max(.35f, cos)) * (s.Arm == Weap.Missile && !wood ? 1 + 2 * Math.Clamp(1 - eff / (a.Dc * 200), 0, 1) : 1), wood ? lost * 1e6f : 0, h.P, u, room); k.C = .5f * (MathF.Sqrt(2 * e0 / t.M) + t.V); if (!shell) { k.Flag = HarmF.Inner; k.Comp = (short)cur; k.To = (short)(next + 1); } else if (next < 0) k.Flag = HarmF.Exit; }

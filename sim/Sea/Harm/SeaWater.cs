@@ -34,6 +34,16 @@ public sealed partial class SeaDamage
                 float dp = a2.Deep(x, y, z), li = w0 < .01f * c0 ? 0 : MathF.Max(0, (l0 - y) * a2.C - (x - x0) * a2.S + (z - zc) * a2.T), g = dp - li, m; if (dp < -3 * sig && li <= 0) return; m = g >= 0 || li <= 0 ? MathF.Min(Pour * area * Gulp(g, sig) * dt, .7f * MathF.Max(g, sig) * p0) : -MathF.Min(Pour * area * MathF.Sqrt(-g) * dt, MathF.Min(w0, -.7f * g * p0)); if (lost && m < 0) return; if (e != 0) { m = MathF.Min(m, c0 - w0); tilt += e * m; } sum += m;
             }
             for (int k = i * SeaDmg.PerComp; k < (i + 1) * SeaDmg.PerComp; k++) { ref var l = ref d.L[k]; if (l.A <= 0) continue; leaky = true; Take(l.A, l.X, l.Y, l.Z, ref c, ref a); if (a.Deep(l.X, l.Y, l.Z) > -1.5f) { hole += l.A; hy += l.A * l.Y; } }
+            // 敞开的甲板随舰体横倾、纵倾和波浪没水，按实际开口位置进水。
+            for (int k = 0; k < d.RoofN; k++)
+            {
+                ref readonly var b = ref d.Roof[k];
+                if (b.Comp != i) continue;
+                float area = C.PI * b.Radius * b.Radius;
+                leaky = true;
+                Take(area, b.P.X, b.P.Y, b.P.Z, ref c, ref a);
+                if (a.Deep(b.P.X, b.P.Y, b.P.Z) > -1.5f) { hole += area; hy += area * b.P.Y; }
+            }
             c.Hole = hole; c.HoleY = hole > 0 ? hy / hole : 0; if (d.Valve[i] > 0 && (q.K != CompK.Magazine || q.Y1 <= 0 || s.F.Why == Fate.Scuttle || f < Damp0)) { Take(d.Valve[i], two && d.Counter && s.F.Why != Fate.Scuttle && q.K == CompK.Hold ? MathF.Sign(s.F.List) * quarter : xc, q.Y0 + .2f, zc, ref c, ref a); hole += d.Valve[i]; } if (d.Port[i] > 0 && d.Shut < 1 && !under) Take(d.Port[i] * (1 - d.Shut), low * H.B * .48f, d.PortY, zc, ref c, ref a); if (d.Hatch[i] > 0 && !under) Take(d.Hatch[i] * give, low * H.B * (d.Open ? .46f : .1f), H.Fb, zc, ref c, ref a);
             sum = Math.Clamp(sum, -c.Water, cap - c.Water); d.In1[i] = sum / dt; if (sum > 0) got += sum; else gone -= sum; c.Water += sum; if (two) d.Lop[i] += tilt; if (c.Water > 0) wet = true; wall = c.Water / cap; if (wall > .97f && hole > 0) lev[i] = q.Y1 + MathF.Max(0, a.Y(xc, zc) - q.Y1) * MathF.Min(1, (wall - .97f) / .02f); else lev[i] = q.Y0 + wall * hi; // 灌满了还连着海：顶上的压力和外面一样高，会往上层漫
             if (!d.Said[i] && leaky && hole > .001f && c.Water > MathF.Min(2, cap * .02f)) { d.Said[i] = true; o.Say(EvT.Flood, s.World(Mid(q)), s.Id, i, f: hole); } else if (d.Said[i] && !leaky && hole <= 0 && c.Water < cap * .01f) d.Said[i] = false;

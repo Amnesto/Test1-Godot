@@ -40,7 +40,18 @@ public sealed partial class SeaHulls : ShipHulls
     {
         var v = b - a; float len = v.Length(); if (len < 1e-6f) return 0; var u = v / len; int n = 0; var inv = new Vector3(Inv(v.X), Inv(v.Y), Inv(v.Z)); bool any = d.Masts.Length > 0 || d.OarP.Length > 0; if (!any && !HullTree.Box(d.Lo, d.Hi, a, inv, 0, 1)) return 0;
         if (any) { float r = MathF.Max(d.Rad, 1) + 6; var m = new Vector3(0, d.Top * .5f, d.RadZ); float t = Math.Clamp(Vector3.Dot(m - a, v) / (len * len), 0, 1); if ((a + v * t - m).LengthSquared() > (r + d.Top * .5f) * (r + d.Top * .5f)) return 0; }
-        if (HullTree.Box(d.Lo, d.Hi, a, inv, 0, 1)) { Shell(d, s, a, v, u, len, o, ref n); Guns(d, s, a, v, u, o, ref n); } if (any) Rigging(d, s, a, v, u, o, ref n); return n;
+        if (HullTree.Box(d.Lo, d.Hi, a, inv, 0, 1)) { Shell(d, s, a, v, u, len, o, ref n); if (d.Fly != null) FlightLayers(d, s, a, v, u, o, ref n);
+            else if (s?.Dmg is { RoofN: > 0 } dmg)
+            {
+                int kept = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    if ((o[i].K is HitK.Deck or HitK.Skin) && MathF.Abs(o[i].N.Y) > .65f && dmg.Missing(o[i].P)) continue;
+                    o[kept++] = o[i];
+                }
+                n = kept;
+            }
+            Guns(d, s, a, v, u, o, ref n); } if (any) Rigging(d, s, a, v, u, o, ref n); return n;
     }
     static float Inv(float v) => 1 / (MathF.Abs(v) < 1e-9f ? v < 0 ? -1e-9f : 1e-9f : v);
 
@@ -85,8 +96,8 @@ public sealed partial class SeaHulls : ShipHulls
     // 船里面的隔壁和装甲甲板：只有有水密隔壁的船才有。t0 到 t1 都在船里
     static void Inner(HullDef d, Vector3 a, Vector3 v, Vector3 u, float t0, float t1, Span<ShipHit> o, ref int n)
     {
-        if (!d.T.Bulk || t1 - t0 < 1e-7f) return; float z0 = a.Z + v.Z * t0, z1 = a.Z + v.Z * t1, eps = 2e-3f / MathF.Max(1e-3f, v.Length()); if (MathF.Abs(v.Z) > 1e-6f) { float lo = MathF.Min(z0, z1), hi = MathF.Max(z0, z1); for (int i = 1; i < d.Cut.Length - 1; i++) { float z = d.Cut[i]; if (z <= lo || z >= hi) continue; float t = (z - a.Z) / v.Z; var p = a + v * t; int next = RoomAt(d, a + v * (t + eps)); if (next < 0) continue; var h = new ShipHit { K = HitK.Bulk, Place = ArmourAt.Bulk, Idx = -1, Comp = (short)next, T = t, P = p, N = new Vector3(0, 0, v.Z > 0 ? -1 : 1), Cos = MathF.Abs(u.Z), Mm = Wooden(d) ? MathF.Min(100, d.Skin * 600) : d.Skin * 600, Steel = Wooden(d) ? (short)-1 : d.Mild }; foreach (ref readonly var q in d.Plates.AsSpan()) if (q.Place == ArmourAt.Bulk && (MathF.Abs(q.Z0 - z) < 7 || MathF.Abs(q.Z1 - z) < 7) && MathF.Abs(z) > .15f * d.L && p.Y >= q.Y0 && p.Y <= q.Y1 && Near(d, q, z)) { h.Mm = q.Mm; h.Steel = q.Steel; h.Back = q.Back; break; } Put(o, ref n, h); } }
-        if (d.Split < 1e8f && MathF.Abs(v.Y) > 1e-6f) { float t = (d.Split - a.Y) / v.Y; if (t > t0 && t < t1) { var p = a + v * t; int next = RoomAt(d, a + v * (t + eps)); if (next >= 0) { var h = new ShipHit { K = HitK.Deck, Place = ArmourAt.Deck, Idx = -1, Comp = (short)next, T = t, P = p, N = new Vector3(0, v.Y > 0 ? -1 : 1, 0), Cos = MathF.Abs(u.Y), Mm = Wooden(d) ? Boards(d) : d.Skin * 700, Steel = Wooden(d) ? (short)-1 : d.Mild }; foreach (ref readonly var q in d.Plates.AsSpan()) if (q.Place == ArmourAt.Deck && p.Z >= q.Z0 && p.Z <= q.Z1 && q.Mm > h.Mm && q.Y1 < d.DeckY(p.Z) - 1.3f + 1e-3f) { h.Mm = q.Mm; h.Steel = q.Steel; h.Back = q.Back; } Put(o, ref n, h); } } }
+        if (!d.T.Bulk || t1 - t0 < 1e-7f) return; float z0 = a.Z + v.Z * t0, z1 = a.Z + v.Z * t1, eps = 2e-3f / MathF.Max(1e-3f, v.Length()); if (MathF.Abs(v.Z) > 1e-6f) { float lo = MathF.Min(z0, z1), hi = MathF.Max(z0, z1); for (int i = 1; i < d.Cut.Length - 1; i++) { float z = d.Cut[i]; if (z <= lo || z >= hi) continue; float t = (z - a.Z) / v.Z; var p = a + v * t; int next = RoomAt(d, a + v * (t + eps)); if (next < 0 || next == d.Hang && RoomAt(d, a + v * (t - eps)) == d.Hang) continue; var h = new ShipHit { K = HitK.Bulk, Place = ArmourAt.Bulk, Idx = -1, Comp = (short)next, T = t, P = p, N = new Vector3(0, 0, v.Z > 0 ? -1 : 1), Cos = MathF.Abs(u.Z), Mm = Wooden(d) ? MathF.Min(100, d.Skin * 600) : d.Skin * 600, Steel = Wooden(d) ? (short)-1 : d.Mild }; foreach (ref readonly var q in d.Plates.AsSpan()) if (q.Place == ArmourAt.Bulk && (MathF.Abs(q.Z0 - z) < 7 || MathF.Abs(q.Z1 - z) < 7) && MathF.Abs(z) > .15f * d.L && p.Y >= q.Y0 && p.Y <= q.Y1 && Near(d, q, z)) { h.Mm = q.Mm; h.Steel = q.Steel; h.Back = q.Back; break; } Put(o, ref n, h); } }
+        if (d.Split < 1e8f && MathF.Abs(v.Y) > 1e-6f) { float t = (d.Split - a.Y) / v.Y; if (t > t0 && t < t1) { var p = a + v * t; int next = RoomAt(d, a + v * (t + eps)); if (next >= 0) { var h = new ShipHit { K = HitK.Deck, Place = ArmourAt.Deck, Idx = -1, Comp = (short)next, T = t, P = p, N = new Vector3(0, v.Y > 0 ? -1 : 1, 0), Cos = MathF.Abs(u.Y), Mm = Wooden(d) ? Boards(d) : d.Skin * 700, Steel = Wooden(d) ? (short)-1 : d.Mild }; foreach (ref readonly var q in d.Plates.AsSpan()) if (q.Place == ArmourAt.Deck && p.Z >= q.Z0 && p.Z <= q.Z1 && q.Mm > h.Mm && Level(d, q.Y1) == 0 && q.Y1 < d.DeckY(p.Z) - 1.3f + 1e-3f) { h.Mm = q.Mm; h.Steel = q.Steel; h.Back = q.Back; } Put(o, ref n, h); } } }
         if (MathF.Abs(v.X) > 1e-6f) for (int e = -1; e <= 1; e += 2) for (int i = 0; i < d.Wing.Length; i++) { if (d.Wing[i] > 1e8f) continue; float t = (e * d.Wing[i] - a.X) / v.X; if (t <= t0 || t >= t1) continue; var p = a + v * t; if (p.Z < d.Cut[i] || p.Z >= d.Cut[i + 1] || p.Y >= d.Split) continue; int next = RoomAt(d, a + v * (t + eps)); if (next < 0) continue; Put(o, ref n, new ShipHit { K = HitK.Bulk, Place = ArmourAt.Bulk, Idx = -1, Comp = (short)next, T = t, P = p, N = new Vector3(v.X > 0 ? -1 : 1, 0, 0), Cos = MathF.Abs(u.X), Mm = d.Skin * 2200, Steel = d.Mild }); } // 防雷隔壁 35–45 毫米
     }
     // 装甲横隔壁只有一道：几道舱壁都离得不远时只认最近的那道
