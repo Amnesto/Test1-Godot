@@ -33,6 +33,24 @@ public sealed partial class SeaSky
         }
     }
 
+    // 编队转向要在水平面绕回来。直接朝身后的低目标走三维最短弧，会把一次掉头变成倒扣俯冲。
+    // 限制下降速度，给拉平留出高度。俯冲攻击、着舰及坠落各自处理。
+    static Vector3 CruiseTurn(Vector3 dir, Vector3 goal, float budget, float speed, float height)
+    {
+        float down = MathF.Sqrt(MathF.Max(0, height - 24) * C.Grav * .8f);
+        float pitch = MathF.Asin(Cl(dir.Y, -1, 1));
+        float target = MathF.Asin(Cl(MathF.Max(goal.Y, -down / speed), -1, 1));
+        float dp = Cl(target - pitch, -budget, budget);
+        float yaw = MathF.Atan2(dir.X, dir.Z);
+        float limit = MathF.Sqrt(MathF.Max(0, budget * budget - dp * dp));
+        float turn = M0.Wrap(MathF.Atan2(goal.X, goal.Z) - yaw);
+        var (sn, cs) = MathF.SinCos(pitch + dp);
+        return Heading(yaw + Cl(turn, -limit, limit)) * cs + Vector3.UnitY * sn;
+    }
+
+    // 高速俯冲的舵效限制，预估拉起高度时也用同一系数。
+    static float Control(in Pf g, float v) => g.Jet || g.Heli ? 1 : Cl(1.35f - .8f * v * v / (g.Dive * g.Dive), .3f, 1);
+
     // 朝 want 方向飞，想要 vw 的速度，最多拉 cap 个 g
     void Steer(ref Craft c, in Pf g, Vector3 want, float vw, float cap)
     {
@@ -40,8 +58,10 @@ public sealed partial class SeaSky
         if (B.Map.Any && y < B.Map.Max + 120 && c.S != PlaneS.Land) b = Hills(c, a, b, v, MathF.Max(.05f, .85f * ex / C.Grav));
         // 爬得动多陡：剩的劲够托多少，再加上拿速度换高度
         float up = Cl((ex + (v - 1.35f * g.Vs) * .10f) / C.Grav, -.3f, .95f); if (b.Y > up) { float f = MathF.Sqrt(MathF.Max(1e-6f, b.X * b.X + b.Z * b.Z)), k = MathF.Sqrt(MathF.Max(.05f, 1 - up * up)) / f; b = f < 1e-3f ? Norm(new Vector3(a.X, up, a.Z)) : new Vector3(b.X * k, up, b.Z * k); }
-        if (y < 90 && b.Y < 0 && v * -a.Y > y * .22f && !(c.S == PlaneS.Land)) b = Norm(new Vector3(b.X, MathF.Max(b.Y, (25 - y) * .01f), b.Z)); if (!g.Jet && !g.Heli) cap = MathF.Max(1.6f, cap * Cl(1.35f - .8f * v * v / (g.Dive * g.Dive), .3f, 1));                                              // 螺旋桨飞机越接近俯冲极速，舵越沉，越拉不动
-        float n1 = MathF.Min(cap, v * v / (g.Vs * g.Vs) * ro), w = C.Grav * MathF.Sqrt(MathF.Max(.05f, n1 * n1 - 1)) / v, cs = Cl(Vector3.Dot(a, b), -1, 1), an = MathF.Acos(cs), use = MathF.Min(an * 2.2f, w); var nd = an < 1e-3f ? b : Turn(a, b, MathF.Min(an, use * dt)); float n = MathF.Sqrt(1 + MathF.Pow(use * v / C.Grav, 2));
+        if (y < 90 && b.Y < 0 && v * -a.Y > y * .22f && !(c.S == PlaneS.Land)) b = Norm(new Vector3(b.X, MathF.Max(b.Y, (25 - y) * .01f), b.Z)); if (!g.Jet && !g.Heli) cap = MathF.Max(1.6f, cap * Control(g, v));                                              // 螺旋桨飞机越接近俯冲极速，舵越沉，越拉不动
+        float n1 = MathF.Min(cap, v * v / (g.Vs * g.Vs) * ro), w = C.Grav * MathF.Sqrt(MathF.Max(.05f, n1 * n1 - 1)) / v, cs = Cl(Vector3.Dot(a, b), -1, 1), an = MathF.Acos(cs), use = MathF.Min(an * 2.2f, w); bool level = c.S == PlaneS.Cruise && (y < 400 || cs < .5f);
+        var nd = level ? CruiseTurn(a, b, use * dt, v, y) : an < 1e-3f ? b : Turn(a, b, MathF.Min(an, use * dt));
+        float n = MathF.Sqrt(1 + MathF.Pow(use * v / C.Grav, 2));
         float drag = g.Hold(v, ro, n), full = push - drag - C.Grav * nd.Y, idle = -drag * 1.4f - .6f - C.Grav * nd.Y; if (v > g.Dive && nd.Y < 0) idle = MathF.Min(idle, -6); float acc = Cl((vw * weak - v) * .5f, idle, full); if (v > g.Dive && nd.Y < -.2f) acc = MathF.Min(acc, -.5f); v = MathF.Max(.85f * g.Vs, v + acc * dt);
         float h0 = MathF.Atan2(a.X, a.Z), h1 = MathF.Atan2(nd.X, nd.Z), tr = MathF.Abs(nd.Y) > .97f ? 0 : M0.Wrap(h1 - h0) / dt, bank = MathF.Atan(Cl(tr * v * MathF.Sqrt(MathF.Max(0, 1 - nd.Y * nd.Y)) / C.Grav, -4, 4)); c.Bank += Cl(bank - c.Bank, -2.2f * dt, 2.2f * dt); c.V = nd * v; c.P += c.V * dt; if (MathF.Abs(nd.Y) < .985f) c.Dir = h1; c.Pitch = MathF.Asin(Cl(nd.Y, -1, 1));
     }

@@ -21,7 +21,30 @@ public sealed partial class SeaSky
                 case PlaneS.Climb: Steer(ref c, g, Heading(c.Dir) + new Vector3(0, .14f, 0), MathF.Max(d.V, 2 * g.Vs), 1.5f); if (c.T > 6) { c.S = PlaneS.Cruise; c.Leg = 0; } break;
                 case PlaneS.Cruise: Cruise(ref c, i, d, g, w, h); break;
                 case PlaneS.Attack: if (c.Foe > 0 && c.Role == 0) Dog(ref c, i, d, g, w); else if (c.Load <= 0 || w == null || w.Tgt < 0) { c.S = PlaneS.Away; c.T = 0; } else if (g.Asm >= 0) Asm(ref c, d, g, w); else if (g.Torp >= 0 && c.Role == 2) TorpRun(ref c, d, g, w); else Dive(ref c, d, g, w); break;
-                case PlaneS.Away: { var a = c.Aim; a.Y = 0; var o = c.P - a; o.Y = 0; Steer(ref c, g, Norm(Norm(o) * .6f + Heading(c.Dir)) + new Vector3(0, Slope(d.Jet ? 80 : 45, c.P.Y, 160), 0), g.Vx * .95f, g.G * .75f); if (c.T > (d.Jet ? 25 : 40)) { c.S = PlaneS.Home; c.Leg = 0; } break; }
+                case PlaneS.Away:
+                {
+                    // 投弹后先沿当前航向拉平，再转向脱离。仍在高速俯冲时不把过载消耗在掉头上。
+                    var heading = Heading(c.Dir);
+                    if (c.V.Y < -3 && c.Leg == 1 && c.T < 12)
+                    {
+                        // 拉平需损失约 R·(1−cosθ) 的高度，R 由速度和实际可用过载决定。
+                        float speed = c.V.Length();
+                        float height = MathF.Max(1, c.P.Y - 55);
+                        float load = speed * (speed - Flat(c.V)) / (height * C.Grav);
+                        float rudder = Control(g, speed);
+                        float cap = Cl(MathF.Sqrt(1 + load * load) / rudder, .75f * g.G, g.G);
+                        Steer(ref c, g, heading + Vector3.UnitY * .06f, .95f * g.Vx, cap);
+                    }
+                    else
+                    {
+                        c.Leg = 0;
+                        var away = c.P - c.Aim; away.Y = 0;
+                        var outDir = Norm(Norm(away) * .6f + heading);
+                        Steer(ref c, g, outDir + Vector3.UnitY * Slope(d.Jet ? 80 : 45, c.P.Y, 160), g.Vx * .95f, g.G * .75f);
+                    }
+                    if (c.T > (d.Jet ? 25 : 40)) { c.S = PlaneS.Home; c.Leg = 0; }
+                    break;
+                }
                 case PlaneS.Home: { c.Aim = h.P is var hp ? new Vector3(hp.X, 0, hp.Z) : default; if (c.Role == 0 && c.A1 + c.A2 + c.Gun > 2 && c.Hurt == 0 && B.Due(c.Id, 10) && Pick(c, d, g, null, 4000) is > 0 and var foe) { c.Foe = foe; c.S = PlaneS.Attack; break; } To(ref c, g, c.Aim, d.Jet ? 600 : 420, d.V, 3); if (home < 4200) { c.S = PlaneS.Circle; c.Leg = 0; } break; }
                 case PlaneS.Circle: Orbit(ref c, g, h.P.X, h.P.Z, d.Jet ? 3000 : 1900, 260 + c.Id % 6 * 70, d.Jet ? MathF.Max(1.5f * g.Vs, .55f * d.V) : MathF.Max(1.4f * g.Vs, .75f * d.V)); break;
                 case PlaneS.Land: Land(ref c, d, g, k); break;
@@ -45,23 +68,33 @@ public sealed partial class SeaSky
     void Cruise(ref Craft c, int i, PlaneDef d, in Pf g, SkyWing w, SeaShip h)
     {
         if (w == null || w.Do == Job.Home) { c.S = PlaneS.Home; c.Leg = 0; Orbit(ref c, g, h.P.X, h.P.Z, 2500, 500, d.V); return; }
-        // 战斗机：看见敌机就上
-        if (c.Role == 0 && Turn(c.Id, 10) && c.A1 + c.A2 + c.Gun > 1) { int foe = w.Do == Job.Air && w.Foe > 0 ? w.Foe : Pick(c, d, g, w, w.Do == Job.Guard && w.Mate >= 0 ? d.Jet ? 20000 : 5500 : d.Jet ? 45000 : 12000); if (foe > 0) { c.Foe = foe; c.S = PlaneS.Attack; c.Leg = 0; Dog(ref c, i, d, g, w); return; } } if (c.Role == 0 && (c.A1 + c.A2 == 0 && c.Gun < 1 || c.Hurt > 0)) { c.S = PlaneS.Home; }
-        if (w.Go && w.Do == Job.Hit && c.Load > 0 && Where(c, w.Tgt, out var tp, out _)) { float x = SeaM.Dist(c.P.X, c.P.Z, tp.X, tp.Z), near = g.Asm >= 0 ? MathF.Min(.88f * B.Db.Msls[g.Asm].Range, 27000) : d.Jet ? 12500 : g.Torp >= 0 && c.Role == 2 ? 9500 : c.P.Y * .5f + 4500; if (x < near && x > 1500) { c.S = PlaneS.Attack; c.Leg = 0; c.Side = (sbyte)((c.Slot & 1) == 0 ? 1 : -1); c.Aim = new Vector3(MathF.Atan2(c.P.X - tp.X, c.P.Z - tp.Z), 0, 0); c.Look = 0; } }
-        if (!c.Lead && w.Lead >= 0) { Follow(ref c, d, g, ref B.Planes.A[w.Lead]); return; }
-        if (!w.Go) { Orbit(ref c, g, h.P.X, h.P.Z, d.Jet ? 4500 : 2200, d.Jet && c.Role != 0 ? 500 : w.Alt, d.V * .9f); return; }
+        bool joining = !w.Go || w.Regroup;
+        // 集合时不追远处的敌机，也不单独进入投弹航线。
+        if (!joining && c.Role == 0 && Turn(c.Id, 10) && c.A1 + c.A2 + c.Gun > 1) { int foe = w.Do == Job.Air && w.Foe > 0 ? w.Foe : Pick(c, d, g, w, w.Do == Job.Guard && w.Mate >= 0 ? d.Jet ? 20000 : 5500 : d.Jet ? 45000 : 12000); if (foe > 0) { c.Foe = foe; c.S = PlaneS.Attack; c.Leg = 0; Dog(ref c, i, d, g, w); return; } } if (c.Role == 0 && (c.A1 + c.A2 == 0 && c.Gun < 1 || c.Hurt > 0)) { c.S = PlaneS.Home; }
+        // 以同一步的领机位置进入攻击段，避免首机刚转入攻击、后机重选领机又转头找队形。
+        if (!joining && w.Strike && c.Load > 0)
+        {
+            c.S = PlaneS.Attack; c.Leg = 0; c.T = c.Look = 0;
+            c.Side = (sbyte)((c.Slot & 1) == 0 ? 1 : -1);
+            c.Aim = new Vector3(MathF.Atan2(c.P.X - w.Target.X, c.P.Z - w.Target.Z), 0, 0);
+        }
+        if (!c.Lead && w.Lead >= 0) { Follow(ref c, d, g, w); return; }
+        float pace = MathF.Max(1.36f * g.Vs, d.V * (1 - .23f * w.Slow));
+        if (joining)
+        {
+            float radius = Radius(d);
+            float y = w.Regroup ? w.Rally.Y : MathF.Min(d.Jet ? 450 : 520, w.Alt);
+            Orbit(ref c, g, w.Regroup ? w.Rally.X : h.P.X, w.Regroup ? w.Rally.Z : h.P.Z,
+                radius, y, MathF.Max(1.36f * g.Vs, .78f * d.V));
+            return;
+        }
         switch (w.Do)
         {
-            case Job.Hit: if (Where(c, w.Tgt, out var p, out var v)) { var e = p - c.P; float x = Flat(e), t = x / d.V; if (c.Role == 0) { Orbit(ref c, g, p.X, p.Z, 3500, w.Alt, d.V); break; } To(ref c, g, p + v * MathF.Min(t, 900), w.Alt, d.V, 2.5f); } else Orbit(ref c, g, c.P.X + 100, c.P.Z, 3000, w.Alt, d.V); break;
-            case Job.Guard: if (w.Mate >= 0 && _w[w.Mate] is { Live: true } m && m.Lead >= 0) { var q = m.P + m.V * 6 + new Vector3(0, d.Jet ? 600 : 450, 0); if (!m.Go) { Orbit(ref c, g, h.P.X, h.P.Z, 2600, w.Alt, d.V * .9f); break; } float off = Vector3.Distance(q, c.P), mv = m.V.Length(); if (off < 900) Orbit(ref c, g, q.X, q.Z, 700, q.Y, MathF.Max(d.V * .85f, mv)); else To(ref c, g, q, q.Y, MathF.Min(g.Vx * .8f, MathF.Max(mv * 1.25f, d.V)), 3); } else if (w.Tgt >= 0 && w.Mate < 0) { var s = B.Ships[w.Tgt].P; Orbit(ref c, g, s.X, s.Z, w.R, w.Alt, d.V * .9f); } else Orbit(ref c, g, h.P.X, h.P.Z, w.R, w.Alt, d.V * .9f); break;
-            case Job.Scout: To(ref c, g, new Vector3(w.X, 0, w.Z), w.Alt, d.V, 2.5f); break;
-            default: Orbit(ref c, g, w.X, w.Z, w.R, w.Alt, d.V * .85f); break;
+            case Job.Hit: if (Where(c, w.Tgt, out var p, out var v)) { var e = p - c.P; float x = Flat(e), t = x / d.V; if (c.Role == 0) { Orbit(ref c, g, p.X, p.Z, 3500, w.Alt, pace); break; } To(ref c, g, p + v * MathF.Min(t, 900), w.Alt, pace, 2.5f); } else Orbit(ref c, g, c.P.X + 100, c.P.Z, 3000, w.Alt, pace); break;
+            case Job.Guard: if (w.Mate >= 0 && _w[w.Mate] is { Live: true } m && (m.Lead >= 0 || m.Attacking)) { var q = m.P + m.V * 6 + new Vector3(0, d.Jet ? 600 : 450, 0); if (!m.Go) { Orbit(ref c, g, h.P.X, h.P.Z, 2600, w.Alt, MathF.Min(pace, d.V * .9f)); break; } float off = Vector3.Distance(q, c.P), mv = m.V.Length(); if (off < 900) Orbit(ref c, g, q.X, q.Z, 700, q.Y, MathF.Min(pace, MathF.Max(d.V * .85f, mv))); else To(ref c, g, q, q.Y, MathF.Min(g.Vx * .8f, MathF.Max(mv * 1.25f, d.V)) * (1 - .23f * w.Slow), 3); } else if (w.Tgt >= 0 && w.Mate < 0) { var s = B.Ships[w.Tgt].P; Orbit(ref c, g, s.X, s.Z, w.R, w.Alt, MathF.Min(pace, d.V * .9f)); } else Orbit(ref c, g, h.P.X, h.P.Z, w.R, w.Alt, MathF.Min(pace, d.V * .9f)); break;
+            case Job.Scout: To(ref c, g, new Vector3(w.X, 0, w.Z), w.Alt, pace, 2.5f); break;
+            default: Orbit(ref c, g, w.X, w.Z, w.R, w.Alt, MathF.Min(pace, d.V * .85f)); break;
         }
-    }
-    void Follow(ref Craft c, PlaneDef d, in Pf g, ref Craft l)
-    {
-        var o = Spot(Math.Max(1, (int)c.Slot), d); var (sn, cs) = MathF.SinCos(l.Dir); var q = l.P + new Vector3(cs * o.X + sn * o.Z, o.Y, -sn * o.X + cs * o.Z); var e = q - c.P; float far = e.Length(), lv = l.V.Length(), al = far > 1 ? Vector3.Dot(e, l.V) / MathF.Max(1, lv) : 0; if (far > 2500) { To(ref c, g, q + l.V * MathF.Min(20, far / 100), q.Y, MathF.Min(g.Vx * .85f, d.V * 1.35f), 3); return; }
-        var a = e + l.V * Cl(far / 60, 4, 9); Steer(ref c, g, new Vector3(a.X, Cl(a.Y, -Flat(a) * .4f, Flat(a) * .3f), a.Z), Cl(lv + Cl(al * .07f, -.3f * lv, .4f * lv), 1.25f * g.Vs, g.Vx), 3.5f);
     }
 
     // ---- 俯冲投弹：螺旋桨的六十五度扎下去，喷气的低空拉起来再浅俯冲 ----
@@ -72,7 +105,12 @@ public sealed partial class SeaSky
         if (!Where(c, w.Tgt, out var tp, out var tv)) { c.S = PlaneS.Cruise; return; } float y = c.P.Y, x = SeaM.Dist(c.P.X, c.P.Z, tp.X, tp.Z), steep = d.Jet ? .36f : y < 1500 ? .7f : 1.13f, tan = MathF.Tan(steep), rel = d.Jet ? 560 + c.Id % 4 * 40 : 450 + c.Id % 5 * 35, v = MathF.Max(40, c.V.Length()), vd = MathF.Min(g.Dive, d.Jet ? 240 : 126);
         if (c.Leg == 0)
         {
-            float t = x / v; var a = tp + tv * MathF.Min(t, 60); float alt = d.Jet ? x > 9800 ? 80 : 1350 : MathF.Max(1100, w.Alt); if (d.Jet && x < 9800) c.Leg = 2; To(ref c, g, a, alt, d.Jet ? d.V * 1.05f : d.V, 3); if (!d.Jet && x < (y - rel * .5f) / tan + v * 1.2f) { c.Leg = 1; c.T = 0; } return;
+            var a = tp + tv * MathF.Min(x / v, 60);
+            float alt = d.Jet ? x > 9800 ? 80 : 1350 : MathF.Max(1100, w.Alt);
+            if (d.Jet && x < 9800) c.Leg = 2;
+            To(ref c, g, a, alt, d.Jet ? d.V * 1.05f : d.V, 3);
+            if (!d.Jet && x < (y - rel * .5f) / tan + v * 1.2f) { c.Leg = 1; c.T = 0; }
+            return;
         }
         if (c.Leg == 2) { var a = tp + tv * (x / v); To(ref c, g, a, 1400, d.V, 4); if (x < (y - rel * .35f) / tan + v || x < 2500) { c.Leg = 1; c.T = 0; } return; }
         // 往下冲：对准“弹落地时它在的地方”，再把炸弹比直线多掉的那一截补上
@@ -81,7 +119,8 @@ public sealed partial class SeaSky
         Steer(ref c, g, go, vd, d.Jet ? 4.5f : 4); if (y > rel) { if (c.T > 60) { c.S = PlaneS.Away; c.T = 0; } return; }
         // 松手。准头在人：俯角、风、目标怎么躲，合成一个角误差
         float t2 = BombT(c.P.Y - 6, -c.V.Y); var fall = c.P + new Vector3(c.V.X, 0, c.V.Z) * t2; var goal = tp + tv * t2; if (SeaM.Dist(fall.X, fall.Z, goal.X, goal.Z) > (d.Jet ? 260 : 170)) { c.Load = 0; Drop(ref c, d, w, .1f); }
-        else { var o = B.Ships[w.Tgt]; float wag = MathF.Abs(M0.Wrap(o.P.Dir - o.Q.Dir)) / SeaC.DT; Drop(ref c, d, w, (d.Jet ? .02f : .09f) * (1 + 14 * MathF.Min(.05f, wag)) * Shake(c, w.Home)); }     // 船打着满舵（每秒一两度），飞行员得一边俯冲一边跟着转，瞄得就差；直着走的熟手两三成中 c.S = PlaneS.Away; c.T = 0; c.Aim = tp;
+        else { var o = B.Ships[w.Tgt]; float wag = MathF.Abs(M0.Wrap(o.P.Dir - o.Q.Dir)) / SeaC.DT; Drop(ref c, d, w, (d.Jet ? .02f : .09f) * (1 + 14 * MathF.Min(.05f, wag)) * Shake(c, w.Home)); }     // 船打着满舵（每秒一两度），飞行员得一边俯冲一边跟着转，瞄得就差；直着走的熟手两三成中
+        c.S = PlaneS.Away; c.T = 0; c.Aim = tp;
     }
     // 投弹、投雷的手抖成几倍：人的本事，挨了炮火、受了伤更抖
     float Shake(in Craft c, int home) { var N = B.Fac[c.Fac].Navy; return (N?.BombErr ?? 1) / MathF.Max(.4f, (N?.Pilot ?? 1) * (.6f + .4f * B.Ships[home].K.Skill)) * (1 + .5f * c.Hurt) * (1 + 1.2f * B.Env.Night); }

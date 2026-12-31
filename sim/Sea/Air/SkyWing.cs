@@ -11,6 +11,10 @@ public sealed partial class SeaSky
     public enum Job : byte { Patrol, Hit, Guard, Air, Home, Hunt, Scout }                              // 巡逻、打船、护着谁（船或另一队飞机）、拦飞机、返航、搜潜、侦察（飞到 X Z 看一眼就回来）
     public sealed class SkyWing
     {
+        internal int LeaderId, Flying, Climbing, Joining;
+        internal float LastLaunch, Gap, HeightGap, Slow, Waiting, Formed, TurnRate;
+        internal Vector3 Rally, Target;
+        internal bool Regroup, Strike, Attacking;
         public int Id, Home, Tgt = -1, Foe = -1, Mate = -1, N, Ask, Up, Load, Lead = -1, Grp; public byte Fac, Role; public Job Do; public short Def; public bool Live, Own, Go, Heli, Hold; public float X, Z, Alt, Born, First, R; public Vector3 P, V; public bool Fixed;    // N 一共几架（含还在甲板上的）；Ask 还差几架没从机库出来；Up 飞起来的；Own 玩家点过名，自动的不改它；Go 集合好了；Fixed 守在 X Z，不跟着母舰走
     }
     readonly List<SkyWing> _w = []; int[] _onP = new int[256]; float[] _cap; float[] _hel, _strike; readonly float[] _scout = new float[SeaC.MaxFac]; public IReadOnlyList<SkyWing> WingList => _w;
@@ -22,7 +26,8 @@ public sealed partial class SeaSky
     SkyWing Want(SkyDeck k, int grp, int n, Job job)
     {
         SkyWing w = null; foreach (var q in _w) if (!q.Live && B.T - q.Born > 20 || !q.Live && q.Born == 0) { w = q; break; } if (w == null) { w = new SkyWing { Id = _w.Count }; _w.Add(w); } ref var g = ref k.G[grp]; var d = B.Db.Planes[g.Def];
-        w.Home = k.S.Id; w.Fac = k.S.Own; w.Role = g.Role; w.Def = g.Def; w.Grp = grp; w.Do = job; w.Tgt = w.Foe = w.Mate = -1; w.N = w.Up = w.Load = 0; w.Ask = n; w.Lead = -1; w.Live = true; w.Own = w.Go = w.Hold = w.Fixed = false; w.Heli = d.Heli; w.Born = MathF.Max(.1f, B.T); w.First = 0; w.X = k.S.P.X; w.Z = k.S.P.Z; w.P = k.S.A.O;
+        w.Home = k.S.Id; w.Fac = k.S.Own; w.Role = g.Role; w.Def = g.Def; w.Grp = grp; w.Do = job; w.Tgt = w.Foe = w.Mate = -1; w.N = w.Up = w.Load = 0; w.Ask = n; w.Lead = -1; w.Live = true; w.Own = w.Go = w.Hold = w.Fixed = false; w.Heli = d.Heli; w.Born = MathF.Max(.1f, B.T); w.First = w.LastLaunch = w.Waiting = w.Formed = w.Slow = 0;
+        w.LeaderId = -1; w.Strike = w.Attacking = w.Regroup = false; w.X = k.S.P.X; w.Z = k.S.P.Z; w.P = k.S.A.O;
         w.Alt = d.Heli ? 120 : d.Jet ? g.Role == 0 ? 5000 : _pf[g.Def].Asm >= 0 ? 150 : 90 : g.Role == 0 ? 4200 : g.Role == 1 ? 3900 : 900; w.Alt = MathF.Min(w.Alt, d.Ceil * .7f); w.R = d.Heli ? 900 : d.Jet ? 5200 : 2600;
         for (int j = 0; j < B.Planes.N && w.Ask > 0; j++) { ref var c = ref B.Planes.A[j]; if (c.Dead || c.Home != w.Home || c.S != PlaneS.Deck || c.Wing >= 0 || c.Leg == 7 || c.Grp != grp) continue; c.Wing = (short)w.Id; w.Ask--; w.N++; } return w;
     }
@@ -64,20 +69,88 @@ public sealed partial class SeaSky
     // ---- 每步：各队现在几架、谁领头；隔一会儿想想该干什么 ----
     void Wings()
     {
-        if (_decks.Length == 0) return; foreach (var w in _w) if (w.Live) { w.N = w.Up = w.Load = 0; w.Lead = -1; } if (_onP.Length < B.Planes.N) _onP = new int[B.Planes.A.Length]; Array.Clear(_onP); for (int i = 0; i < B.Planes.N; i++)
+        if (_decks.Length == 0) return;
+        if (_onP.Length < B.Planes.N) _onP = new int[B.Planes.A.Length];
+        Array.Clear(_onP);
+        foreach (var w in _w) if (w.Live)
         {
-            ref var c = ref B.Planes.A[i]; c.Lead = false; if (c.Dead || c.S == PlaneS.Fall) continue; if (c.Foe > 0) { int j = B.Planes.Find(c.Foe); if (j >= 0) _onP[j]++; } if (c.Wing < 0) continue; var w = _w[c.Wing]; if (!w.Live) { c.Wing = -1; continue; } c.Slot = (byte)Math.Min(250, w.N); w.N++; w.Load += c.Load; if (c.S is PlaneS.Deck or PlaneS.Taxi) continue; w.Up++; if (w.First == 0) w.First = B.T; if (w.Lead < 0 && c.S is not (PlaneS.Climb or PlaneS.Land or PlaneS.Circle or PlaneS.Home)) { w.Lead = i; c.Lead = true; w.P = c.P; w.V = c.V; }
+            w.N = w.Up = w.Load = w.Flying = w.Climbing = w.Joining = 0;
+            w.Gap = w.HeightGap = 0; w.Attacking = w.Strike = false;
+            w.Lead = -1;
         }
-        foreach (int i in _decks) _dk[i].Ask = 0; foreach (var w in _w) if (w.Live) { if (w.N == 0 && w.Ask == 0) { w.Live = false; w.Born = B.T; continue; } if (w.Ask > 0) { var k = _dk[w.Home]; if (!k.Ok && B.T > 5) { w.Ask = 0; continue; } k.Ask += w.Ask; } if (Turn(w.Id + 1000000, 10)) Mind(w); }
+        for (int i = 0; i < B.Planes.N; i++)
+        {
+            ref var c = ref B.Planes.A[i]; c.Lead = false;
+            if (c.Dead || c.S == PlaneS.Fall) continue;
+            if (c.Foe > 0) { int j = B.Planes.Find(c.Foe); if (j >= 0) _onP[j]++; }
+            if (c.Wing < 0) continue;
+            var w = _w[c.Wing];
+            if (!w.Live) { c.Wing = -1; continue; }
+            w.N++; w.Load += c.Load;
+            if (c.S is PlaneS.Deck or PlaneS.Taxi) continue;
+            w.Up++;
+            if (w.First == 0) w.First = B.T;
+            if (c.S == PlaneS.Climb) { w.Climbing++; w.LastLaunch = B.T; continue; }
+            if (c.S == PlaneS.Attack && !w.Attacking)
+            {
+                // 开始攻击后仍给护航机留一个跟随点。
+                w.Attacking = true; w.P = c.P; w.V = c.V;
+            }
+            if (c.S != PlaneS.Cruise && !w.Heli) continue;
+            if (c.S is PlaneS.Home or PlaneS.Land or PlaneS.Circle) continue;
+            // 保留先起飞的领机。对象池压缩、后起飞机的编号靠前，都不应把领机换回母舰边。
+            if (w.Lead < 0 || c.Id == w.LeaderId ||
+                B.Planes.A[w.Lead].Id != w.LeaderId && c.Id < B.Planes.A[w.Lead].Id) w.Lead = i;
+            w.Flying++;
+        }
+        foreach (var w in _w) if (w.Live && w.Lead >= 0)
+        {
+            ref var l = ref B.Planes.A[w.Lead];
+            l.Lead = true; l.Slot = 0;
+            w.LeaderId = l.Id; w.P = l.P; w.V = l.V;
+            w.TurnRate = C.Grav * MathF.Tan(l.Bank) / MathF.Max(1, Flat(l.V));
+        }
+        // 只给正在编队的飞机编号，跳过甲板、爬升、脱离、返航的飞机。全部用这一步起点的领机姿态。
+        for (int i = 0; i < B.Planes.N; i++)
+        {
+            ref var c = ref B.Planes.A[i];
+            if (c.Wing < 0 || c.Lead || c.Dead || c.S != PlaneS.Cruise) continue;
+            var w = _w[c.Wing];
+            c.Slot = (byte)Math.Min(250, ++w.Joining);
+            if (w.Heli || w.Lead < 0) continue;
+            var error = Station(w, c, B.Db.Planes[c.Def]) - c.P;
+            w.Gap = MathF.Max(w.Gap, Flat(error));
+            w.HeightGap = MathF.Max(w.HeightGap, MathF.Abs(error.Y));
+        }
+        foreach (int i in _decks) _dk[i].Ask = 0;
+        foreach (var w in _w) if (w.Live)
+        {
+            if (w.N == 0 && w.Ask == 0) { w.Live = false; w.Born = B.T; continue; }
+            var k = _dk[w.Home];
+            if (w.Ask > 0 && !k.Ok && B.T > 5) w.Ask = 0;
+            if (!w.Heli) Assemble(w);
+            if (w.Ask > 0) k.Ask += w.Ask;
+            if (Turn(w.Id + 1000000, 10)) Mind(w);
+            if (!w.Heli && w.Go && !w.Regroup && w.Do == Job.Hit && w.Load > 0 && w.Lead >= 0 &&
+                Where(B.Planes.A[w.Lead], w.Tgt, out w.Target, out _))
+            {
+                ref var g = ref _pf[w.Def];
+                float near = g.Asm >= 0 ? MathF.Min(.88f * B.Db.Msls[g.Asm].Range, 27000)
+                    : g.Jet ? 12500 : g.Torp >= 0 && w.Role == 2 ? 9500 : w.P.Y * .5f + 4500;
+                float x = SeaM.Dist(w.P.X, w.P.Z, w.Target.X, w.Target.Z);
+                w.Strike = x < near && x > 1500;
+            }
+        }
         foreach (int i in _decks) if (B.Due(i, 20) && _dk[i].Ok) { var s = B.Ships[i]; if (s.Plan.Fly) { if (!_dk[i].Pad) Ops(_dk[i]); Helis(_dk[i]); } }
     }
     // 一队飞机的主意：集合好了没、目标还在不在
     void Mind(SkyWing w)
     {
-        int t = B.Fac[w.Fac].Team; var d = B.Db.Planes[w.Def]; if (!w.Go && w.Up > 0 && (w.Ask == 0 && w.Up >= w.N && w.Lead >= 0 && (w.Heli || d.Jet || B.Planes.A[w.Lead].P.Y > MathF.Min(w.Alt, 1500) || B.T - w.First > 420) || B.T - w.First > (d.Jet ? 240 : 540))) w.Go = true;
+        int t = B.Fac[w.Fac].Team; var d = B.Db.Planes[w.Def];
+        if (w.Heli && w.Up > 0 && (w.Ask == 0 && w.Up >= w.N && w.Lead >= 0 || B.T - w.First > 540)) w.Go = true;
         if (w.Do == Job.Hit) { if (w.Tgt < 0 || !B.Ships[w.Tgt].Fights || B.Foe(w.Fac, B.Ships[w.Tgt].Own) == false || B.Of(t, w.Tgt).At < 0 || !B.Fresh(t, w.Tgt, 1500)) { w.Tgt = Mark(w.Fac, w.P, w.Role, d, w.Home, w.Heli); if (w.Tgt < 0) { if (w.Own || w.Go && B.T - w.First > 900) w.Do = Job.Home; } } if (w.Go && w.Load == 0 && w.Role != 0 && w.Up > 0 && !w.Heli) w.Do = Job.Home; }
         if (w.Do == Job.Guard && w.Mate >= 0 && (!_w[w.Mate].Live || _w[w.Mate].Do == Job.Home)) w.Do = Job.Home; if (w.Do == Job.Guard && w.Mate < 0 && (w.Tgt < 0 || !B.Ships[w.Tgt].Alive)) w.Do = Job.Patrol;
-        if (w.Do == Job.Scout && w.Lead >= 0) { ref var c = ref B.Planes.A[w.Lead]; w.Go = true; if (SeaM.Dist(c.P.X, c.P.Z, w.X, w.Z) < 1500) w.Do = Job.Home; } if (w.Do == Job.Air) { int j = B.Planes.Find(w.Foe); if (j < 0 || B.Planes.A[j].Dead || B.Planes.A[j].S == PlaneS.Fall) { w.Do = Job.Patrol; w.Foe = -1; } } if (!w.Fixed && w.Do == Job.Patrol) { var s = B.Ships[w.Home]; if (s.Here) { w.X = s.P.X + MathF.Sin(s.P.Dir) * 600; w.Z = s.P.Z + MathF.Cos(s.P.Dir) * 600; } }
+        if (w.Do == Job.Scout && w.Lead >= 0 && w.Go) { ref var c = ref B.Planes.A[w.Lead]; if (SeaM.Dist(c.P.X, c.P.Z, w.X, w.Z) < 1500) w.Do = Job.Home; } if (w.Do == Job.Air) { int j = B.Planes.Find(w.Foe); if (j < 0 || B.Planes.A[j].Dead || B.Planes.A[j].S == PlaneS.Fall) { w.Do = Job.Patrol; w.Foe = -1; } } if (!w.Fixed && w.Do == Job.Patrol) { var s = B.Ships[w.Home]; if (s.Here) { w.X = s.P.X + MathF.Sin(s.P.Dir) * 600; w.Z = s.P.Z + MathF.Cos(s.P.Dir) * 600; } }
     }
     // 打谁：航母、战列舰值钱；受了伤的好打；远的、已经有人去打的往后放
     int Mark(byte fac, Vector3 from, byte role, PlaneDef d, int home, bool heli)
