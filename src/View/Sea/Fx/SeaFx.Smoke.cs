@@ -12,6 +12,29 @@ public sealed partial class SeaFx
     // 开过方的颜色，老一点的烟淡一点：[活得久的 … 短命的]
     static readonly int[] CoalC = [0x5a5650, 0x4c4843, 0x3e3b37, 0x33302d], OilC = [0x807d78, 0x73706b, 0x66635f, 0x595753], DieselC = [0x8a8b8e, 0x808184, 0x76777a, 0x6d6e71];
 
+    // 排烟口、烟幕和锅炉放汽都按烟囱的实际位置发射。断口中的位置已经没有管道了。
+    bool Exhaust(int id, Vector3 local, int part, out Vector3 pos)
+    {
+        pos = default;
+        var at = S.At[id];
+        var fleet = S.Part<SeaFleetView>();
+        if (fleet?.V?[id] is { Draw: true } v)
+        {
+            if (v.CutN > 0)
+            {
+                Span<SeaFleetView.Bit> bits = stackalloc SeaFleetView.Bit[4];
+                int count = fleet.PiecesOf(S, v, id, ref S.B.S[id], bits);
+                int i = 0;
+                while (i < count && local.Z > bits[i].Hi) i++;
+                if (i == count || local.Z < bits[i].Lo) return false;
+                at = bits[i].T;
+            }
+            if (part >= 0) local = SeaFleetView.Outlet(v, part, local);
+        }
+        pos = at * local;
+        return pos.Y > S.WaterY(pos.X, pos.Z) + .4f;
+    }
+
     [MethodImpl(Warm.FAST)]
     void Stacks()
     {
@@ -23,7 +46,10 @@ public sealed partial class SeaFx
             float den = k.F switch { Fuel.Coal => .30f + .48f * k.Power, Fuel.Oil => .06f + .22f * k.Power * k.Power, Fuel.Diesel => .05f + .08f * k.Power, _ => .02f + .03f * k.Power }; if (b.S == SState.Struck) den *= .4f; if (den < .03f && D > 1500) { k.Live = false; continue; } var pal = k.F == Fuel.Coal ? CoalC : k.F == Fuel.Oil ? OilC : DieselC; var kind = (k.F == Fuel.Coal ? Smog.Black : Smog.Grey) + Smog.Sea;
             float gap = (D < 800 ? .30f : D < 2500 ? .48f : D < 7000 ? .95f : 1.9f) * crowd, wide = D < 2500 ? 1 : D < 7000 ? 1.25f : 1.7f; for (int j = 0; j < k.Stack.Length; j++)
             {
-                var (l, r, part) = k.Stack[j]; bool cut = part >= 0 && S.B.Parts[S.B.PartAt[id] + part].Down > 0; if (cut) { ref readonly var h = ref S.Ships[id].H.Parts[part]; l = G(h.C) - new Vector3(0, h.Half.Y * .8f, 0); r *= 1.5f; } var p = S.At[id] * l; if (p.Y < S.WaterY(p.X, p.Z) + .4f) continue; bool warm = !k.Live; if (warm) { k.Was[j] = p; k.Next[j] = _bt - 62; }              // 刚看见、镜头刚跳过来：照它现在的航向航速把前面几十秒的烟补上
+                var (l, r, part) = k.Stack[j]; bool cut = part >= 0 && S.B.Parts[S.B.PartAt[id] + part].Down > 0;
+                if (!Exhaust(id, l, part, out var p)) { k.Next[j] = _bt; continue; }
+                if (cut) r *= 1.15f;
+                bool warm = !k.Live; if (warm) { k.Was[j] = p; k.Next[j] = _bt - 62; }              // 刚看见、镜头刚跳过来：照它现在的航向航速把前面几十秒的烟补上
                 var up = S.At[id].Basis.Y; if (_bt - k.Next[j] > 80) k.Next[j] = _bt - gap; while (k.Next[j] <= _bt)
                 {
                     float te = k.Next[j]; k.Next[j] += gap * (.8f + .4f * R()); var q = te >= _bt0 && !warm ? k.Was[j].Lerp(p, dt > 1e-4f ? Cl((te - _bt0) / dt, 0, 1) : 1) : p - S.Vel[id] * (_bt - te); int c = k.N[j]++ & 7; c = c == 0 ? 0 : c == 4 ? 1 : (c & 1) == 0 ? 2 : 3; float life = c == 0 ? 80 : c == 1 ? 40 : c == 2 ? 22 : 9; if (_bt - te > life) continue;
@@ -40,7 +66,11 @@ public sealed partial class SeaFx
     {
         float D = Eye(S.At[id].Origin), gap = (D < 2500 ? .22f : .5f) / _qk; if (_bt - k.PeriAt > 3) k.PeriAt = _bt - gap; var H = S.Ships[id].H; int tint = Fog(id); bool stack = tint < 0x700000 && k.Stack.Length > 0; while (k.PeriAt < _bt)
         {
-            k.PeriAt += gap; var l = stack ? k.Stack[(int)(R() * k.Stack.Length)].P : new Vector3(C() * H.B * .4f, 2.2f, -H.L * .48f); var p = S.At[id] * l - S.Vel[id] * (_bt - k.PeriAt); Smoke.Add(p, S.Vel[id] * .3f + new Vector3(C() * 3, .4f + R(), C() * 3), 11 + 5 * R(), 1.4f, 15 + 8 * R(), Smog.White + Smog.Sea, .80f, k.PeriAt, tint);
+            k.PeriAt += gap;
+            var (l, _, part) = stack ? k.Stack[(int)(R() * k.Stack.Length)] : (new Vector3(C() * H.B * .4f, 2.2f, -H.L * .48f), 0f, -1);
+            if (!Exhaust(id, l, part, out var p)) continue;
+            p -= S.Vel[id] * (_bt - k.PeriAt);
+            Smoke.Add(p, S.Vel[id] * .3f + new Vector3(C() * 3, .4f + R(), C() * 3), 11 + 5 * R(), 1.4f, 15 + 8 * R(), Smog.White + Smog.Sea, .80f, k.PeriAt, tint);
         }
     }
     void Snort(int id, Craft0 k) { if (_bt - k.PeriAt < .5f) return; k.PeriAt = _bt; var H = S.Ships[id].H; var p = S.At[id] * new Vector3(0, 0, H.L * .06f); p.Y = S.WaterY(p.X, p.Z) + .5f; if (Eye(p) > 3000) return; Smoke.Add(p, S.Vel[id] * .4f + new Vector3(C(), 1, C()), 5 + 3 * R(), .3f, 2.6f, Smog.Grey + Smog.Sea, .22f, _bt, DieselC[1]); Foam.Add(Foam.Patch, p.X, p.Z, 0, .8f, 3, .5f, 1.6f, 7, .6f, _t); }

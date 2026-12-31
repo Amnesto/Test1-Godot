@@ -11,14 +11,14 @@ using Fmt = Godot.RenderingDevice.DataFormat;
 
 namespace Era.View;
 
-// 地上能留下的四样痕迹：踩踏、翻出来的土、血、焦痕
-public enum Mark : byte { Trample, Churn, Blood, Scorch }
+// 地上能留下的痕迹：踩踏、翻出来的土、焦痕
+public enum Mark : byte { Trample, Churn, Scorch = 3 }
 
 // 地面。地图内是 80×80 块、每块 15 米，按距离换网格；地图外是一张渐疏的大网。颜色在开场用显卡烘一次，战场上的痕迹随时往 Worn 上画
 public sealed partial class TerrainPart : IPart
 {
     const int TN = 80, DN = LandData.DN, TG = 5, TD = 30; const float TS = 15, Half = 600; // TG、TD：一块里有几格粗地形、几格细地形
-    // ---- 给别的部件用：都是渲染服务器的贴图。Height 401² R 高度 GB 法线 xz；Macro 庄稼高/1.8、泥土、石板、垄；Kind 落叶、岩、岸、特别；Tint 底色开方、a 积水；Worn 踩踏、翻土、血、焦痕。后四张盖住 ±700 米
+    // ---- 给别的部件用：都是渲染服务器的贴图。Height 401² R 高度 GB 法线 xz；Macro 庄稼高/1.8、泥土、石板、垄；Kind 落叶、岩、岸、特别；Tint 底色开方、a 积水；Worn 踩踏、翻土、焦痕。后四张盖住 ±700 米
     public Rid Height, Tint, Macro, Kind, Worn, Fine; public bool HasDet; public Vector3 Soil;
     bool _sand;
     JsonElement _pal; int _ms, _ws; float[] _ha, _hb, _hc; byte[] _hgt; Image[] _lc, _ln; float[] _mean, _line, _farRiver; float[] _k; FineLand _fine; ushort[] _d0; byte[] _a0, _b0; readonly List<(Vector3[] p, Vector3[] n, int[] i)> _out = [];

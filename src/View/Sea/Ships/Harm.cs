@@ -9,7 +9,7 @@ namespace Era.View.Sea;
 // 船被打坏的样子：弹真打在哪里洞就开在哪里（事件里是船坐标），塌掉的上层建筑拆掉，断成两截的各自翘起来沉，沉没以后接着往海底落
 public sealed partial class SeaFleetView
 {
-    public const int Seg = 32, Per = 8, Bin = 1 + Seg * (1 + Per * 2); // 破洞按船长分几段、每段最多记几个；和 sea_ship.gdshaderinc 的 holes 一致
+    const int Seg = 32, Per = 12; // 各船段单独记录，未修复飞行甲板洞不受这个上限限制。
     // 自检用：第 i 条船身上的伤（洞、打没的零件、断没断），换画质前后要一样；画出来的位姿里有没有坏数；看不见的船有没有画出来
     public (int holes, int lost, bool cut, int parts) Wounds(SeaStage s, int i) { var v = V[i]; int p = 0; if (s.Ships[i].H.Parts is { } P) for (int k = 0; k < P.Length; k++) p += s.B.Parts[s.B.PartAt[i] + k].Down; return (v.Holes.Count, v.Lost.Count, v.BrokeAt >= 0, p); }
     public int Bad() { int n = 0; foreach (var q in _sets.Values) foreach (var r in q.All()) for (int i = 0; i < r.N; i++) { ref var d = ref r.D[i]; if (!float.IsFinite(d.A.Dot(d.A) + d.B.Dot(d.B) + d.C.Dot(d.C) + d.K.Dot(d.K))) n++; } return n; }
@@ -49,21 +49,20 @@ public sealed partial class SeaFleetView
             case EvT.Breakup or EvT.Split: if (v.CutN >= 3 || v.CutN > 0 && e.T == EvT.Breakup) break; if (v.CutN == 0) v.BrokeAt = e.Time; v.CutT[v.CutN] = e.Time; v.Cuts[v.CutN++] = Math.Clamp(e.F, -.92f, .92f) * h.L * .5f; v.Dirty = true; break;
             case EvT.Planks: // 船板劈开了：刚才那个弹洞其实是顺着木纹的一道长口子
                 {
-                    var p = SeaStage.G(e.P); var d = SeaStage.G(e.V); d = d.LengthSquared() > 1e-6f ? d.Normalized() : new Vector3(-MathF.Sign(e.P.X), 0, 0); int at = -1; for (int k = v.Holes.Count - 1, m = Math.Max(0, k - 40); k >= m && at < 0; k--) if ((v.Holes[k].P - p).LengthSquared() < .12f) at = k; var q = new Hole { P = p, V = d, R = MathF.Max(.05f, e.G * .5f), Soot = .10f, Asp = Math.Clamp(e.F / MathF.Max(.05f, e.G), .3f, 12) }; if (at >= 0) { q.R = MathF.Max(q.R, MathF.Min(v.Holes[at].R, .5f)); v.Holes[at] = q; } else v.Holes.Add(q); if (v.Holes.Count > 420) Thin(v); v.Dirty = true; break;
+                    var p = SeaStage.G(e.P); var d = SeaStage.G(e.V); d = d.LengthSquared() > 1e-6f ? d.Normalized() : new Vector3(-MathF.Sign(e.P.X), 0, 0); int at = -1; for (int k = v.Holes.Count - 1, m = Math.Max(0, k - 40); k >= m && at < 0; k--) if (v.Holes[k].Deck == 0 && v.Holes[k].Asp == 0 && v.Holes[k].R < .5f && (v.Holes[k].P - p).LengthSquared() < .12f) at = k; var q = new Hole { P = p, V = d, R = MathF.Max(.05f, e.G * .5f), Soot = .10f, Asp = Math.Clamp(e.F / MathF.Max(.05f, e.G), .3f, 12) }; if (at >= 0) { q.R = MathF.Max(q.R, MathF.Min(v.Holes[at].R, .5f)); v.Holes[at] = q; } else v.Holes.Add(q); if (v.Holes.Count > 420) Thin(v); v.Dirty = true; break;
                 }
             case EvT.OarShear: if (e.B >= 0) v.BrkL = MathF.Min(1, v.BrkL + e.F * (1 - v.BrkL)); else v.BrkR = MathF.Min(1, v.BrkR + e.F * (1 - v.BrkR)); break;
             case EvT.Signal: if (past || !s.Show(e)) break; v.HoistAt = e.Time; v.HoistKey = 0; if (e.S != null) foreach (char c in e.S) v.HoistKey = (v.HoistKey * 31 + c) % 9973; v.HoistSide = v.At.Basis.X.Dot(s.Wind) < 0 ? -1 : 1; break;
             case EvT.Sunk: v.SunkAt = e.Time; break; case EvT.Taken: v.Prize = SeaTex.Get?.Ensign(s.Setup.Fleets[Math.Clamp((int)e.Fac, 0, s.Setup.Fleets.Count - 1)].Nation); break;
         }
     }
-    // 每个船段能同时画八处破口。补片和空爆灼痕不能挤掉尚未修好的通道。
+    // 完整保留未修复的飞行甲板通道，再按破口面积排。避免长而细的裂纹挤掉整片脱落的船板。
     static float Extent(Hole q) => q.Deck > 0 ? q.Burn : q.R * MathF.Max(1, q.Asp);
     static int CompareHoles(Hole a, Hole b)
     {
-        static int Priority(Hole q) => q.Deck is > 0 and < int.MaxValue && !q.Patch ? (q.R > .15f ? 2 : 1)
-            : q.Deck == 0 && q.R > .15f ? 1 : 0;
+        static int Priority(Hole q) => OpenDeck(q) ? 2 : q.Deck == 0 && q.R > .15f ? 1 : 0;
         int order = Priority(b).CompareTo(Priority(a));
-        return order != 0 ? order : Extent(b).CompareTo(Extent(a));
+        return order != 0 ? order : (Extent(b) * b.R).CompareTo(Extent(a) * a.R);
     }
     static void Thin(Vis v)
     {
@@ -77,38 +76,116 @@ public sealed partial class SeaFleetView
     // 零件的状态：0 好 .x 烤黑 2 没了；破洞分到各段
     static void Broken(SeaStage s, Vis v, int i)
     {
-        var h = s.Ships[i].H; int a = s.B.PartAt[i], mo = s.Ships[i].MO; v.Sig = Sig(s, i); for (int k = 1; k < h.Pieces.Length; k++)
+        var h = s.Ships[i].H; int a = s.B.PartAt[i], mo = s.Ships[i].MO; v.Sig = Sig(s, i);
+        Buckle(s, v, h, a);
+        float State(int def) => s.B.Parts[a + def].Down switch
         {
-            ref readonly var q = ref h.Pieces[k]; float x = 0; if (q.Def >= 0) { ref var u = ref s.B.Parts[a + q.Def]; if (u.Down == 1) x = .9f; else if (u.Down == 2) x = Heap(s, v, h, a, q.Def, u.At); } else if (v.K.Under[k] is <= -2 and var um) { int m2 = -2 - um, mp = v.K.MastOn[m2]; if (s.B.Masts[s.B.MastAt[i] + m2].Down == 2 || mp >= 0 && s.B.Parts[a + mp].Down == 2) x = 2; } else if (v.K.Under[k] is >= 0 and var un) { ref var u = ref s.B.Parts[a + un]; if (u.Down == 1) x = .9f; else if (u.Down == 2) x = Heap(s, v, h, a, un, u.At); } if (q.Mount >= 0 && q.Mount < h.ByGroup.Length && h.ByGroup[q.Mount] is >= 0 and var m) { if (s.B.M[mo + m].S == MState.Gone) x = q.Ring ? MathF.Max(x, .95f) : 2; else if (h.Mounts[m].On is >= 0 and var mu && s.B.Parts[a + mu].Down == 2) x = q.Ring ? Heap(s, v, h, a, mu, s.B.Parts[a + mu].At) : 2; }
+            1 => .42f,
+            2 => 4096 + v.K.OF + 3 + v.BendAt[def],
+            _ => 0
+        };
+        for (int k = 1; k < h.Pieces.Length; k++)
+        {
+            ref readonly var q = ref h.Pieces[k]; float x = 0; if (q.Def >= 0) x = State(q.Def);
+            else if (v.K.Under[k] is <= -2 and var um) { int m2 = -2 - um, mp = v.K.MastOn[m2]; if (s.B.Masts[s.B.MastAt[i] + m2].Down == 2 || mp >= 0 && s.B.Parts[a + mp].Down == 2) x = 2; }
+            else if (v.K.Under[k] is >= 0 and var un) x = State(un);
+            if (q.Mount >= 0 && q.Mount < h.ByGroup.Length && h.ByGroup[q.Mount] is >= 0 and var m) { if (s.B.M[mo + m].S == MState.Gone) x = q.Ring ? MathF.Max(x, .95f) : 2; else if (h.Mounts[m].On is >= 0 and var mu && s.B.Parts[a + mu].Down == 2) x = q.Ring ? State(mu) : 2; }
             if (q.Mast >= 0 && q.Mast < h.Masts.Length && q.Hang && s.B.Masts[s.B.MastAt[i] + q.Mast].Down == 2) x = 2; if (v.Lost.Contains(k)) x = 2; v.Part[k >> 2][k & 3] = x;
         }
-        if (v.Dirty)
+
+    }
+    // 舰楼、烟囱和装在上面的零件。只有支座确实垮了才一起倒，受损尚能支撑时只留下熏痕。
+    static void Buckle(SeaStage s, Vis v, HullDef h, int a)
+    {
+        v.Fall = false;
+        v.BendN = 0;
+        if (v.BendAt != null) Array.Fill(v.BendAt, -1);
+        for (int i = 0; i < h.Parts.Length; i++)
         {
-            v.Dirty = false; var B = v.Bins ??= new Vector4[Bin]; Array.Clear(B); if (v.Holes.Count > 0) { B[0] = new(1, h.L * .55f, 0, 0); v.MaxR = 0; v.Holes.Sort(CompareHoles); foreach (var q in v.Holes) { float ext = Extent(q); v.MaxR = MathF.Max(v.MaxR, ext); float z = q.P.Z / B[0].Y * .5f + .5f, w = (ext * (q.Deck > 0 ? 1.2f : q.Asp > 0 ? 2.4f : 3) + .3f) / B[0].Y * .5f; for (int b = Math.Clamp((int)((z - w) * Seg), 0, Seg - 1), e = Math.Clamp((int)((z + w) * Seg), 0, Seg - 1); b <= e; b++) { int o = 1 + b * (1 + Per * 2), n = (int)B[o].X; if (n >= Per) continue; B[o].X = n + 1; B[o + 1 + n * 2] = new(q.P.X, q.P.Y, q.P.Z, q.R); B[o + 2 + n * 2] = q.Deck > 0 ? new(0, q.Patch ? 1 : 0, 0, -q.Burn) : new(q.V.X, q.V.Y, q.V.Z, q.Soot + 2 * MathF.Round(q.Asp * 4)); } } }
+            if (s.B.Parts[a + i].Down != 2) continue;
+            if (v.BendAt == null)
+            {
+                v.BendAt = new int[h.Parts.Length];
+                Array.Fill(v.BendAt, -1);
+                v.Bent = new Vector4[4 * h.Parts.Length];
+            }
+            // 同一击连带塌下来的烟帽、格栅、排气管都用同一个变换。先前已折倒的则保留姿态再随支座下沉。
+            int d = i;
+            for (int k = 0; k < h.Parts.Length && h.Parts[d].On is >= 0 and var j; k++)
+            {
+                ref var parent = ref s.B.Parts[a + j];
+                if (parent.Down != 2 || parent.At != s.B.Parts[a + d].At) break;
+                d = j;
+            }
+            if (v.BendAt[d] >= 0) { v.BendAt[i] = v.BendAt[d]; continue; }
+            int o = v.BendN;
+            v.BendAt[i] = v.BendAt[d] = o;
+            v.BendN += 4;
+            Transform3D at = Transform3D.Identity;
+            float floor = 0, soot = 0;
+            for (int k = 0; k < h.Parts.Length && d >= 0 && s.B.Parts[a + d].Down == 2; k++, d = h.Parts[d].On)
+            {
+                ref readonly var p = ref h.Parts[d];
+                int tick = s.B.Parts[a + d].At;
+                if (p.On >= 0 && s.B.Parts[a + p.On].Down == 2 && s.B.Parts[a + p.On].At == tick) continue;
+                bool stack = p.K == 3;
+                float t = Math.Clamp((s.T - tick * SeaC.DT) / (1.05f + .64f * MathF.Sqrt(p.Half.Y)), 0, 1);
+                if (t < 1) v.Fall = true;
+                t = t * t * (2 - t);
+                float f = SeaWreckRand(v.Seed * 7 + d * 3), side = MathF.Abs(p.C.X) > .15f ? MathF.Sign(p.C.X) : f > 0 ? 1 : -1;
+                var dir = new Vector3(side, 0, .34f * f).Normalized();
+                // 高烟囱沿底边折弯，低矮舱室主要是立柱屈曲。倾角受底座宽度限制，避免把一整层甲板翻起来。
+                float width = MathF.Abs(dir.X) * p.Half.X + MathF.Abs(dir.Z) * p.Half.Z;
+                float tilt = t * MathF.Atan2(p.Half.Y, MathF.Max(.05f, width)) * (stack ? .81f : .32f);
+                var basis = new Basis(Vector3.Up.Cross(dir), tilt);
+                basis.Y *= 1 - t * (stack ? .21f : .61f);
+                var c = SeaStage.G(p.C) - Vector3.Up * p.Half.Y;
+                at = new Transform3D(basis, c - basis * c) * at;
+                floor = c.Y;
+                soot = MathF.Max(soot, .34f + .36f * t);
+            }
+            v.Bent[o] = new(at.Basis.X.X, at.Basis.X.Y, at.Basis.X.Z, floor);
+            v.Bent[o + 1] = new(at.Basis.Y.X, at.Basis.Y.Y, at.Basis.Y.Z, soot);
+            v.Bent[o + 2] = new(at.Basis.Z.X, at.Basis.Z.Y, at.Basis.Z.Z, 0);
+            v.Bent[o + 3] = new(at.Origin.X, at.Origin.Y, at.Origin.Z, 0);
         }
     }
-    // 塌了几成、堆在多高的地方：底下那件也塌了就一路落到它的底下
-    static float Heap(SeaStage s, Vis v, HullDef h, int a, int def, int at) { int d = def; for (int k = 0; k < 8 && h.Parts[d].On >= 0 && s.B.Parts[a + h.Parts[d].On].Down == 2; k++) d = h.Parts[d].On; float y = h.Parts[d].C.Y - h.Parts[d].Half.Y, t0 = at * SeaC.DT, t = Math.Clamp((s.T - t0) / 2.6f, 0, 1); if (t < 1) v.Fall = MathF.Max(v.Fall, t0 + 2.8f); return 1000 + MathF.Round((Math.Clamp(y, -40, 80) + 50) * 10) + t * .99f; }
+
+    // 与 sea_ship.gdshaderinc 共用同一变换，排烟口随筒身移动。
+    internal static Vector3 Outlet(Vis v, int part, Vector3 p)
+    {
+        if (v?.BendAt == null || v.BendAt[part] < 0) return p;
+        int o = v.BendAt[part];
+        var q = v.Bent[o] * p.X + v.Bent[o + 1] * p.Y + v.Bent[o + 2] * p.Z + v.Bent[o + 3];
+        return new(q.X, MathF.Max(v.Bent[o].W, q.Y), q.Z);
+    }
     // 断成几截：每一截从船长哪里到哪里、现在在哪。一处一处按先后算，后断的接着前面的样子往下动，不会跳。
     // 钢船断口往下折，船头船尾各自翘起来；木头船的几截都浮着，慢慢漂开、歪向一边
     internal struct Bit { public Transform3D T; public float Lo, Hi; }
-    // 木质断面上的破洞同时限制落脚点和着火点。沿纹裂口用纵向半长。
-    internal static bool WoodAt(Vis v, float x, float y, float z, float margin)
-    {
-        foreach (var hole in v.Holes)
-            if (!hole.Patch && MathF.Abs(z - hole.P.Z) <= hole.R * MathF.Max(1, hole.Asp) + margin
-                && MathF.Abs(x - hole.P.X) <= hole.R + margin && MathF.Abs(y - hole.P.Y) <= hole.R + margin) return false;
-        return true;
-    }
     internal int PiecesOf(SeaStage s, Vis v, int i, ref ShipSnap b, Span<Bit> P)
     {
-        if (v.CutN == 0) return 0; var h = s.Ships[i].H; bool wood = v.K.Wood; float L = h.L; Span<float> z = stackalloc float[3]; for (int k = 0; k < v.CutN; k++) z[k] = v.Cuts[k]; z = z[..v.CutN]; z.Sort(); for (int n = 0; n <= v.CutN; n++)
+        if (v.CutN == 0) return 0; var h = s.Ships[i].H; bool wood = v.K.Wood; float L = h.L;
+        // 裂口处的碎板已经脱离，不能在两个断面上各画一份。小船的断口随船宽缩小。
+        float gap = CutGap(h);
+        Span<float> z = stackalloc float[3]; for (int k = 0; k < v.CutN; k++) z[k] = v.Cuts[k]; z = z[..v.CutN]; z.Sort(); for (int n = 0; n <= v.CutN; n++)
         {
-            ref var p = ref P[n]; float yaw = 0, tip = 0, lean = 0; var go = Vector3.Zero; p.Lo = n == 0 ? -9000 : z[n - 1]; p.Hi = n == v.CutN ? 9000 : z[n]; var T = v.At; float mid = (MathF.Max(p.Lo, -L * .5f) + MathF.Min(p.Hi, L * .5f)) * .5f; for (int k = 0; k < v.CutN; k++)
+            ref var p = ref P[n]; float yaw = 0, tip = 0, lean = 0; var go = Vector3.Zero; p.Lo = n == 0 ? -9000 : z[n - 1] + gap; p.Hi = n == v.CutN ? 9000 : z[n] - gap; var T = v.At; float mid = (MathF.Max(p.Lo, -L * .5f) + MathF.Min(p.Hi, L * .5f)) * .5f; for (int k = 0; k < v.CutN; k++)
             {
                 float c = v.Cuts[k], t = MathF.Max(0, s.T - v.CutT[k]), x = 1 - MathF.Exp(-t / 14), fl = (L * .5f - c) / L; int e = mid > c ? 1 : -1; float r1 = SeaWreckRand(v.Seed + k * 5 + e * 3), r2 = SeaWreckRand(v.Seed * 3 + k * 7 + e), a = .05f * x + .62f * MathF.Min(1, b.Sink * 1.35f) * x, g = e > 0 ? -a * (1.25f - fl * .5f) : a * (1.25f - (1 - fl) * .5f);
-                if (wood) { float w = 1 - MathF.Exp(-t / 45); yaw += .45f * r2 * w; lean += .28f * r1 * w; tip += -e * (.03f + .04f * MathF.Abs(r1)) * x; go += new Vector3(.05f * L * r1 * w, 0, e * MathF.Min(.10f * L, t * .2f)); continue; }
-                var o = new Vector3(0, -h.Dr, c); var R = new Basis(Vector3.Right, g); var push = new Vector3(0, -MathF.Abs(MathF.Sin(g)) * L * .06f, e * MathF.Min(.03f * L, t * .12f)); T *= new Transform3D(R, o - R * o + push);
+                // 断开先释放弯曲应力，再随水漂开。短端惯量小，偏航、横倾都快些。
+                float spring = 1 - MathF.Exp(-t / Math.Clamp(.06f * h.B, .45f, 2.4f));
+                float kick = gap * spring * .75f;
+                if (wood)
+                {
+                    float w = 1 - MathF.Exp(-t / 45), end = e > 0 ? fl : 1 - fl;
+                    float sway = spring * Math.Clamp(.16f / MathF.Max(.08f, end), .16f, 1);
+                    yaw += r2 * (.36f * w + .20f * sway);
+                    lean += r1 * (.26f * w + .55f * sway);
+                    tip -= e * (.035f + .04f * MathF.Abs(r1)) * (.6f * spring + .4f * x);
+                    go += new Vector3(.05f * L * r1 * w + kick * r2, -h.Dr * .19f * sway, e * (kick + MathF.Min(.10f * L, t * .2f)));
+                    continue;
+                }
+                var o = new Vector3(0, -h.Dr, c); var R = new Basis(Vector3.Right, g); var push = new Vector3(0, -MathF.Abs(MathF.Sin(g)) * L * .06f, e * (kick + MathF.Min(.03f * L, t * .12f))); T *= new Transform3D(R, o - R * o + push);
             }
             if (wood) // 每一截各自平浮在水面，断头那边稍微沉一点，不再跟着整条船一起翘
             {

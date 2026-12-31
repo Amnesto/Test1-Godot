@@ -53,15 +53,30 @@ public sealed partial class Play
         var G = Ground_(); if (G.Count == 0) return; if (Deploy) { Msg("先摆好部队，开战后再下这道命令", ' '); return; } foreach (var i in G) { if (charge && U[i].Cls == Cls.Art) continue; Send(i, Order.Attack(foe, charge, charge || RunPref[i])); } Did(charge ? "charge" : "attack"); Ping(S.B.U[foe].X, S.B.U[foe].Z, true); Flush("够不着，也过不去");
     }
     public bool Gunner(int i) { var K = U[i].K; if (K.Cls == Cls.Art) return !K.Mg; if (K.Cls == Cls.Veh) return Array.Exists(S.Db.Veh[K.Vh].W, w => w.K == 'g'); return K.Hel && S.Db.Air[K.Ac].Atk; }
+    bool SelectedPlane(int i) => Mine(i) && Live(i) && Plane(U[i].K);
     public void Bomb(float x, float z, float r, int house, int fort)
     {
-        var o = Order.Of(Ord.Bomb); o.X = x; o.Z = z; o.R = r; o.House = house; o.Fort = fort; int n = 0; foreach (var i in Ground_()) if (Gunner(i)) { Send(i, o); n++; } if (n == 0) return; Ping(x, z, true); Flush("打不到那儿：太远、太近，或者自己人挡在炮口前面");
+        var o = Order.Of(Ord.Bomb); o.X = x; o.Z = z; o.R = r; o.House = house; o.Fort = fort;
+        int n = 0; foreach (var i in Ground_()) if (Gunner(i)) { Send(i, o); n++; }
+        var air = Aircraft.FlightOrder(x, z, r); bool planes = false;
+        foreach (var i in Sel) if (SelectedPlane(i)) { Send(i, air); planes = true; }
+        if (planes) { Did("air"); Ping(air.X, air.Z, true); }
+        else if (n > 0) Ping(x, z, true);
+        Flush(planes && n == 0 ? "飞机还在补弹，或者正在执行任务" : "打不到那儿：太远、太近，或者自己人挡在炮口前面");
     }
     // 叫飞机。dir 是进场方向，没拖就从自己后方来
     public void Fly(Vector3 a, Vector3 b, bool drag, int foe)
     {
-        if (Deploy) { Msg("开战后才能叫飞机", ' '); return; } var L = new List<int>(); foreach (var i in Sel) if (Mine(i) && Live(i) && Plane(U[i].K)) L.Add(i); if (L.Count == 0) return; float x = drag ? (a.X + b.X) / 2 : a.X, z = drag ? (a.Z + b.Z) / 2 : a.Z, d = drag ? MathF.Atan2(b.X - a.X, b.Z - a.Z) : S.Setup.Factions[Me].HomeDir; int k = 0;
-        foreach (var i in L) { float s = (k - (L.Count - 1) / 2f) * 34; bool cap = CapMode && !S.Db.Air[U[i].K.Ac].Bm; Order o; if (!cap && foe >= 0 && k == 0) o = Order.Attack(foe); else { o = Order.Of(cap ? Ord.Cap : Ord.Call); o.X = x + MathF.Cos(d) * s; o.Z = z - MathF.Sin(d) * s; o.R = cap ? 200 : 9; } o.Dir = d; o.HasDir = drag; Send(i, o); k++; } Did("air"); Ping(x, z, true); Flush("飞机还在补弹，或者已经在天上了"); Mode = Md.No;
+        if (Deploy) { Msg("开战后才能叫飞机", ' '); return; } var L = Sel.Where(SelectedPlane).ToList(); if (L.Count == 0) return; float x = drag ? (a.X + b.X) / 2 : a.X, z = drag ? (a.Z + b.Z) / 2 : a.Z, d = drag ? MathF.Atan2(b.X - a.X, b.Z - a.Z) : S.Setup.Factions[Me].HomeDir; int k = 0;
+        foreach (var i in L)
+        {
+            bool cap = CapMode && !S.Db.Air[U[i].K.Ac].Bm;
+            float s = cap ? (k - (L.Count - 1) / 2f) * 34 : 0;
+            var o = Aircraft.FlightOrder(x + MathF.Cos(d) * s, z - MathF.Sin(d) * s, 9, d, drag, foe, cap);
+            Send(i, o); k++;
+        }
+        Did("air"); Ping(Math.Clamp(x, -C.Half, C.Half), Math.Clamp(z, -C.Half, C.Half), true);
+        Flush("飞机还在补弹，或者已经在天上了"); Mode = Md.No;
     }
     // 上车：点自己的车，选中的班上去，坐满了换旁边的；点自己的班，选中的车去接
     int Seats(int v) { var K = U[v].K; int c = K.Cls == Cls.Veh ? S.Db.Veh[K.Vh].Cap : K.Hel ? S.Db.Air[K.Ac].Cap : 0; if (c == 0) return 0; for (int i = 0; i < U.Length; i++) if (S.B.U[i].RideIn == v) c -= S.B.U[i].N; return c; }
@@ -91,14 +106,19 @@ public sealed partial class Play
             case "will": { if (G.Count == 0) return; bool v = !G.TrueForAll(WillOf); foreach (var i in G) { Echo(i); EWill[i] = (sbyte)(v ? 1 : -1); int k = i; Do(i, 3, b => b.Units[k].Will = v); } break; }
             case "volley": { var L = A.FindAll(i => U[i].Cls == Cls.Inf && U[i].K.Range > 0); if (L.Count == 0) return; bool v = !L.TrueForAll(VolleyOf); foreach (var i in L) { Echo(i); EVolley[i] = (sbyte)(v ? 1 : -1); int k = i; Do(i, 4, b => b.Units[k].Volley = v); } break; }
             case "charge": { if (Deploy) { Later(); return; } var L = G.FindAll(i => U[i].Cls is not (Cls.Art or Cls.Gen) && S.B.U[i].RideIn < 0 && !(U[i].K.Hel && !S.Db.Air[U[i].K.Ac].Atk)); if (L.Count == 0) return; int n = 0; foreach (var i in L) { int e = Near(i, U[i].Cls == Cls.Cav ? 320 : 130, k => Enemy(k) && S.B.U[k].State == UState.Ok && U[k].Cls != Cls.Air && S.B.U[k].RideIn < 0); if (e >= 0) { Send(i, Order.Attack(e, true, true)); n++; } } if (n > 0) { Mode = Md.No; Flush("冲不过去"); } else { Mode = Mode == Md.Charge ? Md.No : Md.Charge; if (Mode == Md.Charge) Msg("附近没有敌人，点一个目标冲上去", ' '); } break; }
-            case "bomb": if (Deploy) { Later(); return; } if (Mode == Md.Bomb) Mode = Md.No; else if (G.Exists(Gunner)) { Mode = Md.Bomb; Msg("点地面轰那一片，按住拖动改大小；点房子、碉堡就专打它", ' '); } break;
+            case "bomb":
+                if (Deploy) { Later(); return; }
+                if (Mode == Md.Bomb) Mode = Md.No;
+                else if (Sel.Any(SelectedPlane)) { Mode = Md.Bomb; CapMode = false; Msg("点选空袭中心，按住拖动调整半径。投弹可能散布到圈外", ' '); }
+                else if (G.Exists(Gunner)) { Mode = Md.Bomb; Msg("点地面轰那一片，按住拖动改大小；点房子、碉堡就专打它", ' '); }
+                break;
             case "garrison": { var L = A.FindAll(i => U[i].Cls == Cls.Inf); if (L.Count == 0) return; if (S.Land.Forts.Length == 0) { Msg("这张图上没有能进驻的农庄、院子", ' '); return; } int bu = -1, bf = -1; float bd = 1e9f; foreach (var i in L) foreach (var f in S.Land.Forts) { float d = M0.Hyp(S.B.U[i].X - f.X, S.B.U[i].Z - f.Z); if (d < bd) { bd = d; bu = i; bf = f.I; } } if (Deploy && _zone.In(S.Land.Forts[bf].X, S.Land.Forts[bf].Z) < 0) { Msg($"{S.Land.Forts[bf].Name} 不在布阵区里", ' '); return; } Go([new Goal { U = bu, X = S.Land.Forts[bf].X, Z = S.Land.Forts[bf].Z, Fort = bf, Dir = S.B.U[bu].Dir }]); break; }
             case "floor": { var L = N.FindAll(i => OnFoot(U[i].K)); if (L.Count == 0) return; int v = (FloorV[L[0]] + 1) % 3; foreach (var i in L) { FloorV[i] = (byte)v; var o = Order.Of(Ord.Floor); o.V = v; int k = i; Do(i, 5, b => b.Cmd(b.Units[k], o)); } Msg(v switch { 0 => "整栋都守：楼上楼下的窗口都站人，门口和楼梯另有人看着", 1 => "只守楼上：看得远，手榴弹不好扔进来，但底层没人看门", _ => "只守底层：看死门口和低处的窗，楼上空着" }, ' '); break; }
             case "ride": { var F = N.FindAll(i => Rider(i) && S.B.U[i].RideIn < 0); if (F.Count > 0) { var C = new List<(int v, int left)>(); for (int i = 0; i < U.Length; i++) if (Mine(i) && Live(i) && Carrier(i)) C.Add((i, Seats(i))); if (C.Count == 0) { Msg("这一仗没有带运兵车或运输直升机", ' '); return; } int n = 0; foreach (var i in F) { int b = -1; float bd = 1e9f; for (int k = 0; k < C.Count; k++) if (C[k].left >= S.B.U[i].N && Dist(i, C[k].v) < bd) { bd = Dist(i, C[k].v); b = k; } if (b < 0) continue; C[b] = (C[b].v, C[b].left - S.B.U[i].N); LoadIn(i, C[b].v); n++; } Flush("现在上不去"); if (n < F.Count) Msg(n == 0 ? "没有空位了" : $"位子不够，{F.Count - n} 个班留下走路", ' '); } else { int n = 0; foreach (var v in N) if (Carrier(v)) { int e = Near(v, 1e9f, k => Mine(k) && Live(k) && Rider(k) && S.B.U[k].RideIn < 0 && S.B.U[k].N <= Seats(v)); if (e >= 0) { var o = Order.Of(Ord.Pick); o.Target = e; o.X = S.B.U[e].X; o.Z = S.B.U[e].Z; Send(v, o); n++; } } if (n > 0) Flush("过不去接人"); else Msg("附近没有坐得下的班", ' '); } break; }
             case "out": { int n = 0; foreach (var i in N) { if (S.B.U[i].RideIn >= 0 || Carrier(i) && Array.Exists(S.B.U, q => q.RideIn == i)) { Send(i, Order.Of(Ord.Unload)); n++; } else if (OrderOf(i).T == Ord.Load) { Send(i, Order.Of(Ord.Halt)); n++; } } if (n > 0) Flush("现在下不来"); else Msg("选中的没有人坐在车上、机上", ' '); break; }
             case "lift": { var H = N.FindAll(i => U[i].K.Hel); if (H.Count == 0) return; if (Deploy) { Msg("开战后才能起飞", ' '); return; } bool up = H.TrueForAll(Flying); foreach (var i in H) Send(i, Order.Of(up ? Ord.Land : Ord.Lift)); Flush(up ? "旋翼要一片没有树和房子的平地" : "现在飞不起来"); break; }
             case "home": { var H = N.FindAll(i => U[i].K.Hel); if (H.Count == 0) return; if (Deploy) { Later(); return; } foreach (var i in H) Send(i, Order.Of(Ord.Home)); Flush("机舱里还坐着人，先放下来"); break; }
-            case "call": { if (Deploy) { Msg("开战后才能叫飞机", ' '); return; } int first = -1, next = -1; bool past = !Sel.Any(i => Plane(U[i].K)); for (int i = 0; i < U.Length; i++) if (Mine(i) && Live(i) && Plane(U[i].K) && !Flying(i)) { if (first < 0) first = i; if (past && next < 0) next = i; if (Sel.Contains(i)) past = true; } int c = next >= 0 ? next : first; if (c < 0) { Msg(U.Any(u => Mine(u.Id) && Plane(u.K)) ? "飞机都在天上，或者还在补弹" : "这一仗没有带飞机", ' '); return; } Sel.Clear(); Sel.Add(c); Mode = Md.Air; Msg(CapMode ? "空优巡逻：点一个地方，飞机就守在那片天上。V 改回对地" : "点战场上的目标，飞机就飞过去；按住拖动定进场方向", ' '); break; }
+            case "call": { if (Deploy) { Msg("开战后才能叫飞机", ' '); return; } int first = -1, next = -1; bool past = !Sel.Any(i => Plane(U[i].K)); for (int i = 0; i < U.Length; i++) if (Mine(i) && Live(i) && Plane(U[i].K) && !Flying(i)) { if (first < 0) first = i; if (past && next < 0) next = i; if (Sel.Contains(i)) past = true; } int c = next >= 0 ? next : first; if (c < 0) { Msg(U.Any(u => Mine(u.Id) && Plane(u.K)) ? "飞机都在天上，或者还在补弹" : "这一仗没有带飞机", ' '); return; } Sel.Clear(); Sel.Add(c); Mode = Md.Air; Msg(CapMode ? "空优巡逻：点一个地方，飞机就守在那片天上。V 改回对地" : "点目标或地面出击，拖动定进场方向，按 B 圈选空袭区域", ' '); break; }
             case "cap": { if (Deploy) { Msg("开战后才能叫飞机", ' '); return; } int f = -1; foreach (var u in U) if (Mine(u.Id) && Live(u.Id) && Plane(u.K) && !S.Db.Air[u.K.Ac].Bm && (f < 0 || Sel.Contains(u.Id))) f = u.Id; if (f < 0) { Msg("这一仗没有带战斗机，轰炸机不能巡逻", ' '); return; } bool had = Sel.Contains(f); CapMode = !had || !CapMode; if (!had) { Sel.Clear(); Sel.Add(f); } Mode = Md.Air; Msg(CapMode ? "空优巡逻：点一个地方，飞机就守在那片天上，敌机靠近就去拦" : "改回对地攻击：点战场上的目标", ' '); break; }
         }
         Hud.Dirty();
@@ -114,7 +134,12 @@ public sealed partial class Play
         bool plane = false, carAll = false, fighter = false; if (id is "call" or "cap" or "ride" or "out") foreach (var u in U) if (Mine(u.Id) && Live(u.Id)) { if (Plane(u.K)) { plane = true; if (!S.Db.Air[u.K.Ac].Bm) fighter = true; } else if (Carrier(u.Id)) carAll = true; } bool pure = m > 0 && onlyHel == n; show = on = false; off = n == 0; switch (id)
         {
             case "line": case "column": show = a > 0; on = form > 0 && st == form; off = form == 0; break; case "square": show = a > 0; on = sq > 0 && st >= sq; off = sq == 0; break; case "volley": show = a > 0 && gunInf > 0; on = gunInf > 0 && vol == gunInf; break; case "garrison": show = a > 0 && inf > 0 && S.Land.Forts.Length > 0; on = gar > 0 && gar >= inf; break;
-            case "sauto": case "scr": case "spr": case "sst": show = foot > 0; on = foot > 0 && sta == foot; off = foot == 0; break; case "run": show = n > 0 && !pure; on = n > 0 && run == n; text = a == 0 ? "突进" : "跑步"; break; case "halt": show = true; off = Deploy || n == 0 && !Sel.Any(i => Mine(i) && Plane(U[i].K)); break; case "will": show = n > 0; on = will == n && n > 0; off = shoot == 0; text = a > 0 && m == 0 ? "自由射击" : "自由开火"; break; case "charge": show = n > 0; on = Mode == Md.Charge; off = Deploy || chg == 0; break; case "bomb": show = gun > 0; on = Mode == Md.Bomb || gun > 0 && bomb == gun; off = Deploy; break;
+            case "sauto": case "scr": case "spr": case "sst": show = foot > 0; on = foot > 0 && sta == foot; off = foot == 0; break; case "run": show = n > 0 && !pure; on = n > 0 && run == n; text = a == 0 ? "突进" : "跑步"; break; case "halt": show = true; off = Deploy || n == 0 && !Sel.Any(i => Mine(i) && Plane(U[i].K)); break; case "will": show = n > 0; on = will == n && n > 0; off = shoot == 0; text = a > 0 && m == 0 ? "自由射击" : "自由开火"; break; case "charge": show = n > 0; on = Mode == Md.Charge; off = Deploy || chg == 0; break;
+            case "bomb":
+                bool air = Sel.Any(SelectedPlane);
+                show = gun > 0 || air; on = Mode == Md.Bomb || gun > 0 && bomb == gun; off = Deploy;
+                if (air) text = gun > 0 ? "区域攻击" : "区域空袭";
+                break;
             case "floor": show = foot > 0; on = fl > 0; break; case "peel": show = foot > 0 && S.Land.Houses.Length > 0; on = Peeling; off = false; break; case "ride": show = carAll && (foot > 0 || car > 0); off = wr == 0 && car == 0; break; case "out": show = carAll && (inCar > 0 || car > 0); break; case "lift": case "home": show = hel > 0; off = Deploy; break; case "call": show = plane; on = Mode == Md.Air && !CapMode; off = Deploy; break; case "cap": show = fighter; on = Mode == Md.Air && CapMode; off = Deploy; break;
         }
     }

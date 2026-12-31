@@ -122,7 +122,7 @@ void fragment() {
         mac = farMap.rgb * farMap.rgb; river = (1. - inn) * farMap.a;
     }
 	if (inn > 0.) { g0 = texture(gc, gu); mac = mix(mac, g0.rgb * g0.rgb, inn); m = mix(m, texture(gm, gu), inn); L = texture(gl, gu) * inn; W = texture(tr, gu) * inn; }
-	// 踩踏、弹坑、血、焦痕：贴图三四十厘米一格，用噪声把边打碎
+	// 踩踏、弹坑、焦痕：贴图三四十厘米一格，用噪声把边打碎
 	float nz = NO(2.1).g; W.r = clamp(W.r + (nz - .5) * .30 * smoothstep(.02, .3, W.r), 0., 1.);
 	float wet = g0.a * inn;
 #if GEO < 2
@@ -172,10 +172,10 @@ void fragment() {
     a *= 1. + bare * clamp(.075 + .36 * (lum(a) / max(.025, lum(mac)) - 1.), -.24, .38);
     float upFace = N.y;
     N = normalize(N + vec3(nb.x, 0., nb.y) * (.78 + .16 * bare) * FD);
-	// 血：先是湿的一滩，渗进土里成暗褐色。焦痕：黑，中间最重
-	float bl = 0.; if (W.b > .02) { bl = smoothstep(.20, .62, W.b + (nz - .5) * .50 + (NO(.47).r - .5) * .45 + (hg - 1.) * .12) * (.72 + .28 * smoothstep(.45, .9, W.b)); a = mix(a, vec3(.050, .0052, .0030) * (.45 + .55 * hg), bl * .82); ro = mix(ro, .66, bl); } float sc = smoothstep(.12, .75, W.a + (nz - .5) * .35 * step(.02, W.a)); a = mix(a, vec3(.022, .019, .016) * (.5 + .6 * hg), sc * (.66 + .16 * nz)); ro = mix(ro, .97, sc);
+	// 焦痕：黑，中间最重
+	float sc = smoothstep(.12, .75, W.a + (nz - .5) * .35 * step(.02, W.a)); a = mix(a, vec3(.022, .019, .016) * (.5 + .6 * hg), sc * (.66 + .16 * nz)); ro = mix(ro, .97, sc);
 	// 刚落的雪：压在朝上的面上，踩过、挖过的地方露出来
-	float ice = snw > .01 ? 1. : 0.; if (g_snow > .01) { float k = smoothstep(1.02 - g_snow, 1.30 - g_snow, big * .5 + nz * .2 + NR(19.7, .80, .60).r * .25 + NR(47.3, .93, -.37).g * .25 + .07) * smoothstep(.55, .85, N.y) * (1. - max(W.r * .85, max(bl, sc))) * (1. - .7 * rut) * (1. - lakeIce * .89) * (1. - smoothstep(.08, .42, T.g)); a = mix(a, vec3(.66, .69, .75) * GAL * (.86 + .2 * hg), k * .93); ro = mix(ro, .62, k); wet *= 1. - k; ice = max(ice, k); }
+	float ice = snw > .01 ? 1. : 0.; if (g_snow > .01) { float k = smoothstep(1.02 - g_snow, 1.30 - g_snow, big * .5 + nz * .2 + NR(19.7, .80, .60).r * .25 + NR(47.3, .93, -.37).g * .25 + .07) * smoothstep(.55, .85, N.y) * (1. - max(W.r * .85, sc)) * (1. - .7 * rut) * (1. - lakeIce * .89) * (1. - smoothstep(.08, .42, T.g)); a = mix(a, vec3(.66, .69, .75) * GAL * (.86 + .2 * hg), k * .93); ro = mix(ro, .62, k); wet *= 1. - k; ice = max(ice, k); }
     // 冰面上的细裂纹只在近景可辨；翻开的弹坑露出湿土，不在壁上结成白斑。
     if (lakeIce > .01) {
         float split = 0.;

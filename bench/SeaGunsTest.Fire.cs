@@ -92,9 +92,39 @@ public static partial class SeaGunsTest
         int full = Few(1), half = Few(.45f), none = Few(0); Ok(half < full * .85f && half > full * .3f, $"人剩四成半：放了 {half} 发，满员 {full} 发"); Ok(none == 0, "没人的炮不会响"); Console.WriteLine($"    500 秒左舷：满员 {full} 发，剩四成半人 {half} 发"); var dry = Drill("gb:nap=b74*1,fr:nap=b74*1", 420, q => { Put(q.Ships[0], 0, 0, 0, 0); Put(q.Ships[1], 300, 0, 0, 0); for (int i = 0; i < q.Ships[0].MN; i++) q.Ships[0].Mounts[i].Left = 1; }, q => { Face(q.Ships[0], 1); Face(q.Ships[1], 0, FireP.Hold); }, q => { }); Ok(dry.Ships[0].Mounts.ToArray().All(m => m.Left >= 0) && dry.Ships[0].H.Mounts.Select((m, i) => (m, i)).Where(q => q.m.Side > 0 && q.m.K == MountK.Port).All(q => dry.Ships[0].Mounts[q.i].Left == 0), "每门一发，左舷应该打光，也不会打成负数");
     }
 
+    // 不改大乱斗的船位、航向或瞄准。看每座炮塔真正发射的弹种，避免把首轮预装弹也悄悄换掉。
+    static void Reloads()
+    {
+        foreach (var order in new[] { ShellP.Auto, ShellP.Ap, ShellP.He })
+        {
+            int initial = 0, next = 0, bad = 0;
+            for (uint seed = 1; seed <= 4; seed++)
+            {
+                var b = SeaField.Make("wb:ww=wb_dr*1,ht:bz=ht_war*1", null, seed, serial: true);
+                var s = b.Ships[0]; s.Plan.Shell = order;
+                var fired = new bool[s.MN];
+                while (b.T < 180 && !b.Over)
+                {
+                    b.Step();
+                    foreach (var e in b.Events)
+                    {
+                        if (e.T != EvT.Gun || e.A != s.Id || !s.Gun.Bats[s.Gun.Of[e.B]].Main) continue;
+                        var want = !fired[e.B] || order == ShellP.Ap ? ShellK.Ap : ShellK.He;
+                        if (Gunnery.Sort(b.Db, e.C) != want) bad++;
+                        if (fired[e.B]) next++; else initial++;
+                        fired[e.B] = true;
+                    }
+                    b.Events.Clear();
+                }
+            }
+            Ok(initial > 0 && next > 0 && bad == 0, $"无畏号对木船 {order}：首发 {initial}，再装填 {next}，弹种不符 {bad}");
+        }
+    }
+
     // 选弹：照命令；没命令时按距离挑
     static void Picks()
     {
+        Reloads();
         Dictionary<ShellK, int> Mix(string a, string c, float d, float sec, Action<SeaShip> p, out int twin, out int rig) { var m = new Dictionary<ShellK, int>(); int tw = 0, rg = 0; Drill(a + "," + c, sec, q => { Put(q.Ships[0], 0, 0, 0, 0); Put(q.Ships[1], d, 0, 0, 0); }, q => { Face(q.Ships[0], 1); p(q.Ships[0]); Face(q.Ships[1], 0, FireP.Hold); q.Ships[1].Men.Stress = 0; }, q => { var s = q.Ships[0]; foreach (var e in q.Events) if (e.T == EvT.Gun && e.A == 0 && s.Gun.Bats[s.Gun.Of[e.B]].Main) { var k = Gunnery.Sort(q.Db, e.C); m[k] = m.GetValueOrDefault(k) + 1; } if (q.Tick % 50 == 0 && q.T > 100) for (int i = 0; i < s.MN; i++) if (s.H.Mounts[i].Side > 0 && s.H.Mounts[i].K == MountK.Port) { var k = Gunnery.Sort(q.Db, s.Mounts[i].Ammo); m[k] = m.GetValueOrDefault(k) + 1; if (s.Mounts[i].Twin) tw++; if (s.Mounts[i].Rig) rg++; } }); twin = tw; rig = rg; return m; }
         string T(Dictionary<ShellK, int> m) { float n = Math.Max(1, m.Values.Sum()); return string.Join(" ", m.OrderByDescending(q => q.Value).Select(q => $"{q.Key}{q.Value / n * 100:0}%")); } float Of(Dictionary<ShellK, int> m, ShellK k) => m.GetValueOrDefault(k) / (float)Math.Max(1, m.Values.Sum()); const string A = "gb:nap=b74*1", C1 = "fr:nap=b74*1";
         var chain = Mix(A, C1, 250, 260, s => s.Plan.Shell = ShellP.Chain, out _, out int r1); Ok(Of(chain, ShellK.Chain) > .8f && r1 > 0, "下令打链弹：" + T(chain)); var gr = Mix(A, C1, 150, 260, s => s.Plan.Shell = ShellP.Grape, out _, out _); Ok(Of(gr, ShellK.Grape) > .8f, "下令打葡萄弹：" + T(gr)); var dbl = Mix(A, C1, 100, 260, s => s.Plan.Shell = ShellP.Double, out int tw2, out _); Ok(tw2 > 0 && Of(dbl, ShellK.Ball) > .9f, "下令装双弹：" + T(dbl)); var far = Mix(A, C1, 700, 260, s => { }, out int tw3, out _); Ok(Of(far, ShellK.Ball) > .95f && tw3 == 0, "七百米只该打实心弹：" + T(far)); var near = Mix(A, C1, 60, 260, s => { }, out int tw4, out _); Ok(Of(near, ShellK.Grape) is > .05f and < .6f && tw4 > 0, "六十米上实心弹、双弹、葡萄弹混着打：" + T(near)); Console.WriteLine($"    六十米自己挑：{T(near)}，双弹 {tw4}");

@@ -53,7 +53,7 @@ public sealed partial class SeaFleetView
     void FlagBegin() { _lamp.N = 0; Hoists = 0; foreach (var f in _fl.Values) f.B.N = 0; } void FlagEnd() { _lamp.Flush(); foreach (var f in _fl.Values) f.B.Flush(); }
     void Put(SeaStage s, string k, Vector3 p, float L, float h, float dir, float wind, float rnd, float torn, Vector3 lean = default) { if (Need(s, k) is { } f) f.B.Add() = new ShipInst(new Transform3D(new Vector3(L, h, dir), new Vector3(rnd, wind, torn), lean, p), default); }
     // 这根桅还立着（桅脚下的上层建筑也没塌）
-    static bool Up(SeaStage s, Vis v, int i, int m) => (uint)m < (uint)s.Ships[i].H.Masts.Length && s.B.Masts[s.B.MastAt[i] + m].Down == 0 && !(v.K.MastOn[m] >= 0 && s.B.Parts[s.B.PartAt[i] + v.K.MastOn[m]].Down == 2);
+    static bool Up(SeaStage s, Vis v, int i, int m) => (uint)m < (uint)s.Ships[i].H.Masts.Length && !(v.Unseated?[m] > 0) && s.B.Masts[s.B.MastAt[i] + m].Down == 0 && !(v.K.MastOn[m] >= 0 && s.B.Parts[s.B.PartAt[i] + v.K.MastOn[m]].Down == 2);
     void Flags(SeaStage s, Vis v, int i, ref ShipSnap b)
     {
         if (v.Flag == null || b.Depth > 1.5f || b.S is SState.Sunk || b.Sink > .75f) return; var k = v.K; var h = s.Ships[i].H; var at = v.At; bool mech = s.Ships[i].T.Prop >= Prop.Steam, prize = b.S == SState.Prize && b.Own != s.Ships[i].Fac; if (b.S is SState.Struck or SState.Scuttled) return;

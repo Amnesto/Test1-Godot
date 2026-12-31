@@ -10,6 +10,8 @@ public sealed partial class SeaDamage
 
     // 水面离洞口高 d 米（负的是洞在水面上），水面又在上下起伏，标准差 sig 米：平均下来 √水头 是多少
     public static float Gulp(float d, float sig) { sig = MathF.Max(.02f, sig); float u = d / sig; return MathF.Sqrt(sig) * (u >= 0 ? MathF.Sqrt((u + MathF.Sqrt(u * u + .114f)) * .5f) : .411f * MathF.Exp(.8f * u - .33f * u * u)); }
+    // 水面相对舷缘的起伏标准差。
+    float SurfaceSigma(HullDef h) => B.Env.Waves.Hs * .25f * Math.Clamp(.3f + h.L / 150, .3f, 1);
     struct Lean { public float O, S, C, T; public readonly float Deep(float x, float y, float z) => z * T - O - x * S - y * C; public readonly float Y(float x, float z) => (z * T - O - x * S) / C; } // 船现在怎么歪着；Deep 船上一点在水面下几米；Y 船里 (x,z) 那一处水面在船坐标的多高
     static Lean Of(SeaShip s, float list) { var (sn, cs) = MathF.SinCos(Math.Clamp(list, -1.5f, 1.5f)); return new Lean { O = s.H.Dr - s.F.Draft - s.Sub.Depth, S = sn, C = MathF.Max(.05f, cs), T = MathF.Sin(s.F.Trim) }; }
 
@@ -24,7 +26,7 @@ public sealed partial class SeaDamage
 
     void Water(SeaShip s, float dt, SeaOut o)
     {
-        var H = s.H; var d = s.Dmg; var cs = s.Comps; int n = cs.Length; bool under = s.Sub.Depth > 1, lost = s.S == SState.Sinking; float sig = under ? .02f : B.Env.Waves.Hs * .25f * Math.Clamp(.3f + H.L / 150, .3f, 1), low, give = lost ? MathF.Min(64, MathF.Pow(2, (B.Tick - s.F.SinkAt) * SeaC.DT / 90)) : 1; double got = 0, gone = 0; var a = Of(s, under ? s.F.List : d.Heel); low = a.S >= 0 ? -1 : 1; Span<float> lev = stackalloc float[n]; bool wet = false;
+        var H = s.H; var d = s.Dmg; var cs = s.Comps; int n = cs.Length; bool under = s.Sub.Depth > 1, lost = s.S == SState.Sinking; float sig = under ? .02f : SurfaceSigma(H), low, give = lost ? MathF.Min(64, MathF.Pow(2, (B.Tick - s.F.SinkAt) * SeaC.DT / 90)) : 1; double got = 0, gone = 0; var a = Of(s, under ? s.F.List : d.Heel); low = a.S >= 0 ? -1 : 1; Span<float> lev = stackalloc float[n]; bool wet = false;
         for (int i = 0; i < n; i++)
         {
             ref var c = ref cs[i]; ref readonly var q = ref H.Comps[i]; float cap = Cap(q), hi = q.Y1 - q.Y0, per = cap / MathF.Max(.1f, hi), f = c.Water / cap, xc = (q.X0 + q.X1) * .5f, zc = (q.Z0 + q.Z1) * .5f, lv = q.Y0 + f * hi, low0 = q.Y0, quarter = q.X1 * .5f, sum = 0, tilt = 0, hole = 0, hy = 0, wall = 0; bool leaky = false; lev[i] = lv; bool two = d.Mid[i] >= 0;
@@ -88,8 +90,14 @@ public sealed partial class SeaDamage
         // 救不回来了：装不下、头尾扎下去、翻了，或者眼看几分钟里就到那一步
         if (!sinking && s.S != SState.Sunk)
         {
-            var why = s.F.Why == Fate.Scuttle ? Fate.Scuttle : s.Tally.By == Weap.Ram ? Fate.Ram : s.Tally.By == Weap.Sea ? Fate.Rock : d.Blown ? Fate.Magazine : Fate.Flood; float left = room * SeaC.Water - M, more = 0; for (int i = 0; i < cs.Length; i++) if (d.In1[i] > 0) more += Cap(H.Comps[i]) - cs[i].Water; if (d.Open && F.Free < 0 && w > .5f * d.Spare) { if (d.AwashAt < 0) d.AwashAt = B.Tick; } else d.AwashAt = -1;
-            if (MathF.Abs(F.List) > 1) Sink(s, Fate.Capsize, o); else if (V > room * .985f || plunge && (F.Free < 0 || stuck) || left < .2f * room && d.Net > 0 && left < MathF.Min(more, d.Net * 240) || d.AwashAt >= 0 && B.Tick - d.AwashAt > 600) Sink(s, why, o); return;
+            var why = s.F.Why == Fate.Scuttle ? Fate.Scuttle : s.Tally.By == Weap.Ram ? Fate.Ram : s.Tally.By == Weap.Sea ? Fate.Rock : d.Blown ? Fate.Magazine : Fate.Flood; float left = room * SeaC.Water - M, more = 0; for (int i = 0; i < cs.Length; i++) if (d.In1[i] > 0) more += Cap(H.Comps[i]) - cs[i].Water;
+            // 木料本身有浮力，有些船舱全满也达不到船体总排水量。舱内几乎灌满、储备浮力所剩无几，
+            // 且正常起伏就能漫过舷缘，持续一分钟便只剩残骸。干舷在零上下几厘米波动时不重置。
+            float reserve = room * SeaC.Water - s.Mass0;
+            bool awash = d.Open && F.Free < 0 && w > .5f * d.Spare
+                || d.Shell != null && w >= .9f * d.Spare && w >= .8f * reserve && F.Free <= 2 * MathF.Max(.02f, SurfaceSigma(H));
+            if (awash) { if (d.AwashAt < 0) d.AwashAt = B.Tick; } else d.AwashAt = -1;
+            if (MathF.Abs(F.List) > 1) Sink(s, Fate.Capsize, o); else if (V > room * .985f || plunge && (F.Free < 0 || stuck) || left < .2f * room && d.Net > 0 && left < MathF.Min(more, d.Net * 240) || d.AwashAt >= 0 && B.Tick - d.AwashAt > 60 * SeaC.HZ) Sink(s, why, o); return;
         }
         // 正在沉：浮力少多少就往下掉多快，水的阻力挡着。沉着沉着翻过去的，算翻沉
         if (F.Why == Fate.Flood && MathF.Abs(F.List) > 1 && F.Sink < .5f) F.Why = Fate.Capsize;

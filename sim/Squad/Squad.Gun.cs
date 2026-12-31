@@ -19,6 +19,8 @@ public sealed partial class SquadBrain
         public float Lx = float.NaN, Lz, Er, El; public int Adj, Hot, Bn, Bj = -1, Sv; public float SvT, Az; public WeaponDef Bw; public Vector3 Bp;    // 上一发瞄的点、弹着偏了多少（远近、左右，米）；校了几发；打了几梭子；这一梭子还剩几颗；火箭还剩几管
         internal float Series = float.PositiveInfinity; // 本轮曲射首发的出膛时刻，换炮组或重新架炮时失效
         internal void ResetAim() { Lx = float.NaN; Series = float.PositiveInfinity; Adj = 0; }
+        // 对地、对空和接管别人的机枪都从同一件武器取弹。保留有限初值，战斗快照无需存储无穷大。
+        public void Spend(float n) { if (!F.InfiniteBelts) Rounds = MathF.Max(0, Rounds - n); }
         public Arty(SquadBrain own, Kind k, PhysDb db)
         {
             Own = own; K = k; F = db.GunOf(k); Kp = db.Of(k); P.Model = k.GunKey ?? k.Model; Ags = k.Ags; Aag = k.Aag; Mg = k.Mg && !Aag; Mo = k.Mo; Lob = k.Lob || Mo; Msl = k.Msl != null; Heavy = Aag || !k.Mg && !Mo && !k.Hand; Nest = Mg || Msl; Range = Msl && F?.Msl != null ? F.Msl.R1 * 1.02f : k.Range; Near = Msl && F?.Msl != null ? F.Msl.R0 : k.Near;

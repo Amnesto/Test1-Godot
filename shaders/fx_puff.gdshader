@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, ambient_light_disabled, fog_disabled, skip_vertex_transform;
 // 烟、尘、土、水、火、火星。运动全在这里按时间算；每粒 16 个数：出生点+时刻，初速+寿命，起始大小+最终大小+转角+种类，浓度+随机数+被别的烟挡掉多少太阳+扬起高度
-// 种类：0 白烟 1 土块 2 湿土 3 尘 4 灰烟 5 黄绿烟 6 水 7 火苗 8 土柱 9 黑烟 10 血雾 11 火星 12 火球 13 飘着的余烬 14 碎屑
+// 种类：0 白烟 1 土块 2 湿土 3 尘 4 灰烟 5 黄绿烟 6 水 7 火苗 8 土柱 9 黑烟 11 火星 12 火球 13 飘着的余烬 14 碎屑
 #include "res://shaders/globals.gdshaderinc"
 uniform sampler2D sa : filter_linear_mipmap, repeat_disable;
 uniform sampler2D sb : filter_linear_mipmap, repeat_disable;
@@ -19,7 +19,6 @@ vec3 albedo(int k, float seed) {
 	if (k == 6) return vec3(.86, .93, .97);
 	if (k == 8) return mix(soi, vec3(.13, .105, .08), .55) * (.55 + .55 * seed);
 	if (k == 9 || k == 12) return vec3(.085, .080, .075);
-	if (k == 10) return vec3(.20, .012, .008);
 	if (k == 14) return mix(vec3(.20, .15, .10), vec3(.42, .36, .28), seed);
 	return vec3(.5);
 }
@@ -29,7 +28,7 @@ void vertex() {
 	int kd = int(C.w + .5); float t = max(g_time - A.w, 0.), k = t / B.w, seed = D.y; vec3 cam = CAMERA_POSITION_WORLD, p, vel = B.xyz;
 	bool sm = kd == 0 || kd == 3 || kd == 4 || kd == 5 || kd == 9;
 	if (kd == 8) p = A.xyz + B.xyz * (1. - exp(-t * .85)) / .85 + vec3(0., -3.9 * t * t, 0.) + wind * t * .35;
-	else if (kd == 1 || kd == 2 || kd == 10 || kd == 14) p = A.xyz + B.xyz * t + vec3(0., -4.9 * t * t, 0.);
+	else if (kd == 1 || kd == 2 || kd == 14) p = A.xyz + B.xyz * t + vec3(0., -4.9 * t * t, 0.);
 	else if (kd == 6) p = A.xyz + B.xyz * t + vec3(0., -4. * t * t, 0.) + wind * t * .5;
 	else if (kd == 11) { float e = (1. - exp(-t * .9)) / .9; p = A.xyz + B.xyz * e + vec3(0., -4.2 * t * t, 0.); vel = B.xyz * exp(-t * .9) + vec3(0., -8.4 * t, 0.); }
 	else if (kd == 13) { p = A.xyz + B.xyz * (1. - exp(-t * .5)) / .5 + wind * t * .8; float w = min(t, 2.) * .35; p += vec3(sin(t * 2.3 + seed * 50.), sin(t * 3.1 + seed * 90.) * .5, cos(t * 2.7 + seed * 70.)) * w; }
@@ -69,7 +68,7 @@ void fragment() {
 		vec4 n1 = texture(g_noise, q); float n = n1.g; vec2 cell = floor(vu * 4.), wv = clamp(vu * 4. - cell + (n1.rg - .5) * (hot ? .10 : .26) * (1. - vl * vl), .01, .99), uv = (cell + wv) * .25; n = n * .62 + texture(g_noise, q * 3.7 + n1.gr * .15).r * .38; float raw = texture(sd, uv).r;
 		float lo = k * .25 + (n - .5) * (kd == 7 ? .62 : kd == 12 ? .55 : .85) * smoothstep(0., .15, k + .05); a = smoothstep(lo, 1., raw) * vk.x * (1. - smoothstep(.70, 1., length(vl)));
 		if (a < .004) discard;
-		float z = texture(dep, SCREEN_UV).r; float zs = (INV_PROJECTION_MATRIX[2][2] * z + INV_PROJECTION_MATRIX[3][2]) / (INV_PROJECTION_MATRIX[2][3] * z + INV_PROJECTION_MATRIX[3][3]); float soft = kd == 1 || kd == 6 || kd == 10 || kd == 14 ? .08 : clamp(vs * .5, .12, 2.6); a *= clamp((VERTEX.z - zs) / soft, 0., 1.);
+		float z = texture(dep, SCREEN_UV).r; float zs = (INV_PROJECTION_MATRIX[2][2] * z + INV_PROJECTION_MATRIX[3][2]) / (INV_PROJECTION_MATRIX[2][3] * z + INV_PROJECTION_MATRIX[3][3]); float soft = kd == 1 || kd == 6 || kd == 14 ? .08 : clamp(vs * .5, .12, 2.6); a *= clamp((VERTEX.z - zs) / soft, 0., 1.);
 		if (a < .004) discard;
 		vec3 c;
 		if (kd == 7) { // 火苗：里头亮黄，往外橙红，烧到头发暗

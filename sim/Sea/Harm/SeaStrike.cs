@@ -80,7 +80,11 @@ public sealed partial class SeaRounds
             {
                 case HitK.Sail: { float area = o.H.Masts[h.Idx].Sail; Hurt(o, HarmK.Sail, s, mult * MathF.Min(.2f, (a.Cut > 1 ? 12 : 3) * a.Dc * a.Dc / MathF.Max(4, area)), t.E, h.P, u, -1).Idx = h.Idx; continue; }
                 case HitK.Mast: { Hurt(o, HarmK.Mast, s, t.E, mult, h.P, u, -1).Idx = h.Idx; float k = Terminal.Pass(a.M, a.Dc, t.V, _oak.a * .6f, _oak.b, o.H.Masts[h.Idx].Dia * .8f); t.V *= k; t.E *= k * k; if (a.Fuze == 1 && fuse > 1e8f) fuse = .002f; if (k <= 0) { j = n; cur = -2; } break; }
-                case HitK.Oar: { int side = h.P.X >= 0 ? 1 : -1; float all = 0; foreach (float q in o.T.Oars) all += q; Hurt(o, HarmK.Oars, s, side * MathF.Min(1, mult * 1.5f / MathF.Max(4, all)), t.E, h.P, u, -1); t.E *= .8f; t.V *= .9f; break; }
+                case HitK.Oar: { int side = h.P.X >= 0 ? 1 : -1; float all = 0; foreach (float q in o.T.Oars) all += q; Hurt(o, HarmK.Oars, s, side * MathF.Min(1, mult * 1.5f / MathF.Max(4, all)), t.E, h.P, u, -1); // 桨杆按薄木材算阻力，不能按固定百分比抽掉巨弹动能。
+                    float k = Terminal.Pass(t.M, t.Dc, t.V, _oak.a, _oak.b, .06f);
+                    t.E *= k * k; t.V *= k;
+                    if (k <= 0) { gone = true; j = n; }
+                    break; }
                 case HitK.Rudder: Hurt(o, HarmK.Rudder, s, t.E, kg, h.P, u, o.H.Rudder); t.E *= .6f; t.V *= .77f; if (a.Fuze is 1 or 2 && fuse > 1e8f) fuse = a.FuzeT > 0 ? a.FuzeT : .002f; break;
                 case HitK.Screw: Hurt(o, HarmK.Engine, s, t.E, kg, h.P, u, -1); t.E *= .5f; t.V *= .7f; break;
                 case HitK.Part or HitK.Mount:
@@ -88,20 +92,28 @@ public sealed partial class SeaRounds
                         bool part = h.K == HitK.Part; var y = Through(ref t, a, o, h, cos, ref r, out float eff, out _); sum += eff; bool stop = y == Layer.Stopped; if (a.Fuze == 1 && fuse > 1e8f) fuse = a.FuzeT > 0 ? a.FuzeT : .0015f; else if (a.Fuze == 2 && fuse > 1e8f && (eff >= a.FuzeMm || sum >= 1.6f * a.FuzeMm)) fuse = a.FuzeT > 0 ? a.FuzeT : .02f;
                         ref var ev = ref B.Main.Say(EvT.HullHit, h.P, o.Id, -1, s.Ammo, a.Dc * 1000); ev.V = u; ev.Fac = s.Fac; tell = B.Main.Ev.N - 1; if (y == Layer.Ricochet) { Bounce(ref u, h.N, ref t, ref r); ref var g = ref Hurt(o, part ? HarmK.Part : HarmK.Mount, s, (e0 - t.E) * .1f, 0, h.P, u, -1); g.Idx = h.Idx; cur = -2; j = n; break; }
                         // 炮塔里挤满了东西：弹进去以后多半就停在里面炸
-                        bool inside = !stop && w != null && a.Fuze is 1 or 2 && fuse * t.V < (part ? 2 * MathF.Max(1, o.H.Parts[h.Idx].Half.X) : 1e9f); ref var k = ref Hurt(o, part ? HarmK.Part : HarmK.Mount, s, (stop ? e0 * .25f : inside ? e0 : e0 * MathF.Min(1, .1f + (e0 - t.E) / e0)) * mult, inside || stop && w != null && a.Fuze > 0 ? kg * mult : 0, h.P, u, part ? o.H.Parts[h.Idx].Comp : o.H.Mounts[h.Idx].Comp); k.Idx = h.Idx; if (stop) k.Flag = HarmF.Outside;
-                        if (inside) { ev.G = kg; gone = true; j = n; break; } if (stop) { if (w != null && a.Fuze > 0) { ev.G = kg; var q = o.World(h.P + h.N * .3f); B.Sys.Harm.Burst(q, w, s.Ship, s.Fac, s.Arm, B.Main); } gone = true; j = n; } break;
+                        bool armed = w != null && fuse < 1e8f;
+                        bool inside = !stop && armed && a.Fuze is 1 or 2 && fuse * t.V < (part ? 2 * MathF.Max(1, o.H.Parts[h.Idx].Half.X) : 1e9f);
+                        // 薄壁上层建筑不能扣整发炮弹的动能。弹穿出后剩余的能量还要沿弹道继续走。
+                        float transferred = stop ? e0 * .25f : inside ? e0 : MathF.Max(0, e0 - t.E) + (part ? 0 : .1f * t.E);
+                        ref var k = ref Hurt(o, part ? HarmK.Part : HarmK.Mount, s, transferred * mult, inside || stop && armed && !part ? kg * mult : 0, h.P, u, part ? o.H.Parts[h.Idx].Comp : o.H.Mounts[h.Idx].Comp); k.Idx = h.Idx; if (stop) k.Flag = HarmF.Outside; else if (part) k.Flag = HarmF.Path;
+                        if (inside) { ev.G = kg; gone = true; j = n; break; } if (stop) { if (armed) { ev.G = kg; var q = o.World(h.P + h.N * .3f); B.Sys.Harm.Burst(q, w, s.Ship, s.Fac, s.Arm, B.Main); } gone = true; j = n; } break;
                     }
                 default: // 外板、甲板、舱壁、船底
                     {
-                        bool shell = cur < 0 || next < 0; var y = Through(ref t, a, o, h, cos, ref r, out float eff, out bool wood); sum += eff; if (w != null && fuse > 1e8f && y != Layer.Ricochet) { if (a.Fuze == 1) fuse = a.FuzeT > 0 ? a.FuzeT : .0015f; else if (a.Fuze == 2 && (eff >= a.FuzeMm || sum >= 1.6f * a.FuzeMm)) fuse = a.FuzeT > 0 ? a.FuzeT : .02f; else if (a.Fuze == 3) fuse = .3f; }
+                        bool shell = cur < 0 || next < 0;
+                        // 穿过已经敞开的舷侧破口，舱内路程仍要走，不会重新启动引信或重复报告破板。
+                        if (shell && h.K is HitK.Skin or HitK.Bottom && o.Dmg.ClearPath(h.P, a.Dc * .5f))
+                        { cur = next; break; }
+                        var y = Through(ref t, a, o, h, cos, ref r, out float eff, out bool wood); sum += eff; if (w != null && fuse > 1e8f && y != Layer.Ricochet) { if (a.Fuze == 1) fuse = a.FuzeT > 0 ? a.FuzeT : .0015f; else if (a.Fuze == 2 && (eff >= a.FuzeMm || sum >= 1.6f * a.FuzeMm)) fuse = a.FuzeT > 0 ? a.FuzeT : .02f; else if (a.Fuze == 3) fuse = .3f; }
                         float area = Pi4 * a.Dc * a.Dc * (t.Kind == Contact2.Jet ? .15f : 1); int room = next >= 0 ? next : cur; bool gash = y == Layer.Ricochet && !wood && h.Mm < 90 * a.Dc && cos > .1f && cur < 0; float lost = MathF.Max(0, e0 - t.E) * 1e-6f; if (shell && (cur < 0 || y == Layer.Through)) { ref var ev = ref B.Main.Say(y == Layer.Through || gash ? EvT.ShipHole : EvT.HullHit, h.P, o.Id, room, s.Ammo, a.Dc * 1000); ev.V = u; ev.Fac = s.Fac; if (cur < 0 || tell < 0) tell = B.Main.Ev.N - 1; }
                         if (y == Layer.Ricochet) { if (gash) Hurt(o, HarmK.Hole, s, mult * area * .5f, 0, h.P, u, room); Bounce(ref u, h.N, ref t, ref r); cur = -2; j = n; break; }
                         if (y == Layer.Stopped)
                         {
-                            if (w != null && a.Fuze > 0) { bool broke = !wood && h.Mm * .001f > a.TBreak * a.Dc; Blow(ref s, a, w, o, h.P, wood ? room : cur, shell, mult * (broke ? .4f : 1), ref r, tell); } else if (t.Kind != Contact2.Jet && a.M > 2) { ref var k = ref Hurt(o, HarmK.Shock, s, e0 * .001f, 0, h.P, u, room); if (wood && cur < 0) k.Flag = HarmF.Lodged; } gone = true; j = n; break;
+                            if (w != null && fuse < 1e8f) { bool broke = !wood && h.Mm * .001f > a.TBreak * a.Dc; Blow(ref s, a, w, o, h.P, wood ? room : cur, shell, mult * (broke ? .4f : 1), ref r, tell); } else if (t.Kind != Contact2.Jet && a.M > 2) { ref var k = ref Hurt(o, HarmK.Shock, s, e0 * .001f, 0, h.P, u, room); if (wood && cur < 0) { k.Flag = HarmF.Lodged; k.B = t.M; } } gone = true; j = n; break;
                         }
                         // 铁弹穿过橡木，木头会合拢一大半；钢板上的洞是弹径大小，斜着打拉长；导弹带着翅膀和发动机一起进去，薄板上撕得更开
-                        { ref var k = ref Hurt(o, HarmK.Hole, s, mult * area * (wood ? next < 0 ? .5f : .25f : 1.15f / MathF.Max(.35f, cos)) * (s.Arm == Weap.Missile && !wood ? 1 + 2 * Math.Clamp(1 - eff / (a.Dc * 200), 0, 1) : 1), wood ? lost * 1e6f : 0, h.P, u, room); k.C = .5f * (MathF.Sqrt(2 * e0 / t.M) + t.V); if (!shell) { k.Flag = HarmF.Inner; k.Comp = (short)cur; k.To = (short)(next + 1); } else if (next < 0) k.Flag = HarmF.Exit; }
+                        { ref var k = ref Hurt(o, HarmK.Hole, s, mult * area * (wood ? next < 0 ? .5f : .25f : 1.15f / MathF.Max(.35f, cos)) * (s.Arm == Weap.Missile && !wood ? 1 + 2 * Math.Clamp(1 - eff / (a.Dc * 200), 0, 1) : 1), lost * 1e6f, h.P, u, room); k.C = .5f * (MathF.Sqrt(2 * e0 / t.M) + t.V); if (!shell) { k.Flag = HarmF.Inner; k.Comp = (short)cur; k.To = (short)(next + 1); } else if (next < 0) k.Flag = HarmF.Exit; }
                         if (room >= 0 && lost > .002f && next >= 0) Hurt(o, HarmK.Frag, s, wood ? 220 : 420, mult * (wood ? 5 : 9) * MathF.Sqrt(lost), h.P, u, room); cur = next; break;
                     }
             }
@@ -119,7 +131,9 @@ public sealed partial class SeaRounds
     void Blow(ref SeaShot s, AmmoDef a, BurstDef w, SeaShip o, Vector3 p, int comp, bool lodged, float k, ref Rand r, int tell)
     {
         if (tell >= 0) B.Main.Ev[tell].G = w.W * k; if (comp >= 0) { ref var h = ref Hurt(o, HarmK.Blast, s, w.W * k, (a.M - w.W) * k, p, default, comp); if (lodged) h.Flag = HarmF.Lodged; return; }
-        var q = o.World(p); if (q.Y < B.WaterY(q.X, q.Z) - .3f) { B.Say(EvT.UnderBoom, q, -1, f: w.W, g: -q.Y, fac: s.Fac); B.Sys.Harm.Under(q, w.W * k, s.Ship, s.Fac, s.Arm, B.Main); } else B.Sys.Harm.Burst(q, w, s.Ship, s.Fac, s.Arm, B.Main);
+        var q = o.World(p); if (q.Y < B.WaterY(q.X, q.Z) - .3f) { B.Say(EvT.UnderBoom, q, -1, f: w.W * k, g: -q.Y, fac: s.Fac); B.Sys.Harm.Under(q, w.W * k, s.Ship, s.Fac, s.Arm, B.Main); }
+        else if (k != 1 && B.Sys.Harm is SeaDamage damage) damage.Spread(q, w, s.Ship, s.Fac, s.Arm, B.Main, -1, k);
+        else B.Sys.Harm.Burst(q, w, s.Ship, s.Fac, s.Arm, B.Main);
     }
 
     // 弹在船里走过的一段。没有水密隔壁的船，中间没有东西隔开，按走过了哪几个舱拆开算；返回停在哪个舱

@@ -59,7 +59,7 @@ public sealed partial class SquadBrain
     // ---- 重机枪、高射机枪、榴弹发射器：一梭子扫一片 ----
     void Rake(Unit e, float d, ref Rand r)
     {
-        var a = A; var g = a.P; var w = e != null && (e.Cls == Cls.Veh || e.Big != BigK.No) ? Round1(e, d) : a.F[Rd.He] ?? a.F.Main; if (!a.Ags && Risky(w, a.Aim, d, e)) { g.Tm = .3f; a.J = -1; a.Has = false; return; } a.Bw = w; a.Bn = w.Per; a.Bj = a.J; a.Bp = a.Aim; a.Rounds -= a.Ags ? .6f : .5f * w.Slow; g.T0 = B.T; g.Tm = w.Cycle * (.85f + .3f * r.F()) * a.Kp.ReloadK * (e == null ? 1.5f : 1); if (++a.Hot % (a.Ags ? 9 : w.MagN) == 0) g.Tm += w.Reload;          // 换弹带、加水
+        var a = A; var g = a.P; var w = e != null && (e.Cls == Cls.Veh || e.Big != BigK.No) ? Round1(e, d) : a.F[Rd.He] ?? a.F.Main; if (!a.Ags && Risky(w, a.Aim, d, e)) { g.Tm = .3f; a.J = -1; a.Has = false; return; } a.Bw = w; a.Bn = w.Per; a.Bj = a.J; a.Bp = a.Aim; a.Spend(a.Ags ? .6f : .5f * w.Slow); g.T0 = B.T; g.Tm = w.Cycle * (.85f + .3f * r.F()) * a.Kp.ReloadK * (e == null ? 1.5f : 1); if (++a.Hot % (a.Ags ? 9 : w.MagN) == 0) g.Tm += w.Reload;          // 换弹带、加水
         if (M0.Hyp(a.Lx - a.Aim.X, a.Lz - a.Aim.Z) < 16) a.Adj = Math.Min(4, a.Adj + 1); else a.Adj = 0; a.Lx = a.Aim.X; a.Lz = a.Aim.Z; a.J = -1; a.Has = false; g.Burst++; U.ShotT = B.T; M.ShotT[_g0] = B.T; Out1(w, a.Aim, out var p, out _); var v = a.Aim - p;
         bool gun = a.Aag && w.Ammo.Burst >= 0; U.Out.Evs.Add(new Ev { T = gun ? EvT.Gun : EvT.Shot, P = p, V = Vector3.Normalize(v) * w.Ammo.V0, A = U.Id, B = gun ? 0 : _g0, C = w.Ammo.Id, F = w.Per, G = a.Ags ? .15f : 60 / w.Rpm, Fac = U.Fac }); g.Pitch = MathF.Atan2(v.Y, M0.Hyp(v.X, v.Z)); if (!a.Ags) Rattle();
     }

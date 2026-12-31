@@ -100,10 +100,18 @@ public sealed partial class Gunnery
     // 这一组下一发装什么：有命令照命令，没有就挑这个距离上打它最管用的。链弹、葡萄弹另外按门决定（Ram）
     void Shells(SeaShip s, int k, SeaShip t, float d)
     {
-        ref var b = ref s.Gun.Bats[k]; var G = B.Db.Guns[b.Gun]; if (G.Shells.Length < 2) return; var p = s.Plan.Shell; float el = s.H.Mounts[s.Gun.List[b.At]].ElMax, bv = -1, br = t.Bearing(s.P.X, s.P.Z); short best = b.Shell;
+        ref var b = ref s.Gun.Bats[k]; var G = B.Db.Guns[b.Gun]; if (G.Shells.Length < 2) return; var p = s.Plan.Shell; float el = s.H.Mounts[s.Gun.List[b.At]].ElMax, br = t.Bearing(s.P.X, s.P.Z); short best = b.Shell;
+        var rank = (false, false, 0f, -1f);
         foreach (short q in G.Shells)
         {
-            var kind = Sort(q); bool told = Fits(p, kind); if (kind is ShellK.Chain or ShellK.Grape && !told) continue; var a = B.Db.AmmoOf(q); if (B.Sys.Shots.Range(a, a.V0, el) < d) continue; if (kind is ShellK.Chain or ShellK.Grape) continue; float v = B.Sys.Shots.Effect(a, t, d, br) * (q == b.Shell ? 1.12f : 1) + 1e-6f; if (told) v += 1; if (v > bv) { bv = v; best = q; }
+            var kind = Sort(q); if (kind is ShellK.Chain or ShellK.Grape) continue;
+            var a = B.Db.AmmoOf(q); if (B.Sys.Shots.Range(a, a.V0, el) < d) continue;
+            // Effect 至多是一整条船。都封顶时，厚板才起爆的穿甲弹可能穿过去，优先能碰炸的装药。
+            // 有命令就先按命令选，沿用上一弹种的偏好只在同一档里起作用。膛内那一发仍由 Ram 在打完后才换。
+            float effect = B.Sys.Shots.Effect(a, t, d, br);
+            float burst = effect >= 1 && a.Fuze == 1 && a.Burst >= 0 ? B.Db.BurstOf(a.Burst).W : 0;
+            var score = (Fits(p, kind), effect >= 1, burst, effect * (q == b.Shell ? 1.12f : 1));
+            if (score.CompareTo(rank) > 0) { rank = score; best = q; }
         }
         b.Shell = best; b.Kg = B.Db.AmmoOf(best).M;
     }

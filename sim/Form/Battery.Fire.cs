@@ -196,7 +196,7 @@ public sealed partial class BatteryBrain
                 a.Next = B.T;
             }
             else g.Tm = K.Reload * KP.ReloadK * r.R(.85f, 1.15f);
-            U.Ammo = MathF.Max(0, U.Ammo - (Fit.Mg ? .5f : 1) / _crew.Length);
+            if (!Fit.InfiniteBelts) U.Ammo = MathF.Max(0, U.Ammo - (Fit.Mg ? .5f : 1) / _crew.Length);
             U.Spent = U.Ammo <= 0;
             U.Out.Evs.Add(new Ev { T = Fit.Mg ? EvT.Shot : EvT.Gun, A = U.Id, B = Fit.Mg ? a.Gunner : j,
                 C = ammo.Id, Fac = U.Fac, P = from, V = v, S = can ? "can" : null,

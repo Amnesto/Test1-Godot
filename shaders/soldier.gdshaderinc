@@ -1,6 +1,6 @@
 // 人、马、炮共用。骨骼动画在显卡上算：动作烘在一张半精度贴图里，一行是一帧，三个像素是一根骨头
 //   KIND 0 人 1 马（含骑手） 2 炮、前车      NEAR 2 近（有零件信息） 1 中 0 远（只有顶点色）
-// 每个实例：MODEL_MATRIX 位置朝向；INSTANCE_CUSTOM = 帧a（小数：上身转多少）、帧b、混合、染色号+随机数；COLOR = 上一动作的帧（小数：后坐）、权重、截断方式、个人记号（血、泥、倒下、臂章，见 Inst.Mark）
+// 每个实例：MODEL_MATRIX 位置朝向；INSTANCE_CUSTOM = 帧a（小数：上身转多少）、帧b、混合、染色号+随机数；COLOR = 上一动作的帧（小数：后坐）、权重、截断方式、个人记号（预留、泥、倒下、臂章，见 Inst.Mark）
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D bn : filter_nearest, repeat_disable, hint_default_black;
@@ -15,7 +15,7 @@ uniform float wet = 0.0; uniform float snow = 0.0; uniform vec3 fac[8];
 #include "res://shaders/shade.gdshaderinc"
 global uniform vec4 g_soil; global uniform vec4 g_dust; // w：身上的土、衣服旧的程度
 
-varying vec3 vb; varying vec3 vnb; varying vec4 vc; varying vec4 vm; varying flat vec2 vi; varying flat vec4 vk; // vk：血、泥 0..1，倒下，臂章号
+varying vec3 vb; varying vec3 vnb; varying vec4 vc; varying vec4 vm; varying flat vec2 vi; varying flat vec4 vk; // vk：预留、泥 0..1，倒下，臂章号
 
 void pose(int r, ivec4 j, vec4 w, inout vec4 a, inout vec4 b, inout vec4 c) {
 	for (int i = 0; i < 4; i++) {
@@ -71,7 +71,7 @@ void vertex() {
 		if (p.y < h) { p.y = h; p.xz = clamp(p.xz, vec2(-0.17, -0.16), vec2(0.17, 0.14)); }
 	}
 	#endif
-	VERTEX = p; NORMAL = normalize(n); vc = CUSTOM2; vm = CUSTOM3; vi = vec2(mod(floor(INSTANCE_CUSTOM.w), 4.0), fract(INSTANCE_CUSTOM.w)); { int k = int(COLOR.w + 0.5); vk = vec4(float(k & 7) / 7.0, float(k >> 3 & 7) / 7.0, float(k >> 6 & 1) + (INSTANCE_CUSTOM.w >= 4.0 ? 1.0 : 0.0), float(k >> 7)); }
+	VERTEX = p; NORMAL = normalize(n); vc = CUSTOM2; vm = CUSTOM3; vi = vec2(mod(floor(INSTANCE_CUSTOM.w), 4.0), fract(INSTANCE_CUSTOM.w)); { int k = int(COLOR.w + 0.5); vk = vec4(0.0, float(k >> 3 & 7) / 7.0, float(k >> 6 & 1) + (INSTANCE_CUSTOM.w >= 4.0 ? 1.0 : 0.0), float(k >> 7)); }
 }
 
 vec3 grain(vec3 N, vec3 p, float h) { vec3 a = dFdx(p), b = dFdy(p), r = cross(b, N), q = cross(N, a); float d = dot(a, r); vec3 g = sign(d) * (dFdx(h) * r + dFdy(h) * q); return normalize(abs(d) * N - g); }
@@ -203,18 +203,6 @@ void fragment() {
 		#if NEAR > 1
 		float fs = max(smoothstep(1.40, 1.43, vb.y) * smoothstep(1.64, 1.60, vb.y) * smoothstep(0.10, 0.08, abs(vb.x)) * smoothstep(0.0, 0.04, vb.z) * (1.0 - me), sk * 0.45); BACKLIGHT = c * vec3(0.40, 0.15, 0.085) * fs;
 		#endif
-	}
-	#endif
-	#if NEAR > 0 && KIND < 2
-	if (vk.x > 0.0 && D < 90.0) { // 伤口渗出来的血：一两处，颜色发暗，还没干的地方反光
-		#if KIND == 0
-		vec3 w1 = vec3(fract(vi.y * 91.3) - 0.5, 0, fract(vi.y * 37.7) < 0.62 ? 0.11 : -0.12) * vec3(0.30, 0, 1) + vec3(0, 0.86 + 0.58 * fract(vi.y * 23.9), 0), w2 = vec3((fract(vi.y * 61.1) - 0.5) * 0.34, 0.45 + 0.75 * fract(vi.y * 83.1), 0.08);
-		float r1 = 0.035 + 0.125 * vk.x, r2 = 0.10 * max(vk.x - 0.4, 0.0);
-		#else
-		vec3 w1 = vec3(0.24 * sign(fract(vi.y * 37.7) - 0.5), 1.0 + 0.5 * fract(vi.y * 23.9), 1.0 * (fract(vi.y * 91.3) - 0.4)), w2 = vec3(0.0, 1.95, 0.12); float r1 = 0.05 + 0.22 * vk.x, r2 = 0.14 * vk.x;
-		#endif
-		vec3 q = vb * vec3(1.0, 0.72, 1.0); float n = tri(vb * 7.1 + vi.y * 9.0, nb), n2 = tri(vb * 23.0 + vi.y, nb), d = min(length(q - w1 * vec3(1.0, 0.72, 1.0)) - r1, length(q - w2 * vec3(1.0, 0.72, 1.0)) - r2), bl = smoothstep(0.012, -0.012, d + (n - 0.5) * 0.16 + (n2 - 0.5) * 0.07) * (1.0 - 0.5 * me);
-		c = mix(c, vec3(0.085, 0.0065, 0.0045) * (0.65 + 0.8 * n2), bl * 0.90); ro = mix(ro, 0.34 + 0.35 * n, bl * 0.8); me *= 1.0 - bl;
 	}
 	#endif
 	#if KIND == 0

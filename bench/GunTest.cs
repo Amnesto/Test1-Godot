@@ -19,11 +19,12 @@ public static partial class GunTest
     public static int Run(string[] a)
     {
         _bad = 0;
-        foreach (var name in a.Length == 0 ? new[] { "gun", "move", "big", "same" } : a)
+        foreach (var name in a.Length == 0 ? new[] { "gun", "mg", "move", "big", "same" } : a)
             switch (name)
             {
                 case "kinds": Kinds(); break;
                 case "gun": GunCases(); break;
+                case "mg": MgCases(); break;
                 case "move": MoveCases(); break;
                 case "big": BigCases(); break;
                 case "same": SameCases(); break;

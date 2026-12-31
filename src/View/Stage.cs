@@ -35,7 +35,7 @@ public sealed class Stage : IScene
     public Vector3 Sun = new Vector3(-.55f, .60f, .50f).Normalized(), Wind; public float Night, Rain, Snow, Haze; public Color SunCol = new(1, .94f, .84f); // Sun 指向太阳；由天空部件填
     public Vector3 Eye; readonly Plane[] _fr = new Plane[6]; public float Fovk = 1; // Fovk：和 40 度视角相比远处要放大几倍来选网格档
     public readonly List<IPart> Parts = []; public readonly Dictionary<Type, IPart> By = [];
-    // 画面打开以前发生过的、留下痕迹的事：弹坑和炸点的焦痕、地上的火、插着的箭、血。各部件在 Load 里照着补，晚打开的画面和一直开着的一样
+    // 画面打开以前发生过的、留下痕迹的事：弹坑和炸点的焦痕、地上的火、插着的箭。各部件在 Load 里照着补，晚打开的画面和一直开着的一样
     public readonly List<Ev> Past = []; public readonly Queue<Ev> Fresh = new(); int _cap = 60000; public Stage Old; // Old：换画质时被替换的那一份，Load 期间还活着，可以从它那里拷贴图
 
     // Fresh：近 36 秒里冒过烟、扬过尘的事。特效照着把还没散的烟补上
@@ -54,9 +54,9 @@ public sealed class Stage : IScene
     public void Close() { Host?.Stop(); for (int i = Parts.Count - 1; i >= 0; i--) Parts[i].Unload(this); }
     // 接过旧画面还没播的事件，换上去的那一帧叫
     public void Follow(Stage old) { while (old._late.Count > 0) _late.Enqueue(old._late.Dequeue()); Real = old.Real; Old = null; }
-    static bool Marks(in Ev e) => e.T switch { EvT.Crater or EvT.Fire or EvT.Flare or EvT.HitMan => true, EvT.Boom => e.F > .05f, EvT.Impact => e.G <= 0 && (uint)e.C < PhysDb.Get.Ammo.Length && PhysDb.Get.Ammo[e.C].Sticks, _ => false };
+    static bool Marks(in Ev e) => e.T switch { EvT.Crater or EvT.Fire or EvT.Flare => true, EvT.Boom => e.F > .05f, EvT.Impact or EvT.HitMan => (e.T == EvT.HitMan || e.G <= 0) && (uint)e.C < PhysDb.Get.Ammo.Length && PhysDb.Get.Ammo[e.C].Sticks, _ => false };
     static bool Smokes(in Ev e) => e.T is EvT.Shot or EvT.Gun or EvT.Launch or EvT.Boom or EvT.Airburst or EvT.RoofFall or EvT.Raze or EvT.PanelFall or EvT.HullPen or EvT.HullDead or EvT.Cookoff or EvT.AirDead;
-    // 记下这一件。太多了就忘掉三分钟以前的箭（早就收走了）和小血点
+    // 记下这一件。太多了就忘掉三分钟以前的箭（早就收走了）
     void Keep(in Ev e) { if (Smokes(e)) { while (Fresh.Count > 0 && (Fresh.Peek().Time < T - 36 || Fresh.Count > 20000)) Fresh.Dequeue(); Fresh.Enqueue(e); } if (!Marks(e)) return; Past.Add(e); if (Past.Count < _cap) return; float t = T - 180; Past.RemoveAll(q => q.T is EvT.Impact or EvT.HitMan && q.Time < t); _cap = Math.Max(60000, Past.Count * 2); }
 
     public void Frame(double dt)

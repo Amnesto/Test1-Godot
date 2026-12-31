@@ -31,26 +31,58 @@ public sealed partial class SeaDamage : SeaHarm
     public static int Near(HullDef H, Vector3 p) { int best = 0; float bd = 1e18f; for (int i = 0; i < H.Comps.Length; i++) { ref readonly var c = ref H.Comps[i]; float x = MathF.Max(0, MathF.Max(c.X0 - p.X, p.X - c.X1)), y = MathF.Max(0, MathF.Max(c.Y0 - p.Y, p.Y - c.Y1)), z = MathF.Max(0, MathF.Max(c.Z0 - p.Z, p.Z - c.Z1)), d = x * x + y * y + z * z; if (d < bd) { bd = d; best = i; } } return best; }
     static int Comp(SeaShip s, int c, Vector3 p) => (uint)c < s.CN ? c : Near(s.H, p);
     // 这一点上船壳有多厚（毫米，折成均质钢；木船是木头的厚度）
-    float ShellMm(SeaShip s, Vector3 p, bool deck) { var H = s.H; if (deck && H.Fly != null && p.Y >= H.Fly.Y - .85f) { var f = SeaHulls.FlightPlate(H, p, true); return f.Mm * (f.Steel < 0 ? 1 : B.Db.Steels[f.Steel].S); } foreach (ref readonly var q in H.Plates.AsSpan()) { if (q.Place != (deck ? ArmourAt.Deck : p.Y < H.Fb * .6f ? ArmourAt.Side : ArmourAt.Upper) || p.Z < q.Z0 || p.Z > q.Z1 || !deck && (p.Y < q.Y0 || p.Y > q.Y1)) continue; var t = B.Db.Steels[q.Steel]; return t.Wood ? H.Skin * 1000 : q.Mm * t.S + H.Skin * 1000; } return H.Skin * 1000; }
+    float ShellMm(SeaShip s, Vector3 p, bool deck)
+    {
+        var H = s.H;
+        if (deck && H.Fly != null && p.Y >= H.Fly.Y - .85f)
+        {
+            var f = SeaHulls.FlightPlate(H, p, true);
+            return f.Mm * (f.Steel < 0 ? 1 : B.Db.Steels[f.Steel].S);
+        }
+        // 和 Plank 一样按位置选择外板。厚度表已包含这一带的外板，不再叠加一次全舰默认厚度。
+        float skin = H.Skin * (deck && !s.Dmg.Wood ? 800 : 1000);
+        foreach (ref readonly var q in H.Plates.AsSpan())
+        {
+            if (p.Z < q.Z0 || p.Z > q.Z1) continue;
+            if (deck ? q.Place != ArmourAt.Deck || q.Y1 < H.DeckY(p.Z) - 1.3f
+                     : q.Place is not (ArmourAt.Side or ArmourAt.Upper or ArmourAt.Steering) || p.Y < q.Y0 || p.Y > q.Y1) continue;
+            if (!s.Dmg.Wood && !deck && q.Mm + q.Back < skin) continue;
+            var mat = q.Steel < 0 ? null : B.Db.Steels[q.Steel];
+            if (mat?.Wood == true) return q.Mm;
+            float mm = q.Mm * (mat?.S ?? 1) + q.Back * .03f;
+            return s.Dmg.Wood ? mm / .03f : mm;
+        }
+        return skin;
+    }
 
     // 离船壳最近的一点（船坐标）。y 最低到龙骨，最高到上甲板
     static Vector3 Touch(HullDef H, Vector3 l, float top) { float z = Math.Clamp(l.Z, -H.L * .5f, H.L * .5f), y = Math.Clamp(l.Y, -H.Dr, top), hx = H.HalfAt(z, y); return new Vector3(Math.Clamp(l.X, -hx, hx), y, z); }
 
     // ---- 空中、水面、甲板上炸开：冲击波、破片、火分给附近的船 ----
     public override void Burst(Vector3 p, BurstDef w, int by, byte fac, Weap arm, SeaOut o) => Spread(p, w, by, fac, arm, o, -1);
-    void Spread(Vector3 p, BurstDef w, int by, byte fac, Weap arm, SeaOut o, int skip)
+    internal void Spread(Vector3 p, BurstDef w, int by, byte fac, Weap arm, SeaOut o, int skip, float scale = 1)
     {
-        if (w == null) return; float cb = MathF.Cbrt(MathF.Max(.001f, w.W)), frag = w.NFrag * (w.FragEff > 0 ? w.FragEff : .3f), far = MathF.Max(frag > 0 ? 90 : 15, 14 * cb), sea = B.WaterY(p.X, p.Z); Span<int> id = stackalloc int[200]; int n = B.Near(p.X, p.Z, B.RadMax + far, id);
+        if (w == null || scale <= 0) return;
+        float charge = w.W * scale;
+        float cb = MathF.Cbrt(MathF.Max(.001f, charge)), frag = w.NFrag * scale * (w.FragEff > 0 ? w.FragEff : .3f), far = MathF.Max(frag > 0 ? 90 : 15, 14 * cb), sea = B.WaterY(p.X, p.Z); Span<int> id = stackalloc int[200]; int n = B.Near(p.X, p.Z, B.RadMax + far, id);
         for (int k = 0; k < n; k++)
         {
             var s = B.Ships[id[k]]; if (s.Id == skip || !s.Here || s.Sub.Depth > 3) continue; var H = s.H; var l = s.A.Local(p); var q = Touch(H, l, H.Fb); bool flight = FlightTouch(s, l, ref q); float r = Vector3.Distance(l, q); if (r > far) continue; bool deck = l.Y > H.Fb - .2f;
-            if (w.W > .02f && r < .35f * cb + .6f) { ref var h = ref o.Hurt(s.Id, HarmK.Blast, arm, by, fac, w.W); h.P = q; h.Comp = (short)Near(H, q); h.Flag = flight ? (byte)(HarmF.Outside | HarmF.Flight) : HarmF.Outside; h.D = deck || flight ? 1 : 0; h.C = r; }
-            if (w.W > .05f) for (int i = 0; i < H.Parts.Length; i++) { if (s.Parts[i].Down == 2) continue; float g = Box(H.Parts[i], l), kg = w.W * MathF.Min(1, .5f * cb * cb / MathF.Max(.3f, g * g)); if (kg < .03f || g > 10 * cb) continue; ref var h = ref o.Hurt(s.Id, HarmK.Part, arm, by, fac, 0, kg); h.Idx = (short)i; h.P = l; h.Flag = HarmF.Outside; }
-            if (w.W > .05f || frag > 0) for (int i = 0; i < H.Mounts.Length; i++) { ref readonly var m = ref H.Mounts[i]; if (m.Mate < 0 || m.K is MountK.Port or MountK.Casemate or MountK.Vls || s.Mounts[i].S >= MState.Out) continue; float g = Vector3.Distance(m.P, l); if (g > 5 * cb + (frag > 0 ? 6 : 0)) continue; float bits = frag / (4 * C.PI * MathF.Max(1, g * g)); if (bits < .04f && Terminal.Kpa(w.W, MathF.Max(.4f, g)) < 160) continue; ref var h = ref o.Hurt(s.Id, HarmK.Mount, arm, by, fac, 0, w.W, MathF.Max(.4f, g)); h.Idx = (short)i; h.P = m.P; h.Flag = HarmF.Outside; h.D = bits; }
-            if (frag > 0) { float see = MathF.Min(.45f, H.L * (H.Fb + 2) / (4 * C.PI * MathF.Max(4, r * r))); var t = Terminal.Frag(w.Set, w.W < .06f && w.Set == 0, MathF.Max(1, r), .45f); if (t.E > 30) { ref var h = ref o.Hurt(s.Id, HarmK.Frag, arm, by, fac, t.E, frag * see); h.P = q; h.Flag = HarmF.Outside; h.D = t.Dc; h.C = r; } }
-            if (w.Fire > 0 && r < (w.Fire > 1 ? MathF.Sqrt(w.Fire) + 1 : 1.5f + 1.5f * cb)) { ref var h = ref o.Hurt(s.Id, HarmK.Heat, arm, by, fac, w.Fire > 1 ? w.Fire * 1.2e5f : w.Fire * (3e4f + 2e4f * MathF.Min(50, w.W))); h.P = q; }
+            if (charge > .02f && r < (s.Dmg.Shell != null ? 3 * cb : 1.45f * cb + .3f)) { ref var h = ref o.Hurt(s.Id, HarmK.Blast, arm, by, fac, charge); h.P = q; h.V = l - q; h.Comp = (short)Near(H, q); h.Flag = flight ? (byte)(HarmF.Outside | HarmF.Flight) : HarmF.Outside; h.D = deck || flight ? 1 : 0; h.C = r; }
+            if (charge > .05f) for (int i = 0; i < H.Parts.Length; i++) { if (s.Parts[i].Down == 2) continue;
+                ref readonly var part = ref H.Parts[i];
+                float g = Box(part, l);
+                if (g > 10 * cb) continue;
+                // 远处的弱冲击不撕裂结构。以部件到爆心的最近距离计算，压力越低，能传给它的功越少。
+                float coupling = Terminal.Ramp(Terminal.Kpa(charge, MathF.Max(.4f, g)), 35, 300);
+                float kg = charge * MathF.Min(1, .5f * cb * cb / MathF.Max(.3f, g * g)) * coupling;
+                if (kg < .03f) continue;
+                ref var h = ref o.Hurt(s.Id, HarmK.Part, arm, by, fac, 0, kg); h.Idx = (short)i; h.P = l; h.Flag = HarmF.Outside; }
+            if (charge > .05f || frag > 0) for (int i = 0; i < H.Mounts.Length; i++) { ref readonly var m = ref H.Mounts[i]; if (m.Mate < 0 || m.K is MountK.Port or MountK.Casemate or MountK.Vls || s.Mounts[i].S >= MState.Out) continue; float g = Vector3.Distance(m.P, l); if (g > 5 * cb + (frag > 0 ? 6 : 0)) continue; float bits = frag / (4 * C.PI * MathF.Max(1, g * g)); if (bits < .04f && Terminal.Kpa(charge, MathF.Max(.4f, g)) < 160) continue; ref var h = ref o.Hurt(s.Id, HarmK.Mount, arm, by, fac, 0, charge, MathF.Max(.4f, g)); h.Idx = (short)i; h.P = m.P; h.Flag = HarmF.Outside; h.D = bits; }
+            if (frag > 0) { float see = MathF.Min(.45f, H.L * (H.Fb + 2) / (4 * C.PI * MathF.Max(4, r * r))); var t = Terminal.Frag(w.Set, charge < .06f && w.Set == 0, MathF.Max(1, r), .45f); if (t.E > 30) { ref var h = ref o.Hurt(s.Id, HarmK.Frag, arm, by, fac, t.E, frag * see); h.P = q; h.Flag = HarmF.Outside; h.D = t.Dc; h.C = r; } }
+            if (w.Fire > 0 && r < (w.Fire > 1 ? MathF.Sqrt(w.Fire) + 1 : 1.5f + 1.5f * cb)) { ref var h = ref o.Hurt(s.Id, HarmK.Heat, arm, by, fac, scale * (w.Fire > 1 ? w.Fire * 1.2e5f : w.Fire * (3e4f + 2e4f * MathF.Min(50, charge)))); h.P = q; }
         }
-        if (w.W > 4 && p.Y - sea < .6f * cb && B.Map.Depth(p.X, p.Z) > 1) Shake(new Vector3(p.X, sea - .4f * cb, p.Z), w.W * .4f, by, fac, arm, o, skip);
+        if (charge > 4 && p.Y - sea < .6f * cb && B.Map.Depth(p.X, p.Z) > 1) Shake(new Vector3(p.X, sea - .4f * cb, p.Z), charge * .4f, by, fac, arm, o, skip);
     }
 
     // ---- 水下炸开 ----

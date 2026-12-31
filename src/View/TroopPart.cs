@@ -200,7 +200,7 @@ public sealed partial class TroopPart : IPart
     // ---- 挑档位、写实例 ----
     void Emit(Uv u, int i, ref Mv m, bool dead)
     {
-        m.On = true; int blood = dead ? _B.DeadBy[i] is Cause.Collapse or Cause.Forced ? 1 : 3 + (int)(m.J1 * 6 + 3) % 5 : Math.Min(3, (int)_B.Wounds[i]); bool burnt = dead && _B.DeadBy[i] == Cause.Fire; m.Tag = u.Look + (burnt ? 4 : 0) + m.Rnd * .98f; m.Spare = Inst.Mark(burnt ? 0 : blood, m.Mud, dead, u.Band); Put(u.V, u.Bl, ref m, dead, u.Ww ? i : -1, u);
+        m.On = true; bool burnt = dead && _B.DeadBy[i] == Cause.Fire; m.Tag = u.Look + (burnt ? 4 : 0) + m.Rnd * .98f; m.Spare = Inst.Mark(m.Mud, dead, u.Band); Put(u.V, u.Bl, ref m, dead, u.Ww ? i : -1, u);
     }
 
     void Put(KindView V, float bl, ref Mv m, bool dead, int arm, Uv u)

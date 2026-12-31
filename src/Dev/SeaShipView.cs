@@ -77,6 +77,14 @@ public sealed class SeaShipView : IDev
         id = -1; bool Ship(Func<SeaShip, bool> f, out int k) { k = -1; foreach (var s in b.Ships) if (f(s) && n-- <= 0) { k = s.Id; return true; } return false; } return _f switch
         {
             "deckhit" => Ship(s => s.Air.Hurt > 0, out id),
+            // find=stack [who=船型]：普通交战中排烟管或底座真的失去支撑，按该船跟拍。
+            "stack" => Ship(s =>
+            {
+                if (_m.Args.TryGetValue("who", out var key) && key != s.T.Key) return false;
+                for (int k = 0; k < s.H.Parts.Length; k++)
+                    if (s.H.Parts[k].K == 3 && s.Parts[k].Down == 2) return true;
+                return false;
+            }, out id),
             "signal" => (id = b.Events.FindLast(e => e.T == EvT.Signal && e.A >= 0 && b.Ships[e.A].Fac == 0) is { S: not null } sg ? sg.A : -1) >= 0, "men" => Look1(b.Rafts, n, q => q.K == 0 && q.Men > 4, out id), "boat" => Look1(b.Rafts, n, q => q.K == 1 && q.Men > 6, out id), "torp" => Look1(b.Torps, n, q => true, out id), "msl" => Look1(b.Msls, n, q => q.T > 1.5f, out id), "mine" => Look1(b.Mines, n, q => true, out id),
             "fly" => Look1(b.Planes, n, q => q.S is PlaneS.Cruise or PlaneS.Attack or PlaneS.Circle, out id), "up" => Look1(b.Planes, n, q => q.S == PlaneS.Climb, out id), "land" => Look1(b.Planes, n, q => q.S == PlaneS.Land && q.P.Y < 60, out id), "lost" => Look1(b.Planes, n, q => q.S is PlaneS.Fall, out id),
             "board" => Ship(s => s.Deck.Sum() > 8 && s.S == SState.Ok, out id), "sink" => Ship(s => s.S == SState.Sinking && s.F.Sink > .25f, out id), "torn" => Ship(s => s.Dmg.Shell is { Any: true } && s.Tally.Holes > _m.Num("holes", 1), out id), "broken" => Ship(s => s.F.Broken && s.S != SState.Sunk, out id), "gone" => Ship(s => s.S == SState.Sunk, out id), "fire" => Ship(s => s.W.Fire > .4f, out id), "flag" => Ship(s => s.S == SState.Struck, out id), "cap" => Ship(s => s.S == SState.Sinking && MathF.Abs(s.F.List) > .9f, out id), "dying" => Ship(s => s.S == SState.Sinking && s.H.L > 60, out id), "leave" => Ship(s => s.S is SState.Sinking or SState.Scuttled && s.F.Why != Fate.Magazine && s.Men.Fit > s.T.Crew * .3f, out id), "touch" => Look1(b.Planes, n, q => q.S == PlaneS.Land && q.Home >= 0 && Vector2.Zero.DistanceTo(new(q.P.X - b.Ships[q.Home].P.X, q.P.Z - b.Ships[q.Home].P.Z)) < b.Ships[q.Home].H.L * .62f, out id),

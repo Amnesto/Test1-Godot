@@ -135,7 +135,17 @@ public static partial class CrewTest
         return bad == 0 ? 0 : 1;
     }
 
-    // 网页 sim.js 的 art 开局共用 4～12 秒。只数主武器，警戒兵可以先开枪。
+    // 主武器的开火事件。炮组里的警戒兵有时先开步枪，不能把那一枪当首发。
+    static bool MainFire(Battle b, Unit u, SquadBrain.Arty a)
+    {
+        var ev = a.Msl || a.K.Rk > 0 ? EvT.Launch : a.Mg || a.Aag && a.F.Main.Ammo.Burst < 0 ? EvT.Shot : EvT.Gun;
+        return a.P.T0 == b.T && b.Events.Any(e => e.A == u.Id && e.T == ev &&
+            (ev == EvT.Gun ? e.B == 0 : e.B >= u.O && e.B < u.O + u.N0) &&
+            (ev != EvT.Shot || e.C == a.F.Main.Ammo.Id || e.C == a.F[Rd.He]?.Ammo.Id));
+    }
+    static bool FirstSupply(SquadBrain.Arty a, float full) => a.F.InfiniteBelts ? a.Rounds == full && a.Hot == 1 : a.Rounds < full;
+
+    // 网页 sim.js 的 art 开局共用 4～12 秒。
     static int FirstT()
     {
         int n = 0, bad = 0;
@@ -148,11 +158,11 @@ public static partial class CrewTest
             while (b.T < 30 && fire < 0)
             {
                 Meek(b, 1, "stand"); b.Step();
-                if (a.Rounds < rounds && g.T0 == b.T) fire = b.T;
+                if (MainFire(b, u, a)) fire = b.T;
                 b.Events.Clear();
             }
             // 靶子在正前方，炮组满员。火箭炮准许在准备完的下一刻发射第一管。
-            ok &= fire + C.DT >= wait && fire <= wait + 2 * C.DT && g.Set && !g.Moving && !g.Limbered;
+            ok &= fire + C.DT >= wait && fire <= wait + 2 * C.DT && g.Set && !g.Moving && !g.Limbered && FirstSupply(a, rounds);
             n++; if (!ok) bad++; Console.WriteLine($"{(ok ? "  " : "! ")}{k.Id,-7}{k.Label,-16} 准备 {wait:0.00} 秒  首发 {fire:0.00} 秒");
         }
         Console.WriteLine($"{n} 种，失败 {bad}"); return n == 0 || bad > 0 ? 1 : 0;
@@ -165,20 +175,19 @@ public static partial class CrewTest
         {
             // 反坦克导弹不主动打步兵。只算主武器的开火事件，别把警戒兵的步枪也算进去。
             var b = New(Two(k.Id, k.Msl != null ? "va_113" : Foe0(k), MathF.Min(k.Range * .7f, 500), 3)); var u = b.Units[0]; var a = ((SquadBrain)u.Brain).Piece; var g = a.P;
-            var ev = a.Msl || k.Rk > 0 ? EvT.Launch : a.Mg || a.Aag && a.F.Main.Ammo.Burst < 0 ? EvT.Shot : EvT.Gun;
             float at = -1, set = -1, fire = -1, gx = u.X + 40, gz = u.Z, rounds = a.Rounds; bool ok = b.Cmd(u, Order.Move(gx, gz, Gi("run", 0) != 0));
             while (b.T < 150 && fire < 0)
             {
                 Meek(b, 1, "stand"); b.Step();
                 if (at < 0 && !g.Set && !g.Moving && M0.Hyp(g.X - gx, g.Z - gz) < 2) at = b.T;
                 if (g.Set && set < 0) set = b.T;
-                if (a.Rounds < rounds && (!g.Set || g.Moving || g.Limbered)) ok = false;
-                if (g.T0 == b.T && b.Events.Any(e => e.A == u.Id && e.T == ev && (ev == EvT.Gun ? e.B == 0 : e.B >= u.O && e.B < u.O + u.N0))) fire = b.T;
+                if ((a.Hot > 0 || a.Rounds < rounds) && (!g.Set || g.Moving || g.Limbered)) ok = false;
+                if (MainFire(b, u, a)) fire = b.T;
                 b.Events.Clear();
             }
             float miss = M0.Hyp(g.X - gx, g.Z - gz);
             ok &= g.Model == k.GunKey && System.IO.File.Exists(System.IO.Path.Combine(Paths.Data, "proc", $"gun_{g.Model}.prc")); // 画面按这个名字找炮的模型，填成炮手就会画出假人
-            ok &= at > 0 && set > at && fire > set && a.Rounds < rounds && g.Set && !g.Moving && !g.Limbered && miss < 2 && g.Crew == u.N0;
+            ok &= at > 0 && set > at && fire > set && FirstSupply(a, rounds) && g.Set && !g.Moving && !g.Limbered && miss < 2 && g.Crew == u.N0;
             n++; if (!ok) bad++; Console.WriteLine($"{(ok ? "  " : "! ")}{k.Id,-7}{k.Label,-16} 停 {at,5:0.0} 架好 {set,5:0.0} 开火 {fire,5:0.0} 秒  炮离目的地 {miss:0.0} 米 组 {g.Crew} 人");
         }
         Console.WriteLine($"{n} 种，失败 {bad}"); return n == 0 || bad > 0 ? 1 : 0;

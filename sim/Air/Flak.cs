@@ -89,7 +89,7 @@ public sealed class Flak : ISystem
         var r = B.Rng(u.O + g.I, Use.Fire, 31); g.N++; g.Tm = g.W.Cycle * r.R(.9f, 1.1f) + (!g.Big && g.N % Math.Max(4, g.W.MagN) == 0 ? g.W.Reload : 0); float s = Miss(p, from, g.Big ? .006f : .010f, .035f) * (1 + u.Sup * .008f); g.Ea = s * r.Gauss(); g.Eb = s * r.Gauss();
         if (g.Big) { g.Tm = 3.2f + r.F(); if (!Lead(am, from, p, g.Ea, g.Eb, .003f, ref r, out v, out tof)) return; }
         if (q != null) q.Tm = g.Tm;
-        if (g.Piece != null) g.Piece.Rounds -= g.Big ? 1 : .5f;
+        if (g.Piece != null) g.Piece.Spend(g.Big ? 1 : .5f);
         if (g.Big) { Fire(u, g.I, am, from + Vector3.Normalize(v) * 3, v, tof * (1 + .025f * r.Gauss()), -1, g.SkyU, q, true); return; } int per = g.W.Per0 > 0 ? g.W.Per0 : g.W.Per; g.Left = Math.Max(1, per); g.Rate = per / MathF.Max(.1f, .6f * g.W.Cycle); g.Acc = 1; Spit(g, from, p, q);
     }
     void Spit(Tube g, Vector3 from, AirRec.Plane p, GunPiece q) { var r = B.Rng(g.U.O + g.I, Use.Fire, 32); g.Acc += g.Rate * C.DT; for (; g.Acc >= 1 && g.Left > 0; g.Acc--, g.Left--) { var a = g.He != null && g.Left % 3 != 0 ? g.He.Ammo : g.W.Ammo; if (!Lead(a, from, p, g.Ea, g.Eb, MathF.Max(.004f, g.W.Sm), ref r, out var v, out float tof)) { g.Left = 0; return; } Fire(g.U, g.I, a, from + Vector3.Normalize(v) * 1.6f, v, a.Burst >= 0 ? MathF.Max(1.5f, tof * 1.6f) : 0, g.Piece?.User.FlakMan ?? -1, g.SkyU, q, a.Dc >= GunCal); } }
@@ -137,7 +137,7 @@ public sealed class Flak : ISystem
                 if (b.Piece != null && !b.Started)
                 {
                     // 朝天和朝地面扫射共用一条弹带。
-                    b.Piece.Rounds -= .5f; b.Piece.P.Tm = 1.3f;
+                    b.Piece.Spend(.5f); b.Piece.P.Tm = 1.3f;
                     if (++b.Piece.Hot % b.W.MagN == 0) b.Piece.P.Tm += b.W.Reload;
                 }
                 sq?.ShootUp(b.Man, !b.Started, b.Left); b.Started = true;

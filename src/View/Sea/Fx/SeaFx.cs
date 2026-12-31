@@ -31,7 +31,19 @@ public sealed partial class SeaFx : ISeaPart
         {
             var q = s.Ships[i]; var T = q.T; var H = q.H; var k = _k[i] = new Craft0 { F = Burns(T, q.K), Sc = Cl(H.L / 110, .45f, 1.6f), Dye = Dye(q) }; if (k.F != Fuel.None)
             {
-                var L = new List<(Vector3, float, int)>(); for (int j = 0; j < H.Parts.Length; j++) if (H.Parts[j].K == 3) L.Add((G(H.Parts[j].C) + new Vector3(0, H.Parts[j].Half.Y, 0), Cl(MathF.Min(H.Parts[j].Half.X, H.Parts[j].Half.Z) * .95f, .3f, 4), j)); if (L.Count == 0 && !T.Sub) L.Add((G(H.Funnel), Cl(H.L * .012f, .25f, 1.8f), -1)); k.Stack = [.. L]; k.Was = new Vector3[L.Count]; k.Next = new float[L.Count]; k.N = new int[L.Count];
+                // 一座烟囱往往由底座、筒身和若干独立排气口叠成。只在最上层开口排烟。
+                var L = new List<(Vector3, float, int)>();
+                for (int j = 0; j < H.Parts.Length; j++)
+                {
+                    ref readonly var part = ref H.Parts[j];
+                    if (part.K != 3) continue;
+                    bool covered = false;
+                    foreach (ref readonly var other in H.Parts.AsSpan())
+                        if (other.On == j && other.K == 3 && other.C.Y > part.C.Y) { covered = true; break; }
+                    if (!covered) L.Add((G(part.C) + new Vector3(0, part.Half.Y, 0),
+                        Cl(MathF.Min(part.Half.X, part.Half.Z) * .95f, .3f, 4), j));
+                }
+                if (L.Count == 0 && !T.Sub) L.Add((G(H.Funnel), Cl(H.L * .012f, .25f, 1.8f), -1)); k.Stack = [.. L]; k.Was = new Vector3[L.Count]; k.Next = new float[L.Count]; k.N = new int[L.Count];
             }
         }
     }

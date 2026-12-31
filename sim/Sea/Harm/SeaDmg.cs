@@ -21,6 +21,43 @@ public sealed class SeaDmg
         }
         return false;
     }
+    // 保存舷侧和船底已彻底打通的孔。它和正在进水的有效面积分开，堵漏不会把装甲和骨架修好。
+    // 只追踪足够大的独立破口，满时保留大的。逐发查询不分配内存。
+    public readonly Breach[] Skin = new Breach[48];
+    public int SkinN;
+    public bool ClearPath(Vector3 p, float radius)
+    {
+        for (int i = 0; i < SkinN; i++)
+        {
+            ref readonly var b = ref Skin[i];
+            float margin = b.Radius - radius;
+            if (margin >= 0 && Vector3.DistanceSquared(p, b.P) <= margin * margin) return true;
+        }
+        return false;
+    }
+    public float OpenSkin(Vector3 p, float area, int comp)
+    {
+        if (area < .002f) return area;
+        float r = MathF.Sqrt(area / MathF.PI);
+        int slot = SkinN, least = 0;
+        float old = 0;
+        for (int i = 0; i < SkinN; i++)
+        {
+            ref readonly var b = ref Skin[i];
+            if (b.Radius < Skin[least].Radius) least = i;
+            float d = Vector3.Distance(p, b.P);
+            if (d + r <= b.Radius) return 0;
+            if (d + b.Radius <= r) { slot = i; old = MathF.PI * b.Radius * b.Radius; break; }
+        }
+        if (slot == Skin.Length)
+        {
+            if (Skin[least].Radius >= r) return area;
+            slot = least;
+        }
+        else if (slot == SkinN) SkinN++;
+        Skin[slot] = new Breach { P = p, Radius = r, Comp = comp };
+        return MathF.Max(0, area - old);
+    }
     public struct Leak { public float A, N, X, Y, Z; public bool Big; }                           // 一处破口（挨得近的几个洞并在一起）：共几平方米、几个洞、在哪；Big 几平方米的大口子，木塞堵不上
     public const int PerComp = 4, Bins = 21;
     public readonly Leak[] L; public readonly float[] Fore, Up, Side, Valve, Fuel, Flam, Share, Hot, In1, Hatch, Port; public readonly bool[] Said, Lit; // 按舱：和前舱、上舱、旁舱之间开着几平方米；海底门开着几平方米；还剩几成烧的；多容易烧；船上的人几成在这里；弹药库烤热了几成（−1 已经炸了）；上一轮每秒进几吨；甲板上的舱口、每舷的炮门几平方米；报没报过进水、起火
@@ -42,7 +79,7 @@ public sealed class SeaDmg
     public bool Ballast(HullDef H, int i) => H.Comps[i].K is CompK.Void or CompK.Tank || !_wings && Mid[i] >= 0 && H.Comps[i].K == CompK.Hold; bool _wings;
     public SeaDmg(SeaShip s)
     {
-        var H = s.H; var T = s.T; if (H.Fly != null) Flight = new FlightDamage(H.Fly); int n = H.Comps.Length; L = new Leak[n * PerComp]; Fore = new float[n]; Up = new float[n]; Side = new float[n]; Valve = new float[n]; Fuel = new float[n]; Flam = new float[n]; Share = new float[n]; Hot = new float[n]; In1 = new float[n]; Hatch = new float[n]; Port = new float[n]; Mid = new float[n]; Lop = new float[n]; Said = new bool[n]; Lit = new bool[n]; Wood = SeaRounds.WoodHull(T); if (H.Real && !Wood && !T.Sub && H.Fly == null) Roof = new Breach[24]; Open = (Wood || T.Hull == Hull0.Reed) && T.Fb < 2.4f; if (T.Hull is Hull0.Wood or Hull0.Reed && !T.Fixed) Shell = new Planking(Timber.Of(H)); float sum = 0, len = 0;
+        var H = s.H; var T = s.T; if (H.Fly != null) Flight = new FlightDamage(H.Fly); int n = H.Comps.Length; L = new Leak[n * PerComp]; Fore = new float[n]; Up = new float[n]; Side = new float[n]; Valve = new float[n]; Fuel = new float[n]; Flam = new float[n]; Share = new float[n]; Hot = new float[n]; In1 = new float[n]; Hatch = new float[n]; Port = new float[n]; Mid = new float[n]; Lop = new float[n]; Said = new bool[n]; Lit = new bool[n]; Wood = SeaRounds.WoodHull(T); if (H.Real && (!Wood || T.Hull == Hull0.Composite) && !T.Sub && H.Fly == null) Roof = new Breach[24]; Open = (Wood || T.Hull == Hull0.Reed) && T.Fb < 2.4f; if (T.Hull is Hull0.Wood or Hull0.Reed && !T.Fixed) Shell = new Planking(Timber.Of(H)); float sum = 0, len = 0;
         for (int i = 0; i < n; i++) if (H.Comps[i].K is CompK.Void or CompK.Tank && MathF.Abs(H.Comps[i].X0 + H.Comps[i].X1) > 1) _wings = true;
         for (int i = 0; i < n; i++)
         {

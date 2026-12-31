@@ -34,12 +34,38 @@ public sealed partial class SeaWreck : ISeaPart
             case EvT.Planks when !past: { var at = s.At[e.A]; var d = at.Basis * -SeaStage.G(e.V); d = d.LengthSquared() < 1e-6f ? at.Basis.X * MathF.Sign(e.P.X) : d.Normalized(); int n = Math.Clamp((int)(e.F * MathF.Sqrt(e.G) * 5), 2, 16); float sd = e.P.X * 5.3f + e.P.Z * 3.9f + e.Time * 1.7f; for (int i = 0; i < n; i++) Add(s, Bit.Plank, at * (SeaStage.G(e.P) + new Vector3(0, H2(sd + i * 11) * e.G * .5f, H2(sd + i * 13) * e.F * .4f)), d * (2 + 7 * H1(sd + i)) + new Vector3(H2(sd + i * 3) * 2, 1 + 3 * H1(sd + i * 5), H2(sd + i * 7) * 2), new(.08f + .18f * H1(sd + 2 + i), .035f + .03f * H1(sd + 6 + i), .3f + MathF.Min(2.6f, e.F) * H1(sd + 4 + i)), sd + i, e.Time, .03f, 420, false); break; }
             case EvT.MastFall: if ((uint)e.B < s.Ships[e.A].H.Masts.Length && !s.B.Masts[s.B.MastAt[e.A] + e.B].Equals(default(MastS)) && e.C > 0) _later.Add((e.Time + 75, e.A, e.B)); break;
             case EvT.MountOut when e.C == (int)MState.Gone && !past && e.B >= 0 && e.B < h.Mounts.Length: { ref readonly var d = ref h.Mounts[e.B]; if (d.K is not (MountK.Turret or MountK.Open or MountK.Casemate)) break; float k = d.Gun >= 0 ? Math.Clamp(s.Db.Guns[d.Gun].Cal * .001f / .38f, .15f, 1.25f) : .4f, sd = e.A * 3.3f + e.B; Add(s, Bit.Turret, s.At[e.A] * SeaStage.G(d.P), new(H2(sd) * 9, 14 + 12 * H1(sd + 1), H2(sd + 2) * 9), Vector3.One * k, sd, e.Time, .8f, 5, true); for (int i = 0; i < 10; i++) Add(s, Bit.Plate, s.At[e.A] * SeaStage.G(d.P), new(H2(sd + i) * 22, 10 + 26 * H1(sd + i * 2 + 1), H2(sd + i * 3 + 2) * 22), new(.4f + 1.5f * H1(sd + i * 5), .04f, .4f + 2 * H1(sd + i * 7)), sd + i, e.Time, .8f, 5, true); break; }
-            case EvT.Magazine or EvT.Breakup or EvT.Split when !past:
+            case EvT.Breakup or EvT.Split:
+                // 断裂事件给的是世界坐标。切换画质或中途打开战斗时，仍能按断裂时刻还原水面上的残片。
+                if ((!past || s.Show(e)) && s.T - e.Time < (wood ? 600 : 8)) Fracture(s, e, h, wood);
+                break;
+            case EvT.Magazine when !past:
                 {
-                    var c = SeaStage.G(e.P); if (c.LengthSquared() < 1) c = s.At[e.A].Origin; int n = Math.Clamp((int)(h.L * .5f), 14, 110); if (e.T != EvT.Magazine) n /= 2; if (wood && e.T != EvT.Magazine) { var ax = s.At[e.A]; float s0 = e.A * 9.1f + e.Time; for (int i = 0; i < n; i++) Add(s, i % 6 == 2 ? Bit.Spar : Bit.Plank, c + ax.Basis.X * (H2(s0 + i) * h.B * .5f) + Vector3.Up * H1(s0 + i * 3), new(H2(s0 + i * 5) * 5, 1 + 5 * H1(s0 + i * 7), H2(s0 + i * 9) * 5), i % 6 == 2 ? new(.07f, .07f, 1 + 2.5f * H1(s0 + i * 11)) : new(.15f + .2f * H1(s0 + i * 13), .05f, .8f + 2.6f * H1(s0 + i * 15)), s0 + i, e.Time, .05f, 900, false); break; } float sd = e.A * 13.7f + e.Time; for (int i = 0; i < n; i++) { float a = H1(sd + i) * MathF.Tau, r = 6 + 34 * H1(sd + i * 3 + 1); bool pl = wood ? i % 7 != 0 : i % 3 == 0; Add(s, wood && i % 9 == 4 ? Bit.Spar : pl ? Bit.Plank : Bit.Plate, c + Vector3.Up * 2, new(MathF.Sin(a) * r, 14 + 42 * H1(sd + i * 7 + 2), MathF.Cos(a) * r), pl ? new(.2f + .25f * H1(sd + i * 9), .07f, .8f + 3 * H1(sd + i * 11)) : new(.6f + 2.6f * H1(sd + i * 13), .05f, .8f + 3.4f * H1(sd + i * 15)), sd + i, e.Time, .75f, pl ? 700 : 6, !pl); }
+                    var c = SeaStage.G(e.P); if (c.LengthSquared() < 1) c = s.At[e.A].Origin; int n = Math.Clamp((int)(h.L * .5f), 14, 110); float sd = e.A * 13.7f + e.Time; for (int i = 0; i < n; i++) { float a = H1(sd + i) * MathF.Tau, r = 6 + 34 * H1(sd + i * 3 + 1); bool pl = wood ? i % 7 != 0 : i % 3 == 0; Add(s, wood && i % 9 == 4 ? Bit.Spar : pl ? Bit.Plank : Bit.Plate, c + Vector3.Up * 2, new(MathF.Sin(a) * r, 14 + 42 * H1(sd + i * 7 + 2), MathF.Cos(a) * r), pl ? new(.2f + .25f * H1(sd + i * 9), .07f, .8f + 3 * H1(sd + i * 11)) : new(.6f + 2.6f * H1(sd + i * 13), .05f, .8f + 3.4f * H1(sd + i * 15)), sd + i, e.Time, .75f, pl ? 700 : 6, !pl); }
                     break;
                 }
             case EvT.Sunk: if (_gone.Add(e.A)) Field(s, e.A, SeaStage.G(e.P), e.Time); break;
+        }
+    }
+    // 断面上脱落的船板、肋条和钢板。按横截面和板厚取尺寸，初速低于弹药库爆炸，落点贴近断口。
+    void Fracture(SeaStage s, in Ev e, HullDef h, bool wood)
+    {
+        var at = s.At[e.A]; var p = SeaStage.G(e.P);
+        float z = e.F * h.L * .5f, width = Math.Clamp(h.ShapeAt(z, 0), h.B * .15f, h.B * .55f);
+        float seed = e.A * 31.3f + e.Time * 2.7f, scale = Math.Clamp(MathF.Sqrt(h.Dep * .5f), .5f, 2);
+        int count = Math.Clamp((int)((wood ? 9 : 4) * MathF.Sqrt(width * h.Dep)), 8, 48);
+        for (int i = 0; i < count; i++)
+        {
+            float k = seed + i * 19.1f, side = (i & 1) == 0 ? 1 : -1, u = H1(k), len = MathF.Min(h.L * .16f, scale * (.7f + 2.6f * u));
+            var start = p + at.Basis * new Vector3(side * width * (.36f + .64f * H1(k + 1)), MathF.Max(.3f, h.Fb * H1(k + 2)), H2(k + 3) * .45f);
+            var speed = at.Basis * new Vector3(side * (1 + 4 * H1(k + 4)), 1.2f + 4 * H1(k + 5), H2(k + 6) * 3) * (1.1f - u * .45f);
+            if (wood)
+            {
+                bool rib = i % 5 == 2;
+                float t = Math.Clamp(h.Skin, .05f, .18f) * (.75f + .45f * H1(k + 7));
+                var size = rib ? new Vector3(t * 1.6f, t * 1.6f, len * 1.2f) : new Vector3(.11f + .29f * H1(k + 8), t, len);
+                Add(s, rib ? Bit.Spar : Bit.Plank, start, speed, size, k, e.Time, .06f + .18f * H1(k + 9), 720, false);
+            }
+            else Add(s, Bit.Plate, start, speed, new(.3f + .7f * scale * H1(k + 7), .04f, len), k, e.Time, .46f, 6, true);
         }
     }
     // 船没顶以后，底下陆续浮上来的东西

@@ -21,12 +21,31 @@ public sealed partial class Motion
         float gap = Apart(a, b, out var nn, out var at); if (gap > 0) { if (gap < 3 && (a.Keel.Oar || b.Keel.Oar)) Shear(a, b, gap, nn); return; } if (a.Keel.Oar || b.Keel.Oar) Shear(a, b, 0, nn);
         // 冲量：不弹开（木头、钢板都压塌了），侧着擦有一点摩擦
         float ma = Heavy(a, nn), mb = Heavy(b, nn), ra = Turnp(a, at, nn), rb = Turnp(b, at, nn), inv = 1 / ma + 1 / mb + ra * ra / Whirl(a) + rb * rb / Whirl(b); var va = At(a, at); var vb = At(b, at); float vn = Vector2.Dot(va - vb, nn), deep = -gap; bool ha = Bow(a, at, nn), hb = Bow(b, at, -nn);
-        if (vn > 0) { float j = vn / inv, eat = .5f * vn * vn / inv; if (vn > .45f) Crash(a, b, at, nn, vn, eat, ha, hb); Kick(a, at, -nn * j); Kick(b, at, nn * j); var tt = new Vector2(-nn.Y, nn.X); float vt = Vector2.Dot(At(a, at) - At(b, at), tt), jt = Math.Clamp(vt / inv, -.2f * j, .2f * j); Kick(a, at, -tt * jt); Kick(b, at, tt * jt); }
+        if (vn > 0)
+        {
+            float j = vn / inv, eat = .5f * vn * j;
+            if (vn > .45f) Crash(a, b, at, nn, vn, eat, ha, hb);
+            Kick(a, at, -nn * j); Kick(b, at, nn * j);
+            // 切向摩擦有自己的力臂和附加水质量，不能沿用法向碰撞的有效质量。
+            var tt = new Vector2(-nn.Y, nn.X);
+            float ta = Turnp(a, at, tt), tb = Turnp(b, at, tt);
+            float invT = 1 / Heavy(a, tt) + 1 / Heavy(b, tt) + ta * ta / Whirl(a) + tb * tb / Whirl(b);
+            float vt = Vector2.Dot(At(a, at) - At(b, at), tt);
+            float jt = Math.Clamp(vt / invT, -.2f * j, .2f * j);
+            Kick(a, at, -tt * jt); Kick(b, at, tt * jt);
+        }
         float push = MathF.Min(deep, .25f + deep * .25f), k = mb / (ma + mb); a.P.X -= nn.X * push * k; a.P.Z -= nn.Y * push * k; b.P.X += nn.X * push * (1 - k); b.P.Z += nn.Y * push * (1 - k); a.A = new Axes(a.P); b.A = new Axes(b.P); Speed(a); Speed(b);
         B.Hits.Add(new Touch { A = a.Id, B = b.Id, P = new Vector3(at.X, 0, at.Y), N = new Vector3(nn.X, 0, nn.Y), V = MathF.Max(0, vn), Deep = deep, Bow = ha });
     }
     // 往 n 方向推这条船要推动多重（千克）：往前几乎只有船自己，横着推还要带上旁边的水。搁着的推不动
-    static float Heavy(SeaShip s, Vector2 n) { float c = MathF.Sin(s.P.Dir) * n.X + MathF.Cos(s.P.Dir) * n.Y; return s.F.Mass * 1000 * (1.05f + .75f * (1 - c * c)) * (s.Way.Aground ? 1 + 40 * s.Support : 1); }
+    static float Heavy(SeaShip s, Vector2 n)
+    {
+        var (sn, cs) = MathF.SinCos(s.P.Dir);
+        float along = sn * n.X + cs * n.Y, across = cs * n.X - sn * n.Y;
+        // 和 Kick 使用同一对纵、横向质量。沿接触法线投影的是速度变化，因此按逆质量合成。
+        return s.F.Mass * 1000 * (s.Way.Aground ? 1 + 40 * s.Support : 1)
+             / (along * along / 1.05f + across * across / 1.8f);
+    }
     static float Whirl(SeaShip s) => s.Keel.Iz * 1.6f * s.F.Mass / MathF.Max(1, s.H.Mass);
     static float Turnp(SeaShip s, Vector2 at, Vector2 n) { float x = at.X - s.P.X, z = at.Y - s.P.Z; return z * n.X - x * n.Y; }   // 朝向变大是从 z 转向 x
     static Vector2 At(SeaShip s, Vector2 at) { float x = at.X - s.P.X, z = at.Y - s.P.Z; return new Vector2(s.Vel.X + s.Way.Turn * z, s.Vel.Z - s.Way.Turn * x); }

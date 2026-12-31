@@ -20,15 +20,34 @@ public sealed partial class ShipKind
     // 规则不管的小零件（雷达盘、罩子、栏杆、艇、灯）各站在哪一件上层建筑上：那件塌了它跟着塌，不留在半空。直接坐在船身上的、跟着炮和桅走的不算
     static short[] Stand(HullDef h, short[] mastOn)
     {
-        var P = h.Pieces; var o = new short[P.Length]; Array.Fill(o, (short)-1); var from = new int[P.Length]; var que = new Queue<int>(); bool Low(in PieceDef q) => q.Base && q.C.Y - q.Half.Y < h.DeckY(q.C.Z) + 2; /* 谁也不挨着的也记成坐在船身上，高处的不能信 */ int Mast(in PieceDef q) => q.Mast >= 0 && q.Mast < mastOn.Length ? mastOn[q.Mast] : -1; for (int k = 1; k < P.Length; k++)
+        var P = h.Pieces; var o = new short[P.Length]; Array.Fill(o, (short)-1); var from = new int[P.Length]; var que = new Queue<int>(); bool Low(in PieceDef q) => q.Base && q.C.Y - q.Half.Y < h.DeckY(q.C.Z) + 1.4f; /* 谁也不挨着的也记成坐在船身上，高处的不能信 */ int Mast(in PieceDef q) => q.Mast >= 0 && q.Mast < mastOn.Length ? mastOn[q.Mast] : -1; for (int k = 1; k < P.Length; k++)
         {
-            ref readonly var q = ref P[k]; if (q.Def >= 0 || Low(q) || q.Mount >= 0) continue; if (q.Mast >= 0) { o[k] = (short)Mast(q); if (o[k] >= 0) continue; }
-            float y = q.C.Y - q.Half.Y, by = -1e9f; for (int i = 0; i < h.Parts.Length; i++) { ref readonly var p = ref h.Parts[i]; if (MathF.Abs(p.C.X - q.C.X) > p.Half.X + .5f || MathF.Abs(p.C.Z - q.C.Z) > p.Half.Z + .5f) continue; float top = p.C.Y + p.Half.Y, bot = p.C.Y - p.Half.Y; if (top > y + 1 && !(y >= bot - .2f && y < top) || top < y - 5.2f) continue; float s = MathF.Min(top, y) - (top > y + 1 ? .5f : 0); if (s > by) { by = s; o[k] = (short)i; } }
-            if (o[k] >= 0) continue;
+            ref readonly var q = ref P[k]; if (q.Def >= 0 || q.Mount >= 0) continue; if (q.Mast >= 0) { o[k] = (short)Mast(q); if (o[k] >= 0) continue; }
+            float y = q.C.Y - q.Half.Y, by = -1e9f;
+            bool low = Low(q);
+            for (int i = 0; i < h.Parts.Length; i++)
+            {
+                ref readonly var p = ref h.Parts[i];
+                float dx = MathF.Abs(p.C.X - q.C.X) - p.Half.X, dz = MathF.Abs(p.C.Z - q.C.Z) - p.Half.Z;
+                if (dx > .5f || dz > .5f) continue;
+                float top = p.C.Y + p.Half.Y, bot = p.C.Y - p.Half.Y;
+                // 低矮支脚只认直接接触的台座。烟帽上方不能隔着几米空气把雷达、灯等挂到烟囱上。
+                if (low && (MathF.Abs(top - y) > .34f || dx > .1f || dz > .1f)) continue;
+                if (p.K == 3 && (top < y - .35f || dx > q.Half.X + .08f || dz > q.Half.Z + .08f)) continue;
+                if (top > y + 1 && !(y >= bot - .2f && y < top) || top < y - 5.2f) continue;
+                float s = MathF.Min(top, y) - (top > y + 1 ? .5f : 0);
+                if (s > by) { by = s; o[k] = (short)i; }
+            }
+        }
+        for (int k = 1; k < P.Length; k++)
+        {
+            ref readonly var q = ref P[k];
+            if (q.Def >= 0 || q.Mount >= 0 || o[k] >= 0 || Low(q)) continue;
+            float y = q.C.Y - q.Half.Y;
             // 桅桁两头的天线、灯，网格里没写挂在哪根桅上：离得近的那根算（记成 −2 减桅的编号），桅倒了它也没了
             for (int m = 0; m < mastOn.Length && m < h.Masts.Length; m++) if (MathF.Abs(h.Masts[m].P.Z - q.C.Z) < 2 && MathF.Abs(q.C.X) < 7 && y > h.DeckY(q.C.Z) + 4) { o[k] = (short)(-2 - m); break; } if (o[k] != -1 || P[k].Adj == null) continue;
             // 没有正好垫在底下的：顺着挨着的零件找过去，先碰到上层建筑就算它的，先碰到船身就是站在甲板上
-            que.Clear(); que.Enqueue(k); from[k] = k; int hop = 0; while (que.Count > 0 && hop++ < 60 && o[k] < 0) { int c = que.Dequeue(); if (c != k && P[c].Def < 0 && Low(P[c])) break; if (P[c].Adj == null) continue; foreach (int a in P[c].Adj) { if (a <= 0 || a >= P.Length || from[a] == k) continue; from[a] = k; ref readonly var n = ref P[a]; if (n.Mount >= 0) continue; int d = n.Def >= 0 ? n.Def : n.Mast >= 0 ? Mast(n) : -1; if (d >= 0 && h.Parts[d].C.Y - h.Parts[d].Half.Y < q.C.Y + q.Half.Y) { o[k] = (short)d; break; } que.Enqueue(a); } }
+            que.Clear(); que.Enqueue(k); from[k] = k; int hop = 0; while (que.Count > 0 && hop++ < 60 && o[k] < 0) { int c = que.Dequeue(); if (c != k && P[c].Def < 0 && Low(P[c])) break; if (P[c].Adj == null) continue; foreach (int a in P[c].Adj) { if (a <= 0 || a >= P.Length || from[a] == k) continue; from[a] = k; ref readonly var n = ref P[a]; if (n.Mount >= 0) continue; int d = n.Def >= 0 ? n.Def : n.Mast >= 0 ? Mast(n) : Low(n) ? o[a] : -1; if (d >= 0 && (h.Parts[d].K != 3 || c == k) && h.Parts[d].C.Y - h.Parts[d].Half.Y < q.C.Y + q.Half.Y) { o[k] = (short)d; break; } que.Enqueue(a); } }
         }
         return o;
     }
@@ -57,7 +76,7 @@ public sealed partial class ShipKind
         Tags = new TagK[Math.Max(1, h.ByGroup.Length)]; if (hj.TryGetProperty("tag", out var tg)) foreach (var e in tg.EnumerateArray()) { if (!"gcltabxd".Contains(e.GetProperty("k").GetString())) continue; int w = e.GetProperty("w").GetInt32(); if ((uint)w >= (uint)Tags.Length) continue; var q = e.GetProperty("p"); if (e.GetProperty("k").GetString() is "d" or "x") continue; Tags[w] = new TagK { P = new(q[0].GetSingle(), q[1].GetSingle(), q[2].GetSingle()), Yaw = F(e, "yaw"), El = F(e, "el"), Fwd = F(e, "fwd") }; }
         if (View.TryGetProperty("crv", out var cv) && cv.ValueKind == JsonValueKind.Array) Corv = new(0, cv[0].GetSingle(), cv[1].GetSingle()); float big = 0; for (int i = 0; i < h.Mounts.Length; i++) if (h.Mounts[i].Gun >= 0 && h.Mounts[i].Len > big && h.Mounts[i].K is MountK.Turret or MountK.Open) { big = h.Mounts[i].Len; Main = i; }
         // 桅脚踩在哪一件上层建筑上：那件塌了桅也就没了
-        MastOn = new short[Masts.Length]; for (int m = 0; m < Masts.Length; m++) { MastOn[m] = -1; ref var a = ref Masts[m]; if (a.Dk < h.DeckY(a.Z) + 1.5f) continue; float gap = 7; for (int i = 0; i < h.Parts.Length; i++) { ref readonly var hp = ref h.Parts[i]; float g = a.Dk - hp.C.Y - hp.Half.Y; if (g < -1.5f) continue; g = MathF.Abs(g); if (MathF.Abs(hp.C.X - a.X) < hp.Half.X + .6f && MathF.Abs(hp.C.Z - a.Z) < hp.Half.Z + .6f && g < gap) { gap = g; MastOn[m] = (short)i; } } } Under = Stand(h, MastOn);
+        MastOn = new short[Masts.Length]; for (int m = 0; m < Masts.Length; m++) { MastOn[m] = -1; ref var a = ref Masts[m]; if (a.Dk < h.DeckY(a.Z) + 1.5f) continue; float gap = 7; for (int i = 0; i < h.Parts.Length; i++) { ref readonly var hp = ref h.Parts[i]; float g = a.Dk - hp.C.Y - hp.Half.Y; if (g < -1.5f || hp.K == 3 && g > .5f) continue; g = MathF.Abs(g); if (MathF.Abs(hp.C.X - a.X) < hp.Half.X + .6f && MathF.Abs(hp.C.Z - a.Z) < hp.Half.Z + .6f && g < gap) { gap = g; MastOn[m] = (short)i; } } } Under = Stand(h, MastOn);
         // 每条船那一段里各样东西从第几格起
         Groups = Math.Max(1, h.ByGroup.Length); NPart = Math.Max(1, h.Pieces.Length); int nm = Math.Max(Masts.Length, h.Corvus + 1); OG = 4; OM = OG + Groups * 2; OP = OM + Math.Max(1, nm) * 3; OO = OP + (NPart + 3) / 4; OS = OO + Math.Max(1, h.OarP.Length); OR = OS + Math.Max(1, h.Screws.Length); OA = OR + Math.Max(1, h.Rudders.Length); OF = OA + Math.Max(1, h.Radars.Length) * 2; Fixed = OF + 3 + (h.Fly?.Lifts.Length ?? 0);
         // 几成帆时各种帆挂出来多少：先上桅帆、三角帆，再后桅纵帆、上上桅帆，最后大横帆、顶帆；只有一种帆的船就全看它

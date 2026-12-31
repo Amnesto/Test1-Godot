@@ -63,7 +63,7 @@ public sealed partial class Aircraft
     {
         var (m, a, _) = b.T.Fit.Miss[i]; var A = b.A; Unit t = null; float bs = 1e9f; foreach (var e in B.Units)
         {
-            if (e.Veh is not { Dead: false } v || !e.Here || !B.Foe(e, b.U) || (e.SeenBy >> b.U.Fac & 1) == 0) continue; float dx = v.X - p.X, dz = v.Z - p.Z, d = M0.Hyp(dx, dz); if (d < m.R0 || d > MathF.Min(900, m.R1) || MathF.Abs(M0.Wrap(MathF.Atan2(dx, dz) - p.H)) > .3f || M0.Hyp(v.X - A.Mx, v.Z - A.Mz) > 190 || Ms.On(b.U.Fac, e.Id, -1) > 0) continue; float s = d - (e.Id == A.Job.Target ? 600 : 0) - (B.Ph.VehAa(v.Key) != null ? 300 : 0); if (s >= bs || !B.L.LosY(p.X, p.Z, p.Y, v.X, v.Z, v.Y + 1.6f)) continue; bs = s; t = e;
+            if (e.Veh is not { Dead: false } v || !e.Here || !B.Foe(e, b.U) || (e.SeenBy >> b.U.Fac & 1) == 0) continue; float dx = v.X - p.X, dz = v.Z - p.Z, d = M0.Hyp(dx, dz); if (d < m.R0 || d > MathF.Min(900, m.R1) || MathF.Abs(M0.Wrap(MathF.Atan2(dx, dz) - p.H)) > .3f || M0.Hyp(v.X - A.Mx, v.Z - A.Mz) > (A.Job.T == Ord.Bomb ? A.Job.R : 190) || Ms.On(b.U.Fac, e.Id, -1) > 0) continue; float s = d - (e.Id == A.Job.Target ? 600 : 0) - (B.Ph.VehAa(v.Key) != null ? 300 : 0); if (s >= bs || !B.L.LosY(p.X, p.Z, p.Y, v.X, v.Z, v.Y + 1.6f)) continue; bs = s; t = e;
         }
         if (t == null) return false; var r = B.Rng(b.U.O + p.I, Use.Missile, i); p.Ms[i]--; p.MsT = B.T + 4.5f; var from = p.World(new((p.Ms[i] & 1) == 0 ? b.T.D.Span * .24f : -b.T.D.Span * .24f, -.8f, 1)); var to = t.Veh.Pos + new Vector3(0, t.Veh.Hh, 0); Ms.Shoot(b.U, p.I, m, a, from, Vector3.Normalize(to - from), p.V, t.Id, -1); p.ShotT = b.U.ShotT = B.T; return true;
     }

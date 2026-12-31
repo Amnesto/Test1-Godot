@@ -76,7 +76,7 @@ public sealed partial class Play
     public int FoeIn(int h) { for (int i = 0; i < U.Length; i++) if (Enemy(i) && U[i].Cls is not (Cls.Veh or Cls.Air) && Txt.InHouse(S, i) == h) return i; return -1; }
 
     // 小地图上右键
-    public void MapOrder(float x, float z) { if (Obs || Ended || Sel.Count == 0) return; Gnd = new Vector3(x, Rig.H(x, z), z); if (Sel.All(i => Plane(U[i].K))) { Fly(Gnd, Gnd, false, -1); return; } var G = new List<int>(Ground_()); if (G.Count > 0) Go(Move(x, z, G)); }
+    public void MapOrder(float x, float z) { if (Obs || Ended || Sel.Count == 0) return; Gnd = new Vector3(x, Rig.H(x, z), z); if (Mode == Md.Bomb && Sel.Any(SelectedPlane)) { Bomb(x, z, 9, -1, -1); Mode = Md.No; Hud.Dirty(); return; } if (Sel.All(i => Plane(U[i].K))) { Fly(Gnd, Gnd, false, -1); return; } var G = new List<int>(Ground_()); if (G.Count > 0) Go(Move(x, z, G)); }
 
     // ---- 键盘 ----
     void KeyDown(InputEventKey k)

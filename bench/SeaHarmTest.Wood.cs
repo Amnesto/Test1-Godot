@@ -30,6 +30,8 @@ public static partial class SeaHarmTest
     {
         HeavyShot();
         MixedTurret();
+        HullLoads();
+        Swamped();
         // 74 炮舰的 24 磅弹打青铜、铁器时代的桨船：几发到十几发就完，不会挨了还完好
         foreach (var (k, m) in new[] { ("my_pen", 15), ("eg_big", 30), ("nv_big", 50) }) { var q = Batter(k, "sb24_ball", 60, 9, 15); Console.WriteLine($"    {SeaDb.Get.Ship[k].Name} 挨 24 磅弹：中位第 {q.hits} 发不行了，打倒 {q.men * 100:0}%，断开 {q.broke * 100:0}%"); Ok(q.hits >= 3 && q.hits <= m, $"{k} 第 {q.hits} 发才不行（要在 3 到 {m} 发之间）"); }
         { var t = new Tub("my_pen", .8f); t.Shoot(SeaDb.Get.AmmoBy["sb24_ball"], 150, new Vector3(0, .3f, 0)); t.Go(2); var L = t.Ev.Where(e => e.T == EvT.Planks).ToArray(); float cond = t.D.Condition(t.S).Hull; Ok(L.Length == 2, $"穿过去应当打裂两舷的板，报了 {L.Length} 处"); Ok(L.All(e => e.F is > .4f and < 3 && e.G is > .1f and < .6f), "裂口的长、高不对：" + string.Join(" ", L.Select(e => $"{e.F:0.00}×{e.G:0.00}"))); Ok(cond < .995f, $"挨了一发 24 磅弹，船壳还算完好 {cond:0.000}"); Ok(t.S.Tally.Holes > .06f, $"洞太小 {t.S.Tally.Holes:0.000}"); }
@@ -48,6 +50,82 @@ public static partial class SeaHarmTest
         }
     }
     static bool Wooden(ShipType t) => t.Hull is Hull0.Wood or Hull0.Reed && !t.Fixed && t.Eras.Length > 0 && t.Nats.Length > 0;
+
+    // 同一条船，两舷受到集中或分散的穿击。用弹丸实际落点，不预先修改船板。
+    static void HullLoads()
+    {
+        var db = SeaDb.Get;
+        Tub Hit(string ship, string ammo, float range, params (float y, float z)[] aim)
+        {
+            var t = new Tub(ship, .8f);
+            foreach (var (y, z) in aim) t.Shoot(db.AmmoBy[ammo], range, new Vector3(0, y, z));
+            t.Go(2, s => s.F.Broken);
+            return t;
+        }
+        static float Left(Tub t) => t.S.Dmg.Shell.Worst;
+        var one = Hit("qb_kua", "s68_ball", 400, (.25f, 0));
+        var near = Hit("qb_kua", "s68_ball", 400, (.12f, 0), (.56f, .17f), (.93f, -.13f));
+        var far = Hit("qb_kua", "s68_ball", 400, (.12f, -4), (.56f, 0), (.93f, 4));
+        var oak = Hit("b74", "s68_ball", 400, (.12f, 0), (.56f, .17f), (.93f, -.13f));
+        Console.WriteLine($"    勇士级 68 磅实心弹，快蟹最弱截面单发 {Left(one):P1}、同段三发 {Left(near):P1}、分散三发 {Left(far):P1}，三级舰同段三发 {Left(oak):P1}");
+        Ok(!one.S.F.Broken && Left(one) < 1, "单个穿孔应削弱快蟹，仍能承载");
+        Ok(Left(near) < Left(far) && Left(near) < Left(one), "近邻两舷连续断板后的承载应低于分散命中");
+        Ok(!oak.S.F.Broken && Left(oak) > Left(near), "厚板舰挨同样的三发弹不能跟轻船一样脆");
+        var repeat = new Tub("qb_kua");
+        void FireAgain(float z)
+        {
+            repeat.Shoot(db.AmmoBy["s68_ball"], 400, new Vector3(0, .25f, z));
+            repeat.Step();
+        }
+        FireAgain(0);
+        float area = repeat.S.Tally.Holes;
+        repeat.Ev.Clear();
+        FireAgain(0);
+        Ok(area > 0 && repeat.Count(EvT.Planks) == 0 && repeat.S.Tally.Holes == area, "第二发穿过原有的两个敞口不应重新撕板");
+        FireAgain(.6f);
+        Ok(repeat.Count(EvT.Planks) > 0 && repeat.S.Tally.Holes > area, "沿裂纹偏出原洞仍会打到木料");
+        var over = Hit("eg_lio", "B15_ap", 5500, (.35f, 0));
+        var he = Hit("my_pen", "B15_he", 2000, (.3f, 0));
+        Console.WriteLine($"    一战 15 寸穿甲弹，狮头战船剩 {Left(over):P1}；榴弹在五十桨船舱内爆炸，当步断 {he.S.Dmg.Shell.Breaks} 处");
+        Ok(over.S.F.Broken && over.Count(EvT.Planks) >= 2 && over.B.Shots.N > 0, "重弹横贯无肋骨薄壳，受冲击的接缝应撕开，炮弹仍带余速飞出");
+        Ok(he.Count(EvT.Breakup) == 1 && he.Count(EvT.Split) >= 1 && he.S.Dmg.Shell.Breaks <= 3,
+            "舱内重爆将一整段撕开时应在同一损伤步形成多个断口");
+        // 在舷外爆炸，跨过水线的长口子不应只从几何中心所在的一舱进水。
+        var side = new Tub("my_pen");
+        ref var blast = ref side.Hurt(HarmK.Blast, db.BurstOf(db.AmmoBy["B15_he"].Burst).W);
+        blast.Flag = HarmF.Outside;
+        blast.P = new Vector3(side.S.H.HalfAt(6, 0), 0, 6);
+        blast.V = .4f * Vector3.UnitX;
+        blast.C = blast.V.Length();
+        side.Step();
+        var leaks = side.S.Dmg.L;
+        int wet = Enumerable.Range(0, side.S.CN).Count(i => leaks.Skip(i * SeaDmg.PerComp).Take(SeaDmg.PerComp).Any(q => q.Y < 0 && q.A > 0));
+        Ok(wet >= 2 && leaks.Any(q => q.A > 0 && q.Y > 0) && leaks.All(q => q.A <= 0 || q.X > 0),
+            $"单侧跨舱破口应有水上、水下部分且不伤对舷，实际水下破舱 {wet} 个");
+        Near(leaks.Sum(q => q.A), side.S.Tally.Holes, .01f, "按舱分摊前后的总破口面积");
+    }
+
+    static void Swamped()
+    {
+        foreach (string ship in new[] { "qb_kua", "qb_hon", "my_pen" })
+        {
+            var t = new Tub(ship);
+            foreach (float fill in new[] { .4f, 1f })
+            {
+                var s = t.New().S;
+                for (int i = 0; i < s.CN; i++) s.Comps[i].Water = fill * SeaDamage.Cap(s.H.Comps[i]);
+                s.Dmg.Live = true;
+                t.Go(180);
+                if (fill < 1) Ok(s.S == SState.Ok, $"{s.T.Name} 部分进水还有干舷时应能航行，{t.Line}");
+                else
+                {
+                    Console.WriteLine($"    {s.T.Name} 各舱灌满三分钟后 {s.S}，进水 {s.F.Flood:0}/{s.Dmg.Spare:0} 吨，干舷 {s.F.Free:0.00} 米");
+                    Ok(!s.Fights && s.S is SState.Sinking or SState.Sunk && t.Count(EvT.Sinking) == 1, $"{s.T.Name} 满水没了干舷不能继续战斗");
+                    if (s.Dmg.Afloat) Ok(s.S == SState.Sinking && s.F.Sink == 0, $"{s.T.Name} 人弃船后木壳仍应漂浮");
+                }
+            }
+        }
+    }
 
     // 同一座炮塔，两门口径不同的炮。用真实开火过程验证各自装填和弹药，不要求打中。
     static void MixedTurret()

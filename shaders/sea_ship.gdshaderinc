@@ -11,9 +11,21 @@ varying flat vec4 vH; // 破洞从第几格起、这一截从哪到哪（两个�
 void vertex() {
 	int o = int(INSTANCE_CUSTOM.x + .5), k = int(CUSTOM0.x * 255. + .5), w = int(CUSTOM0.y * 255. + .5) + 256 * int(CUSTOM0.z * 255. + .5), fl = int(CUSTOM0.w * 255. + .5), part = int(CUSTOM1.x * 255. + .5) + 256 * int(CUSTOM1.y * 255. + .5), mt = int(CUSTOM1.z * 255. + .5);
 	vec4 h0 = pl(o), h1 = pl(o + 1), h2 = pl(o + 2); vec3 p = VERTEX, n = NORMAL; bool off = (fl & 8) != 0; float burn = 0., az = 1e6; vS = UV; // az：活动部件装在船长的哪一处
-	if (part > 0 && part < 4095) { float s = pl(int(h0.z) + (part >> 2))[part & 3]; off = off || s > 1.5 && s < 900.; burn = min(s, 1.);
-		// 塌了的：压成一堆歪扭的废铁烂木头。整数部分是底下离水多高，小数是塌了几成
-		if (s > 900.) { float q = floor(s), t = (s - q) / .99, y0 = (q - 1000.) * .1 - 50., hh = max(p.y - y0, 0.), r1 = ph1(float(part) + 2.), r2 = ph1(float(part) * 1.7 + 9.); t *= t; vec3 j = vec3(ph1(floor(p.x * 1.3) + p.y * .7) - .5, ph1(floor(p.z * 1.1) + p.x) - .5, ph1(floor(p.y * 1.7) + p.z) - .5); p.y = mix(p.y, y0 + hh * (.05 + .05 * r1) + (j.y + .45) * min(hh, 1.6) * .7, t); p.xz += t * (vec2(r1 - .5, r2 - .5) * min(hh, 14.) * .55 + j.xz * min(hh, 2.) * .8); n = normalize(n + j * 1.4 * t + vec3(0., .5 * t, 0.)); }
+	if (part > 0 && part < 4095) {
+		float state = pl(int(h0.z) + (part >> 2))[part & 3];
+		if (state >= 4096.) {
+			// 整组零件绕同一支座折倒。原始船坐标 vL 仍然用于弹孔和断面，命中痕迹跟着移动。
+			int i = o + int(state - 4096.);
+			vec4 x = pl(i), y = pl(i + 1);
+			mat3 basis = mat3(x.xyz, y.xyz, pl(i + 2).xyz);
+			p = basis * p + pl(i + 3).xyz;
+			p.y = max(x.w, p.y);
+			n = normalize(transpose(inverse(basis)) * n);
+			burn = y.w;
+		} else {
+			off = off || state > 1.5;
+			burn = min(state, 1.);
+		}
 	}
 	if (k == 4 || k == 6) {
 		int q = int(h0.x) + w * 2; vec4 a = pl(q), b = pl(q + 1); vec3 r = p - a.xyz; az = a.z; off = off || b.w > 1.5; burn = max(burn, b.w);
@@ -22,7 +34,7 @@ void vertex() {
 		turn2(r.xz, b.x); turn2(n.xz, b.x); p = a.xyz + r;
 	} else if (k == 1) { az = pl(int(h0.y) + w * 3).y; off = !mast(int(h0.y), w, (fl & 2) != 0, (fl & 4) != 0, p, n) || off; }
 	else if (k == 2) {
-		vec4 a = pl(int(h0.w) + w); az = a.z; float sd = sign(a.x), u = max(0., sd * (p.x - a.x)), am = a.x > 0. ? h2.y : h2.z, f = h2.x * sign(am) + a.w * 6.2832; am = abs(am);
+		vec4 a = pl(int(h0.w) + w); az = a.z; off = off || a.w < -100.; float sd = sign(a.x), u = max(0., sd * (p.x - a.x)), am = a.x > 0. ? h2.y : h2.z, f = h2.x * sign(am) + a.w * 6.2832; am = abs(am);
 		float brk = a.x > 0. ? floor(h2.w / 64.) : mod(h2.w, 64.); if (ph1(float(w) * .37 + 1.7) * 63. < brk) { float at = .3 + 1.2 * ph1(float(w) + 5.); if (u > at) p = a.xyz + (p - a.xyz) * at / u; }
 		float inb = pl(o + 3).z; inb = (a.x > 0. ? floor(inb / 64.) : mod(inb, 64.)) / 63.; vec3 r = p - a.xyz; r *= 1. - .96 * inb * smoothstep(0., .02, u); am *= 1. - inb; float sw = .42 * am * sin(f) * sd, up = (.05 + .13 * am * cos(f)) * sd; turn2(r.xz, -sw); float c = cos(up), s = sin(up); r.xy = vec2(c * r.x - s * r.y, s * r.x + c * r.y); turn2(n.xz, -sw); n.xy = vec2(c * n.x - s * n.y, s * n.x + c * n.y); p = a.xyz + r; vS = vec2(0.);
 	} else if (k == 3) { vec4 a = pl(int(h1.x) + w); az = a.z; vec2 r = p.xy - a.xy; float c = cos(a.w), s = sin(a.w); p.xy = a.xy + vec2(c * r.x - s * r.y, s * r.x + c * r.y); n.xy = vec2(c * n.x - s * n.y, s * n.x + c * n.y); vS = vec2(0.); }
@@ -62,13 +74,16 @@ float strk(vec2 p) { return smoothstep(.52, .78, nz(vec2(p.x * .62, p.y * .021))
 vec3 grain(vec3 N, vec3 p, float h) { vec3 a = dFdx(p), b = dFdy(p), r = cross(b, N), q = cross(N, a); float d = dot(a, r); return normalize(abs(d) * N - sign(d) * (dFdx(h) * r + dFdy(h) * q)); }
 
 #ifdef HURT
-// 破洞按船长分了 32 段，每段记下碰得着的几个。一个洞两格：中心、半径；弹来的方向、熏黑多少。
+// 破洞按船长分了 32 段，每段一格索引（偏移、数量），之后一个洞两格：中心、半径；弹来的方向、熏黑多少。
 // 返回 x 在洞里 y 熏黑 z 露出茬口 w 离洞边多远
 vec4 holes(vec3 p, vec3 fn, float jr, out float raw) { // fn 这块板朝哪边；raw 新撕开的白茬有多重
 	raw = 0.; vec3 gt = fn.x * fn.x + fn.z * fn.z > .06 ? normalize(vec3(fn.z, 0., -fn.x)) : vec3(0., 0., 1.); if (gt.z < 0.) gt = -gt; vec3 gb = cross(fn, gt); if (gb.y + gb.x * sign(p.x) < 0.) gb = -gb; // 沿着板子的方向、横着板子的方向
-	vec4 r = vec4(0., 0., 0., 9.); int o = int(vH.x + .5); vec4 h = pl(o); if (h.x < .5) return r; int b = clamp(int((p.z / h.y * .5 + .5) * 32.), 0, 31), n = int(pl(o + 1 + b * 17).x + .5);
+	vec4 r = vec4(0., 0., 0., 9.); int o = int(vH.x + .5); vec4 h = pl(o); if (h.x < .5) return r; int b = clamp(int((p.z / h.y * .5 + .5) * 32.), 0, 31);
+	vec2 list = pl(o + 1 + b).xy;
+	o += int(list.x + .5);
+	int n = int(list.y + .5);
 	for (int i = 0; i < n; i++) {
-		vec4 c = pl(o + 2 + b * 17 + i * 2), e = pl(o + 3 + b * 17 + i * 2); vec3 d = p - c.xyz;
+		vec4 c = pl(o + i * 2), e = pl(o + i * 2 + 1); vec3 d = p - c.xyz;
 		// 飞行甲板：只裁这一层，保留下面的机库和舱壁。e.w 的绝对值是熏黑半径，e.y 表示已修补。
 		if (e.w < 0.) {
 			float burn = -e.w;
@@ -102,7 +117,7 @@ vec4 holes(vec3 p, vec3 fn, float jr, out float raw) { // fn 这块板朝哪边�
 			}
 			continue;
 		}
-		float R = c.w, as = floor(e.w * .5) * .25, so = mod(e.w, 2.), far = R * max(as, 1.) * 3.2 + .3; if (dot(d, d) > far * far) continue;
+		float R = c.w, as = floor(e.w * .5) * .25, so = mod(e.w, 2.), far = R * max(as, 1.) * 3.2 + .3; if (dot(d, d) > far * far || far < vX) continue;
 		float al = dot(d, e.xyz); if (abs(as > 0. ? dot(d, fn) : al) > max(R * 1.2, as > 0. ? .45 : .7)) continue; // 木板的口子按离板面多远算，斜着打进来的也不会被切出一道直边
 	 vec3 q = d - al * e.xyz; float l = length(q), s;
 		if (as > 0.) {
@@ -125,7 +140,7 @@ void fragment() {
 	float jr = m > 1.5 && m < 2.5 ? floor(vS.x / .24) : floor(vS.y * 3.4); bool cutv = vH.y != vH.z && vK.w < .5; float raw = 0.; vec3 nL = normalize(cross(dFdx(vL), dFdy(vL)) + vec3(1e-9));
 	// 断口：钢板撕得参差不齐；木船是一条条长短不一的断板
 	float jag = row.w > -.5 ? (nz(vec2(vL.x, vL.y) * .11).r - .5) * 5. + (nz(vec2(vL.x, vL.y) * .63).g - .5) * 1.6 : (h1(jr * 3.7 + 11. * step(0., vL.x)) - .5) * 1.7 + (nz(vec2(vL.y * 3.1, vL.x * 2.3)).r - .5) * .7; if (cutv && (vL.z < vH.y + jag || vL.z > vH.z + jag)) discard;
-	vec4 hl = vec4(0., 0., 0., 9.); if (vK.w < .5 && px < .6) { hl = holes(vL, nL, wood ? jr : 0., raw); if (hl.x > .5) discard; } if (cutv) { float e = min(abs(vL.z - vH.y - jag), abs(vL.z - vH.z - jag)); hl.z = max(hl.z, 1. - smoothstep(.0, .9, e)); if (row.w > -.5) hl.y = max(hl.y, .7 * (1. - smoothstep(.2, 7., e))); else raw = max(raw, 1. - smoothstep(.1, .9, e)); }
+	vec4 hl = vec4(0., 0., 0., 9.); if (vK.w < .5) { hl = holes(vL, nL, wood ? jr : 0., raw); if (hl.x > .5) discard; } if (cutv) { float e = min(abs(vL.z - vH.y - jag), abs(vL.z - vH.z - jag)); hl.z = max(hl.z, 1. - smoothstep(.0, .9, e)); if (row.w > -.5) hl.y = max(hl.y, .7 * (1. - smoothstep(.2, 7., e))); else raw = max(raw, 1. - smoothstep(.1, .9, e)); }
 	bool back = !FRONT_FACING; if (back) N = -N; float spl = 9.; if (vH.w < 1e5) { spl = abs(vL.y - vH.w) - .06 - .55 * pow(nz(vec2((vL.x + vL.z) * 1.7, vL.x - vL.z)).r, 2.); if (spl < 0.) discard; } // 断桅：断口两头都是长长短短的木茬
 #endif
 	if (m < .5) c *= .85 + .3 * nz(vL.zy * .31).r;

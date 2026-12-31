@@ -17,7 +17,7 @@ public sealed partial class SeaFleetView : ISeaPart
     public sealed class Vis
     {
         public ShipKind K; public Set Of; public int Paint, Art, Seed; public Vector4[] Part; public int Sig = -1; public float InL, InR, Oar, Screw, Radar, Lit, Scorch; public Transform3D At; public bool Draw; public float Dist, Ppm; public int Lod; // At 画在哪（沉下去以后画面自己接着往下送）；Ppm 一米占几个像素
-        public readonly List<Hole> Holes = []; public Vector4[] Bins; public bool Dirty; public float MaxR; public HashSet<int> Lost = []; public double SunkAt = -1; public float Fall = -1; public float BrokeAt = -1, Rud,  BrkL, BrkR, Corvus; public string Flag, Prize, Adm, Pen; public float HoistAt = -1, HoistSide = 1; public int HoistKey; public float[] SailK = new float[8]; public bool SailInit; public int CutN; public readonly float[] Cuts = new float[3], CutT = new float[3]; // 断了几处、各断在哪（米）、什么时候断的，按先后排
+        public readonly List<Hole> Holes = []; public Vector4[] Bins; public int BinN; public ushort[] InBin; public bool[] NoOar; public float[] Unseated; public bool Dirty; public float MaxR; public HashSet<int> Lost = []; public double SunkAt = -1; public bool Fall; public Vector4[] Bent; public int[] BendAt; public int BendN; public float BrokeAt = -1, Rud,  BrkL, BrkR, Corvus; public string Flag, Prize, Adm, Pen; public float HoistAt = -1, HoistSide = 1; public int HoistKey; public float[] SailK = new float[8]; public bool SailInit; public int CutN; public readonly float[] Cuts = new float[3], CutT = new float[3]; // 断了几处、各断在哪（米）、什么时候断的，按先后排
     }
     public struct Hole { public Vector3 P, V; public float R, Soot, Asp, Burn; public int Deck; public bool Patch; } // Asp：木板顺着木纹撕开的口子，长是高的几倍；0 是圆洞
     // 一种船型的几批
@@ -77,16 +77,29 @@ public sealed partial class SeaFleetView : ISeaPart
         for (int i = 0; i < V.Length; i++)
         {
             var v = V[i]; if (v.K == null) continue; ref var b = ref s.B.S[i]; var ship = s.Ships[i]; var h = ship.H; v.Draw = false; Step(s, v, i, ref b, dt); if (!s.Seen[i] || b.S == SState.Fled) continue; var at = s.At[i]; if (b.S == SState.Sunk && !Below(s, v, i, ref at, under)) continue; v.At = at; float R = MathF.Max(h.Rad, h.Top), d = MathF.Max(1, s.Eye.DistanceTo(at.Origin)); v.Dist = d; v.Ppm = pp / d; var mid = at.Origin + at.Basis.Y * (h.Top * .4f); bool see = s.Sees(mid, R + h.Top * .5f), shade = d < shf + R && at.Origin.Y > -h.Top; if (!see && !shade) continue;
-            float ppm = pp / MathF.Max(1, d - h.L * .3f); int l = ppm > t0 ? 0 : ppm > t1 ? 1 : ppm > t2 ? 2 : 3; if (v.Lod == l + 1 && ppm < (l == 0 ? t0 : l == 1 ? t1 : t2) * 1.08f) l = v.Lod; v.Lod = l; v.Draw = see; bool hurt = l < 3 && (v.Holes.Count > 0 && v.MaxR * ppm > 1.1f || v.BrokeAt >= 0 || Falling(s, i)); int o = Dress(s, v, i, ref b, hurt); var set = v.Of; int pn = PiecesOf(s, v, i, ref b, bits); float id = v.Paint * 256 + v.Art;
+            float ppm = pp / MathF.Max(1, d - h.L * .3f); int l = ppm > t0 ? 0 : ppm > t1 ? 1 : ppm > t2 ? 2 : 3; if (v.Lod == l + 1 && ppm < (l == 0 ? t0 : l == 1 ? t1 : t2) * 1.08f) l = v.Lod; v.Lod = l; v.Draw = see;
+            bool changed = v.Dirty;
+            if (changed) PackHoles(v, h, s.T);
+            if (changed || v.Fall || v.Sig != Sig(s, i)) Broken(s, v, i);
+            // 断船每截只画一次，最远一档也不能把整船重复画在各截上。大破口按屏幕尺寸筛选。
+            bool hurt = v.CutN > 0 || v.MaxR * ppm > .65f || l < 3 && Falling(s, i);
+            int o = Dress(s, v, i, ref b, hurt); var set = v.Of; int pn = PiecesOf(s, v, i, ref b, bits); float id = v.Paint * 256 + v.Art;
             if (see)
             {
                 _drawn++; var row = hurt ? set.H : set.B; int g = Top(set, l); if (pn > 0) for (int k = 0; k < pn; k++) { ref var z = ref bits[k]; row[g].Add() = new ShipInst(z.T, new(o, z.Lo, z.Hi, id)); if (l < 2 && set.In != null) set.In.Add() = new ShipInst(z.T, new(o, z.Lo, z.Hi, id)); }
                 else { row[g].Add() = new ShipInst(at, new(o, 0, 0, id)); if (hurt && l < 2 && set.In != null) set.In.Add() = new ShipInst(at, new(o, 0, 0, id)); }
-                bool fine = ppm > t1 * .8f; int sl = fine || set.Sa[1] == null ? 0 : 1; var sat = at; if (pn > 0 && v.K.Masts.Length > 0) { int mm = 0; for (int k = 1; k < v.K.Masts.Length; k++) if (v.K.Masts[k].H > v.K.Masts[mm].H) mm = k; for (int k = 0; k < pn; k++) if (v.K.Masts[mm].Z >= bits[k].Lo && v.K.Masts[mm].Z <= bits[k].Hi) sat = bits[k].T; } if (set.Sa[sl] != null) set.Sa[sl].Add() = new ShipInst(sat, new(o, 0, 0, 0)); int rl = fine || set.Rg[1] == null ? 0 : 1; if (set.Rg[rl] != null && d < 5000 * fd && v.BrokeAt < 0 && b.Depth < 3) set.Rg[rl].Add() = new ShipInst(at, new(o, 0, 0, 0)); Lamps(s, v, i, ref b); if (d < 5200 * fd) Flags(s, v, i, ref b);
+                bool fine = ppm > t1 * .8f; int sl = fine || set.Sa[1] == null ? 0 : 1; if (set.Sa[sl] != null) Sails(set.Sa[sl], bits[..pn], at, o);
+                int rl = fine || set.Rg[1] == null ? 0 : 1; if (set.Rg[rl] != null && d < 5000 * fd && v.BrokeAt < 0 && b.Depth < 3) set.Rg[rl].Add() = new ShipInst(at, new(o, 0, 0, 0)); Lamps(s, v, i, ref b); if (d < 5200 * fd) Flags(s, v, i, ref b);
             }
-            if (shade) { int sl = Math.Max(1, ppm > t0 * 1.4f ? 1 : ppm > t1 ? 2 : 3); while (sl > 1 && set.Sh[sl] == null) sl--; if (set.Sh[sl] != null) { if (pn > 0) for (int k = 0; k < pn; k++) set.Sh[sl].Add() = new ShipInst(bits[k].T, new(o, bits[k].Lo, bits[k].Hi, id)); else set.Sh[sl].Add() = new ShipInst(at, new(o, 0, 0, id)); } int q = set.SaSh[1] != null ? 1 : 0; if (set.SaSh[q] != null && b.Sail > .02f) set.SaSh[q].Add() = new ShipInst(at, new(o, 0, 0, 0)); }
+            if (shade) { int sl = Math.Max(1, ppm > t0 * 1.4f ? 1 : ppm > t1 ? 2 : 3); while (sl > 1 && set.Sh[sl] == null) sl--; if (set.Sh[sl] != null) { if (pn > 0) for (int k = 0; k < pn; k++) set.Sh[sl].Add() = new ShipInst(bits[k].T, new(o, bits[k].Lo, bits[k].Hi, id)); else set.Sh[sl].Add() = new ShipInst(at, new(o, 0, 0, id)); } int q = set.SaSh[1] != null ? 1 : 0; if (set.SaSh[q] != null && b.Sail > .02f) Sails(set.SaSh[q], bits[..pn], at, o); }
         }
         _pool.Flush(); foreach (var q in _sets.Values) foreach (var b in q.All()) b.Flush(); FlagEnd();
+    }
+    // 同一张帆只在所属桅脚所在的船段绘制，影子也用该船段的姿态。
+    static void Sails(Row16<ShipInst> row, ReadOnlySpan<Bit> bits, in Transform3D at, int o)
+    {
+        if (bits.IsEmpty) row.Add() = new ShipInst(at, new(o, 0, 0, 0));
+        else foreach (ref readonly var b in bits) row.Add() = new ShipInst(b.T, new(o, b.Lo, b.Hi, 0));
     }
     static int Top(Set q, int l) { while (l > 0 && q.B[l] == null) l--; return l; }
 
@@ -101,7 +114,7 @@ public sealed partial class SeaFleetView : ISeaPart
     // 填这条船的一段
     int Dress(SeaStage s, Vis v, int i, ref ShipSnap b, bool hurt)
     {
-        var k = v.K; var q = s.Ships[i]; var h = q.H; int o = _pool.Take(k.Fixed + (hurt ? Bin : 0)); var D = _pool.At(o, k.Fixed + (hurt ? Bin : 0)); D[0] = new(o + k.OG, o + k.OM, o + k.OP, o + k.OO); D[1] = new(o + k.OS, o + k.OR, o + k.OA, o + k.Fixed);
+        var k = v.K; var q = s.Ships[i]; var h = q.H; int holes = k.Fixed + v.BendN, size = holes + (hurt ? Math.Max(1, v.BinN) : 0); int o = _pool.Take(size); var D = _pool.At(o, size); D[0] = new(o + k.OG, o + k.OM, o + k.OP, o + k.OO); D[1] = new(o + k.OS, o + k.OR, o + k.OA, o + holes);
         bool can = b.S is SState.Ok or SState.Prize; float a = can ? 1 : .35f, l = b.OarL, r = b.OarR; float Am(float x) => MathF.Abs(x) < .02f ? .05f : MathF.CopySign(MathF.Min(1, .35f + .75f * MathF.Abs(x)), x); D[2] = new(v.Oar, Am(l) * a, Am(r) * a, MathF.Round(v.BrkL * 63) * 64 + MathF.Round(v.BrkR * 63)); D[3] = new(v.Scorch, v.Lit, MathF.Round(v.InL * 63) * 64 + MathF.Round(v.InR * 63), s.Ships[i].T.Sub && b.Depth < 1.5f ? .6f : 0);
         // 炮座、发射架
         for (int g = 0; g < k.Groups; g++)
@@ -115,17 +128,32 @@ public sealed partial class SeaFleetView : ISeaPart
         for (int m = 0; m < k.Masts.Length; m++)
         {
             ref var e = ref k.Masts[m]; float low = 0, top = 0, dir = 0, tear = 0, gone = 0, limp = 0; if (m < h.Masts.Length) { ref var w = ref s.B.Masts[s.B.MastAt[i] + m]; dir = w.Fall; tear = 1 - w.SailK; float ago = s.T - w.At * SeaC.DT; if (w.Down > 0) { float at = w.Down == 2 ? e.Stump : e.Cap, len = MathF.Max(2, e.H - at), fin = MathF.PI / 2 + MathF.Asin(Math.Clamp((at + .4f) / len, .02f, .8f)), x = Math.Clamp(ago / (1.4f + .28f * MathF.Sqrt(len) * 2), 0, 1), ang = fin * x * x * (1 + .06f * MathF.Sin(MathF.Min(ago, 12) * 2.2f) * x); if (w.Down == 2) { low = ang; if (ago > HangT) gone = 2; else { tear = .3f; limp = Math.Clamp((ago - 1) / 5, 0, 1); } } else { top = ang; if (ago > HangT) gone = 1; } } }
+            if (v.Unseated?[m] is > 0 and var dropped && low == 0)
+            {
+                float t = MathF.Max(0, s.T - dropped);
+                float fall = Math.Clamp(t / (1.2f + .40f * MathF.Sqrt(MathF.Max(e.H - e.Stump, 1))), 0, 1);
+                low = 1.72f * fall * fall;
+                dir = (m + i) % 2 == 0 ? 1.27f : -1.36f;
+                limp = fall; tear = MathF.Max(tear, fall * .6f);
+                if (t > HangT) gone = 3;
+            }
             if (k.MastOn[m] >= 0 && s.B.Parts[s.B.PartAt[i] + k.MastOn[m]].Down == 2) gone = 3; D[k.OM + m * 3] = new(e.X, e.Z, e.Stump, e.Cap); D[k.OM + m * 3 + 1] = new(low, top, e.Yards || k.Sail[0].IsValid ? b.Brace : 0, gone); D[k.OM + m * 3 + 2] = new(dir, dir, tear, limp);
         }
         if (h.Corvus >= 0) { ref var c = ref k.Corv; float fall = Hooked(s, i, out float side); v.Corvus += Math.Clamp(fall - v.Corvus, -.02f, .04f); D[k.OM + h.Corvus * 3] = new(c.X, c.Y, c.Z, 1e3f); D[k.OM + h.Corvus * 3 + 1] = new(v.Corvus * 1.35f, 0, 0, 0); D[k.OM + h.Corvus * 3 + 2] = new(side * MathF.PI / 2, 0, 0, 0); }
-        if (v.Dirty || s.T < v.Fall || v.Sig != Sig(s, i)) Broken(s, v, i); v.Part.CopyTo(D[k.OP..]); for (int g = 0; g < h.OarP.Length; g++) { ref readonly var e = ref h.OarP[g]; D[k.OO + g] = new(e.P.X, e.P.Y, e.P.Z, e.Phase); }
+        v.Part.CopyTo(D[k.OP..]); for (int g = 0; g < h.OarP.Length; g++) { ref readonly var e = ref h.OarP[g]; D[k.OO + g] = new(e.P.X, e.P.Y, e.P.Z, v.NoOar?[g] == true ? -1000 : e.Phase); }
         for (int g = 0; g < h.Screws.Length; g++) { ref readonly var e = ref h.Screws[g]; D[k.OS + g] = new(e.P.X, e.P.Y, e.P.Z, v.Screw * (e.Dir == 0 ? 1 : e.Dir)); } for (int g = 0; g < h.Rudders.Length; g++) { var e = h.Rudders[g]; D[k.OR + g] = new(e.X, e.Y, e.Z, -Math.Clamp(v.Rud, -1, 1) * .58f); }
         float aim = k.Main >= 0 ? s.B.M[q.MO + k.Main].Yaw : 0; for (int g = 0; g < h.Radars.Length; g++) { ref readonly var e = ref h.Radars[g]; float st = e.Part >= 0 && e.Part < h.Parts.Length ? s.B.Parts[s.B.PartAt[i] + e.Part].Down : 0; D[k.OA + g * 2] = new(e.P.X, e.P.Y, e.P.Z, e.K == 1 ? st > 0 ? g : v.Radar * (1 - .13f * (g % 3)) + g * 1.3f : aim); D[k.OA + g * 2 + 1] = new(e.Mast, st == 1 ? .8f : st, 0, 0); }
         // 帆：各种挂出几成；横帆、纵帆鼓多少，抖不抖
         var sk = v.SailK; D[k.OF] = new(sk[0], sk[1], sk[2], sk[3]); D[k.OF + 1] = new(sk[4], sk[5], sk[6], sk[7]); float wk = new Vector2(s.Wind.X, s.Wind.Z).Length(), f = M0.Wrap(MathF.Atan2(s.Wind.X, s.Wind.Z) - s.At[i].Basis.GetEuler().Y), fl = MathF.Cos(f - b.Brace), w9 = Math.Clamp(wk / 4.6f, .35f, 1.25f); D[k.OF + 2] = new(Math.Clamp(fl * 2.2f, -.55f, 1) * w9, MathF.Sin(f) * w9, MathF.Abs(fl) < .12f ? 1 : 0, Math.Clamp(wk / 8, .2f, 1.2f));
+        if (v.BendN > 0) v.Bent.AsSpan(0, v.BendN).CopyTo(D[(k.OF + 3)..]);
         // 从破洞表的前一格倒着数，每部升降机一格，和飞机共用同一帧的高度。
-        if (h.Fly is { } fly) for (int j = 0; j < fly.Lifts.Length; j++) D[k.Fixed - 1 - j] = new(LiftDepth(s, i, j), 0, 0, 0);
-        if (hurt) { v.Bins ??= new Vector4[Bin]; v.Bins.CopyTo(D[k.Fixed..]); } return o;
+        if (h.Fly is { } fly) for (int j = 0; j < fly.Lifts.Length; j++) D[holes - 1 - j] = new(LiftDepth(s, i, j), 0, 0, 0);
+        if (hurt)
+        {
+            if (v.BinN == 0) D[holes] = default;
+            else v.Bins.AsSpan(0, v.BinN).CopyTo(D[holes..]);
+        }
+        return o;
     }
     static bool Falling(SeaStage s, int i) { int a = s.B.MastAt[i]; for (int m = 0; m < s.Ships[i].H.Masts.Length; m++) if (s.B.Masts[a + m].Down == 2 && s.T - s.B.Masts[a + m].At * SeaC.DT < HangT) return true; return false; }
     const float HangT = 75; // 倒下的桅拖在船边多久才被砍掉

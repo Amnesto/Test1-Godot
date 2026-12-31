@@ -11,7 +11,9 @@ void vertex() {
 	int o = int(INSTANCE_CUSTOM.x + .5), mi = int(CUSTOM2.x + .5), t = int(CUSTOM2.y + .5), sg = int(CUSTOM1.z + .5); vec4 a = pl(o + o_sail), b = pl(o + o_sail + 1), f = pl(o + o_sail + 2); float s = t < 4 ? a[t] : b[t - 4]; bool fore = CUSTOM1.w > .5; s *= 1. - .82 * pl(o + o_mast + mi * 3 + 2).w; // 跟着桅倒下去的帆塌成一条
 	float am = fore ? f.y : f.x; am += f.z * sin(g_time * 7. + UV.x * 1.3 + UV.y * .9) * .25; am += (fore ? .05 : .035) * sin(g_time * 1.7 + UV.x * .35 + float(mi) * 2.1) * f.w;
 	vec3 p = mix(CUSTOM0.xyz, VERTEX, s), n; float sl1 = CUSTOM1.x, sl2 = CUSTOM1.y; if (!fore) { p.z += CUSTOM0.w * am * s; n = normalize(vec3(-sl1 * am, -sl2 * am, 1.)); } else { p.x += CUSTOM0.w * am * s; n = normalize(vec3(1., -sl2 * am, -sl1 * am)); }
-	bool ok = mast(o + o_mast, mi, !fore, sg > 1, p, n); vec4 c = pl(o + o_mast + mi * 3 + 2); vT = vec4(float(t), c.z, float(mi), 0.); vF = s; if (!ok || t == 6 && s < .03 || c.z > .97) p = vec3(0.);
+	float foot = pl(o + o_mast + mi * 3).y;
+	bool visible = INSTANCE_CUSTOM.y == INSTANCE_CUSTOM.z || (foot >= INSTANCE_CUSTOM.y && foot <= INSTANCE_CUSTOM.z);
+	bool ok = mast(o + o_mast, mi, !fore, sg > 1, p, n) && visible; vec4 c = pl(o + o_mast + mi * 3 + 2); vT = vec4(float(t), c.z, float(mi), 0.); vF = s; if (!ok || t == 6 && s < .03 || c.z > .97) p = vec3(0.);
 	vU = UV; VERTEX = p; NORMAL = n; vec3 e = (MODELVIEW_MATRIX * vec4(p, 1.)).xyz; vX = length(e) * 2. / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
 }
 vec2 h2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }

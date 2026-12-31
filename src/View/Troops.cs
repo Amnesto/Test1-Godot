@@ -21,8 +21,8 @@ public struct Inst
     }
     public void Place(in Transform3D t, float s) { var b = t.Basis; Xx = b.X.X * s; Yx = b.Y.X * s; Zx = b.Z.X * s; Ox = t.Origin.X; Xy = b.X.Y * s; Yy = b.Y.Y * s; Zy = b.Z.Y * s; Oy = t.Origin.Y; Xz = b.X.Z * s; Yz = b.Y.Z * s; Zz = b.Z.Z * s; Oz = t.Origin.Z; }
 
-    // Spare 里装的个人记号：血 0..7、泥水 0..7、倒下没有、臂章颜色（0 没有，1..8 阵营）
-    public static float Mark(int blood, int mud, bool dead, int band) => blood | mud << 3 | (dead ? 64 : 0) | band << 7;
+    // Spare 里装的个人记号：泥水 0..7、倒下没有、臂章颜色（0 没有，1..8 阵营）
+    public static float Mark(int mud, bool dead, int band) => mud << 3 | (dead ? 64 : 0) | band << 7;
 }
 
 // 一个兵种一档网格的一批实例。多个线程可以同时往里放

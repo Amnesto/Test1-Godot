@@ -8,12 +8,26 @@ namespace Era.Sim;
 public sealed partial class Aircraft
 {
     // ---------- 命令 ----------
+    // 固定翼点地、圈选、指定进场方向和巡逻共用。目标位置只限制到战场边界，飞机仍可从场外进入。
+    public static Order FlightOrder(float x, float z, float radius = 9, float dir = 0, bool directed = false, int target = -1, bool patrol = false)
+    {
+        var o = patrol ? Order.Of(Ord.Cap) : target >= 0 ? Order.Attack(target) : Order.Of(Ord.Bomb);
+        o.X = Lim(x, -C.Half, C.Half); o.Z = Lim(z, -C.Half, C.Half);
+        o.R = patrol ? 200 : radius > 0 ? radius : 9;
+        o.Dir = dir; o.HasDir = directed;
+        return o;
+    }
+
     public bool Cmd(AirBrain b, in Order o)
     {
         if (b.T.D.Hel) return HelCmd(b, o); var a = b.A; var u = b.U; var T = b.T; float t = B.T; if (o.T is Ord.Home or Ord.Halt) { bool any = false; foreach (var p in a.Planes) if (p.On && p.Ph_ != AirPh.Out) { p.Ph_ = AirPh.Out; any = true; } a.CapOn = false; return any; }
+        if (o.T == Ord.Call) return Cmd(b, FlightOrder(o.X, o.Z, o.R, o.Dir, o.HasDir)); // 兼容旧的固定翼点地命令
         if (o.T is not (Ord.Bomb or Ord.Attack or Ord.Move or Ord.Cap) || a.Left == 0) return false; bool up = a.Up > 0; if (a.Phase == 2 || a.Phase == 1 && !(up && a.CapOn)) return false; bool bm = T.D.Bm; if (o.T == Ord.Cap && bm) return false; bool cap = !bm && o.T is Ord.Cap or Ord.Move && !bm; float x = o.X, z = o.Z; int tg = -1;
         if (o.T == Ord.Attack) { if ((uint)o.Target >= (uint)B.Units.Count) return false; var e = B.Units[o.Target]; if (!e.Here || !B.Foe(u, e)) return false; tg = e.Id; if (e.Cls == Cls.Air) { if (bm || e.Air.Up == 0) return false; cap = true; } x = e.X; z = e.Z; }
-        x = Lim(x, -585, 585); z = Lim(z, -585, 585); var f = B.Fac[u.Fac]; float hs = MathF.Sin(f.HomeDir), hc = MathF.Cos(f.HomeDir), lat = x * hc - z * hs, dir = o.HasDir ? o.Dir : f.HomeDir - Lim(lat / 900, -.35f, .35f); a.Job = o; a.Job.Target = tg; a.Mx = x; a.Mz = z; a.CapOn = cap; a.CapT = 0; u.Order = a.Job;
+        float edge = o.T == Ord.Bomb ? C.Half : 585;
+        x = Lim(x, -edge, edge); z = Lim(z, -edge, edge); var f = B.Fac[u.Fac]; float hs = MathF.Sin(f.HomeDir), hc = MathF.Cos(f.HomeDir), lat = x * hc - z * hs, dir = o.HasDir ? o.Dir : f.HomeDir - Lim(lat / 900, -.35f, .35f); a.Job = o; a.Job.Target = tg; a.Mx = x; a.Mz = z; a.CapOn = cap; a.CapT = 0;
+        if (o.T == Ord.Bomb) { a.Job.X = x; a.Job.Z = z; if (!(o.R > 0)) a.Job.R = 9; }
+        u.Order = a.Job;
         if (up) { foreach (var p in a.Planes) if (p.On) { p.Ph_ = cap ? AirPh.Cap : AirPh.App; p.Pass = o.HasDir ? 0 : 1; p.RunDir = dir; p.Gt = -1; if (bm && !T.D.Dive && MathF.Cos(dir - p.H) < -.25f) dir += C.PI; } a.DirIn = dir; return true; }
         a.DirIn = dir; int wv = 0; foreach (var q in f.Units) if (q != u && q.Air is { } qa && !qa.Ty.D.Hel && t - qa.CallT < 9) wv++; a.Phase = 1; a.CallT = t; a.Wave = wv; a.Sorties++; a.Gx = 0; var r = B.Rng(u.Id, Use.Fly, 1); float s3 = r.F() + r.F() + r.F() - 1.5f; a.Err = (r.F() + r.F() + r.F() - 1.5f) * (T.D.Hv ? 62 : 12); a.Erz = s3 * (T.D.Hv ? 34 : 8);
         Entry(T, x, z, dir, f.HomeDir, out float ex, out float ez, out float eh); float sn = MathF.Sin(eh), cs = MathF.Cos(eh), wo = wv == 0 ? 0 : (wv % 2 == 1 ? 1 : -1) * (16 + 8 * wv); int k = 0, n = a.Left; float mid = bm ? n == 2 ? .5f : 0 : 0;
@@ -127,7 +141,10 @@ public sealed partial class Aircraft
     {
         var a = b.A; var T = b.T; var u = b.U; float t = B.T; if (p.BrkT > t) { Head(p, T, p.H + p.BrkS * 1.3f, p.Y - 25, 1.2f); return; }
         // 空中有敌机：先打飞机。只会对付地面的攻击机不去追
-        bool cap = a.CapOn; if ((B.Tick + u.Id + p.I * 2) % 5 == 0) Hunt(b, p, cap); if (p.Dog >= 0 && (cap || p.DogT < 45)) { if (Chase(b, p)) return; } else if (p.Dog >= 0) p.Dog = -1; if (cap) { Patrol(b, p, F); return; }
+        bool cap = a.CapOn;
+        if (a.Job.T == Ord.Bomb) p.Dog = -1; // 指定了对地区域时保持攻击航线，巡逻和点名攻击另算
+        else if ((B.Tick + u.Id + p.I * 2) % 5 == 0) Hunt(b, p, cap);
+        if (p.Dog >= 0 && (cap || p.DogT < 45)) { if (Chase(b, p)) return; } else if (p.Dog >= 0) p.Dog = -1; if (cap) { Patrol(b, p, F); return; }
         float f = T.D.W2 || T.D.Cw ? 1.55f : 1, rg = T.D.W2 || T.D.Cw ? 1.4f : 1; bool w2 = f > 1; if (p.Ph_ is AirPh.App or AirPh.Cap)
         {
             p.Ph_ = AirPh.App; if (p.Gt == -1) { Aimed(b, p); if (p.Gt < 0 && a.Job.T != Ord.Bomb && p.Pass > 0) { p.Ph_ = AirPh.Out; return; } } Spot(b, p, out float gx, out float gy, out float gz); float dx = gx - p.X, dz = gz - p.Z, D = M0.Hyp(dx, dz), ip = p.Pass == 0 ? Lim(D - 330 * f, 0, 260) : 0; var (sd, cd) = MathF.SinCos(p.RunDir); float ox = gx - sd * ip + cd * p.Ofs * .5f, oz = gz - cd * ip - sd * p.Ofs * .5f; Steer(p, T, ox, gy + (D > 420 * f ? 125 : 95) * rg + p.Lift, oz, 1); float e = M0.Wrap(MathF.Atan2(dx, dz) - p.H);
@@ -135,7 +152,16 @@ public sealed partial class Aircraft
         }
         if (p.Ph_ == AirPh.Run)
         {
-            Spot(b, p, out float gx, out float gy, out float gz); var (sn, cs) = MathF.SinCos(p.H); float D = M0.Hyp(gx - p.X, gz - p.Z), k = Lim((290 * f - D) / (220 * f), 0, 1), sl = p.Bm + p.Bm2 > 0 || p.Rk > 0 ? 0 : -34 + 68 * k; var to = new Vector3(gx + sn * sl, gy + .6f, gz + cs * sl); float e = M0.Wrap(MathF.Atan2(gx - p.X, gz - p.Z) - p.H);
+            Spot(b, p, out float gx, out float gy, out float gz); var (sn, cs) = MathF.SinCos(p.H); float D = M0.Hyp(gx - p.X, gz - p.Z), k = Lim((290 * f - D) / (220 * f), 0, 1), sl = p.Bm + p.Bm2 > 0 || p.Rk > 0 ? 0 : -34 + 68 * k; var to = new Vector3(gx + sn * sl, gy + .6f, gz + cs * sl);
+            if (a.Job.T == Ord.Bomb && sl != 0)
+            {
+                // 扫射沿航向展开。把瞄准点收在圈内，弹道和散布仍按武器本身计算。
+                float dx = to.X - a.Mx, dz = to.Z - a.Mz, d = M0.Hyp(dx, dz);
+                if (d > a.Job.R) { to.X = a.Mx + dx * (a.Job.R / d); to.Z = a.Mz + dz * (a.Job.R / d); }
+                to.X = Lim(to.X, -C.Half, C.Half); to.Z = Lim(to.Z, -C.Half, C.Half);
+                to.Y = G(to.X, to.Z) + .6f;
+            }
+            float e = M0.Wrap(MathF.Atan2(gx - p.X, gz - p.Z) - p.H);
             Steer(p, T, to.X, to.Y, to.Z, 1, false, 1, true); p.Aim = to; if (p.Rk > 0 && D > 90 && D < 300 * rg && MathF.Abs(e) < .2f) Rocket(b, p, T, new(gx, gy + .5f, gz)); if (p.Am > 0 && D < 285 * f && D > 45 * f && MathF.Abs(e) < .35f) Strafe(b, p, T, 0); var am = Load(T, p); if (am != null && B.T > p.BmT + .16f) { var q = Falls(am, p.Pos - p.Ay * 1.2f, p.Vel, gy); if ((q.X - p.X) * sn + (q.Z - p.Z) * cs > D - 4 && D > 8) Release(b, p, T); }
             if (D < (w2 ? 95 : 38) && !(am != null && p.Bm + p.Bm2 > 0 && D > 30) || MathF.Abs(e) > 1.1f) { p.Ph_ = AirPh.Ext; p.Pass++; p.Gt = -1; }
             return;
@@ -144,13 +170,26 @@ public sealed partial class Aircraft
         float ed = M0.Hyp(a.Mx - p.X, a.Mz - p.Z); Head(p, T, p.H, G(p.X, p.Z) + 120 * rg + p.Lift, .6f); if (p.Pass >= (w2 ? 4 : 5) || p.Am <= .05f && p.Bm + p.Bm2 + p.Rk == 0 && !Agm(p, T)) p.Ph_ = AirPh.Out; else if (ed > (w2 ? 620 : 390) || MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Z)) > 760) p.Ph_ = AirPh.App;
     }
     bool Agm(AirRec.Plane p, AirType T) { var m = T.Fit.Miss; for (int i = 0; i < m.Length && i < 3; i++) if (m[i].M.Pk == null && p.Ms[i] > 0) return true; return false; }
-    // 这一趟对准谁：目标附近 75 米里的，命令里点名的优先
+    // 圈选时只在圈内搜寻。点名攻击沿用追踪目标的范围。
     void Aimed(AirBrain b, AirRec.Plane p)
     {
-        var a = b.A; float bs = 1e9f; p.Gt = -2; foreach (var e in B.Units) { if (!e.Here || e.RideIn >= 0 || e.Cls == Cls.Air || !B.Foe(e, b.U) || (e.SeenBy >> b.U.Fac & 1) == 0 || e.Veh is { Dead: true }) continue; float d = M0.Hyp(e.X - a.Mx, e.Z - a.Mz); if (d > 75 + (e.Id == a.Job.Target ? 200 : 0)) continue; d += (e.Id == a.Job.Target ? -80 : 0) + (e.Veh != null && b.T.Fit.Bomb == null && b.T.Fit.Rocket == null && b.T.Gun * (J.F(b.T.D.Raw, "ca", 8)) < 90 ? 40 : 0); if (d < bs) { bs = d; p.Gt = e.Id; } }
+        var a = b.A; float bs = 1e9f; p.Gt = -2; foreach (var e in B.Units) { if (!e.Here || e.RideIn >= 0 || e.Cls == Cls.Air || !B.Foe(e, b.U) || (e.SeenBy >> b.U.Fac & 1) == 0 || e.Veh is { Dead: true }) continue; float d = M0.Hyp(e.X - a.Mx, e.Z - a.Mz); if (d > (a.Job.T == Ord.Bomb ? a.Job.R : e.Id == a.Job.Target ? 275 : 75)) continue; d += (e.Id == a.Job.Target ? -80 : 0) + (e.Veh != null && b.T.Fit.Bomb == null && b.T.Fit.Rocket == null && b.T.Gun * (J.F(b.T.D.Raw, "ca", 8)) < 90 ? 40 : 0); if (d < bs) { bs = d; p.Gt = e.Id; } }
         p.GtMan = -1; if (p.Gt >= 0 && B.Units[p.Gt] is { Veh: null } q) { var r = B.Rng(b.U.O + p.I, Use.Aim, 5); for (int k = 0; k < 6; k++) { int i = q.O + r.I(q.N0); if (B.M.Here(i)) { p.GtMan = i; break; } } }
     }
-    void Spot(AirBrain b, AirRec.Plane p, out float x, out float y, out float z) { var a = b.A; x = a.Mx; z = a.Mz; if (p.Gt >= 0 && B.Units[p.Gt] is { Here: true } e) { if (e.Veh is { } v) { x = v.X; z = v.Z; } else if (p.GtMan >= 0 && B.M.Here(p.GtMan)) { x = B.M.X[p.GtMan]; z = B.M.Z[p.GtMan]; } else { x = e.X; z = e.Z; } } y = G(x, z); }
+    void Spot(AirBrain b, AirRec.Plane p, out float x, out float y, out float z)
+    {
+        var a = b.A; x = a.Mx; z = a.Mz;
+        if (p.Gt >= 0 && B.Units[p.Gt] is { Here: true } e)
+        {
+            if (e.Veh is { } v) { x = v.X; z = v.Z; }
+            else if (p.GtMan >= 0 && B.M.Here(p.GtMan)) { x = B.M.X[p.GtMan]; z = B.M.Z[p.GtMan]; }
+            else { x = e.X; z = e.Z; }
+            // 进场期间人、车都可能出圈，不能把一次区域攻击变成沿途追击。
+            if (a.Job.T == Ord.Bomb && M0.Hyp(x - a.Mx, z - a.Mz) > a.Job.R)
+            { x = a.Mx; z = a.Mz; p.Gt = -2; p.GtMan = -1; }
+        }
+        y = G(x, z);
+    }
 
     // ---------- 巡逻 ----------
     void Patrol(AirBrain b, AirRec.Plane p, AirRec.Plane F)

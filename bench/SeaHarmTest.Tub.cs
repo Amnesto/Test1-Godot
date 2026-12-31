@@ -12,15 +12,19 @@ public static partial class SeaHarmTest
 {
     sealed class Tub
     {
-        public readonly SeaBattle B; public SeaShip S; public readonly SeaDamage D; public readonly List<Ev> Ev = []; readonly List<Harm> _h = []; readonly ShipSetup _set; int _run; public bool Log = true, Show;
+        public readonly SeaBattle B; public SeaShip S; public readonly SeaDamage D; public readonly List<Ev> Ev = []; readonly List<Harm> _h = []; readonly ShipSetup _set; int _run; public int Blasts; public bool Log = true, Show;
         public Tub(string key, float hs = 0, float wind = 0, uint seed = 1, string era = null)
         {
-            var db = SeaDb.Get; var t = db.Ship[key]; era ??= t.Eras[0]; var o = SeaField.Opt($"{t.Nats.FirstOrDefault(n => db.Navies.Any(q => q.Nat == n && q.Era == era)) ?? t.Nats[0]}:{era}={key}*1", null, seed); o.Sides[0].Fleet = null; o.Sides[0].Exact = [(key, null, 0)]; var su = SeaSkirmish.Build(o); su.Wind = new Vector3(wind, 0, 0); su.SwellH = hs; B = new SeaBattle(su, true); S = B.Ships[0]; _set = su.Fleets[0].Ships[0]; D = (SeaDamage)B.Sys.Harm;
+            var db = SeaDb.Get; var t = db.Ship[key]; // 剧本专用船没有可选年代，沿用所属海军的设置，船体仍由 Exact 指定。
+            var navy = db.Navies.FirstOrDefault(q => t.Nats.Contains(q.Nat) && (era == null || q.Era == era)) ?? db.Navies[0];
+            era ??= t.Eras.FirstOrDefault() ?? navy.Era;
+            string nation = t.Nats.FirstOrDefault(n => db.Navies.Any(q => q.Nat == n && q.Era == era)) ?? db.Navies.First(q => q.Era == era).Nat;
+            var o = SeaField.Opt($"{nation}:{era}={key}*1", null, seed); o.Sides[0].Fleet = null; o.Sides[0].Exact = [(key, null, 0)]; var su = SeaSkirmish.Build(o); su.Wind = new Vector3(wind, 0, 0); su.SwellH = hs; B = new SeaBattle(su, true); S = B.Ships[0]; _set = su.Fleets[0].Ships[0]; D = (SeaDamage)B.Sys.Harm;
         }
         // 换一条崭新的船，随机数也换一批
-        public Tub New() { B.Tick = ++_run * 1000003; B.Ships[0] = S = new SeaShip(B, 0, 0, _set, 0, 0); Ev.Clear(); _h.Clear(); B.Shots.N = 0; Clear(); return this; }
+        public Tub New() { B.Tick = ++_run * 1000003; B.Ships[0] = S = new SeaShip(B, 0, 0, _set, 0, 0); Ev.Clear(); Blasts = 0; _h.Clear(); B.Shots.N = 0; Clear(); return this; }
         void Clear() { var m = B.Main; m.Ev.Clear(); m.Harm.Clear(); m.Shot.Clear(); m.Cloud.Clear(); m.New.Clear(); }
-        void Drain() { var m = B.Main; foreach (ref readonly var h in m.Harm.Span) if (h.Ship == 0) _h.Add(h); if (Log) foreach (ref var e in m.Ev.Span) { e.Time = B.T; Ev.Add(e); } foreach (ref readonly var q in m.Shot.Span) B.Shots.Add(q); Clear(); if (Log) Ev.AddRange(B.Events); B.Events.Clear(); }
+        void Drain() { var m = B.Main; foreach (ref readonly var h in m.Harm.Span) if (h.Ship == 0) { _h.Add(h); if (h.K is HarmK.Blast or HarmK.Water) Blasts++; } if (Log) foreach (ref var e in m.Ev.Span) { e.Time = B.T; Ev.Add(e); } foreach (ref readonly var q in m.Shot.Span) B.Shots.Add(q); Clear(); if (Log) Ev.AddRange(B.Events); B.Events.Clear(); }
         public void Step()
         {
             B.Tick++; S.Q = S.P; S.A0 = S.A; B.Env.Waves.Phase(B.Tick * (double)SeaC.DT, B.Ph); D.Begin(); if (B.Shots.N > 0) { B.Sys.Shots.Fly(); B.Shots.Sweep(); } Drain(); if (_h.Count > 0) { var a = _h.ToArray(); if (Show) foreach (var h in a) Console.WriteLine($"      伤 {h.K} 舱 {h.Comp} 号 {h.Idx} A {h.A:0.###} B {h.B:0.###} C {h.C:0.##} D {h.D:0.###} 旗 {h.Flag} 在 {h.P.X:0.0},{h.P.Y:0.0},{h.P.Z:0.0}"); _h.Clear(); D.Settle(S, a, B.Main); Drain(); } if (S.Here) D.After(S, B.Main); Drain();

@@ -109,7 +109,7 @@ public sealed partial class SeaFx
         {
             ref var b = ref S.B.S[id]; var k = _k[id]; float f = b.Fire; if (f < .02f || !S.Seen[id] || b.S is SState.Sunk or SState.Fled || b.Depth > 2) { k.SmokeAt = _bt; k.FlameAt = _t; k.Lit = S.Seen[id]; continue; } var t = S.At[id]; float D = Eye(t.Origin); if (D > 30000) continue; if (!k.Found || _t - k.FireAt > 4) Spots(id, k); if (k.Hot.Count == 0) continue;
             var v = fleet?.V?[id];
-            int count = v is { CutN: > 0, K.Wood: true } ? fleet.PiecesOf(S, v, id, ref b, bits) : 0;
+            int count = v is { Draw: true, CutN: > 0 } ? fleet.PiecesOf(S, v, id, ref b, bits) : 0;
             var pieces = bits[..count];
             float drown = Down(b.S) ? Cl(1.3f - b.Sink * 1.6f, 0, 1) : 1, sc = k.Sc; var v0 = S.Vel[id] * .7f;
             // 火苗按画面时间，烟按战场时间：快进时火不至于一片闪，烟带还连着船
@@ -175,7 +175,13 @@ public sealed partial class SeaFx
                     if (gone && R() < .5f) Smoke.Add(new Vector3(p.X, 1, p.Z), new Vector3(C() * 3, 3 + 6 * R(), C() * 3), 5 + 5 * R(), 1.2f * sz, 5 * sz, hot ? Smog.White : Smog.Mist, hot ? .34f : .28f, _t);
                 }
                 // 锅炉和舱里的汽从烟囱、天窗往外冲
-                if (hot && u > .22f && u < .95f && R() < .6f) { float z = H.L * .12f * C(); var p = M * new Vector3(0, H.DeckY(z) + 3, z); if (p.Y > 0) Smoke.Add(p, new Vector3(C() * 3, 11 + 9 * R(), C() * 3), 12 + 9 * R(), 1.6f * sz, (9 + 6 * R()) * sz, Smog.White, .42f, _t); }
+                if (hot && u > .22f && u < .95f && R() < .6f)
+                {
+                    float z = H.L * .12f * C();
+                    var (l, _, part) = k.Stack.Length > 0 && R() < .65f ? k.Stack[(int)(R() * k.Stack.Length)]
+                        : (new Vector3(0, H.DeckY(z) + .6f, z), 0f, -1);
+                    if (Exhaust(id, l, part, out var p)) Smoke.Add(p, new Vector3(C() * 3, 11 + 9 * R(), C() * 3), 12 + 9 * R(), 1.6f * sz, (9 + 6 * R()) * sz, Smog.White, .42f, _t);
+                }
                 if (oil && u > .15f && k.Oil < 3 && R() < .05f) Slick(k, M.Origin, H.L, 0);
             }
             else

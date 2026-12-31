@@ -36,6 +36,51 @@ public static partial class GunTest
         }
     }
 
+    // 初始库存不足一次点射。机枪应能打完整带、换带、再开火，炮和自动榴弹发射器只够第一轮。
+    static void MgCases()
+    {
+        const float stock = .1f;
+        foreach (var id in new[] { "qg_gat", "xb_vic", "vn_zpu" })
+        {
+            // 近距离 ZPU 会在换带前扫光射界内的靶子。格林炮射程只有 340 米，单独设近靶。
+            var b = Range(id, id == "qg_gat" ? 250 : 400, Form.Column, men: 6);
+            var u = b.Units[0]; var a = (u.Brain as SquadBrain)?.Piece;
+            var f = b.Ph.GunOf(u.K); var w = f.Main;
+            u.Ammo = stock; if (a != null) a.Rounds = stock;
+            var times = new List<float>(); int shots = 0; bool ok = f.InfiniteBelts;
+            RunFor(b, 90, () =>
+            {
+                ok &= !u.Spent && u.Ammo == stock && (a == null || a.Rounds == stock);
+                shots += u.Out.Shots.Count(q => q.Ammo == w.Ammo.Id);
+                foreach (var e in u.Out.Evs)
+                {
+                    if (e.T != EvT.Shot || e.C != w.Ammo.Id) continue;
+                    times.Add(b.T);
+                    if (a != null) ok &= a.Hot == times.Count;
+                    if (times.Count % w.MagN == 0) ok &= u.Guns[0].Tm >= w.Reload;
+                }
+            });
+            float gap = times.Count > w.MagN ? times[w.MagN] - times[w.MagN - 1] : 0;
+            Check(ok && gap >= w.Reload && shots > w.MagN * w.Per,
+                $"{id} 库存 {stock} → {u.Ammo}，{times.Count} 梭 {shots} 发，打完 {w.MagN} 梭后间隔 {gap:0.00} 秒");
+        }
+        foreach (var id in new[] { "fr_art", "vb_bof", "za_mk19", "zr_ags" })
+        {
+            var b = Range(id, 250, Form.Column, men: 6);
+            var u = b.Units[0]; var a = (u.Brain as SquadBrain)?.Piece;
+            var f = b.Ph.GunOf(u.K);
+            u.Ammo = stock; if (a != null) a.Rounds = stock;
+            int fired = 0, shots = 0;
+            RunFor(b, 60, () =>
+            {
+                fired += u.Out.Evs.Count(e => e.T == EvT.Gun || e.T == EvT.Shot && e.C == f.Main.Ammo.Id);
+                shots += u.Out.Shots.Count(q => a == null || q.Ammo == f.Main.Ammo.Id);
+            });
+            Check(!f.InfiniteBelts && fired == 1 && shots > 0 && u.Spent && u.Ammo == 0 && (a == null || a.Rounds == 0),
+                $"{id} 库存 {stock} → {u.Ammo}，开火 {fired} 轮 {shots} 发后停火");
+        }
+    }
+
     static void GunCases()
     {
         foreach (var f in new[] { Form.Line, Form.Column })
@@ -94,7 +139,7 @@ public static partial class GunTest
             var b = Range("fi_mit", 200);
             var u = b.Units[0]; int shots = 0, bursts = 0;
             RunFor(b, 18, () => { shots += u.Out.Shots.Count; bursts += u.Out.Evs.Count(ev => ev.T == EvT.Shot); });
-            Check(bursts >= 4 && shots > bursts * 10 && u.Ammo == 48 - bursts * .125f, $"蜂窝机枪分时连射 {bursts} 轮 {shots} 发，余弹 {u.Ammo:0.###}");
+            Check(bursts >= 4 && shots > bursts * 10 && !u.Spent && u.Ammo == 48, $"蜂窝机枪分时连射 {bursts} 轮 {shots} 发，余弹 {u.Ammo:0.###}");
         }
         {
             // 窄纵队让炮口无需大幅左右转动，单测点射和换弹的间隔。
@@ -116,7 +161,7 @@ public static partial class GunTest
                 if (MathF.Abs(elapsed - expected) >= .11f) { Console.WriteLine($"格林炮第 {i+1} 轮间隔 {elapsed:0.00}，期望 {expected:0.00}"); ok = false; }
             }
             Check(ok && shots > (times.Count - 1) * w.Per && shots <= times.Count * w.Per &&
-                u.Ammo == 48 - times.Count * .5f, $"格林炮 60 秒 {times.Count} 轮 {shots} 发，每 {w.MagN} 轮换弹");
+                !u.Spent && u.Ammo == 48, $"格林炮 60 秒 {times.Count} 轮 {shots} 发，每 {w.MagN} 轮换弹");
             var side = b.Report().Sides[1];
             Check(side.Lost > 0 && side.Causes[0] == side.Lost, $"格林炮的子弹仍归枪弹 {side.Causes[0]}/{side.Lost}");
         }

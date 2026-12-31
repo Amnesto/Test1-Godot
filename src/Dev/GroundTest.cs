@@ -50,10 +50,9 @@ public sealed class GroundTest : IDev, IPart
         for (int i = 0; i < 6; i++) Box(_x - 15 + i * 6, _z - 14, 2.5f, .5f + i * .8f, 2.5f); for (int j = 0; j < 5; j++) for (int i = 0; i < 16; i++) Box(_x - 8 + i * .9f, _z + 4 + j * 1.4f, .42f, 1.8f, .28f); Box(_x + 16, _z, .3f, 20, .3f); Box(_x - 24, _z - 4, 9, 6, 7);
     }
 
-    // 一片血迹、一条走出来的路、两条履带印
+    // 一条走出来的路、两条履带印
     void Marks(Stage s, TerrainPart t)
     {
-        for (int i = 0; i < 26; i++) t.Stain(new Vector3(_x - 18 + _r.NextSingle() * 12, 0, _z + 24 + _r.NextSingle() * 9), .3f + _r.NextSingle() * .5f, Mark.Blood, .5f + _r.NextSingle() * .5f);
         for (int k = 0; k < 40; k++) for (int i = 0; i < 60; i++) t.Wear(new Vector3(_x - 30 + i, 0, _z + 38 + MathF.Sin(i * .12f) * 3 + (_r.NextSingle() - .5f) * 3), .6f, .05f);
         for (int i = 0; i < 40; i++) { var a = new Vector3(_x + 10 + i, 0, _z + 20 + MathF.Sin(i * .1f) * 5); var b = new Vector3(_x + 11 + i, 0, _z + 20 + MathF.Sin((i + 1) * .1f) * 5); t.Track(a, b, .55f, .34f); t.Track(a + new Vector3(0, 0, 2.4f), b + new Vector3(0, 0, 2.4f), .55f, .34f); }
         t.Stain(new Vector3(_x + 24, 0, _z + 34), 3.5f, Mark.Scorch, .8f);

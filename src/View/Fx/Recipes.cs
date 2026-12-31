@@ -142,9 +142,8 @@ public sealed partial class FxPart
 
     void HitMan(in Ev e, Vector3 P, Vector3 V)
     {
-        var a = Ammo(e.C); if (a is { Sticks: true }) Stick(P, V, a, e.B); float D = Eye(P); if (D > 130 || !Blood) return; var d = V.LengthSquared() > .01f ? V.Normalized() : new Vector3(C(), 0, C()); float k = a == null ? 1 : Math.Clamp(MathF.Sqrt(a.DRef / .012f), .6f, 2.2f); if (a is { Sticks: true }) k *= .5f;
-        int n = D < 45 ? 5 : 2; for (int i = 0; i < n; i++) Smoke.Add(P, d * (.6f + R() * 2.6f) * k + new Vector3(C() * 1.1f, .3f + R() * .9f, C() * 1.1f), .28f + R() * .3f, .03f, (.10f + R() * .13f) * k, Puffs.Blood, .62f, _t);   // 克制：半秒就散，不留在空中
-        if (D < 70) Smoke.Add(P, d * .8f + new Vector3(C() * .5f, .2f, C() * .5f), .9f, .06f, .34f, Puffs.Dust, .10f, _t);
+        var a = Ammo(e.C); if (a is { Sticks: true }) Stick(P, V, a, e.B); float D = Eye(P); if (D >= 70) return; var d = V.LengthSquared() > .01f ? V.Normalized() : new Vector3(C(), 0, C());
+        Smoke.Add(P, d * .8f + new Vector3(C() * .5f, .2f, C() * .5f), .9f, .06f, .34f, Puffs.Dust, .10f, _t);
     }
     void HitShield(in Ev e, Vector3 P, Vector3 V) { var a = Ammo(e.C); if (a is { Sticks: true }) Stick(P, V, a, e.B); Chips(P, V, 4); if (a is { Sticks: false } && Eye(P) < 120) Smoke.Add(P, new Vector3(C(), .4f, C()), .8f, .05f, .4f, Puffs.Dust, .2f, _t, 0x9a7a55); }
 

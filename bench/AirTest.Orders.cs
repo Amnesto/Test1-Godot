@@ -102,7 +102,10 @@ public static partial class AirTest
                 }
             }
             Steps(b, 4.9f, Fire); ok &= n == 0 && a.Rounds == full;
-            Steps(b, 15, Fire); Ok(ok && n > 0 && a.Rounds < full, $"{id} 震晕时停火，恢复后对空开火 {n} 发，弹药 {full} → {a.Rounds}");
+            Steps(b, 15, Fire);
+            bool mg = id is "vn_zpu" or "xb_vic";
+            Ok(ok && n > 0 && a.F.InfiniteBelts == mg && (mg ? a.Rounds == full && u.Ammo == full && !u.Spent : a.Rounds < full),
+                $"{id} 震晕时停火，恢复后对空开火 {n} 发，弹药 {full} → {a.Rounds}");
             if (id != "xb_vic") continue;
             ok = b.Cmd(u, Order.Move(OX + 40, 0)); n = 0; Steps(b, 10, Fire);
             Ok(ok && !a.P.Set && n == 0, $"收架转移时对空开火 {n} 发");
@@ -157,12 +160,13 @@ public static partial class AirTest
         bool ok = b.Cmd(h, Order.Of(Ord.Lift)); float full = a.Rounds, first = -1, second = -1;
         Steps(b, 30, () =>
         {
-            if (a.Rounds == full) return;
-            if (first < 0) { first = b.T; ok &= a.P.Tm >= w.Reload; }
-            if (a.Rounds == full - .5f) ok &= a.Hot == w.MagN;
-            else second = b.T;
+            ok &= a.Rounds == full && u.Ammo == full && !u.Spent;
+            if (!b.Events.Any(e => e.T == EvT.Shot && e.A == u.Id && e.C == w.Ammo.Id)) return;
+            // 一梭会分几刻打完。开火事件说明子弹已出膛，Hot 跨过整带才是新一梭。
+            if (first < 0) { first = b.T; ok &= a.P.Tm >= w.Reload && a.Hot == w.MagN; }
+            else if (a.Hot == w.MagN + 1) second = b.T;
         }, () => second > 0);
-        Ok(ok && first > 0 && second - first >= w.Reload && a.Rounds == full - 1 && a.Hot == w.MagN + 1,
+        Ok(ok && first > 0 && second - first >= w.Reload && a.Hot == w.MagN + 1,
             $"固定机枪对空打完弹带，间隔 {second - first:0.00} 秒，换带需 {w.Reload:0.00} 秒");
     }
 

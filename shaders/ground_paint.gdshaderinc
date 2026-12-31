@@ -1,5 +1,5 @@
 // 往地面贴图上画。数据都从缓冲里按编号取，不用顶点格式：
-// LINE 路和沟的带子（重叠处取大的） STAMP 踩踏、弹坑、血、焦痕（圆斑，往上加） FLAT 远景图上的河
+// LINE 路和沟的带子（重叠处取大的） STAMP 踩踏、弹坑、焦痕（圆斑，往上加） FLAT 远景图上的河
 layout(push_constant) uniform Q { vec4 q; }; // x：米换成 −1..1
 #ifdef VERT
 layout(set = 0, binding = 0, std430) restrict readonly buffer D { vec4 d[]; };

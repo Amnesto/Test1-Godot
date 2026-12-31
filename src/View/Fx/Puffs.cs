@@ -12,7 +12,7 @@ public struct Puff { public float X, Y, Z, T0, Vx, Vy, Vz, Life, S0, S1, Rot, Ki
 // 全部烟尘粒子。分两圈：活得久的（烟、尘）和短命的（土块、火苗、火星），互不挤占；画之前按远近排好
 public sealed class Puffs
 {
-    public const int White = 0, Clod = 1, Wet = 2, Dust = 3, Grey = 4, Yellow = 5, Water = 6, Flame = 7, Earth = 8, Black = 9, Blood = 10, Spark = 11, Ball = 12, Ember = 13, Chip = 14;
+    public const int White = 0, Clod = 1, Wet = 2, Dust = 3, Grey = 4, Yellow = 5, Water = 6, Flame = 7, Earth = 8, Black = 9, Spark = 11, Ball = 12, Ember = 13, Chip = 14;
     public readonly int NL, NS; public int Drawn, Alive, AliveL; public float Load; public Vector3 Wind;
     readonly Puff[] _p; readonly Puff[] _out; int _hl, _hs, _nl, _ns; readonly ushort[] _key; readonly int[] _idx; const int NB = 4096; readonly int[] _cnt = new int[NB + 1]; readonly float[] _drag = new float[2048], _drift = new float[2048];
     Rid _mesh, _mm, _ins, _rd, _mat; Shader _sh; ImageTexture _sa, _sb, _sd; RenderingDevice _dev; bool _vis; Rnd _r = new(77); int _tick;
@@ -54,7 +54,7 @@ public sealed class Puffs
             for (int i = o; i < o + m; i++)
             {
                 ref var p = ref _p[i]; float a = t - p.T0; if (a < 0 || a >= p.Life) continue; alive++; if (pass == 0) al++; int q = Math.Min(2047, (int)(a * 32)); float e = _drag[q], x, y, z, k = a / p.Life; int kd = (int)p.Kind; bool sm = kd is 0 or 3 or 4 or 5 or 9;
-                if (sm) { float w = _drift[q] * (.75f + .5f * p.Seed); x = p.X + p.Vx * e + wx * w; y = p.Y + p.Vy * e + wy * w; z = p.Z + p.Vz * e + wz * w; if (kd is 4 or 9) y += Up(p.Vy) * _rise[q]; } else if (kd is Clod or Water or Blood or Chip or Wet) { x = p.X + p.Vx * a; y = p.Y + p.Vy * a - 4.9f * a * a; z = p.Z + p.Vz * a; } else { x = p.X + p.Vx * e + wx * a * .4f; y = p.Y + p.Vy * e; z = p.Z + p.Vz * e + wz * a * .4f; }
+                if (sm) { float w = _drift[q] * (.75f + .5f * p.Seed); x = p.X + p.Vx * e + wx * w; y = p.Y + p.Vy * e + wy * w; z = p.Z + p.Vz * e + wz * w; if (kd is 4 or 9) y += Up(p.Vy) * _rise[q]; } else if (kd is Clod or Water or Chip or Wet) { x = p.X + p.Vx * a; y = p.Y + p.Vy * a - 4.9f * a * a; z = p.Z + p.Vz * a; } else { x = p.X + p.Vx * e + wx * a * .4f; y = p.Y + p.Vy * e; z = p.Z + p.Vz * e + wz * a * .4f; }
                 if (shade && sm && k > .02f) { float sz = p.S1 * (1 + k * .55f), d = p.A * (1 - k) * sz * sz * .16f; int c = Cell(x, y, z); if (c >= 0) { if (_den[c] == 0 && _nu < _use.Length) _use[_nu++] = c; _den[c] += d; } }
                 float r = MathF.Max(p.S0, p.S1) * 1.6f + 2; if (!s.Sees(new Vector3(x, y, z), r)) continue;
                 float dx = x - cam.X, dy = y - cam.Y, dz = z - cam.Z; int b = NB - 1 - Math.Min(NB - 1, (int)(MathF.Sqrt(MathF.Sqrt(dx * dx + dy * dy + dz * dz)) * _far)); _key[n] = (ushort)b; _idx[n++] = i; _cnt[b + 1]++;

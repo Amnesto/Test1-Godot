@@ -16,7 +16,6 @@ namespace Era.View;
 public sealed partial class FxPart : IPart
 {
     public Puffs Smoke; public readonly FxEnv Env = new(); public readonly Lamps Lamps = new(); public Chunks Chunks; Stage _s; float _t, _g, _far; Rnd _r = new(1234); bool _open;
-    public static bool Blood = true;                                             // 血雾开关
     public float Ms;                                                             // 上一帧主线程用了几毫秒
     public float Shake;                                                          // 爆炸让镜头抖多少（米），相机自己拿去用；每秒按 exp(−5t) 减小
 
