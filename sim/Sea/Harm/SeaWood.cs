@@ -198,14 +198,25 @@ public sealed partial class SeaDamage
         float ribs = w.Ribs(h.P.Z, side, D * .5f);
         float transverse = MathF.Abs(h.V.X);
         w.Impact(i, side, push * transverse * remaining * thin, MathF.Max(0, h.B - len * splitCost), wide, gauge, ribs);
-        float area = M0.Mix(h.A, n * Pi4s * tall * (tall + .5f * MathF.Max(0, len - D)), thin);
+        float axis = tall + .5f * MathF.Max(0, len - D);
+        float area = M0.Mix(h.A, n * Pi4s * tall * axis, thin);
         if (clear)
         {
             float circle = MathF.Min(area, Pi4s * tall * tall);
             area -= circle - s.Dmg.OpenSkin(h.P, circle, c);
         }
-        bool cave = Cave(s, w, i, side, h.P, o, h.Fac, out float more, out float cl, out float ch); if (cave) { len = MathF.Max(len, cl); tall = MathF.Max(tall, ch); }
-        if (thin > .05f) { ref var e = ref o.Say(EvT.Planks, h.P, s.Id, c, (int)ribs, len, tall); e.V = h.V; e.Fac = h.Fac; } return area + more;
+        int reportedRibs = 0;
+        if (thin > .05f)
+        {
+            // 同一条抽样弹道可代表多颗弹。面积账仍按整束，画面只在实际命中点画一颗的口子。
+            // 入、出舷的原始漏口系数不同，不能直接用上面的等效孔数 n 去除。
+            float opening = h.A > single ? M0.Mix(single, Pi4s * tall * axis, thin) : area;
+            reportedRibs = (int)ribs;
+            ref var e = ref o.Say(EvT.Planks, h.P, s.Id, c, reportedRibs, len, tall);
+            e.V = h.V; e.Fac = h.Fac;
+            e.PlankKind = PlankKind.Shot; e.PlankArea = MathF.Min(area, opening);
+        }
+        return area + Cave(s, w, i, side, h, o, reportedRibs);
     }
     const float Pi4s = MathF.PI * .25f;
     // 爆心在船内时两舷分别承压，在船外时对舷有遮挡。以各块板的实际位置取压，
@@ -278,18 +289,63 @@ public sealed partial class SeaDamage
             s.Tally.Holes += area;
             ref var ev = ref o.Say(EvT.Planks, center, s.Id, c, (int)count, z1 - z0, y1 - y0);
             ev.V = new Vector3(outside ? -sign : sign, 0, 0); ev.Fac = h.Fac;
+            ev.PlankKind = PlankKind.Blast; ev.PlankArea = area;
         }
         return any;
     }
     // 挨在一起的几条板都断了，肋骨也没了，中间那一片就整块掉下来
-    bool Cave(SeaShip s, Planking w, int i, int side, Vector3 p, SeaOut o, byte fac, out float area, out float len, out float tall)
+    float Cave(SeaShip s, Planking w, int i, int side, in Harm h, SeaOut o, int shotRibs)
     {
-        area = len = tall = 0; var k = w.K; int row = k.Row(i, p.Y), a = row, b = row; float C1(int j) { float m = 0; for (int q = Math.Max(0, i - 1); q <= Math.Min(k.N - 1, i + 1); q++) m += w.Cut[Planking.Of(q, side, j)]; return m; }
-        while (a > 0 && C1(a - 1) > .55f) a--; while (b < Timber.Rows - 1 && C1(b + 1) > .55f) b++; float rib = 0; for (int q = Math.Max(0, i - 1); q <= Math.Min(k.N - 1, i + 1); q++) rib = MathF.Max(rib, w.Rib[q * 2 + side]); if (b - a + 1 < (k.Wf <= 0 || rib > .4f ? 2 : 3) || C1(row) < .8f) return false;
-        float was = 0, all = 0; len = 2 * k.Dz; tall = (b - a + 1) * k.W[i]; for (int q = Math.Max(0, i - 1); q <= Math.Min(k.N - 1, i + 1); q++) for (int j = a; j <= b; j++) { ref float c = ref w.Cut[Planking.Of(q, side, j)]; was += c; all++; c = MathF.Max(c, .97f); } if (was / all > .9f) { len = tall = 0; return false; } area = len * tall * (1 - was / all) * .7f; w.Ribs(p.Z, side, k.Dz); return true;
+        var k = w.K;
+        int lo = Math.Max(0, i - 1), hi = Math.Min(k.N - 1, i + 1);
+        int row = k.Row(i, h.P.Y), a = row, b = row;
+        float C1(int j)
+        {
+            float m = 0;
+            for (int q = lo; q <= hi; q++) m += w.Cut[Planking.Of(q, side, j)];
+            return m;
+        }
+        while (a > 0 && C1(a - 1) > .55f) a--;
+        while (b < Timber.Rows - 1 && C1(b + 1) > .55f) b++;
+        float rib = 0;
+        for (int q = lo; q <= hi; q++) rib = MathF.Max(rib, w.Rib[q * 2 + side]);
+        if (b - a + 1 < (k.Wf <= 0 || rib > .4f ? 2 : 3) || C1(row) < .8f) return 0;
+
+        // 脱板的重心由这次失去的板材决定。最后击中的小孔可能靠近边缘，甚至只在其中一排。
+        float was = 0, all = 0, weight = 0;
+        Vector3 center = default;
+        for (int q = lo; q <= hi; q++)
+            for (int j = a; j <= b; j++)
+            {
+                ref float c = ref w.Cut[Planking.Of(q, side, j)];
+                was += c; all++;
+                int cell = q * Timber.Rows + j;
+                float lost = MathF.Max(0, .97f - c) * k.W[q];
+                center += new Vector3(side == 0 ? k.X[cell] : -k.X[cell], k.Y[cell], k.Z(q)) * lost;
+                weight += lost;
+                c = MathF.Max(c, .97f);
+            }
+        if (was / all > .9f) return 0;
+        float len = 2 * k.Dz, tall = (b - a + 1) * k.W[i];
+        float area = len * tall * (1 - was / all) * .7f;
+        int ribs = (int)w.Ribs(h.P.Z, side, k.Dz);
+        center /= weight;
+        ref var e = ref o.Say(EvT.Planks, center, s.Id, Near(s.H, center), Math.Max(0, ribs - shotRibs), len, tall);
+        e.V = h.V; e.Fac = h.Fac;
+        e.PlankKind = PlankKind.Cave; e.PlankArea = area;
+        return area;
     }
     // 大口子（撞击、爆炸、礁石）：half 前后各几米、tall 上下各几米
-    void Smash(SeaShip s, Vector3 p, float half, float tall, SeaOut o, byte fac, Vector3 v) { var w = s.Dmg.Shell; if (w == null) return; int side = p.X >= 0 ? 0 : 1; w.Tear(p.Z, p.Y, side, half, tall); float n = w.Ribs(p.Z, side, half); ref var e = ref o.Say(EvT.Planks, p, s.Id, -1, (int)n, 2.6f * half + .4f, 2 * tall); e.V = v; e.Fac = fac; }
+    void Smash(SeaShip s, Vector3 p, float half, float tall, SeaOut o, byte fac, Vector3 v)
+    {
+        var w = s.Dmg.Shell; if (w == null) return;
+        int side = p.X >= 0 ? 0 : 1;
+        w.Tear(p.Z, p.Y, side, half, tall);
+        float n = w.Ribs(p.Z, side, half);
+        ref var e = ref o.Say(EvT.Planks, p, s.Id, -1, (int)n, 2.6f * half + .4f, 2 * tall);
+        e.V = v; e.Fac = fac;
+        e.PlankKind = PlankKind.Smash; e.PlankArea = 4 * half * tall;
+    }
 
     // 舱里的水往下压，增加的浮力沿水线面分布。求沉降和纵倾两项，使新增载荷的合力、合力矩为零。
     // 对净载荷沿船长积分两次，得到各站相对设计浪的弯矩。分子分母都用吨·米，重力加速度抵消。

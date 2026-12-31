@@ -47,15 +47,53 @@ public sealed partial class SeaFleetView
                 } break;
             case EvT.Magazine: v.Holes.Add(new Hole { P = e.B >= 0 && e.B < h.Comps.Length ? new((h.Comps[e.B].X0 + h.Comps[e.B].X1) * .5f, h.DeckY((h.Comps[e.B].Z0 + h.Comps[e.B].Z1) * .5f), (h.Comps[e.B].Z0 + h.Comps[e.B].Z1) * .5f) : SeaStage.G(e.P), V = Vector3.Down, R = MathF.Min(h.B * .6f, .5f * MathF.Cbrt(MathF.Max(1, e.F))), Soot = 1 }); v.Dirty = true; Blow(v, h, v.Holes[^1].P, v.Holes[^1].R * 1.8f); break;
             case EvT.Breakup or EvT.Split: if (v.CutN >= 3 || v.CutN > 0 && e.T == EvT.Breakup) break; if (v.CutN == 0) v.BrokeAt = e.Time; v.CutT[v.CutN] = e.Time; v.Cuts[v.CutN++] = Math.Clamp(e.F, -.92f, .92f) * h.L * .5f; v.Dirty = true; break;
-            case EvT.Planks: // 船板劈开了：刚才那个弹洞其实是顺着木纹的一道长口子
-                {
-                    var p = SeaStage.G(e.P); var d = SeaStage.G(e.V); d = d.LengthSquared() > 1e-6f ? d.Normalized() : new Vector3(-MathF.Sign(e.P.X), 0, 0); int at = -1; for (int k = v.Holes.Count - 1, m = Math.Max(0, k - 40); k >= m && at < 0; k--) if (v.Holes[k].Deck == 0 && v.Holes[k].Asp == 0 && v.Holes[k].R < .5f && (v.Holes[k].P - p).LengthSquared() < .12f) at = k; var q = new Hole { P = p, V = d, R = MathF.Max(.05f, e.G * .5f), Soot = .10f, Asp = Math.Clamp(e.F / MathF.Max(.05f, e.G), .3f, 12) }; if (at >= 0) { q.R = MathF.Max(q.R, MathF.Min(v.Holes[at].R, .5f)); v.Holes[at] = q; } else v.Holes.Add(q); if (v.Holes.Count > 420) Thin(v); v.Dirty = true; break;
-                }
+            case EvT.Planks:
+                TornBoard(v, h, e);
+                break;
             case EvT.OarShear: if (e.B >= 0) v.BrkL = MathF.Min(1, v.BrkL + e.F * (1 - v.BrkL)); else v.BrkR = MathF.Min(1, v.BrkR + e.F * (1 - v.BrkR)); break;
             case EvT.Signal: if (past || !s.Show(e)) break; v.HoistAt = e.Time; v.HoistKey = 0; if (e.S != null) foreach (char c in e.S) v.HoistKey = (v.HoistKey * 31 + c) % 9973; v.HoistSide = v.At.Basis.X.Dot(s.Wind) < 0 ? -1 : 1; break;
             case EvT.Sunk: v.SunkAt = e.Time; break; case EvT.Taken: v.Prize = SeaTex.Get?.Ensign(s.Setup.Fleets[Math.Clamp((int)e.Fac, 0, s.Setup.Fleets.Count - 1)].Nation); break;
         }
     }
+    // F/G 是整片受力的范围，含未断的裂纹。用实际漏口面积估算缺失的木料。
+    // 弹孔保留过板的高度，沿纹收短。塌板和爆炸在两个方向上一起收，另留破边。
+    static void TornBoard(Vis v, HullDef h, in Ev e)
+    {
+        var p = SeaStage.G(e.P);
+        bool shot = e.PlankKind is PlankKind.Shot or PlankKind.None;
+        float width = MathF.Max(.05f, e.F), height = MathF.Max(.05f, e.G);
+        float rect = e.PlankArea * (4 / MathF.PI);
+        if (shot)
+        {
+            width = rect > 0 ? MathF.Min(MathF.Max(width, height), rect / height) : .5f * (width + height);
+        }
+        else if (rect > 0)
+        {
+            float scale = MathF.Min(1, MathF.Sqrt(rect / (width * height)));
+            width *= scale; height *= scale;
+        }
+
+        // 只替换同一点的入射痕迹。紧接的爆压或成片脱落是独立的损伤。
+        int at = -1;
+        if (shot)
+        {
+            for (int k = v.Holes.Count - 1, m = Math.Max(0, k - 40); k >= m; k--)
+            {
+                var old = v.Holes[k];
+                if (old.Deck == 0 && old.Asp == 0 && old.R < .5f && old.P.DistanceSquaredTo(p) < .0025f) { at = k; break; }
+            }
+        }
+        float gauge = Timber.Of(h).Thickness(p.Z, p.Y);
+        var q = new Hole {
+            P = p, V = SeaStage.G(e.V).Normalized(), R = height * .5f, Asp = Math.Clamp(width / height, .12f, 12),
+            Gauge = gauge, Split = Math.Clamp(.5f * (e.F - width), 0, .7f), Ribs = e.C, Kind = e.PlankKind, Soot = e.PlankKind == PlankKind.Blast ? .86f : .08f
+        };
+        if (at >= 0) v.Holes[at] = q;
+        else v.Holes.Add(q);
+        if (v.Holes.Count > 420) Thin(v);
+        v.Dirty = true;
+    }
+
     // 完整保留未修复的飞行甲板通道，再按破口面积排。避免长而细的裂纹挤掉整片脱落的船板。
     static float Extent(Hole q) => q.Deck > 0 ? q.Burn : q.R * MathF.Max(1, q.Asp);
     static int CompareHoles(Hole a, Hole b)

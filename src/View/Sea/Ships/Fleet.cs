@@ -16,10 +16,11 @@ public sealed partial class SeaFleetView : ISeaPart
     // 一条船画面自己记的东西
     public sealed class Vis
     {
+        internal List<Rib> Ribs; internal bool RibsReady;
         public ShipKind K; public Set Of; public int Paint, Art, Seed; public Vector4[] Part; public int Sig = -1; public float InL, InR, Oar, Screw, Radar, Lit, Scorch; public Transform3D At; public bool Draw; public float Dist, Ppm; public int Lod; // At 画在哪（沉下去以后画面自己接着往下送）；Ppm 一米占几个像素
         public readonly List<Hole> Holes = []; public Vector4[] Bins; public int BinN; public ushort[] InBin; public bool[] NoOar; public float[] Unseated; public bool Dirty; public float MaxR; public HashSet<int> Lost = []; public double SunkAt = -1; public bool Fall; public Vector4[] Bent; public int[] BendAt; public int BendN; public float BrokeAt = -1, Rud,  BrkL, BrkR, Corvus; public string Flag, Prize, Adm, Pen; public float HoistAt = -1, HoistSide = 1; public int HoistKey; public float[] SailK = new float[8]; public bool SailInit; public int CutN; public readonly float[] Cuts = new float[3], CutT = new float[3]; // 断了几处、各断在哪（米）、什么时候断的，按先后排
     }
-    public struct Hole { public Vector3 P, V; public float R, Soot, Asp, Burn; public int Deck; public bool Patch; } // Asp：木板顺着木纹撕开的口子，长是高的几倍；0 是圆洞
+    public struct Hole { public Vector3 P, V; public float R, Soot, Asp, Burn, Gauge, Split; public int Deck, Ribs; public PlankKind Kind; public bool Patch; } // 木舷破口半高 R，半长 R × Asp，板厚 Gauge。Asp 为 0 表示普通弹孔。
     // 一种船型的几批
     public sealed class Set
     {
@@ -57,6 +58,7 @@ public sealed partial class SeaFleetView : ISeaPart
     {
         _s = s; if (V.Any(v => v.K == null)) { _stub = new StubShips(); _stub.Prepare(s); _stub.Load(s); } _pool = new ShipPool(); var w = ShipPaint.W; var pd = _pd.ToArray(); if (pd.Length > 0) { using var im = Image.CreateFromData(w, pd.Length / w, false, Image.Format.Rgbaf, Rd.B<Vector4>(pd).ToArray()); _paints = RenderingServer.Texture2DCreate(im); }
         _rig = Mat("sea_ship_rig"); _shadow = Mat("sea_ship_shadow"); _pool.Use(_rig); _pool.Use(_shadow); RenderingServer.MaterialSetRenderPriority(_rig, 20);
+        if (s.Q.Level > 0 && _kinds.Values.Any(k => k.Wood)) LoadFrames(s);
         foreach (var (t, k) in _kinds)
         {
             k.Load(); var q = new Set { K = k }; _sets[k] = q; string nat = s.Setup.Fleets[s.Ships.First(x => x.T == t).Fac].Nation; if (_art.TryGetValue(k, out var a)) q.Art = RenderingServer.Texture2DLayeredCreate([.. a.im], RenderingServer.TextureLayeredType.Layered2DArray);
@@ -71,6 +73,7 @@ public sealed partial class SeaFleetView : ISeaPart
 
     public void Frame(SeaStage s)
     {
+        foreach (var r in _frames) r.N = 0;
         _stub?.Frame(s); foreach (var e in s.Events) Take(s, e, false); float dt = _lastT < 0 ? 0 : Math.Clamp(s.T - _lastT, 0, 1); _lastT = s.T; _pool.Begin(); foreach (var q in _sets.Values) foreach (var b in q.All()) b.N = 0; FlagBegin(); _drawn = 0; float vh = s.Cam.GetViewport().GetVisibleRect().Size.Y, pp = vh / (2 * MathF.Tan(Mathf.DegToRad(s.Cam.Fov) / 2)); int ql = s.Q.Level;
         // 一米占几个像素时换下一档：画质越高换得越晚
         float t0 = ql switch { 0 => 13f, 1 => 8.5f, 2 => 5.6f, _ => 3.4f }, t1 = ql switch { 0 => 4.5f, 1 => 3f, 2 => 2.1f, _ => 1.3f }, t2 = ql switch { 0 => 1.3f, 1 => .9f, 2 => .62f, _ => .4f }, fd = ql switch { 0 => 1.5f, 1 => 1.8f, 2 => 2.3f, _ => 3f }, shf = s.ShadowFar; bool under = s.Eye.Y < 0; Span<Bit> bits = stackalloc Bit[4];
@@ -79,13 +82,14 @@ public sealed partial class SeaFleetView : ISeaPart
             var v = V[i]; if (v.K == null) continue; ref var b = ref s.B.S[i]; var ship = s.Ships[i]; var h = ship.H; v.Draw = false; Step(s, v, i, ref b, dt); if (!s.Seen[i] || b.S == SState.Fled) continue; var at = s.At[i]; if (b.S == SState.Sunk && !Below(s, v, i, ref at, under)) continue; v.At = at; float R = MathF.Max(h.Rad, h.Top), d = MathF.Max(1, s.Eye.DistanceTo(at.Origin)); v.Dist = d; v.Ppm = pp / d; var mid = at.Origin + at.Basis.Y * (h.Top * .4f); bool see = s.Sees(mid, R + h.Top * .5f), shade = d < shf + R && at.Origin.Y > -h.Top; if (!see && !shade) continue;
             float ppm = pp / MathF.Max(1, d - h.L * .3f); int l = ppm > t0 ? 0 : ppm > t1 ? 1 : ppm > t2 ? 2 : 3; if (v.Lod == l + 1 && ppm < (l == 0 ? t0 : l == 1 ? t1 : t2) * 1.08f) l = v.Lod; v.Lod = l; v.Draw = see;
             bool changed = v.Dirty;
-            if (changed) PackHoles(v, h, s.T);
+            if (changed) { PackHoles(v, h, s.T); v.RibsReady = false; }
             if (changed || v.Fall || v.Sig != Sig(s, i)) Broken(s, v, i);
             // 断船每截只画一次，最远一档也不能把整船重复画在各截上。大破口按屏幕尺寸筛选。
             bool hurt = v.CutN > 0 || v.MaxR * ppm > .65f || l < 3 && Falling(s, i);
             int o = Dress(s, v, i, ref b, hurt); var set = v.Of; int pn = PiecesOf(s, v, i, ref b, bits); float id = v.Paint * 256 + v.Art;
             if (see)
             {
+                if (_frames.Length > 0 && hurt && v.K.Wood && l < 2 && ppm > 5 && ppm * v.MaxR > 3) DrawFrames(v, bits[..pn]);
                 _drawn++; var row = hurt ? set.H : set.B; int g = Top(set, l); if (pn > 0) for (int k = 0; k < pn; k++) { ref var z = ref bits[k]; row[g].Add() = new ShipInst(z.T, new(o, z.Lo, z.Hi, id)); if (l < 2 && set.In != null) set.In.Add() = new ShipInst(z.T, new(o, z.Lo, z.Hi, id)); }
                 else { row[g].Add() = new ShipInst(at, new(o, 0, 0, id)); if (hurt && l < 2 && set.In != null) set.In.Add() = new ShipInst(at, new(o, 0, 0, id)); }
                 bool fine = ppm > t1 * .8f; int sl = fine || set.Sa[1] == null ? 0 : 1; if (set.Sa[sl] != null) Sails(set.Sa[sl], bits[..pn], at, o);
@@ -93,7 +97,7 @@ public sealed partial class SeaFleetView : ISeaPart
             }
             if (shade) { int sl = Math.Max(1, ppm > t0 * 1.4f ? 1 : ppm > t1 ? 2 : 3); while (sl > 1 && set.Sh[sl] == null) sl--; if (set.Sh[sl] != null) { if (pn > 0) for (int k = 0; k < pn; k++) set.Sh[sl].Add() = new ShipInst(bits[k].T, new(o, bits[k].Lo, bits[k].Hi, id)); else set.Sh[sl].Add() = new ShipInst(at, new(o, 0, 0, id)); } int q = set.SaSh[1] != null ? 1 : 0; if (set.SaSh[q] != null && b.Sail > .02f) Sails(set.SaSh[q], bits[..pn], at, o); }
         }
-        _pool.Flush(); foreach (var q in _sets.Values) foreach (var b in q.All()) b.Flush(); FlagEnd();
+        _pool.Flush(); foreach (var q in _sets.Values) foreach (var b in q.All()) b.Flush(); foreach (var r in _frames) r.Flush(); FlagEnd();
     }
     // 同一张帆只在所属桅脚所在的船段绘制，影子也用该船段的姿态。
     static void Sails(Row16<ShipInst> row, ReadOnlySpan<Bit> bits, in Transform3D at, int o)
@@ -159,5 +163,5 @@ public sealed partial class SeaFleetView : ISeaPart
     const float HangT = 75; // 倒下的桅拖在船边多久才被砍掉
     static float Hooked(SeaStage s, int i, out float side) { side = 1; for (int k = 0; k < s.B.LinkN; k++) { ref var l = ref s.B.Links[k]; if (l.Dead || l.A != i && l.B != i) continue; float x = l.A == i ? l.Pa.X : l.Pb.X; side = x >= 0 ? 1 : -1; return 1; } return 0; }
 
-    public void Unload(SeaStage s) { _stub?.Unload(s); FlagFree(); foreach (var q in _sets.Values) { foreach (var b in q.All()) b.Free(); if (q.Art.IsValid) RenderingServer.FreeRid(q.Art); } _sets.Clear(); foreach (var m in _tex) RenderingServer.FreeRid(m); _tex.Clear(); if (_paints.IsValid) RenderingServer.FreeRid(_paints); _pool?.Free(); foreach (var k in _kinds.Values) k.Release(); _kinds.Clear(); }
+    public void Unload(SeaStage s) { _stub?.Unload(s); FlagFree(); FreeFrames(); foreach (var q in _sets.Values) { foreach (var b in q.All()) b.Free(); if (q.Art.IsValid) RenderingServer.FreeRid(q.Art); } _sets.Clear(); foreach (var m in _tex) RenderingServer.FreeRid(m); _tex.Clear(); if (_paints.IsValid) RenderingServer.FreeRid(_paints); _pool?.Free(); foreach (var k in _kinds.Values) k.Release(); _kinds.Clear(); }
 }

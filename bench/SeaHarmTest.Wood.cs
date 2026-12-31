@@ -28,6 +28,7 @@ public static partial class SeaHarmTest
     // ---- 木船结构：自动跑的一组 ----
     static void Woods()
     {
+        PlankMarks();
         HeavyShot();
         MixedTurret();
         HullLoads();
@@ -50,6 +51,63 @@ public static partial class SeaHarmTest
         }
     }
     static bool Wooden(ShipType t) => t.Hull is Hull0.Wood or Hull0.Reed && !t.Fixed && t.Eras.Length > 0 && t.Nats.Length > 0;
+
+    static void PlankMarks()
+    {
+        var db = SeaDb.Get;
+        Ev[] Hit(string ship, string ammo, float range, float y)
+        {
+            var t = new Tub(ship).New();
+            t.Shoot(db.AmmoBy[ammo], range, new Vector3(0, y, 0));
+            t.Step();
+            var marks = t.Ev.Where(e => e.T == EvT.Planks).ToArray();
+            Ok(marks.All(e => e.PlankKind != PlankKind.None && e.PlankArea > 0 && float.IsFinite(e.PlankArea)
+                && float.IsFinite(e.P.LengthSquared()) && e.C >= 0 && e.F > 0 && e.G > 0), $"{ship} {ammo} 断板记录的尺寸、位置或类型不对");
+            Near(marks.Sum(e => e.PlankArea), t.S.Tally.Holes, .0001f, $"{ship} {ammo} 各个独立孔口的面积之和");
+            Console.WriteLine($"    {ship} {ammo} " + string.Join("，", marks.Select(e =>
+                $"{e.PlankKind} 裂损 {e.F:0.00}×{e.G:0.00} 米，敞口 {e.PlankArea:0.000} 平方米")));
+            return marks;
+        }
+        var shot = Hit("qb_hon", "B12_ap", 400, 1);
+        Ok(shot.Length == 2 && shot.All(e => e.PlankKind == PlankKind.Shot && e.PlankArea < .7f * e.F * e.G),
+            "红单船顺纹裂损两端仍有木料，不应整条挖空");
+        var blast = Hit("qb_hon", "a110_rsh", 400, 1.9f);
+        Ok(blast.Length == 2 && blast[0].PlankKind == PlankKind.Shot && blast[1].PlankKind == PlankKind.Blast
+            && blast[1].PlankArea < blast[1].F * blast[1].G, "榴弹穿孔和爆炸脱板应分开记录，掀开的板只占包围框的一部分");
+        var cave = Hit("my_pen", "B15_ap", 150, .3f);
+        int i = Array.FindIndex(cave, e => e.PlankKind == PlankKind.Cave);
+        Ok(i > 0 && cave[i - 1].PlankKind == PlankKind.Shot && cave[i - 1].P.X * cave[i].P.X > 0
+            && Vector3.DistanceSquared(cave[i - 1].P, cave[i].P) > .001f
+            && cave[i - 1].F > cave[i].F && cave[i - 1].G < cave[i].G,
+            "弹孔和连带脱板各有自己的中心，不能拼成又长又高的单个大口");
+
+        // 同一条轨迹抽样多颗弹时，统计仍算整束，入舷及出舷各自只画一个单发孔。
+        var t = new Tub("qb_hon");
+        var ammo = db.AmmoBy["a110_bolt"];
+        float Mark(int n, bool exit)
+        {
+            var s = t.New().S;
+            float d = ammo.Dc, area = C.PI * .25f * d * d * (exit ? .5f : .25f);
+            ref var h = ref t.Hurt(HarmK.Hole, area * n, 51700, 309);
+            h.Ammo = (short)ammo.Id; h.D = d; h.Comp = (short)t.At(0);
+            h.P = new Vector3((exit ? -1 : 1) * s.H.HalfAt(0, 1), 1, 0);
+            h.V = -Vector3.UnitX;
+            if (exit) h.Flag = HarmF.Exit;
+            t.Step();
+            return t.Ev.FirstOrDefault(e => e.PlankKind == PlankKind.Shot).PlankArea;
+        }
+        foreach (bool exit in new[] { false, true })
+        {
+            float one = Mark(1, exit), bundle = Mark(6, exit);
+            Ok(one > 0 && t.S.Tally.Holes > one, "弹束的总进水面积应大于单发");
+            Near(bundle, one, 1e-5f, "弹束的单处可见敞口");
+        }
+        t.New();
+        t.Open(t.At(0), 1.25f, .5f);
+        t.Step();
+        var smash = t.Ev.FirstOrDefault(e => e.PlankKind == PlankKind.Smash);
+        Near(smash.PlankArea, 1.25f, 1e-5f, "撞击的开口面积应扣除两端只裂未断的木料");
+    }
 
     // 同一条船，两舷受到集中或分散的穿击。用弹丸实际落点，不预先修改船板。
     static void HullLoads()
@@ -174,7 +232,7 @@ public static partial class SeaHarmTest
             if (ship == "my_pen" && ammo == "d15_ball" && y < 1)
             {
                 Ok(t.B.Shots.N == 1 && t.B.Shots.A[0].V.Length() is > 300 and < 325, "重弹穿透两舷后应继续飞行并损失一部分能量");
-                Ok(t.Count(EvT.Planks) == 2, "横穿两舷应各有一个撕裂口");
+                Ok(t.Ev.Count(e => e.PlankKind == PlankKind.Shot) == 2, "横穿两舷应各有一个撕裂口");
             }
             t.Go(2);
             return (t, t.S.Dmg.Shell.Worst);

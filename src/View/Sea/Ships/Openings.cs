@@ -19,7 +19,7 @@ public sealed partial class SeaFleetView
         Span<int> counts = stackalloc int[Seg]; counts.Clear();
         (int lo, int hi) Bins(Hole q)
         {
-            float w = Extent(q) * (q.Deck > 0 ? 1.2f : q.Asp > 0 ? 2.15f : 3) + .3f;
+            float w = Extent(q) * (q.Deck > 0 ? 1.2f : q.Asp > 0 ? 1.55f : 3) + .3f;
             int At(float z) => Math.Clamp((int)((z / half * .5f + .5f) * Seg), 0, Seg - 1);
             return (At(q.P.Z - w), At(q.P.Z + w));
         }
@@ -50,7 +50,8 @@ public sealed partial class SeaFleetView
                 v.InBin[o / 2] = (ushort)k;
                 b[o] = new(q.P.X, q.P.Y, q.P.Z, q.R);
                 b[o + 1] = q.Deck > 0 ? new(0, q.Patch ? 1 : 0, 0, -q.Burn)
-                    : new(q.V.X, q.V.Y, q.V.Z, q.Soot + 2 * MathF.Round(q.Asp * 4));
+                    : q.Asp > 0 ? new(q.Asp, q.Gauge, q.Split, q.Soot + 2)
+                    : new(q.V.X, q.V.Y, q.V.Z, q.Soot);
             }
         }
         // 只有支脚被整块削掉才卸下小件。炮座、上层建筑由规则判定，不能凭一处弹痕把整座炮塔抹掉。
@@ -95,7 +96,11 @@ public sealed partial class SeaFleetView
             float dy = y - q.P.Y, dx = x - q.P.X;
             if (q.Asp > 0)
             {
-                if (MathF.Abs(dy) < r && MathF.Abs(dx) < MathF.Max(.32f, r) && MathF.Abs(dz) < q.R * q.Asp + margin) return false;
+                // 舷侧脱板不等于甲板和舱壁一并消失。只影响同舷、实际缺口内的支点。
+                float l = q.R * q.Asp + margin;
+                if (l <= 0 || x * q.P.X < 0 || dy * dy / (r * r) + dz * dz / (l * l) >= 1) continue;
+                float edge = v.K.H.ShapeAt(z, y);
+                if (MathF.Abs(MathF.Abs(x) - edge) < MathF.Max(.18f, q.Gauge * 1.5f) + margin) return false;
             }
             else if (q.Deck > 0)
             {
