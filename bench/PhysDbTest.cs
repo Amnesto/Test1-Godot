@@ -171,6 +171,15 @@ public static class PhysDbTest
     // ---- 10 真开几仗，查每个兵手里的东西
     static void Equip()
     {
+        // 两个班沿用原武器键，选兵表、士兵手中导弹和实际飞行弹必须一同换型。
+        foreach (string id in new[] { "za_rif", "za_drg" })
+        {
+            var team = Db.Of(G.Kind[id]);
+            var launchers = team.Squad.Where(i => i >= 0).Select(i => Db.Weapons[i]).Where(w => w.Key == "drg").ToArray();
+            Ok(launchers.Length == 1 && launchers[0].Name.Contains('Ⅱ') && launchers[0].Range == 1000
+                && launchers[0].Ammo is { Key: "msl_drg", Guide: Guide.Saclos, P0: 610 } a && a.Name.Contains("Dragon II"),
+                $"{id} 应配一具龙Ⅱ，武器和实际飞行弹都要换型");
+        }
         H("发装备：几张图、几个年代各开一仗"); (string map, string era, string x, string y)[] t = [("m001", "gp", "mk", "pe"), ("m030", "hm", "cr", "mo"), ("m060", "nap", "fr", "gb"), ("m080", "ww", "wb", "wd"), ("m100", "c8", "za", "zr")];
         foreach (var (map, era, x, y) in t)
         {
