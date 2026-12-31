@@ -21,7 +21,10 @@ namespace Era.Dev
     {
         Main _m; Stage _s; TroopPart _tp; FxPart _fx; Dictionary<string, Vector3[]> _top; readonly Dictionary<string, (float[] B, int W)> _px = []; int _n, _un = -1, _hold; float _end; bool _done; Vector3 _look; float _dist; readonly System.Diagnostics.Stopwatch _sw = System.Diagnostics.Stopwatch.StartNew();
         sealed class Sum { public int N; public double Tot; public float Max; public string At = ""; public void Add(float v, string at) { N++; Tot += v; if (v > Max) { Max = v; At = at; } } public override string ToString() => N == 0 ? "没有" : $"{N} 次，平均 {Tot / N * 100:F2} 厘米，最大 {Max * 100:F2} 厘米（{At}）"; }
-        readonly Sum _axis = new(), _far = new(), _dir = new(), _now = new(), _sim = new(), _off = new(); struct Burst { public int N, K; public float G, T0, F, L; } readonly Dictionary<int, Burst> _burst = []; int _strings, _due, _lit, _exact; readonly Sum _pace = new(); readonly Dictionary<int, float> _crew = []; int _pist, _rounds; readonly SortedDictionary<string, (Sum now, Sum sim)> _by = []; int _bad, _late, _flash;
+        readonly Sum _axis = new(), _far = new(), _dir = new(), _now = new(), _sim = new(), _off = new(); struct Burst { public int N, K; public float G, T0, F, L; } readonly Dictionary<int, Burst> _burst = []; int _strings, _due, _lit, _exact, _quiet, _leaks;
+        bool Suppressed(int man) => (uint)_s.B.Arm[man] < (uint)PhysDb.Get.Weapons.Length
+            && PhysDb.Get.Weapons[_s.B.Arm[man]]?.Sound is "m4sd" or "m250sd";
+        readonly Sum _pace = new(); readonly Dictionary<int, float> _crew = []; int _pist, _rounds; readonly SortedDictionary<string, (Sum now, Sum sim)> _by = []; int _bad, _late, _flash;
 
         public void Start(Main m)
         {
@@ -71,21 +74,27 @@ namespace Era.Dev
             }
             foreach (var e in _s.Events) if (e.T is EvT.Shot or EvT.Launch && (e.T == EvT.Launch || e.F > 1) && (uint)e.A < (uint)_s.Units.Length && (_s.Units[e.A].K.Mg || _s.Units[e.A].K.GunKey != null)) { _crew[e.B] = _s.T; _rounds++; } // 手枪一次一发，F 大于 1 的是架着的那挺
             // 连发：一百米内每串该闪几下、真闪了几下、隔多久
-            foreach (var e in _s.Events) if (e.T == EvT.Shot && e.F > 1 && e.G > 0 && (uint)e.B < (uint)_s.B.X.Length && _s.Units[e.A] is { } u && u.Cls == Cls.Inf && !u.K.Mg && u.K.GunKey == null && Stage.G(e.P).DistanceTo(_s.Eye) < 95) _burst[e.B] = new Burst { N = (int)e.F, G = e.G, T0 = _s.T, L = -1 };
-            foreach (var man in _burst.Keys.ToArray()) { var q = _burst[man]; if (_s.T - q.T0 < q.N * q.G + .12f) { if (_s.B.Alive[man] != 1 || _s.B.Up[man] == 0) _burst.Remove(man); continue; } _burst.Remove(man); _strings++; _due += q.N; _lit += q.K; if (q.K == q.N) _exact++; if (q.K > 1) _pace.Add(MathF.Abs((q.L - q.F) / (q.K - 1) - q.G), $"{_tp.ArmName(man)}，{q.K} 发，应隔 {q.G * 1000:F0} 毫秒"); }
-            _fx.Lamps.Lights((man, f, born) => { if (_burst.TryGetValue(man, out var br) && born >= br.T0 - .001f && born > br.L) { if (br.K++ == 0) br.F = born; br.L = born; _burst[man] = br; } if (_crew.TryGetValue(man, out float t0) && _s.T - t0 < .4f) { _pist++; _bad++; } if (!_tp.Barrel(man, out var p, out var d, out _) || !_s.Sees(f, .5f)) return; float e = f.DistanceTo(p); string k = _tp.ArmName(man); _flash++; _now.Add(e, k); if (_by.TryGetValue(k, out var q)) q.now.Add(e, k); if (e > .02f) _late++; });
+            foreach (var e in _s.Events) if (e.T == EvT.Shot && e.F > 1 && e.G > 0 && (uint)e.B < (uint)_s.B.X.Length && _s.Units[e.A] is { } u && u.Cls == Cls.Inf && !u.K.Mg && u.K.GunKey == null && Stage.G(e.P).DistanceTo(_s.Eye) < 95)
+            {
+                if (Suppressed(e.B)) _quiet++;
+                _burst[e.B] = new Burst { N = (int)e.F, G = e.G, T0 = _s.T, L = -1 };
+            }
+            foreach (var e in _s.Events) if (e.T is EvT.Launch or EvT.Throw) _burst.Remove(e.B);
+            foreach (var man in _burst.Keys.ToArray()) { var q = _burst[man]; if (_s.T - q.T0 < q.N * q.G + .12f) { if (_s.B.Alive[man] != 1 || _s.B.Up[man] == 0) _burst.Remove(man); continue; } _burst.Remove(man); if (Suppressed(man)) continue; _strings++; _due += q.N; _lit += q.K; if (q.K == q.N) _exact++; if (q.K > 1) _pace.Add(MathF.Abs((q.L - q.F) / (q.K - 1) - q.G), $"{_tp.ArmName(man)}，{q.K} 发，应隔 {q.G * 1000:F0} 毫秒"); }
+            _fx.Lamps.Lights((man, f, born) => { if (_burst.TryGetValue(man, out var br) && born >= br.T0 - .001f && born > br.L) { if (Suppressed(man)) _leaks++; if (br.K++ == 0) br.F = born; br.L = born; _burst[man] = br; } if (_crew.TryGetValue(man, out float t0) && _s.T - t0 < .4f) { _pist++; _bad++; } if (!_tp.Barrel(man, out var p, out var d, out _) || !_s.Sees(f, .5f)) return; float e = f.DistanceTo(p); string k = _tp.ArmName(man); _flash++; _now.Add(e, k); if (_by.TryGetValue(k, out var q)) q.now.Add(e, k); if (e > .02f) _late++; });
             if (--_hold < 0) Next(); if (_sw.Elapsed.TotalSeconds > _end) { Report(); if (_want.Count > 0) { _shooting = true; _sw.Restart(); } else Quit(); }
         }
         void Report()
         {
             _done = false; GD.Print($"膛口（和照着色器从头算的比）：{_axis}"); GD.Print($"顺着枪管看，比最前面的顶点差：{_far}"); GD.Print($"枪管方向差（1 厘米 = 1/50 弧度）：{_dir}"); GD.Print($"火光离画面上的膛口：{_now}，超过 2 厘米 {_late} 次"); GD.Print($"照模拟的枪口画会离：{_sim}"); GD.Print($"枪管和弹道的夹角（1 厘米 = 1 度）：{_off}");
             { int n = 0, hit = 0; long a0 = GC.GetAllocatedBytesForCurrentThread(), w0 = System.Diagnostics.Stopwatch.GetTimestamp(); while (n < 400000) for (int i = 0; i < _s.B.X.Length && n < 400000; i++, n++) if (_tp.Barrel(i, out _, out _, out _)) hit++; double us = System.Diagnostics.Stopwatch.GetElapsedTime(w0).TotalMicroseconds; long al = GC.GetAllocatedBytesForCurrentThread() - a0; GD.Print($"算一次膛口：平均 {us / n:F3} 微秒（{hit * 100 / n}% 的人拿着枪在画面上），40 万次一共分配内存 {al} 字节"); if (al > 0) _bad++; }
+            if (_quiet > 0) { GD.Print($"消声枪 {_quiet} 串，误现普通火光 {_leaks} 次"); _bad += _leaks; }
             if (_strings > 0) GD.Print($"连发 {_strings} 串：该闪 {_due} 下，闪了 {_lit} 下，一发不差的 {_exact} 串；每发间隔和射速差（1 厘米 = 10 毫秒）{_pace}"); if (_crew.Count > 0) GD.Print($"架着的机枪、火箭架：{_crew.Count} 个射手打了 {_rounds} 次，火光误挂到随身手枪上 {_pist} 次"); foreach (var (k, q) in _by) GD.Print($"  {k,-8} 开火 {q.sim.N,4} 次  原来平均差 {(q.sim.N > 0 ? q.sim.Tot / q.sim.N * 100 : 0),5:F0} 厘米 最多 {q.sim.Max * 100,4:F0}   现在最多 {q.now.Max * 100:F1}"); if (_late > 0 || _axis.N == 0 && !_want.ContainsKey("rig")) _bad++;
         }
         void Quit() { _done = true; GD.Print(_bad == 0 ? "枪口检查：通过" : $"枪口检查：{_bad} 处不对"); _m.GetTree().Quit(_bad == 0 ? 0 : 1); }
 
         // ---- 开火那一刻的近景 ----
-        readonly Dictionary<string, int> _want = []; readonly HashSet<string> _have = []; Image _sheet; int _pics, _got, _man = -1, _wait; bool _shooting, _mark; string _key; Vector3 _simP, _aim; float _slow, _wide; int _flame, _flames; bool _rig; static readonly float[] Late = [.02f, .08f, .2f, .45f]; // 喷火拍四张：刚喷出来、飞着、快到、烧着
+        readonly Dictionary<string, int> _want = []; readonly HashSet<string> _have = []; Image _sheet; int _pics, _got, _man = -1, _wait; bool _quietShot, _shooting, _mark; string _key; Vector3 _simP, _aim; float _slow, _wide; int _flame, _flames; bool _rig; static readonly float[] Late = [.02f, .08f, .2f, .45f]; // 喷火拍四张：刚喷出来、飞着、快到、烧着
         void Pics(Main m) { foreach (var k in m.Arg("shots", "").Split(',', StringSplitOptions.RemoveEmptyEntries)) _want[k] = 0; _pics = (int)m.Num("pics", 9); _mark = m.Args.ContainsKey("mark"); }
         void Shoot()
         {
@@ -97,16 +106,16 @@ namespace Era.Dev
                     if (e.T == EvT.Fire && e.V.Length() > 2 && (_want.ContainsKey("*") || _want.ContainsKey("flm")) && _flames < Late.Length && _tp.Flamer(e.A, Stage.G(e.P)) is >= 0 and var fl) { _man = fl; _key = $"喷火后 {Late[_flames]} 秒"; _aim = Stage.G(e.V).Normalized(); _simP = Stage.G(e.P); _wait = -1; _slow = _s.T; _flame = 1; _wide = 2.4f; _s.Host.Speed = .2f; break; }
                     if (_want.ContainsKey("rig") && e.T is EvT.Shot or EvT.Launch or EvT.Gun && (uint)e.A < (uint)_s.Units.Length && _s.Units[e.A] is { Cls: Cls.Veh or Cls.Air } rg && _have.Add(rg.K.Id + e.T + e.C)) { _man = 0; _rig = true; _key = rg.K.Label + " " + PhysDb.Get.Ammo[e.C].Key; _aim = Stage.G(e.V).Normalized(); _simP = Stage.G(e.P); _wait = -1; _slow = _s.T; _flame = 0; _wide = rg.Cls == Cls.Air ? 6 : 3; _s.Host.Speed = .2f; break; }
                     if (e.T is not (EvT.Shot or EvT.Launch) || (uint)e.A >= (uint)_s.Units.Length || _s.Units[e.A] is not { } u || u.Cls is Cls.Veh or Cls.Air || e.B < u.O || e.B >= u.O + u.N0 || !_tp.Barrel(e.B, out _, out _, out _)) continue;
-                    string arm = _tp.ArmName(e.B); if (!_want.ContainsKey(arm) && !_want.ContainsKey("*")) continue; string pose = _s.B.WalkT[e.B] >= 0 ? "走" : _s.B.In[e.B] >= 0 ? "屋里" : _s.B.Sta[e.B] switch { Pose.Prone => "趴", Pose.Crouch => "蹲", _ => "站" }, k = arm + " " + pose + (e.T == EvT.Launch ? " 发射" : ""); if (_have.Contains(k)) continue; _man = e.B; _key = k; _flame = 0; _wide = e.T == EvT.Launch || !_s.Units[e.A].K.Modern ? 1.9f : 1; _aim = Stage.G(e.V).Normalized(); _simP = Stage.G(e.P) + _aim * .2f; _wait = -1; _slow = _s.T; _s.Host.Speed = .2f; break;
+                    string arm = _tp.ArmName(e.B); if (!_want.ContainsKey(arm) && !_want.ContainsKey("*")) continue; string pose = _s.B.WalkT[e.B] >= 0 ? "走" : _s.B.In[e.B] >= 0 ? "屋里" : _s.B.Sta[e.B] switch { Pose.Prone => "趴", Pose.Crouch => "蹲", _ => "站" }, k = arm + " " + pose + (e.T == EvT.Launch ? " 发射" : ""); if (_have.Contains(k)) continue; _man = e.B; _quietShot = e.T == EvT.Shot && Suppressed(e.B); _key = k; _flame = 0; _wide = e.T == EvT.Launch || !_s.Units[e.A].K.Modern ? 1.9f : 1; _aim = Stage.G(e.V).Normalized(); _simP = Stage.G(e.P) + _aim * .2f; _wait = -1; _slow = _s.T; _s.Host.Speed = .2f; break;
                 }
                 return;
             }
-            if (_wait < 0) { bool lit = false; _fx.Lamps.Lights((man, _, _) => lit |= man == _man); if (_rig) lit = _s.T - _slow > .03f; if (_flame > 0) lit = _s.T - _slow > Late[_flames]; if (!lit) { if (_s.T - _slow > (_flame > 0 ? 1 : .2f)) { _man = -1; _s.Host.Speed = 1; } return; } _s.Host.Paused = true; _wait = 0; }
+            if (_wait < 0) { bool lit = false; _fx.Lamps.Lights((man, _, _) => lit |= man == _man); if (_rig || _quietShot) lit = _s.T - _slow > .03f; if (_flame > 0) lit = _s.T - _slow > Late[_flames]; if (!lit) { if (_s.T - _slow > (_flame > 0 ? 1 : .2f)) { _man = -1; _s.Host.Speed = 1; } return; } _s.Host.Paused = true; _wait = 0; }
             Vector3 p = _simP, d = _aim; if (!_rig && !_tp.Barrel(_man, out p, out d, out _)) { Resume(); return; }
             var side = new Vector3(d.Z, 0, -d.X).Normalized(); var at = p - d * .22f * _wide; var cam = at + side * 1.55f * _wide + d * .35f + Vector3.Up * .30f; cam.Y = MathF.Max(cam.Y, _s.Ground.Y(cam.X, cam.Z) + .12f); _m.Cam.LookAtFromPosition(cam, at); if (_mark) { _fx.Lamps.Spot(_simP, .03f, 6, new Vector3(3, .1f, .1f), _s.T, .001f); }
             if (++_wait < 14) return; var im = _m.GetViewport().GetTexture().GetImage(); im.Convert(Image.Format.Rgb8); int w = 640, h = 480, col = 3; _sheet ??= Image.CreateEmpty(w * col, h * ((_pics + col - 1) / col), false, Image.Format.Rgb8); _sheet.BlitRect(im, new Rect2I((im.GetWidth() - w) / 2, (im.GetHeight() - h) / 2, w, h), new Vector2I(_got % col * w, _got / col * h)); GD.Print($"第 {_got + 1} 张：{_key}" + (_rig ? "" : $"，{_tp.Doing(_man).Clip}，枪管和弹道差 {MathF.Acos(Math.Clamp(d.Dot(_aim), -1, 1)) * 57.29578f:F0} 度")); _have.Add(_key); _got++; if (_flame > 0) _flames++; Resume();
         }
-        void Resume() { _man = -1; _rig = false; _s.Host.Paused = false; _s.Host.Speed = 1; }
+        void Resume() { _man = -1; _rig = _quietShot = false; _s.Host.Paused = false; _s.Host.Speed = 1; }
         void Finish() { _shooting = false; if (_sheet != null) _sheet.SavePng(_m.Arg("out", "shots/tips") + ".png"); Quit(); }
     }
 

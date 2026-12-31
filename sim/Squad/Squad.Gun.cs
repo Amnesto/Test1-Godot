@@ -124,7 +124,7 @@ public sealed partial class SquadBrain
     // 往后、往两边挪四十来米，挑敌人不好看见的地方
     void Displace()
     {
-        var g = A.P; Threat(g.X, g.Z, Face, out float tx, out float tz); float bs = -1e9f, bx = 0, bz = 0; for (int k = 0; k < 7; k++) { float a = MathF.Atan2(-tx, -tz) + (k - 3) * .5f, x = g.X + MathF.Sin(a) * 42, z = g.Z + MathF.Cos(a) * 42; if (MathF.Abs(x) > C.Edge || MathF.Abs(z) > C.Edge || B.Nav.Cost(NavC.Foot, x, z) > 9) continue; float s = -MathF.Abs(k - 3) * .4f + (A.Lob && !L.Los(x, z, 1.2f, x + tx * 170, z + tz * 170, 1.6f) ? 5 : 0) + L.Deep(x, z) * 2; if (s > bs) { bs = s; bx = x; bz = z; } }
+        var g = A.P; Threat(g.X, g.Z, Face, out float tx, out float tz); float bs = -1e9f, bx = 0, bz = 0; for (int k = 0; k < 7; k++) { float a = MathF.Atan2(-tx, -tz) + (k - 3) * .5f, x = g.X + MathF.Sin(a) * 42, z = g.Z + MathF.Cos(a) * 42; if (MathF.Abs(x) > B.Edge || MathF.Abs(z) > B.Edge || B.Nav.Cost(NavC.Foot, x, z) > 9) continue; float s = -MathF.Abs(k - 3) * .4f + (A.Lob && !L.Los(x, z, 1.2f, x + tx * 170, z + tz * 170, 1.6f) ? 5 : 0) + L.Deep(x, z) * 2; if (s > bs) { bs = s; bx = x; bz = z; } }
         if (bs > -1e8f) { _shell = 0; Go(bx, bz, Face, true); }
     }
     // 攻击命令：走到打得着、看得见的地方架起来。曲射的只要够得着
@@ -138,7 +138,7 @@ public sealed partial class SquadBrain
     {
         var g = A.P; float a0 = MathF.Atan2(g.X - ex, g.Z - ez), bs = -1e9f; x = ex + MathF.Sin(a0) * r; z = ez + MathF.Cos(a0) * r; for (int k = 0; k < 15; k++)
         {
-            float a = a0 + (k % 5 + 1) / 2 * .22f * (k % 5 % 2 == 1 ? 1 : -1), q = r * (1 - k / 5 * .16f); if (q < A.Near) break; float X = ex + MathF.Sin(a) * q, Z = ez + MathF.Cos(a) * q; if (MathF.Abs(X) > C.Edge || MathF.Abs(Z) > C.Edge || B.Nav.Cost(Nc, X, Z) > 20) continue; float s = -M0.Hyp(X - g.X, Z - g.Z) / 60 + (A.Lob || L.Los(X, Z, 1.1f, ex, ez, 1.1f) ? 6 : 0); if (s > bs) { bs = s; x = X; z = Z; }
+            float a = a0 + (k % 5 + 1) / 2 * .22f * (k % 5 % 2 == 1 ? 1 : -1), q = r * (1 - k / 5 * .16f); if (q < A.Near) break; float X = ex + MathF.Sin(a) * q, Z = ez + MathF.Cos(a) * q; if (MathF.Abs(X) > B.Edge || MathF.Abs(Z) > B.Edge || B.Nav.Cost(Nc, X, Z) > 20) continue; float s = -M0.Hyp(X - g.X, Z - g.Z) / 60 + (A.Lob || L.Los(X, Z, 1.1f, ex, ez, 1.1f) ? 6 : 0); if (s > bs) { bs = s; x = X; z = Z; }
         }
     }
 

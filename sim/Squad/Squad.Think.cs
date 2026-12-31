@@ -48,7 +48,7 @@ public sealed partial class SquadBrain
     // 炮弹老往这儿落：挪开三十来米，往后、往两边找好地方
     void Shift()
     {
-        Threat(U.X, U.Z, Face, out float tx, out float tz); float bx = 0, bz = 0; int most = 0; for (int k = 0; k < 5; k++) { float a = MathF.Atan2(-tx, -tz) + (k == 0 ? 0 : (k % 2 == 1 ? 1 : -1) * (k < 3 ? .9f : 1.6f)), x = U.X + MathF.Sin(a) * 32, z = U.Z + MathF.Cos(a) * 32; if (MathF.Abs(x) > C.Edge || MathF.Abs(z) > C.Edge || B.Nav.Cost(NavC.Foot, x, z) > 9 || M0.Hyp(x - _shX, z - _shZ) < 18) continue; Plan(x, z, tx, tz, U.N, 12, false, out _); if (_pick.Count > most) { most = _pick.Count; bx = x; bz = z; } }
+        Threat(U.X, U.Z, Face, out float tx, out float tz); float bx = 0, bz = 0; int most = 0; for (int k = 0; k < 5; k++) { float a = MathF.Atan2(-tx, -tz) + (k == 0 ? 0 : (k % 2 == 1 ? 1 : -1) * (k < 3 ? .9f : 1.6f)), x = U.X + MathF.Sin(a) * 32, z = U.Z + MathF.Cos(a) * 32; if (MathF.Abs(x) > B.Edge || MathF.Abs(z) > B.Edge || B.Nav.Cost(NavC.Foot, x, z) > 9 || M0.Hyp(x - _shX, z - _shZ) < 18) continue; Plan(x, z, tx, tz, U.N, 12, false, out _); if (_pick.Count > most) { most = _pick.Count; bx = x; bz = z; } }
         if (most > U.N * .4f) { _shell = 0; Go(bx, bz, Face, true, false, false, 12); }
     }
 
@@ -102,15 +102,15 @@ public sealed partial class SquadBrain
     {
         var F = B.Fac[U.Fac]; float hx = -MathF.Sin(F.HomeDir), hz = -MathF.Cos(F.HomeDir), bs = -1e9f, ex = hx, ez = hz; for (int k = 0; k < 8; k++)
         {
-            float a = MathF.Atan2(hx, hz) + k * C.PI / 4, dx = MathF.Sin(a), dz = MathF.Cos(a), s = (dx * hx + dz * hz) * 1.1f, edge = MathF.Min(dx > .01f ? (C.Edge - U.X) / dx : dx < -.01f ? (-C.Edge - U.X) / dx : 1e9f, dz > .01f ? (C.Edge - U.Z) / dz : dz < -.01f ? (-C.Edge - U.Z) / dz : 1e9f); s += .25f * MathF.Max(0, 1 - edge / 300); if (U.RoutT > 1) s += .2f * (dx * (_rx - U.X) + dz * (_rz - U.Z)) / MathF.Max(1, M0.Hyp(_rx - U.X, _rz - U.Z));
+            float a = MathF.Atan2(hx, hz) + k * C.PI / 4, dx = MathF.Sin(a), dz = MathF.Cos(a), s = (dx * hx + dz * hz) * 1.1f, edge = MathF.Min(dx > .01f ? (B.Edge - U.X) / dx : dx < -.01f ? (-B.Edge - U.X) / dx : 1e9f, dz > .01f ? (B.Edge - U.Z) / dz : dz < -.01f ? (-B.Edge - U.Z) / dz : 1e9f); s += .25f * MathF.Max(0, 1 - edge / 300); if (U.RoutT > 1) s += .2f * (dx * (_rx - U.X) + dz * (_rz - U.Z)) / MathF.Max(1, M0.Hyp(_rx - U.X, _rz - U.Z));
             foreach (var q in U.Near) { if (q.D > 280 || q.E.State != UState.Ok) continue; float px = q.E.X - U.X, pz = q.E.Z - U.Z, c = px * dx + pz * dz, D = MathF.Max(1, M0.Hyp(px, pz)); if (c <= 0) continue; c = MathF.Min(c, far); s -= 3.4f * (1 - M0.Hyp(px - dx * c, pz - dz * c) / D) * M0.Clamp01(1.4f - D / 200); } if (s > bs + .01f) { bs = s; ex = dx; ez = dz; }        // 扣分看照这个方向跑下去，最近会凑到离敌人多近
         }
-        var r = B.Rng(U.Id, Use.Rout, 1); _rx = Math.Clamp(U.X + ex * far + (r.F() - .5f) * 40 * MathF.Abs(ez), -594, 594); _rz = Math.Clamp(U.Z + ez * far + (r.F() - .5f) * 40 * MathF.Abs(ex), -594, 594); _path = B.Nav.Path(NavC.Foot, U.X, U.Z, _rx, _rz); _pw = null; _trp = false; var e = _path.Count > 0 ? _path[^1] : new Vector2(_rx, _rz); if (M0.Hyp(e.X - _rx, e.Y - _rz) > 12 && MathF.Max(MathF.Abs(_rx), MathF.Abs(_rz)) < 580) { _rx = e.X; _rz = e.Y; }
+        var r = B.Rng(U.Id, Use.Rout, 1); _rx = Math.Clamp(U.X + ex * far + (r.F() - .5f) * 40 * MathF.Abs(ez), 6 - B.Half, B.Half - 6); _rz = Math.Clamp(U.Z + ez * far + (r.F() - .5f) * 40 * MathF.Abs(ex), 6 - B.Half, B.Half - 6); _path = B.Nav.Path(NavC.Foot, U.X, U.Z, _rx, _rz); _pw = null; _trp = false; var e = _path.Count > 0 ? _path[^1] : new Vector2(_rx, _rz); if (M0.Hyp(e.X - _rx, e.Y - _rz) > 12 && MathF.Max(MathF.Abs(_rx), MathF.Abs(_rz)) < B.Half - 20) { _rx = e.X; _rz = e.Y; }
         for (int j = 0; j < N0; j++) { var q = B.Rng(O + j, Use.Rout, 2); S[j].Wi = 0; S[j].On = false; S[j].Mp = null; S[j].Gx = _rx + (q.F() - .5f) * 12; S[j].Gz = _rz + (q.F() - .5f) * 8; }
     }
     void Routing()
     {
-        U.RoutT += DT; U.Sup = MathF.Max(0, U.Sup - DT * 5); U.Shock = MathF.Max(0, U.Shock - DT * 4); U.Low = U.Pinned = false; U.Speed = 3.4f; for (int i = O; i < O + N0; i++) if (Up(i) && M.In[i] < 0 && (MathF.Abs(M.Z[i]) > 585 || MathF.Abs(M.X[i]) > 585)) { M.Alive[i] = 0; M.St[i] = Do.Off; Cv.Release(i); U.N--; }
+        U.RoutT += DT; U.Sup = MathF.Max(0, U.Sup - DT * 5); U.Shock = MathF.Max(0, U.Shock - DT * 4); U.Low = U.Pinned = false; U.Speed = 3.4f; for (int i = O; i < O + N0; i++) if (Up(i) && M.In[i] < 0 && (MathF.Abs(M.Z[i]) > B.Half - 15 || MathF.Abs(M.X[i]) > B.Half - 15)) { M.Alive[i] = 0; M.St[i] = Do.Off; Cv.Release(i); U.N--; }
         if (U.N < 1) { U.State = UState.Gone; return; } Doors(); float d = U.Near.Count > 0 ? U.Near[0].D : 999; if (U.RoutT > 9) U.Morale = MathF.Min(60, U.Morale + DT * (d > 120 ? 1.9f : .5f));
         if (U.RoutT > 16 && U.Morale > 30 && d > 75 && (float)U.N / U.N0 > .28f && U.Rallied < 2) { U.State = UState.Ok; U.Rallied++; U.Order = Order.Of(Ord.Hold); U.Run = false; _path = null; Post(U.X, U.Z, float.NaN); Start(.8f); _path = [new(U.X, U.Z)]; B.Say(new Ev { T = EvT.Rally, P = new Vector3(U.X, L.Y(U.X, U.Z), U.Z), A = U.Id, Fac = 255 }); B.Say(new Ev { T = EvT.Msg, S = $"{U.Name} 重新集结", A = U.Id, Fac = 255 }); return; }
         if (M0.Hyp(U.X - _rx, U.Z - _rz) < 10 && U.RoutT % 6 < DT || U.RoutT % (d < 140 ? 4 : 20) < DT) Away(120); for (int j = 0; j < N0; j++) if (S[j].Ask && Up(O + j)) { S[j].Ask = false; S[j].Mp = B.Nav.Path(NavC.Foot, M.X[O + j], M.Z[O + j], S[j].Gx, S[j].Gz); S[j].Mi = 0; break; }

@@ -94,7 +94,8 @@ public static class Ico
     static readonly Dictionary<string, Texture2D> _flags = [];
     public static Texture2D Flag(string nation)
     {
-        if (nation is not ("ua" or "ub" or "ur" or "uc")) return null;
+        nation = nation switch { "ya" => "ua", "yb" => "ub", "yr" => "ur", "yc" => "uc", _ => nation };
+        if (nation is not ("ua" or "ub" or "ur" or "uc" or "yk" or "yp")) return null;
         if (_flags.TryGetValue(nation, out var t)) return t;
         const string star = "M0 -1 .225 -.309 .951 -.309 .363 .118 .588 .809 0 .382 -.588 .809 -.363 .118 -.951 -.309 -.225 -.309Z";
         static string Usa()
@@ -109,6 +110,8 @@ public static class Ico
         string svg = nation switch
         {
             "ua" => Usa(),
+            "yk" => "<rect width='30' height='10' fill='#0057b7'/><rect y='10' width='30' height='10' fill='#ffdd00'/>",
+            "yp" => "<rect width='30' height='20' fill='white'/><rect width='30' height='6.67' fill='#239f40'/><rect y='13.33' width='30' height='6.67' fill='#da0000'/><path stroke='white' stroke-width='.65' stroke-dasharray='1 .4' d='M0 6H30M0 14H30'/><g fill='#da0000'><path d='M15 7.1L15.5 7.8V11.9L15 12.9L14.5 11.9V7.8Z'/><path d='M13.5 7.5Q10.6 10 13.4 12Q11.9 10 13.5 7.5M16.5 7.5Q19.4 10 16.6 12Q18.1 10 16.5 7.5'/><path d='M14 7.7Q12.4 11 15 12Q17.6 11 16 7.7Q18.8 11.1 15 12.6Q11.2 11.1 14 7.7'/></g>",
             "ub" => "<rect width='30' height='20' fill='#012169'/><path stroke='white' stroke-width='4' d='M0 0L30 20M0 20L30 0'/><path fill='#c8102e' d='M0 0L15 10H12.6L0 1.6ZM0 20L15 10H17.4L2.4 20ZM30 20L15 10H17.4L30 18.4ZM30 0L15 10H12.6L27.6 0Z'/><path stroke='white' stroke-width='6.6' d='M0 10H30M15 0V20'/><path stroke='#c8102e' stroke-width='4' d='M0 10H30M15 0V20'/>",
             "ur" => "<rect width='30' height='20' fill='white'/><rect y='6.667' width='30' height='6.667' fill='#0039a6'/><rect y='13.333' width='30' height='6.667' fill='#d52b1e'/>",
             _ => $"<rect width='30' height='20' fill='#de2910'/><g fill='#ffde00'><path transform='translate(5 5) scale(3)' d='{star}'/><path transform='translate(10 2) rotate(-121)' d='{star}'/><path transform='translate(12 4) rotate(-98)' d='{star}'/><path transform='translate(12 7) rotate(-74)' d='{star}'/><path transform='translate(10 9) rotate(-51)' d='{star}'/></g>"

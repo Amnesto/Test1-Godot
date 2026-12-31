@@ -8,23 +8,23 @@ namespace Era.View;
 // 半米一格的细地形：壕沟断面、胸墙、弹坑。算出每个格点往旁边挪多少（壕壁要竖直）、多高、法线、采光、翻土、积水。照抄网页版 w1_field.js 的 land
 sealed class FineLand
 {
-    public const int N = LandData.DN; const float Td = 1.95f, Half = 600; // Td 一线壕深，米
+    readonly int N, bins; readonly float Half; const float Td = 1.95f; // Td 一线壕深，米
     sealed class Seg { public Trench L; public float X, Z, Ux, Uz, Ln, Nx, Nz, W, Dep; public bool Fa; }
-    readonly LandData _d; readonly LandState _g; readonly List<Seg>[] _h = new List<Seg>[300 * 300];
+    readonly LandData _d; readonly LandState _g; readonly List<Seg>[] _h;
 
     public FineLand(LandData d, LandState g)
     {
-        _d = d; _g = g; foreach (var l in d.Trenches)
+        _d = d; _g = g; Half = d.Radius; N = d.Detail; bins = d.Radius / 2; _h = new List<Seg>[bins * bins]; foreach (var l in d.Trenches)
         {
             var P = l.L; for (int n = 1; n < P.N; n++)
             {
                 float vx = P.X[n] - P.X[n - 1], vz = P.Z[n] - P.Z[n - 1], ln = MathF.Max(MathF.Sqrt(vx * vx + vz * vz), 1e-3f), nx = -vz / ln, nz = vx / ln; int fa = l.K == "c" ? 0 : nz * l.To > .45f ? 1 : nz * l.To < -.45f ? -1 : 0, f = fa == 0 ? 1 : fa;
                 var s = new Seg { L = l, X = P.X[n - 1], Z = P.Z[n - 1], Ux = vx / ln, Uz = vz / ln, Ln = ln, Nx = nx * f, Nz = nz * f, Fa = fa != 0, W = l.Hw, Dep = l.K == "c" ? Td - .15f : Td }; const float q = 4;
-                for (int j = Cl(MathF.Min(P.Z[n - 1], P.Z[n]) - q); j <= Cl(MathF.Max(P.Z[n - 1], P.Z[n]) + q); j++) for (int i = Cl(MathF.Min(P.X[n - 1], P.X[n]) - q); i <= Cl(MathF.Max(P.X[n - 1], P.X[n]) + q); i++) (_h[j * 300 + i] ??= []).Add(s);
+                for (int j = Cl(MathF.Min(P.Z[n - 1], P.Z[n]) - q); j <= Cl(MathF.Max(P.Z[n - 1], P.Z[n]) + q); j++) for (int i = Cl(MathF.Min(P.X[n - 1], P.X[n]) - q); i <= Cl(MathF.Max(P.X[n - 1], P.X[n]) + q); i++) (_h[j * bins + i] ??= []).Add(s);
             }
         }
     }
-    static int Cl(float v) => Math.Clamp((int)MathF.Floor((v + Half) / 4), 0, 299);
+    int Cl(float v) => Math.Clamp((int)MathF.Floor((v + Half) / 4), 0, bins - 1);
     static float Ss(float a, float b, float x) { x = Math.Clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }
 
     // 土桥、通道：壕沟在这里填平
@@ -40,7 +40,7 @@ sealed class FineLand
     void One(int i, int j, int k, ushort[] H, byte[] A, byte[] B)
     {
         int o = k * 4; A[o] = A[o + 1] = A[o + 2] = A[o + 3] = 128; B[o] = 255; B[o + 1] = B[o + 2] = 0; B[o + 3] = 255; H[k] = 0; float d0 = D(i, j), l = D(i - 1, j), r = D(i + 1, j), u = D(i, j - 1), v = D(i, j + 1); if (d0 == 0 && MathF.Abs(l) + MathF.Abs(r) + MathF.Abs(u) + MathF.Abs(v) <= .005f) return;
-        float x = i * .5f - Half, z = j * .5f - Half, x0 = x, z0 = z, h = d0, soil = 0, wet = 0, ao = 1; Seg q = null; float qe = 2.6f, qd = 0, ex = 0, ez = 0; var S = _h[Cl(z) * 300 + Cl(x)];
+        float x = i * .5f - Half, z = j * .5f - Half, x0 = x, z0 = z, h = d0, soil = 0, wet = 0, ao = 1; Seg q = null; float qe = 2.6f, qd = 0, ex = 0, ez = 0; var S = _h[Cl(z) * bins + Cl(x)];
         if (S != null) foreach (var s in S) { float p = x - s.X, c = z - s.Z, t = Math.Clamp(p * s.Ux + c * s.Uz, 0, s.Ln), gx = p - s.Ux * t, gz = c - s.Uz * t, d = MathF.Sqrt(gx * gx + gz * gz), e = d - s.W; if (e < qe) { qe = e; q = s; qd = d; ex = gx; ez = gz; } }
         if (q != null && !(d0 == 0 && qe > .3f))
         {

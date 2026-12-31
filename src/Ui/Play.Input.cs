@@ -12,7 +12,7 @@ public sealed partial class Play
 {
     public Vector2 Mp; public int Hov = -1, HovHouse = -1, HovFort = -1; public Vector3 Gnd; public bool GndOk, OverGui; double _hovT; Vector2 _hovM; float _hovD;
     enum Dg { No, Box, Line, Bomb, Air, Move, Orbit } Dg _dg; bool _on; Vector2 _p0, _p1; Vector3 _g0; bool _g0Ok; int _down = -1; bool _shift; double _clickT = -9; int _clickU = -1; readonly List<int> _carry = [];
-    public bool Boxing => _dg == Dg.Box && _on; public Rect2 BoxRect => new Rect2(_p0, _p1 - _p0).Abs(); public bool Lining => _dg == Dg.Line && _on && _g0Ok && GndOk && M0.Hyp(Gnd.X - _g0.X, Gnd.Z - _g0.Z) > 4; public bool Airing => _dg == Dg.Air && _on && _g0Ok && GndOk && M0.Hyp(Gnd.X - _g0.X, Gnd.Z - _g0.Z) > 12; public float BombR => _dg == Dg.Bomb && _on && GndOk ? Math.Clamp(M0.Hyp(Gnd.X - _g0.X, Gnd.Z - _g0.Z), 6, 60) : 9; public bool Carrying => _dg == Dg.Move && _on; public bool Busy_ => _dg is not (Dg.No or Dg.Orbit) && _on;
+    public bool Boxing => _dg == Dg.Box && _on; public Rect2 BoxRect => new Rect2(_p0, _p1 - _p0).Abs(); public bool Lining => _dg == Dg.Line && _on && _g0Ok && GndOk && M0.Hyp(Gnd.X - _g0.X, Gnd.Z - _g0.Z) > 4; public bool Airing => _dg == Dg.Air && _on && _g0Ok && GndOk && M0.Hyp(Gnd.X - _g0.X, Gnd.Z - _g0.Z) > 12; public float BombR => _dg == Dg.Bomb && _on && GndOk ? Math.Clamp(M0.Hyp(Gnd.X - _g0.X, Gnd.Z - _g0.Z), Sel.Any(SelectedPlane) ? 10 : 6, S.Land.Radius > C.Half && Sel.Any(SelectedPlane) ? 180 : 60) : 9; public bool Carrying => _dg == Dg.Move && _on; public bool Busy_ => _dg is not (Dg.No or Dg.Orbit) && _on;
 
     public void Input(InputEvent e)
     {

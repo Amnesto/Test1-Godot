@@ -44,14 +44,14 @@ public partial class ArmyPane : PanelContainer
     public static Control Detail(Kind K)
     {
         var p = Look.Panel(new Color(1, 1, 1, .045f), 12, 7, 12, 9); var v = p.Add(Look.Col(6));
-        if (K.Gen == Gen.Modern00)
+        if (K.Gen >= Gen.Modern00)
         {
             if (K.Cls == Cls.Veh || K.Msl != null) v.AddChild(Look.Text("装甲与穿深为游戏估算，受命中位置和角度影响。", 12, Look.Note, null, true));
             string optic = GameDb.Get.NightOptic(K) switch { 1 => "主动红外", 2 => "微光夜视", 3 => "热成像", _ => null };
             if (optic != null) v.AddChild(Look.Text($"夜间观察设备　{optic}", 12, Look.Note));
         }
         v.AddChild(Look.Text(Txt.Desc(K), 13, Look.Body, null, true)); var g = v.Add(new GridContainer { Columns = 4 }); g.AddThemeConstantOverride("h_separation", 8); g.AddThemeConstantOverride("v_separation", 5);
-        foreach (var (n, f) in Txt.Bars(K)) { g.AddChild(Look.Text(n, 12, Look.Dim)); var m = new Meter(6) { Value = f, Col = Look.Ink with { A = .8f } }; m.Fill(); m.SizeFlagsVertical = SizeFlags.ShrinkCenter; g.AddChild(m); } var R = Txt.Real(K); if (R.Length > 0) { v.AddChild(Look.Text(K.Gen == Gen.Modern00 ? "模拟参数" : "真实数据", 12, Look.Note)); foreach (var s in R) v.AddChild(Look.Text(s, 12, Look.Body, null, true)); } return p;
+        foreach (var (n, f) in Txt.Bars(K)) { g.AddChild(Look.Text(n, 12, Look.Dim)); var m = new Meter(6) { Value = f, Col = Look.Ink with { A = .8f } }; m.Fill(); m.SizeFlagsVertical = SizeFlags.ShrinkCenter; g.AddChild(m); } var R = Txt.Real(K); if (R.Length > 0) { v.AddChild(Look.Text(K.Gen >= Gen.Modern00 ? "模拟参数" : "真实数据", 12, Look.Note)); foreach (var s in R) v.AddChild(Look.Text(s, 12, Look.Body, null, true)); } return p;
     }
     void Step(Kind K, int d)
     {

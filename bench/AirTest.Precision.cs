@@ -27,8 +27,14 @@ public static partial class AirTest
                 $"{plain} 换 JDAM 后中位误差减少 {a.median - b.median:0.00} 米，P90 减少 {a.p90 - b.p90:0.00} 米");
         }
 
+        foreach (string key in new[] { "ua_b2", "ya_b52j", "ya_b2m", "ya_f35", "yb_f35", "yb_ty", "yr_su34", "yk_m29" })
+        {
+            var result = Measure(key);
+            Ok(result.median < Ty(key).BombCep * 1.7f && result.p90 < Ty(key).BombCep * 3.2f, $"{key} 精确投放");
+        }
+
         // 大圈选空地应覆盖一片范围。投放后改指挥点，已经离机的弹仍保留原位置。
-        foreach (var key in new[] { "ua_f16j", "ua_a10j", "ua_b52j" })
+        foreach (var key in new[] { "ua_f16j", "ua_a10j", "ua_b52j", "ua_b2", "ya_b52j" })
         {
             var b = Mk(37, W(key, 0, 0, -500), W("xb_rif", 0, -500, -500), W("xd_rif", 1, -500, 500));
             var u = b.Units[0]; var a = u.Air; var f = a.Ty.Fit;
@@ -45,6 +51,34 @@ public static partial class AirTest
             }, () => area.Count == expected);
             Ok(launched == expected && area.Count == expected && area.Any(d => d > 15) && area.All(d => d < 80),
                 $"{key} 圈选 65 米，投弹后改指挥点，原区域的落点距离 {string.Join('、', area.Select(d => d.ToString("0.0")))} 米");
+        }
+
+        // 实际投放到四个分离的编队，圈内有友军、圈外有敌军。命令改动不得重分配已投出的炸弹。
+        foreach (float radius in new[] { 78f, 180f })
+        foreach (var (key, expected) in new[] { ("ua_f16j", 4), ("ua_a10j", 4), ("ua_b52j", 12), ("ua_b2", 16), ("ya_b52j", 20), ("ya_b2", 16), ("yk_m29", 4) })
+        {
+            float w = radius > 100 ? 112 : 36, h = radius > 100 ? 116 : 35;
+            var b = Mk(73, W(key, 0, 0, -500), W("xb_rif", 0, x, z), W("xd_rif", 1, x, z + radius + 29),
+                W("xd_rif", 1, x - w, z - h), W("xd_rif", 1, x + w, z - h),
+                W("xd_rif", 1, x - w, z + h), W("xd_rif", 1, x + w, z + h));
+            var u = b.Units[0]; var a = u.Air; var f = a.Ty.Fit;
+            foreach (var e in b.Units.Skip(1)) { e.Will = false; e.SeenBy = 3; }
+            var hits = new int[4]; int launches = 0, misses = 0;
+            b.Cmd(u, Aircraft.FlightOrder(x, z, radius));
+            Steps(b, 150, () =>
+            {
+                foreach (var e in b.Events)
+                {
+                    if (e.T == EvT.Bomb && e.A == u.Id && ++launches == expected) a.Mx += 260;
+                    if (e.T != EvT.Boom || e.A != f.Bomb.Id) continue;
+                    float dx = e.P.X - x, dz = e.P.Z - z;
+                    if (M0.Hyp(MathF.Abs(dx) - w, MathF.Abs(dz) - h) < 24)
+                        hits[(dx > 0 ? 1 : 0) + (dz > 0 ? 2 : 0)]++;
+                    else misses++;
+                }
+            }, () => hits.Sum() + misses == expected);
+            Ok(launches == expected && hits.All(n => n == expected / 4) && misses == 0,
+                $"{key} 圈选 {radius} 米，投弹 {launches}/{expected}，四个圈内敌军附近各 {string.Join('、', hits)} 枚，其余 {misses} 枚");
         }
 
         static (float median, float p90) Measure(string kind)

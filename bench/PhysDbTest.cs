@@ -138,7 +138,7 @@ public static class PhysDbTest
     }
 
     // ---- 7 拟合出来的命中率。每个年代挑一个有代表性的兵种
-    static readonly (string era, string kind)[] Rep = [("bz", "eg_arc"), ("ia", "nv_arc"), ("gp", "pe_arc"), ("rr", "ro_has"), ("re", "ha_xb"), ("em", "um_bow"), ("hm", "cr_xbow"), ("lm", "en_long"), ("dis", "es_arq"), ("tyw", "sw_musk"), ("syw", "px_line"), ("nap", "fr_line"), ("in", "us_line"), ("bx", "bw_line"), ("ww", "wb_rif"), ("w2", "xu_rif"), ("c6", "va_rif"), ("c8", "zr_rif"), ("m0", "uc_rif")];
+    static readonly (string era, string kind)[] Rep = [("bz", "eg_arc"), ("ia", "nv_arc"), ("gp", "pe_arc"), ("rr", "ro_has"), ("re", "ha_xb"), ("em", "um_bow"), ("hm", "cr_xbow"), ("lm", "en_long"), ("dis", "es_arq"), ("tyw", "sw_musk"), ("syw", "px_line"), ("nap", "fr_line"), ("in", "us_line"), ("bx", "bw_line"), ("ww", "wb_rif"), ("w2", "xu_rif"), ("c6", "va_rif"), ("c8", "zr_rif"), ("m0", "uc_rif"), ("m2", "ya_rif")];
     static void Rates()
     {
         H("命中率：每次扣扳机平均放倒几个人，我们/网页版（各年代一个代表兵种，都乘了兵种自己的 acc）"); var seen = new HashSet<string>(); foreach (var (era, id) in Rep)
@@ -180,7 +180,7 @@ public static class PhysDbTest
                 && launchers[0].Ammo is { Key: "msl_drg", Guide: Guide.Saclos, P0: 610 } a && a.Name.Contains("Dragon II"),
                 $"{id} 应配一具龙Ⅱ，武器和实际飞行弹都要换型");
         }
-        H("发装备：几张图、几个年代各开一仗"); (string map, string era, string x, string y)[] t = [("m001", "gp", "mk", "pe"), ("m030", "hm", "cr", "mo"), ("m060", "nap", "fr", "gb"), ("m080", "ww", "wb", "wd"), ("m100", "c8", "za", "zr"), ("m095", "m0", "uc", "ua")];
+        H("发装备：几张图、几个年代各开一仗"); (string map, string era, string x, string y)[] t = [("m001", "gp", "mk", "pe"), ("m030", "hm", "cr", "mo"), ("m060", "nap", "fr", "gb"), ("m080", "ww", "wb", "wd"), ("m100", "c8", "za", "zr"), ("m095", "m0", "uc", "ua"), ("m100", "m2", "yr", "ya")];
         foreach (var (map, era, x, y) in t)
         {
             string f = Path.Combine(Paths.Data, "land", map + ".land"); if (!File.Exists(f)) { Ok(false, $"没有地图 {map}"); continue; } var s = new BattleSetup { MapFile = f, Seed = 7 }; foreach (string nt in new[] { x, y }) { var q = new FactionSetup { Nation = nt, Era = era }; int i = 0; foreach (var k in G.KindsOf(nt, era)) q.Units.Add(new UnitSetup { Kind = k.Id, Men = Skirmish.MenOf(k, .3f), X = (i % 8 - 4) * 60, Z = (nt == x ? -1 : 1) * (80 + i++ / 8 * 40) }); s.Factions.Add(q); }

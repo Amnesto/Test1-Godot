@@ -288,10 +288,13 @@ public static partial class VehTest
     // ---------- 上下车 ----------
     static void Cargo()
     {
-        var db = GameDb.Get; foreach (string v in Have(["m113", "b60", "bmp1", "war"])) for (int tw = 0; tw < 1; tw++)
+        var db = GameDb.Get; foreach (string v in Have(["m113", "b60", "bmp1", "war", "m1126", "strdv", "zbl08", "b82a"]))
             {
                 string car = Of(v); string sq = db.Kinds.First(k => k.Cls == Cls.Inf && k.Modern && k.Nat == db.Kind[car].Nat && k.Men <= db.Veh[v].Cap + 2 && k.Men > 4 && k.Gen == db.Kind[car].Gen).Id; var b = Mk(Desert, 6, new Who(car, 0, OX, OZ, 0), new Who(sq, 0, OX + 9, OZ - 12, 0), new Who(Of("t34"), 1, -500, 500, 0)); var S = Vehicles.Of(b); var c = b.Units[0]; var u = b.Units[1];
                 var real = c.Veh;
+                if (v is "m1126" or "strdv") Ok(real.Ty.V.Whl && real.Ty.S.Length == 2 && real.Ty.V.Cap == 9 && u.N == 9, $"{v} 八轮输送车编制 2 + 9");
+                if (v is "m1126" or "strdv" or "zbl08") Ok(real.Ty.Doors.Length == 1 && real.Ty.Doors[0].z < -real.Ty.V.Len / 2, $"{v} 后门上下车");
+                if (v == "b82a") Ok(real.Ty.Doors.Length == 2, $"{v} 两侧上下车");
                 c.Veh = new VehRec { Key = v };
                 Ok(S.Room(c) == 0 && !S.Fits(u, c), $"{v} 只有外观的车辆不能接人");
                 c.Veh = real;

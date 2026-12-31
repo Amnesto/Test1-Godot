@@ -11,6 +11,7 @@ public enum Sky : byte { Sun, Clear, Dull, Mist, Rain, Snow }
 // 开一仗需要的全部信息。由 Setup 模块填好
 public sealed class BattleSetup
 {
+    public bool Wide => Factions.Exists(f => f.Era is "m0" or "m2");
     public string MapFile, Title; public uint Seed = 1; public Rule Rule; public float TimeLimit = 1200, Sight = 900; public Sky Sky; public float Hour = 12; public bool Night;
     public readonly List<FactionSetup> Factions = []; public (float x, float z, float r, string name)? Point; public Vector3 Wind;
 }
@@ -20,7 +21,9 @@ public sealed class UnitSetup { public string Kind, Name; public int Men; public
 // 一场仗。画面、界面、测试程序都只经过这个类
 public sealed partial class Battle
 {
-    public readonly BattleSetup Setup; public readonly GameDb Db = GameDb.Get; public readonly PhysDb Ph = PhysDb.Get; public readonly LandState L; public readonly Men M; public readonly List<Unit> Units = []; public readonly List<Faction> Fac = []; public readonly Grid Grid = new();
+    public float Half => L.D.Radius;
+    public float Edge => Half - 12;
+    public readonly BattleSetup Setup; public readonly GameDb Db = GameDb.Get; public readonly PhysDb Ph = PhysDb.Get; public readonly LandState L; public readonly Men M; public readonly List<Unit> Units = []; public readonly List<Faction> Fac = []; public readonly Grid Grid;
     public readonly Phys Phys; public readonly Bodies Bodies; public readonly Sight Sight; public readonly Nav Nav; public readonly Cover Cover; public readonly List<IHulls> Hulls = []; public readonly List<ISystem> Systems = [];
     public readonly uint Seed; public float T; public int Tick; public bool Over; public int Winner = -1; public bool Serial;                // Serial：测试用，全部单线程
     public readonly List<Ev> Events = [];                             // 这一刻发生的事；取走后清空
@@ -31,7 +34,7 @@ public sealed partial class Battle
 
     public Battle(BattleSetup s)
     {
-        Setup = s; Seed = s.Seed; SightMax = s.Sight; Wind = s.Wind; L = new LandState(LandData.Load(s.MapFile)); int n = 0; Registry.Init();
+        Setup = s; Seed = s.Seed; SightMax = s.Sight; Wind = s.Wind; L = new LandState(LandData.Load(s.MapFile, s.Wide)); Grid = new Grid(L.D.Radius); int n = 0; Registry.Init();
         for (int f = 0; f < s.Factions.Count; f++)
         {
             var q = s.Factions[f]; var F = new Faction { I = (byte)f, Team = q.Team < 0 ? f : q.Team, Name = q.Name ?? Db.Nat[q.Nation].Name, Nation = q.Nation, Era = Db.Era[q.Era], Human = q.Human, HomeX = q.HomeX, HomeZ = q.HomeZ, HomeDir = q.HomeDir, R = q.R, G = q.G, B = q.B }; Fac.Add(F);

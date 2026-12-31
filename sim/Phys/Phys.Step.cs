@@ -115,18 +115,19 @@ public sealed partial class Phys
             p = q; v = u; t = te; if (fz) { h.What = WFuse; h.T = t; h.P = p; f.P = p; f.V = v; return; }
         }
         f.P = p; f.V = v;
-        if (p.Y < -80 || start - f.T0 > 90 || (MathF.Abs(p.X) > 720 || MathF.Abs(p.Z) > 720) && !InboundBomb(f)) { h.What = WGone; h.T = C.DT; }
+        if (p.Y < -80 || start - f.T0 > 90 || (MathF.Abs(p.X) > B.Half + 120 || MathF.Abs(p.Z) > B.Half + 120) && !InboundBomb(f)) { h.What = WGone; h.T = C.DT; }
     }
     // 重轰炸机在场外就得松弹。只保留正飞回战场的航弹；两轴都越界时，要看较晚越过边线那一刻还能不能进来。
     bool InboundBomb(in Flying f)
     {
         var p = f.P; var v = f.V;
-        if (f.State != 1 || MathF.Abs(p.X) > 2400 || MathF.Abs(p.Z) > 2400 || (uint)f.Un >= (uint)B.Units.Count || B.Units[f.Un].Air is not { } a) return false;
+        if (f.State != 1 || MathF.Abs(p.X) > B.Half + 1800 || MathF.Abs(p.Z) > B.Half + 1800 || (uint)f.Un >= (uint)B.Units.Count || B.Units[f.Un].Air is not { } a) return false;
         var fit = a.Ty.Fit; var m = Db.Ammo[f.Ammo];
         if (m != fit.Bomb && m != fit.Bomb2 && m != fit.Napalm) return false;
-        static float Enter(float x, float v) => MathF.Abs(x) <= 720 ? 0 : x * v >= 0 ? float.PositiveInfinity : (MathF.Abs(x) - 720) / MathF.Abs(v);
-        float t = MathF.Max(Enter(p.X, v.X), Enter(p.Z, v.Z));
-        return t <= 90 && MathF.Abs(p.X + v.X * t) <= 720.001f && MathF.Abs(p.Z + v.Z * t) <= 720.001f;
+        float edge = B.Half + 120;
+        static float Enter(float x, float v, float edge) => MathF.Abs(x) <= edge ? 0 : x * v >= 0 ? float.PositiveInfinity : (MathF.Abs(x) - edge) / MathF.Abs(v);
+        float t = MathF.Max(Enter(p.X, v.X, edge), Enter(p.Z, v.Z, edge));
+        return t <= 90 && MathF.Abs(p.X + v.X * t) <= edge + .001f && MathF.Abs(p.Z + v.Z * t) <= edge + .001f;
     }
     // 实心弹在地上滚：每秒慢 4 米，烂泥里慢 14 米；慢过每秒 6 米就停
     bool Roll(ref Vector3 p, ref Vector3 v, float dt, float cal)
@@ -169,7 +170,7 @@ public sealed partial class Phys
         int i0 = Gc(MathF.Min(a.X, bx) - mg), i1 = Gc(MathF.Max(a.X, bx) + mg), j0 = Gc(MathF.Min(a.Z, bz) - mg), j1 = Gc(MathF.Max(a.Z, bz) + mg); Span<int> pu = stackalloc int[12]; Span<float> pa = stackalloc float[12]; int np = 0; bool rule = f.Man >= 0;
         for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
         {
-            int c = j * Grid.W + i, e = g.Start[c + 1], k = g.Start[c]; if (k == e) continue; float qx = Grid.O + i * 4 + 2 - a.X, qz = Grid.O + j * 4 + 2 - a.Z; if (MathF.Abs(qx * ez - qz * ex) > mg + 2.9f) continue;
+            int c = j * B.Grid.W + i, e = g.Start[c + 1], k = g.Start[c]; if (k == e) continue; float qx = B.Grid.O + i * 4 + 2 - a.X, qz = B.Grid.O + j * 4 + 2 - a.Z; if (MathF.Abs(qx * ez - qz * ex) > mg + 2.9f) continue;
             for (; k < e; k++)
             {
                 ref var b = ref _bod[k]; if (b.Rad < 0) continue; float rx = b.X + b.Dx * tau - a.X, rz = b.Z + b.Dz * tau - a.Z, pe = MathF.Abs(rx * ez - rz * ex); if (pe > mg) continue; float al = rx * ex + rz * ez; if (al < -b.Rad || al > hd * best + b.Rad || b.I == f.Man || b.I == x.Last) continue;
@@ -185,7 +186,7 @@ public sealed partial class Phys
         for (int q = 0; q < np; q++) if (pa[q] <= hd * best + .5f) { ulong bit = 1ul << (pu[q] & 63); switch (pu[q] >> 6 & 3) { case 0: x.N0 |= bit; break; case 1: x.N1 |= bit; break; case 2: x.N2 |= bit; break; default: x.N3 |= bit; break; } }
         return any;
     }
-    static int Gc(float v) => Math.Clamp((int)((v - Grid.O) * .25f), 0, Grid.W - 1);
+    int Gc(float v) => Math.Clamp((int)((v - B.Grid.O) * .25f), 0, B.Grid.W - 1);
 
     // 擦过的子弹把人压得抬不起头：一发对一支敌队只算一次，速度掉了就轻一些
     void Press()

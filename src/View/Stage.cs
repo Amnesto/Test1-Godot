@@ -46,7 +46,7 @@ public sealed class Stage : IScene
     // old：同一场仗换一份画面，地形状态和旧事接着用
     public void Open(SimHost h, Stage old = null)
     {
-        Host = h; Setup = h.Battle.Setup; Old = old; if (old != null) { Land = old.Land; Ground = old.Ground; Past.AddRange(old.Past); foreach (var e in old.Fresh) Fresh.Enqueue(e); } else { Land = LandData.Load(Setup.MapFile); Ground = new LandState(Land); foreach (var e in h.Past) { Ground.Apply(e); if (Marks(e)) Past.Add(e); if (Smokes(e) && e.Time > h.B.T - 36) Fresh.Enqueue(e); } }
+        Host = h; Setup = h.Battle.Setup; Old = old; if (old != null) { Land = old.Land; Ground = old.Ground; Past.AddRange(old.Past); foreach (var e in old.Fresh) Fresh.Enqueue(e); } else { Land = h.Battle.L.D; Ground = new LandState(Land); foreach (var e in h.Past) { Ground.Apply(e); if (Marks(e)) Past.Add(e); if (Smokes(e) && e.Time > h.B.T - 36) Fresh.Enqueue(e); } }
         A = h.A; B = h.B; Units = h.Battle.Units.ToArray(); T = old != null ? old.T : B.T; Wind = new Vector3(Setup.Wind.X, Setup.Wind.Y, Setup.Wind.Z); if (Wind.LengthSquared() < .01f) Wind = new Vector3(2.2f, 0, .8f);
     }
     public void Prepare() => Parallel.ForEach(Parts, new ParallelOptions { MaxDegreeOfParallelism = 6 }, p => p.Prepare(this));

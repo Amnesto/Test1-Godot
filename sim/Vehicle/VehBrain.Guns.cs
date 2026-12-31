@@ -144,8 +144,11 @@ public sealed partial class VehBrain
     void Coax(int i, VehArm p, Fit f, float op)
     {
         R.Tur[i] = R.Tur[0]; R.El[i] = R.El[0]; int id = R.Wp[0].Tgt; if (id != p.Tgt) { p.Tgt = id; p.Man = -1; } if (id < 0 || p.Left > 0 || p.Tm > 0 || !U.Will || U.Order.T == Ord.Bomb) return; var e = B.Units[id]; if (Gone(e)) { p.Tgt = -1; return; } var pv = Pivot(i); float d = M0.Hyp(e.X - pv.X, e.Z - pv.Z); if (d > V.W[i].R) return;
-        if (e.Veh is { } v && Prc(f.Main.Ammo, v, d, Vehicles.Face(v, pv.X, pv.Z)) < .05f && v.Exposed < .2f || MathF.Abs(M0.Wrap(MathF.Atan2(e.X - pv.X, e.Z - pv.Z) - R.Dir - R.Tur[0])) > .12f + e.Hw / MathF.Max(8, d) * .5f) return;
-        p.W = e.Veh != null ? RoundV(i, e, d, pv) : Soft(i, e, d, out _); if (!Mark(p, e, false, out var to)) return; float dd = M0.Hyp(to.X - pv.X, to.Z - pv.Z), el = R.El[i]; bool ok = Lay(i, p, pv, to, e, dd); R.El[i] = el; if (!ok && p.Up) return; if (p.Tm > 0) return; Shoot(i, p, f, e, to, dd, op, false);
+        if (MathF.Abs(M0.Wrap(MathF.Atan2(e.X - pv.X, e.Z - pv.Z) - R.Dir - R.Tur[0])) > .12f + e.Hw / MathF.Max(8, d) * .5f) return;
+        // 同轴机关炮可选穿甲弹，不能只用默认的榴弹判断是否值得开火。
+        p.W = e.Veh != null ? RoundV(i, e, d, pv) : Soft(i, e, d, out _);
+        if (e.Veh is { } v && Prc(p.W.Ammo, v, d, Vehicles.Face(v, pv.X, pv.Z)) < .05f && v.Exposed < .2f) return;
+        if (!Mark(p, e, false, out var to)) return; float dd = M0.Hyp(to.X - pv.X, to.Z - pv.Z), el = R.El[i]; bool ok = Lay(i, p, pv, to, e, dd); R.El[i] = el; if (!ok && p.Up) return; if (p.Tm > 0) return; Shoot(i, p, f, e, to, dd, op, false);
     }
 
     // 车载导弹：停稳了，炮塔转过去，炮够得着、打得穿就用炮。飞行由 Vehicles.Fly 管

@@ -41,24 +41,24 @@ public sealed partial class WaterPart : IPart
         if (Array.IndexOf(W.Code, (byte)13) >= 0 && (!W.Desc.TryGetProperty("bogk", out var bk) || bk.ToString() != "ice"))
         {
             _paddies = true;
-            const int size = 401;
+            int size = W.Rows;
             var index = new int[size * size];
             int Corner(int i, int j)
             {
                 int k = j * size + i;
                 if (index[k] == 0)
                 {
-                    float y = W.Hgt[(j + 57) * LandData.HN + i + 57];
-                    V(i * 3 - 600, y + .09f, j * 3 - 600, 0, 0, 0, 0, 3);
+                    float y = W.Hgt[(j + 57) * W.Heights + i + 57];
+                    V(i * 3 - W.Radius, y + .09f, j * 3 - W.Radius, 0, 0, 0, 0, 3);
                     index[k] = X.Count;
                 }
                 return index[k] - 1;
             }
             for (int j = 0; j < size - 1; j++) for (int i = 0; i < size - 1; i++)
             {
-                int cell = LandData.Cell(i * 3 - 598.5f, j * 3 - 598.5f);
+                int cell = W.Index(i * 3 - W.Radius + 1.5f, j * 3 - W.Radius + 1.5f);
                 if (W.Code[cell] != 13 && W.Code[cell - 1] != 13 && W.Code[cell + 1] != 13 &&
-                    W.Code[cell - LandData.NN] != 13 && W.Code[cell + LandData.NN] != 13) continue;
+                    W.Code[cell - W.Grid] != 13 && W.Code[cell + W.Grid] != 13) continue;
                 int a = Corner(i, j), b = Corner(i + 1, j), c = Corner(i, j + 1), d = Corner(i + 1, j + 1);
                 I.AddRange([a, b, c, b, d, c]);
             }
@@ -69,7 +69,7 @@ public sealed partial class WaterPart : IPart
     public void Load(Stage s)
     {
         if (_p == null) return; Globals.Init(); var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = _p; a[(int)Mesh.ArrayType.TexUV] = _a; a[(int)Mesh.ArrayType.TexUV2] = _b; a[(int)Mesh.ArrayType.Color] = _c; a[(int)Mesh.ArrayType.Index] = _i; _mesh = RenderingServer.MeshCreate(); Era.View.Assets.UploadTriangles(_mesh, a); _p = null; _a = _b = null; _c = null; _i = null;
-        var P = SkyPart.Palette(s.Land); _sh = Assets.Gd("water"); _mat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_mat, _sh.GetRid()); RenderingServer.MaterialSetRenderPriority(_mat, -60); void U(string n, Variant v) => RenderingServer.MaterialSetParam(_mat, n, v); U("wd", V3(P.GetProperty("w"))); U("wt", V3(P.GetProperty("wt"))); U("turb", P.GetProperty("q").GetSingle()); U("ssr", s.Q.Level >= 2 ? 1f : 0f); if (s.Part<TerrainPart>() is { } t) { U("ht", t.Height); if (_paddies) U("field", t.Tint); } s.Part<SkyPart>()?.FeedSky(_mat);
+        var P = SkyPart.Palette(s.Land); _sh = Assets.Gd("water"); _mat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_mat, _sh.GetRid()); RenderingServer.MaterialSetRenderPriority(_mat, -60); void U(string n, Variant v) => RenderingServer.MaterialSetParam(_mat, n, v); U("land_r", (float)s.Land.Radius); U("wd", V3(P.GetProperty("w"))); U("wt", V3(P.GetProperty("wt"))); U("turb", P.GetProperty("q").GetSingle()); U("ssr", s.Q.Level >= 2 ? 1f : 0f); if (s.Part<TerrainPart>() is { } t) { U("ht", t.Height); if (_paddies) U("field", t.Tint); } s.Part<SkyPart>()?.FeedSky(_mat);
         _ins = RenderingServer.InstanceCreate2(_mesh, s.Scenario); RenderingServer.InstanceGeometrySetMaterialOverride(_ins, _mat); RenderingServer.InstanceGeometrySetCastShadowsSetting(_ins, RenderingServer.ShadowCastingSetting.Off); _dirty = true;
     }
 
@@ -91,7 +91,7 @@ public sealed partial class WaterPart : IPart
                 if (s.B.Alive[m] != 1 || s.B.V[m] < .5f || s.B.In[m] >= 0) continue;
                 var p = s.Man(m);
                 if (p.DistanceSquaredTo(s.Eye) > 72 * 72) continue;
-                int cell = LandData.Cell(p.X, p.Z);
+                int cell = s.Land.Index(p.X, p.Z);
                 if (cell < 0 || s.Land.Code[cell] != 13) continue;
                 Ripple(p, s.B.Mnt[m] == Mount.Foot ? .10f : .19f);
                 if (++added == 3) return;

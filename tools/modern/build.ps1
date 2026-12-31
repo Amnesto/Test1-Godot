@@ -15,7 +15,7 @@ function Add-ModernKind($newId,$oldId,$label,$cd,$tip,$cost) {
     $k = Copy-ModernValue $db.KIND[$oldId]
     $resolved = Copy-ModernValue $db.resolved[$oldId]
     $k.nat=$nat
-    $k.cw=10
+    $k.cw=$db.NAT[$nat].cw
     $k.label=$label
     $k.cd=$cd
     $k.tip=$tip
@@ -38,19 +38,30 @@ $tables=@{}
 foreach($f in 'kinds','guns','weapons','ammo','armour','bursts','fit','melee') {$tables[$f]=Read-ModernTable "phys/$f.json"}
 $db.ERA.m0=[ordered]@{name='21 世纪初 · 2000 年代';yr='2001–2010';ww=1;w2=1;cw=10;landOnly=1;tip='以十年后期的编制为主。热像、攻顶导弹与装甲步战车同场。四国战例均为假想，装备随年份开放。'}
 $db.order.era+='m0'
-foreach($s in 'a','b','r','c'){
-    $nat="u$s"
-    $old="z$s"
+$db.ERA.m2=[ordered]@{name='2020 年代';yr='2020–2026';ww=1;w2=1;cw=20;landOnly=1;tip='现代合成部队在 1.92 公里见方的战区交锋。六国推演均为假想，装备按战例限制。'}
+$db.order.era+='m2'
+foreach($prefix in 'u','y'){
+$codes = if ($prefix -eq 'y') { 'a','b','r','c','k','p' } else { 'a','b','r','c' }
+foreach($s in $codes){
+    $nat="$prefix$s"
+    $old=if ($s -in 'k','p') {'zr'}else{"z$s"}
     $n=Copy-ModernValue $db.NAT[$old]
     $n.kinds=@()
     $n.names=[ordered]@{}
-    $n.era='m0'
-    $n.cw=10
+    $n.era=if($prefix -eq 'y'){'m2'}else{'m0'}
+    $n.cw=if($prefix -eq 'y'){20}else{10}
     if ($s -eq 'r') {$n.name='俄罗斯联邦武装力量';$n.short='俄罗斯'}
+    if ($s -eq 'k') {
+        $n.name='乌克兰武装部队';$n.short='乌克兰';$n.css='#326c9b';$n.css2='#265275';$n.rgb=@(.44,.72,1)
+    }
+    if ($s -eq 'p') {
+        $n.name='伊朗武装部队';$n.short='伊朗';$n.css='#337760';$n.css2='#235743';$n.rgb=@(.52,.95,.7)
+    }
     $n.gen=@(($nat+'_hq'),($n.short+'战斗群指挥官'),($n.short+'先遣队指挥官'))
     $db.order.nat+=$nat
     $db.NAT[$nat]=$n
     $db.NW[$nat]=$arms.NW[$nat]=$db.NW[$old]
+}
 }
 . "$PSScriptRoot/ground.ps1"
 . "$PSScriptRoot/vehicles.ps1"
@@ -67,13 +78,19 @@ $cards=@{
     ua_jav='FGM-148 标枪'; ub_jav='FGM-148 标枪'; ua_mk19='Mk 19 榴弹机枪'; ua_81='M252 迫击炮'; ua_155='M198 榴弹炮'
     ub_gpm='L7A2 机枪组'; ub_81='L16A2 迫击炮'; ub_118='L118 榴弹炮'; ur_ags='AGS-17 榴弹机枪'; ur_82='2B14 迫击炮'
     ur_kor='9M133 短号'; ur_d30='D-30A 榴弹炮'; uc_77='77 式重机枪'; uc_82='67 式迫击炮'; uc_122='83 式榴弹炮'; uc_107='63 式火箭炮'
-    ua_113='M113A3 运兵车'; ua_m2b='M2A3 步战车'; ua_m1='M1A2 SEP 坦克'; ua_aa='复仇者防空车'; ub_432='FV432 运兵车'
+    ua_113='史崔克输送车'; ua_m2b='M2A3 步战车'; ua_m1='M1A2 SEP 坦克'; ua_aa='复仇者防空车'; ub_432='FV432 运兵车'
     ub_war='武士步战车'; ub_scm='弯刀侦察车'; ub_ch2='挑战者 2 坦克'; ub_aa='风暴防空车'; ur_btr='BTR-80 运兵车'; ur_tun='通古斯卡防空车'
     ua_ch='CH-47D 支奴干'; ua_ah='AH-64D 长弓'; ua_f16='F-16C · 常规'; ua_a10='A-10C · 常规'; ua_b52='B-52H · 常规'
     ub_lyn='山猫 AH.7'; ub_ah='阿帕奇 AH.1'; ub_har='鹞 GR.9'; ub_tor='狂风 GR.4'; ur_mi8='米-8MT 运输机'
     ur_su24='苏-24M 轰炸机'; ur_t22='图-22M3 轰炸机'; uc_z9w='直-9W 反坦克'
 }
 foreach($id in $cards.Keys){if($db.KIND.Contains($id)){$db.KIND[$id].shop=$cards[$id]}}
+
+. "$PSScriptRoot/vehicles20.ps1"
+Add-ModernGround20
+Add-ModernVehicles20
+if (!$GroundOnly){ Add-Air2020 }
+Add-Exercises20
 
 # 原有 JSON 保留排版和数值精度。大表只在末尾追加新记录。
 function Add-ModernRows($f,$next){
@@ -120,4 +137,4 @@ function Add-ModernRows($f,$next){
 Add-ModernRows 'data/db/game.json' $db
 Add-ModernRows 'data/proc/arm.json' $arms
 foreach($k in 'kinds','ammo','guns','armour','weapons','bursts'){Add-ModernRows "phys/$k.json" $tables[$k]}
-foreach($n in 'ua','ub','ur','uc'){"$n "+$db.NAT[$n].kinds.Count+' '+($db.NAT[$n].kinds -join ' ')}
+foreach($n in 'ua','ub','ur','uc','ya','yb','yr','yc','yk','yp'){"$n "+$db.NAT[$n].kinds.Count+' '+($db.NAT[$n].kinds -join ' ')}

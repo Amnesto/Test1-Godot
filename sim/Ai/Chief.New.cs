@@ -122,14 +122,14 @@ public sealed partial class Chief
         float dx = gx - u.X, dz = gz - u.Z, d = MathF.Max(1, M0.Hyp(dx, dz)), a0 = MathF.Atan2(dx, dz), tx = dx / d, tz = dz / d, bs = -1e9f; bx = bz = 0; house = -1; bool ok = false; _fu = u; var nc = Nc(u); var a = _a[u.Id]; if (_look >= 7 && _st > 3) return false; _look++; if (Hard) Danger(u, 6);            // 每秒最多替七支队伍挑路，剩下的下一秒再说
         for (int i = -2; i <= 2; i++) for (int j = 0; j < 2; j++)
             {
-                float q = MathF.Min(j == 0 ? len * .62f : len, d + 6), w = a0 + i * .38f, x = u.X + MathF.Sin(w) * q, z = u.Z + MathF.Cos(w) * q; if (MathF.Abs(x) > 580 || MathF.Abs(z) > 580 || B.Nav.Cost(nc, x, z) > 14) continue; float bad = 0; foreach (var v in M) { if (v == u || v.Cls == Cls.Veh) continue; bool mv = v.Order.T == Ord.Move; if (M0.Hyp((mv ? v.Order.X : v.X) - x, (mv ? v.Order.Z : v.Z) - z) < 15) bad += .35f; }
+                float q = MathF.Min(j == 0 ? len * .62f : len, d + 6), w = a0 + i * .38f, x = u.X + MathF.Sin(w) * q, z = u.Z + MathF.Cos(w) * q; if (MathF.Abs(x) > B.Half - 20 || MathF.Abs(z) > B.Half - 20 || B.Nav.Cost(nc, x, z) > 14) continue; float bad = 0; foreach (var v in M) { if (v == u || v.Cls == Cls.Veh) continue; bool mv = v.Order.T == Ord.Move; if (M0.Hyp((mv ? v.Order.X : v.X) - x, (mv ? v.Order.Z : v.Z) - z) < 15) bad += .35f; }
                 float c = 0; if (u.Cls != Cls.Veh) { B.Cover.Find(x, z, tx, tz, u.N, 15, _free, _cov); foreach (int s0 in _cov) c += Cover.Kinds[(int)B.Cover.S[s0].K].Q; c /= Math.Max(1, u.N); } float s = c * (Easy ? .5f : 1.15f) + (Easy ? (R01() - .5f) * .5f : Hard && X('h') ? -MathF.Min(.7f, Heat(u, x, z) * 22) : 0) + (d - M0.Hyp(gx - x, gz - z)) / len * .62f - bad - MathF.Abs(La(x, z) - a.Lane) * .0016f + (Wired(x, z) ? -.5f : 0); if (s > bs) { bs = s; bx = x; bz = z; ok = true; }
             }
         if (Roofed(u)) { float hot = About(u, 330) ? 1 : .62f; int cur = House(u); foreach (int h in _dorm) { var H = L.D.Houses[h]; float l = D(u, H.X, H.Z); if (l > len * 1.15f + H.R || h == cur) continue; float pr = (d - M0.Hyp(gx - H.X, gz - H.Z)) / len; if (pr < -.25f) continue; float w = Dwell(u, h, tx, tz); if (w < 0) continue; float s = w * 1.25f * hot + MathF.Min(1.05f, pr) * .62f - MathF.Abs(La(H.X, H.Z) - a.Lane) * .0016f; if (s > bs) { bs = s; bx = H.X; bz = H.Z; house = h; ok = true; } } }
         return ok;
     }
-    bool Wired(float x, float z) { if (L.Wire == null) return false; int i = (int)MathF.Floor((x + 600) / 2), j = (int)MathF.Floor((z + 600) / 2); return i >= 0 && j >= 0 && i < LandData.WN && j < LandData.WN && L.Wire[j * LandData.WN + i] != 0; }
-    void Mv(Unit u, float x, float z, int house, bool run) { var o = Order.Move(Cl(x, -585, 585), Cl(z, -585, 585), run); o.House = house; var a = _a[u.Id]; a.House = house; if (u.Order.T == Ord.Move && Near(u.Order, o, 9)) return; Send(u, o); }
+    bool Wired(float x, float z) { if (L.Wire == null) return false; int i = (int)MathF.Floor((x + B.Half) / 2), j = (int)MathF.Floor((z + B.Half) / 2); return i >= 0 && j >= 0 && i < B.L.D.Radius && j < B.L.D.Radius && L.Wire[j * B.L.D.Radius + i] != 0; }
+    void Mv(Unit u, float x, float z, int house, bool run) { var o = Order.Move(Cl(x, 15 - B.Half, B.Half - 15), Cl(z, 15 - B.Half, B.Half - 15), run); o.House = house; var a = _a[u.Id]; a.House = house; if (u.Order.T == Ord.Move && Near(u.Order, o, 9)) return; Send(u, o); }
     bool Quick(Unit u) => u.Danger || _role == Role.Att && T < 75;
     bool Lodge(Unit u, float R, float lim, int cd) { int h = Den(u, R, lim); if (h < 0) return false; Mv(u, L.D.Houses[h].X, L.D.Houses[h].Z, h, false); _a[u.Id].Cd = cd; return true; }
 
@@ -163,7 +163,7 @@ public sealed partial class Chief
         {
             gx = b.X; gz = b.Z; if (bd < 48 && !sto) { a.Cd = 2; if (push && b.K.Modern && Wt(u) > Wt(b) * .8f) { Hit(u, b); a.Cd = 6; } return; } if (House(u) >= 0 && bd < 190 && !sto) { a.Hw++; if (a.Hw < (16 + 10 * R01()) / _k * (push ? .4f : 1)) return; a.Hw = 0; }                                        // 占着窗口就多打一会儿再往前
         }
-        else if (D(u, gx, gz) < 22) { if (_role == Role.Meet && !B.Brawl) { float p = Cl(Al(_gx, _gz) + 70, -560, 560), l = La(_gx, _gz) * .6f; _gx = Cl(Px(p, l), -540, 540); _gz = Cl(Pz(p, l), -540, 540); } a.Cd = 6; return; }
+        else if (D(u, gx, gz) < 22) { if (_role == Role.Meet && !B.Brawl) { float p = Cl(Al(_gx, _gz) + 70, 40 - B.Half, B.Half - 40), l = La(_gx, _gz) * .6f; _gx = Cl(Px(p, l), 60 - B.Half, B.Half - 60); _gz = Cl(Pz(p, l), 60 - B.Half, B.Half - 60); } a.Cd = 6; return; }
         if (!Next(u, gx, gz, e != null ? 44 : 62, out float nx, out float nz, out int nh)) { a.Cd = _look >= 7 ? 0 : 4; return; } Mv(u, nx, nz, nh, Quick(u) || push); a.Cd = (int)((e != null ? 5 : 3) + R01() * (5 / _k));
     }
     // 对面是一排一排的人：远远地打，别凑上去；他们扑到跟前又挡不住，就轮流往后撤一段接着打。马跑得比人快，躲进屋里、林子里，或者就地打
@@ -176,7 +176,7 @@ public sealed partial class Chief
             {
                 if (g.Horse) { if (gd > 60 && Lodge(u, 40, 1e9f, 8)) return true; } else if (((u.Id + (int)(T / 13)) & 1) == 0 || gd < 55)
                 {
-                    float q = To(g, u), hx = u.X + MathF.Sin(q) * 95, hz = u.Z + MathF.Cos(q) * 95; if (MathF.Abs(hx) > 555 || MathF.Abs(hz) > 555) { q = MathF.Atan2(-u.X, -u.Z) + (((u.Id & 1) == 0) ? 1.2f : -1.2f); hx = u.X + MathF.Sin(q) * 95; hz = u.Z + MathF.Cos(q) * 95; } if (Next(u, hx, hz, 90, out float x, out float z, out int h)) { Mv(u, x, z, h, true); a.Cd = 7; a.Hw = 0; return true; }
+                    float q = To(g, u), hx = u.X + MathF.Sin(q) * 95, hz = u.Z + MathF.Cos(q) * 95; if (MathF.Abs(hx) > B.Half - 45 || MathF.Abs(hz) > B.Half - 45) { q = MathF.Atan2(-u.X, -u.Z) + (((u.Id & 1) == 0) ? 1.2f : -1.2f); hx = u.X + MathF.Sin(q) * 95; hz = u.Z + MathF.Cos(q) * 95; } if (Next(u, hx, hz, 90, out float x, out float z, out int h)) { Mv(u, x, z, h, true); a.Cd = 7; a.Hw = 0; return true; }
                 }
             }
         }
@@ -197,7 +197,7 @@ public sealed partial class Chief
     {
         var a = _a[u.Id]; if (Moving(u) || a.Cd > 0 || u.Sup > 45) return; if (m != Mode.Adv && House(u) < 0 && u.Cover < .8f && _t >= a.Dt) { a.Dt = _t + 25; if (Lodge(u, 38, 1e9f, 10)) return; }                                   // 机枪架进楼里
         if (Sees(u, 430)) { a.Idle = 0; return; } a.Idle++; if (m is not (Mode.Adv or Mode.Back)) return; if (I.Count == 0 && a.Idle > 7) { float ex = m == Mode.Back ? _pt.X : _gx, ez = m == Mode.Back ? _pt.Z : _gz; if (D(u, ex, ez) > 25 && Next(u, ex, ez, 70, out float x1, out float z1, out int h1)) { Mv(u, x1, z1, h1, false); a.Cd = 8; } return; }                              // 步兵打光了：机枪组自己往前去
-        float gap = _zm - Al(u); if (a.Idle > 14 && gap > 55 || gap > 150) { float l = Cl(a.Lane * .7f + La(_gx, _gz) * .3f, -560, 560), z = Al(u) + MathF.Min(110, gap); if (Next(u, Px(z, l), Pz(z, l), MathF.Min(100, gap), out float x, out float w, out int h)) { Mv(u, x, w, h, false); a.Cd = 12; a.Idle = 0; } }
+        float gap = _zm - Al(u); if (a.Idle > 14 && gap > 55 || gap > 150) { float l = Cl(a.Lane * .7f + La(_gx, _gz) * .3f, 40 - B.Half, B.Half - 40), z = Al(u) + MathF.Min(110, gap); if (Next(u, Px(z, l), Pz(z, l), MathF.Min(100, gap), out float x, out float w, out int h)) { Mv(u, x, w, h, false); a.Cd = 12; a.Idle = 0; } }
     }
     void Hq(Unit u)
     {
@@ -209,11 +209,11 @@ public sealed partial class Chief
     bool Shun(Unit u, Note a)
     {
         Unit f = null; float fd = 1e9f; foreach (var e in E) if (e.Cls == Cls.Veh && Ok(e) && D(u, e) is var d && d < 650 && d < fd && !Lo.Hurts(u, e) && Lo.Reach(e.K, u.K) > d * .8f) { f = e; fd = d; } if (f == null) return false; if (a.Cd > 0 || Moving(u)) return true; Danger(u); float here = Heat(u, u.X, u.Z, 2.2f); if (here < 1e-3f || _look >= 6) return true; _look++; float q = To(f, u);
-        float gx = Cl(u.X + MathF.Sin(q) * 160, -570, 570), gz = Cl(u.Z + MathF.Cos(q) * 160, -570, 570); if (Step1(u, gx, gz, MathF.Max(40, D(u, gx, gz)), here, 1, out float x, out float z, out _)) { var o = Order.Move(x, z, true); o.Rev = Vd(u)?.Cw == true; Send(u, o); a.Cd = 8; } return true;
+        float gx = Cl(u.X + MathF.Sin(q) * 160, 30 - B.Half, B.Half - 30), gz = Cl(u.Z + MathF.Cos(q) * 160, 30 - B.Half, B.Half - 30); if (Step1(u, gx, gz, MathF.Max(40, D(u, gx, gz)), here, 1, out float x, out float z, out _)) { var o = Order.Move(x, z, true); o.Rev = Vd(u)?.Cw == true; Send(u, o); a.Cd = 8; } return true;
     }
     void Tank(Unit u, Mode m)
     {
-        var a = _a[u.Id]; var V = Vd(u); bool imm = u.Veh?.Immobile == true; if (V == null) return; if (!imm && !a.Gone && u.Veh != null && u.Veh.Hp < .42f) { a.Gone = true; float z = Cl(_zm - 150, -560, 560); if (Next(u, Px(z, La(u)), Pz(z, La(u)), MathF.Min(150, MathF.Abs(z - Al(u)) + 20), out float x, out float w, out _)) Send(u, Order.Move(x, w, true)); a.Cd = 30; return; }  // 打残了还能动就退下去
+        var a = _a[u.Id]; var V = Vd(u); bool imm = u.Veh?.Immobile == true; if (V == null) return; if (!imm && !a.Gone && u.Veh != null && u.Veh.Hp < .42f) { a.Gone = true; float z = Cl(_zm - 150, 40 - B.Half, B.Half - 40); if (Next(u, Px(z, La(u)), Pz(z, La(u)), MathF.Min(150, MathF.Abs(z - Al(u)) + 20), out float x, out float w, out _)) Send(u, Order.Move(x, w, true)); a.Cd = 30; return; }  // 打残了还能动就退下去
         if (a.Gone) return; if (B.Ph.VehAa(V.Key) != null && !(V.W.Length > 0 && V.W[0].K == 'g')) { Flak(u, m); return; } if (Shun(u, a)) return; if (V.Cw) { Tank3(u, m, V); return; } if (imm || m == Mode.Prep || u.Order.T == Ord.Move && Moving(u) && _st % 3 != 0) return;
         Unit t = null; bool any = false; foreach (var c in u.Near) { if (c.D > 330) break; if (!c.L || !Ok(c.E)) continue; any = true; if (t == null && (c.E.Cls == Cls.Veh || Crew(c.E)) && Lo.Hurts(u, c.E)) t = c.E; }                                        // 前面有能打穿坦克的炮就先对付它
         if (m is Mode.Hold or Mode.Keep) { Unit h = null; float hd = 330; foreach (var e in E) if (Ok(e) && Lo.Hurts(u, e) && D(e, u) is var d && d < hd && Any(M, e.X, e.Z, 110, Q.NoVeh)) { hd = d; h = e; } if (h != null && hd > 60 && a.Cd <= 0) { Shoot(u, h); a.Cd = 10; } return; }

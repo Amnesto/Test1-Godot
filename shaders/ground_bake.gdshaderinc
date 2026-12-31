@@ -44,7 +44,7 @@ void main() {
 #ifdef FAR
 	vec2 p = vU * 12000. - 6000.; float wa = 40., wd = (fb(p / 330. + vec2(float(uSd), 0.), 3, uSd + 50) - (1. - uFw * .86)) * -90., yd = 40., bu = 0., bg = 40., rk = 0.; vec4 L = vec4(0.);
 #else
-	vec2 p = vU * 1400. - 700.; vec4 a = textureLod(uA, vU, 0.), b = textureLod(uB, vU, 0.), L = textureLod(uL, vU, 0.); float wa = a.x, wd = a.y, yd = a.z, bu = a.w, bg = b.x, rk = b.y;
+	vec2 p = (vU - .5) * (float(textureSize(uA, 0).x) * 4.); vec4 a = textureLod(uA, vU, 0.), b = textureLod(uB, vU, 0.), L = textureLod(uL, vU, 0.); float wa = a.x, wd = a.y, yd = a.z, bu = a.w, bg = b.x, rk = b.y;
 #endif
 	float n1 = fb(p / 61., 4, S + 3), n2 = fb(p / 9., 3, S + 5), n3 = ns(p / 2.3, S + 9), nb = fb(p / 240., 3, S + 7); wd += (n2 - .5) * 7.; wa += (n2 - .5) * 2.2;
 	vec3 gr = mix(g1.rgb, g2.rgb, smoothstep(.30, .70, nb * .55 + n1 * .45)); gr = mix(gr, cd.rgb, smoothstep(1. - uDn * .9, 1.25 - uDn * .5, n1 * .5 + n2 * .5 + (nb - .5) * .4) * .75); gr = mix(gr, mix(g1.rgb, g2.rgb, .2) * vec3(.78, 1.02, .72), smoothstep(16., 2., wa) * .6 * (1. - uSn));

@@ -91,7 +91,7 @@ public sealed class Box
 }
 
 // 一张地图。读进来就不再改，几场仗可以共用；会变的东西在 LandState
-public sealed class LandData
+public sealed partial class LandData
 {
     public const int NN = 350, HN = 515, DN = 2400, WN = 600, TN = 300; public const float MapHalf = 700, Half = 600;
     public string Id; public int N, Seed; public bool Ww; public float Lo, Hi; public JsonElement Desc, Json;
@@ -104,14 +104,14 @@ public sealed class LandData
     static float[] MakeAxis() { var a = new float[HN]; for (int i = 0; i <= 400; i++) a[57 + i] = -600 + 3 * i; for (int k = 1; k <= 57; k++) { float v = 600 + 4 * (float)((Math.Pow(1.105, k) - 1) / .105); a[57 - k] = -v; a[457 + k] = v; } return a; }
 
     // ---- 地形高度：和网页版同一套三角剖分 ----
-    static float Idx(float v)
+    float Idx(float v)
     {
-        if (v >= -Half && v < Half) return 57 + (v + Half) / 3; var a = Axis; if (v <= a[0]) return 0; if (v >= a[HN - 1]) return HN - 1.001f; int l = 0, r = HN - 1; while (r - l > 1) { int c = (l + r) >> 1; if (a[c] <= v) l = c; else r = c; }
+        if (v >= -Radius && v < Radius) return 57 + (v + Radius) / 3; var a = Coordinates; int HN = Heights; if (v <= a[0]) return 0; if (v >= a[HN - 1]) return HN - 1.001f; int l = 0, r = HN - 1; while (r - l > 1) { int c = (l + r) >> 1; if (a[c] <= v) l = c; else r = c; }
         return l + (v - a[l]) / (a[r] - a[l]);
     }
     public float Bare(float x, float z)
     {
-        float u = Idx(x), v = Idx(z); int i = (int)u, j = (int)v; float f = u - i, g = v - j; int k = j * HN + i; float a = Hgt[k], b = Hgt[k + 1], c = Hgt[k + HN], d = Hgt[k + HN + 1];
+        int HN = Heights; float u = Idx(x), v = Idx(z); int i = (int)u, j = (int)v; float f = u - i, g = v - j; int k = j * HN + i; float a = Hgt[k], b = Hgt[k + 1], c = Hgt[k + HN], d = Hgt[k + HN + 1];
         return f + g < 1 ? a + (b - a) * f + (c - a) * g : d + (c - d) * (1 - f) + (b - d) * (1 - g);
     }
     public static int Cell(float x, float z) { if (x < -MapHalf || z < -MapHalf) return -1; int i = (int)((x + MapHalf) * .25f), j = (int)((z + MapHalf) * .25f); return i >= NN || j >= NN ? -1 : j * NN + i; }

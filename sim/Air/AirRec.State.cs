@@ -11,6 +11,7 @@ public enum HelSt : byte { Gnd, Hov, Go, Land, Atk, Ret, Back }
 
 public sealed partial class AirRec
 {
+    internal readonly List<int> Assigned = []; // 本次出动已投给哪些地面编队，僚机共用
     public AirType Ty; public Unit U; public byte Phase; public float Rt = -1, CallT = -99; public Order Job = Order.Of(Ord.Hold); public int Sorties, Wave; public float DirIn, Mx, Mz, Err, Erz, CapT; public bool CapOn;  // Phase 0 待命 1 这一趟在飞 2 在补弹；Rt 什么时候补好弹；Job 这一趟的任务；Mx Mz 目标点；Err Erz 这一批投弹手瞄偏了多少
     // 直升机
     public HelSt H; public float Gx, Gz, Gdir = float.NaN, LandT = -99, UnlT = -99, BkX, BkZ, HitT = -99, HitX, HitZ, JinkT, Pop = 16, RetT, HoldT = -9; public bool Unl, Auto; public int Tgt = -1; public float TgtT, StandT; public float Sx = float.NaN, Sz;

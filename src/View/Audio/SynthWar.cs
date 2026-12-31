@@ -16,6 +16,23 @@ public sealed partial class Syn
         int sr = far ? LO : HI; var d = mk(n * g + (far ? .9f : .5f), sr); for (int i = 0; i < n; i++) { float s = (i * g + rr(-.06f, .06f) * g * .5f + .004f) * sr; add(d, far ? popF(sr, b) : pop(sr, b), max(0, s), rr(.82f, 1.05f), rr(.96f, 1.05f)); if (!far) add(d, bq(nz(.016f, sr, t => exp(-t / .0028f)), sr, 'b', rr(2900, 3600), 2), s + g * .5f * sr, .28f); }
         if (far) for (int i = 0; i < n; i++) add(d, popF(sr, b * 1.25f), (i * g + rr(.10f, .16f)) * sr, .24f); else add(d, slp(nz(.4f, sr, t => exp(-t / .10f)), sr, 1400), n * g * sr, .10f); bq(d, sr, 'h', 80); return fade(norm(sat(norm(d), 1.7f)), sr, .0004f, .12f);
     }
+    // 消声器减轻膛口爆响。近处另听得见机件声，弹道上的掠过声仍由独立事件处理。
+    float[] QuietBurst(string key, bool far)
+    {
+        var (count, gap) = Burst[key];
+        int sr = far ? LO : HI;
+        var d = mk(count * gap + .2f, sr);
+        for (int i = 0; i < count; i++)
+        {
+            float start = (i * gap + .004f) * sr;
+            var puff = nz(.12f, sr, t => exp(-t / .005f) + .20f * exp(-t / .023f));
+            slp(puff, sr, t => 640 + (far ? 1100 : 3100) * exp(-t / .006f));
+            tone(puff, sr, 380, 155, .008f, .015f, .32f);
+            add(d, puff, start, rr(.8f, 1), rr(.94f, 1.06f));
+            if (!far) add(d, bq(nz(.025f, sr, t => exp(-t / .004f)), sr, 'b', rr(2300, 3300), 1.3f), start + .028f * sr, .48f);
+        }
+        return fade(norm(bq(d, sr, 'h', 100)), sr, .0004f, .06f);
+    }
     float[] rifF() { int sr = LO; var d = mk(1.5f, sr); add(d, popF(sr), 0); foreach (var (t, g) in ((float, float)[])[(.12f, .34f), (.27f, .26f), (.46f, .18f), (.72f, .11f)]) add(d, slp(nz(.5f, sr, q => min(1, q / .02f) * exp(-q / .11f)), sr, _ => rr(620, 1100)), (t + R() * .04f) * sr, g); bq(d, sr, 'h', 90); return fade(norm(sat(d, 1.4f)), sr, .001f, .3f); }
     float[] garS() { int sr = HI; var d = mk(.62f, sr); add(d, pop(sr, 1.02f), 0, rr(.88f, 1), rr(.97f, 1.04f)); add(d, pop(sr, 1.02f), rr(.19f, .23f) * sr, rr(.88f, 1), rr(.97f, 1.04f)); add(d, slp(nz(.35f, sr, t => exp(-t / .09f)), sr, 1300), .03f * sr, .12f); bq(d, sr, 'h', 80); return fade(norm(sat(norm(d), 1.6f)), sr, .0004f, .12f); }   // 半自动步枪连着两枪
     float[] clip8() { int sr = HI; float f = rr(3300, 3800); var d = ring(sr, .5f, [(f, .13f, 1), (f * 1.62f, .08f, .6f), (f * 2.31f, .05f, .35f)], .7f); add(d, nz(.02f, sr, t => exp(-t / .002f)), 0, .7f); return fade(norm(d, .8f), sr, .0004f, .1f); }          // 加兰德打空漏夹：“叮”一声弹出来
@@ -81,7 +98,7 @@ public sealed partial class Syn
 
     // ---------- 清单 ----------
     // 点射的发数和每发间隔（秒），和 w1_arms.js 的 BURST 一致
-    public static readonly Dictionary<string, (int n, float iv)> Burst = new() { ["lew"] = (4, .11f), ["m08"] = (4, .115f), ["cha"] = (2, .23f), ["bar"] = (3, .11f), ["mp"] = (4, .12f), ["smg"] = (4, .12f), ["vil"] = (8, .042f), ["hmg"] = (5, .115f), ["m34"] = (5, .072f), ["m42"] = (7, .050f), ["gar"] = (1, .2f), ["garS"] = (2, .21f), ["stg"] = (3, .10f), ["pps"] = (6, .066f), ["m16"] = (3, .085f), ["m60"] = (5, .105f), ["saw"] = (6, .072f), ["akm"] = (3, .10f), ["ak7"] = (3, .092f), ["pkm"] = (6, .085f), ["sks"] = (1, .2f), ["m50"] = (4, .12f), ["ac"] = (3, .16f), ["mini"] = (34, .016f), ["gat2"] = (30, .02f), ["agsS"] = (4, .16f), ["avc"] = (9, .044f) };
+    public static readonly Dictionary<string, (int n, float iv)> Burst = new() { ["lew"] = (4, .11f), ["m08"] = (4, .115f), ["cha"] = (2, .23f), ["bar"] = (3, .11f), ["mp"] = (4, .12f), ["smg"] = (4, .12f), ["vil"] = (8, .042f), ["hmg"] = (5, .115f), ["m34"] = (5, .072f), ["m42"] = (7, .050f), ["gar"] = (1, .2f), ["garS"] = (2, .21f), ["stg"] = (3, .10f), ["pps"] = (6, .066f), ["m16"] = (3, .085f), ["m4sd"] = (3, .085f), ["m250sd"] = (6, .072f), ["m60"] = (5, .105f), ["saw"] = (6, .072f), ["akm"] = (3, .10f), ["ak7"] = (3, .092f), ["pkm"] = (6, .085f), ["sks"] = (1, .2f), ["m50"] = (4, .12f), ["ac"] = (3, .16f), ["mini"] = (34, .016f), ["gat2"] = (30, .02f), ["agsS"] = (4, .16f), ["avc"] = (9, .044f) };
     // 名字、采样率、份数、怎么算、音量是否按循环声归一。前面的先算
     public readonly record struct Item(string Key, int Sr, int N, Func<Syn, float[]> F, bool Loop = false);
     static Item q(string k, int sr, int n, Func<Syn, float[]> f, bool loop = false) => new(k, sr, n, f, loop);
@@ -101,6 +118,9 @@ public sealed partial class Syn
         // 冷战
         B("m16", HI, 3, "m16", .80f), B("akm", HI, 3, "akm", 1), B("ak7", HI, 3, "ak7", .78f), q("arF", LO, 3, s => s.burst(3, .09f, .95f, true)), B("m60", HI, 3, "m60", 1), B("pkm", HI, 3, "pkm", 1.03f), B("saw", HI, 3, "saw", .82f), B("m50", HI, 3, "m50", 1.26f), B("avc", HI, 2, "avc", 1.3f), q("c1", HI, 3, s => s.burst(1, .1f, 1.42f)), q("c1F", LO, 3, s => s.burst(1, .1f, 1.5f, true)), q("mini", LO, 2, s => s.gat(62, .55f, 1)), q("gatF", LO, 2, s => s.gat(62, .55f, 1, true)), q("gat2", LO, 2, s => s.gat(50, .6f, 1.5f)),
         q("agsS", LO, 2, s => s.agsS()), q("rot2", LO, 1, s => s.rotor(10.8f, 1, .3f, 640), true), q("rot4", LO, 1, s => s.rotor(17.5f, .55f, .8f, 880), true), q("rotB", LO, 1, s => s.rotor(11.5f, .8f, .7f, 520), true), q("jet", LO, 1, s => s.jetS(), true), q("mslS", LO, 2, s => s.mslS()), q("hiss", LO, 1, s => s.hissS(), true),
-        .. SeaItems(),                                                       // 海战的，在 SynthSea.cs；只许接在末尾
+        .. SeaItems(),                                                       // 海战的，在 SynthSea.cs
+        // 新音效接在旧清单后，保持旧音效按序号使用的随机种子。
+        q("m4sd", HI, 3, s => s.QuietBurst("m4sd", false)), q("m4sdF", LO, 2, s => s.QuietBurst("m4sd", true)),
+        q("m250sd", HI, 3, s => s.QuietBurst("m250sd", false)), q("m250sdF", LO, 2, s => s.QuietBurst("m250sd", true)),
     ];
 }

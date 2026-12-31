@@ -55,7 +55,7 @@ public sealed partial class Aircraft
     {
         var (m, a, _) = b.T.Fit.Miss[i]; float cone = m.Asp ? .24f : .5f, bs = 1e9f; AirRec.Plane t = null; Unit tu = null; foreach (var o in All)
         {
-            if (!B.Foe(o.U, b.U)) continue; foreach (var q in o.A.Planes) { if (!q.On) continue; var w = q.Pos - p.Pos; float d = w.Length(); if (d < m.R0 || d > m.R1 * .85f || d >= bs || MathF.Abs(q.X) > 640 || MathF.Abs(q.Z) > 640) continue; if (Vector3.Dot(w / d, p.Az) < MathF.Cos(cone) || m.Asp && MathF.Cos(M0.Wrap(q.H - MathF.Atan2(w.X, w.Z))) < .35f || Ms.On(b.U.Fac, o.U.Id, q.I) > 0) continue; if (!B.L.LosY(p.X, p.Z, p.Y, q.X, q.Z, q.Y)) continue; bs = d; t = q; tu = o.U; }
+            if (!B.Foe(o.U, b.U)) continue; foreach (var q in o.A.Planes) { if (!q.On) continue; var w = q.Pos - p.Pos; float d = w.Length(); if (d < m.R0 || d > m.R1 * .85f || d >= bs || MathF.Abs(q.X) > B.Half + 40 || MathF.Abs(q.Z) > B.Half + 40) continue; if (Vector3.Dot(w / d, p.Az) < MathF.Cos(cone) || m.Asp && MathF.Cos(M0.Wrap(q.H - MathF.Atan2(w.X, w.Z))) < .35f || Ms.On(b.U.Fac, o.U.Id, q.I) > 0) continue; if (!B.L.LosY(p.X, p.Z, p.Y, q.X, q.Z, q.Y)) continue; bs = d; t = q; tu = o.U; }
         }
         if (t == null) return false; var r = B.Rng(b.U.O + p.I, Use.Missile, i); p.Ms[i]--; p.MsT = B.T + 7 + 4 * r.F(); var from = p.World(new((p.Ms[i] & 1) == 0 ? b.T.D.Span * .3f : -b.T.D.Span * .3f, b.T.D.Hel ? 1 : -.4f, 1)); Ms.Shoot(b.U, p.I, m, a, from, Vector3.Normalize(t.Pos - from), p.V, tu.Id, t.I); p.ShotT = b.U.ShotT = B.T; return true;
     }

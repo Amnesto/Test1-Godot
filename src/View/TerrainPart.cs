@@ -17,14 +17,14 @@ public enum Mark : byte { Trample, Churn, Scorch = 3 }
 // 地面。地图内是 80×80 块、每块 15 米，按距离换网格；地图外是一张渐疏的大网。颜色在开场用显卡烘一次，战场上的痕迹随时往 Worn 上画
 public sealed partial class TerrainPart : IPart
 {
-    const int TN = 80, DN = LandData.DN, TG = 5, TD = 30; const float TS = 15, Half = 600; // TG、TD：一块里有几格粗地形、几格细地形
+    int TN, DN; float Half, Border; const int TG = 5, TD = 30; const float TS = 15; // TG、TD：一块里有几格粗地形、几格细地形
     // ---- 给别的部件用：都是渲染服务器的贴图。Height 401² R 高度 GB 法线 xz；Macro 庄稼高/1.8、泥土、石板、垄；Kind 落叶、岩、岸、特别；Tint 底色开方、a 积水；Worn 踩踏、翻土、焦痕。后四张盖住 ±700 米
     public Rid Height, Tint, Macro, Kind, Worn, Fine; public bool HasDet; public Vector3 Soil;
     bool _sand;
     JsonElement _pal; int _ms, _ws; float[] _ha, _hb, _hc; byte[] _hgt; Image[] _lc, _ln; float[] _mean, _line, _farRiver; float[] _k; FineLand _fine; ushort[] _d0; byte[] _a0, _b0; readonly List<(Vector3[] p, Vector3[] n, int[] i)> _out = [];
     Rid _gc, _gm, _gl, _gr, _fc, _tr, _td, _ta, _tb, _rGr, _rFc, _rTd, _rTa, _rTb, _lcT, _lnT; MipChain _mTr, _mTa, _mTb; readonly List<Rid> _rs = []; readonly List<Shader> _sh = [];
     readonly Rid[] _mesh = new Rid[4], _mat = new Rid[4], _mm = new Rid[4], _in = new Rid[4], _buf = new Rid[4]; Rid _outMat, _shA, _shB, _shC; readonly float[][] _inst = new float[4][], _prev = new float[4][]; readonly int[] _n = new int[4], _pn = new int[4];
-    readonly float[] _lo = new float[TN * TN], _hi = new float[TN * TN], _steep = new float[TN * TN]; readonly bool[] _det = new bool[TN * TN]; readonly Rid[] _cast = new Rid[TN * TN]; readonly sbyte[] _castL = new sbyte[TN * TN]; Vector3 _castEye = new(1e9f, 0, 0); float _tan;
+    float[] _lo, _hi, _steep; bool[] _det; Rid[] _cast; sbyte[] _castL; Vector3 _castEye = new(1e9f, 0, 0); float _tan;
     static readonly float[] Step = [.25f, .5f, 1, 3];
 
     static Vector3 V3(JsonElement e) => new(e[0].GetSingle(), e[1].GetSingle(), e[2].GetSingle());
@@ -32,7 +32,12 @@ public sealed partial class TerrainPart : IPart
 
     public void Prepare(Stage s)
     {
-        var L = s.Land; var D = L.Desc; var P = _pal = SkyPart.Palette(L); _ms = s.Q.Level switch { 0 or 1 => 2048, 2 => 3072, _ => 4096 }; _ws = s.Old?.Part<TerrainPart>()?._ws ?? (s.Q.Level < 2 ? 2048 : 4096); /* 换画质时痕迹整张拷过来，大小跟旧的 */ var so = D.TryGetProperty("so", out var e) && e.ValueKind == JsonValueKind.Array ? e : P.TryGetProperty("so", out e) && e.ValueKind == JsonValueKind.Array ? e : P.GetProperty("s"); Soil = V3(so); _sand = D.TryGetProperty("gp", out var gp) && gp.GetString() == "des";
+        var L = s.Land;
+        Half = L.Radius; Border = L.Border; TN = L.Radius * 2 / 15; DN = L.Detail;
+        int tiles = TN * TN;
+        _lo = new float[tiles]; _hi = new float[tiles]; _steep = new float[tiles];
+        _det = new bool[tiles]; _cast = new Rid[tiles]; _castL = new sbyte[tiles];
+        var D = L.Desc; var P = _pal = SkyPart.Palette(L); _ms = s.Q.Level switch { 0 or 1 => 2048, 2 => 3072, _ => 4096 }; _ws = s.Old?.Part<TerrainPart>()?._ws ?? (s.Q.Level < 2 ? 2048 : 4096); /* 换画质时痕迹整张拷过来，大小跟旧的 */ var so = D.TryGetProperty("so", out var e) && e.ValueKind == JsonValueKind.Array ? e : P.TryGetProperty("so", out e) && e.ValueKind == JsonValueKind.Array ? e : P.GetProperty("s"); Soil = V3(so); _sand = D.TryGetProperty("gp", out var gp) && gp.GetString() == "des";
         // 贴图叠层：草、土、石板，再加落叶、岩石、岸、本地特别的一种
         string[] nm = ["grass", "dirt", "cobble", "leaf", "rock", P.GetProperty("sh").GetString(), P.GetProperty("sp").GetString()]; _lc = new Image[7]; _ln = new Image[7]; var js = JsonDocument.Parse(File.ReadAllBytes(Assets.D("tex/ground/mean.json"))).RootElement; _mean = [.351f, .327f, .12f, .073f, .044f, .031f, .13f, .12f, .11f, .. nm.Skip(3).SelectMany(n => js.GetProperty(n).EnumerateArray().Select(q => q.GetSingle()))];
         var jobs = new List<Action> { () => Fields(s), () => Outer(L), () => Tiles(s), () => Constants(L, D, P), () => Lines(L, P) }; for (int i = 0; i < 14; i++) { int k = i; jobs.Add(() => Layer(nm[k / 2], k / 2, k % 2 == 1)); } if (s.Ground.Det != null) jobs.Add(() => { _fine = new FineLand(L, s.Ground); _d0 = new ushort[DN * DN]; _a0 = new byte[DN * DN * 4]; _b0 = new byte[DN * DN * 4]; _fine.Fill(0, 0, DN, DN, _d0, _a0, _b0); }); Parallel.Invoke(jobs.ToArray());
@@ -48,19 +53,19 @@ public sealed partial class TerrainPart : IPart
     // 矢量层的距离场（.view 文件）和高度贴图
     void Fields(Stage s)
     {
-        var L = s.Land; var v = Pak.Read(File.ReadAllBytes(Path.ChangeExtension(s.Setup.MapFile, ".view"))); const int n = LandData.NN; short[] wo = v.Get<short>("WOOD"), bo = v.Get<short>("BOG"), ya = v.Get<short>("YARD"), pa = v.Get<short>("PAD"); byte[] bu = v.Get("BUSHC"), ro = v.Get("ROCKC"), ic = v.Get("ICE"); IceMask.Fill(L, ic); _ha = new float[n * n * 4]; _hb = new float[n * n * 4]; _hc = L.Churn;
+        var L = s.Land; var v = Pak.Read(File.ReadAllBytes(Path.ChangeExtension(s.Setup.MapFile, ".view"))); int n = s.Land.Grid; short[] wo = L.ExtendField(v.Get<short>("WOOD")), bo = L.ExtendField(v.Get<short>("BOG")), ya = L.ExtendField(v.Get<short>("YARD")), pa = L.ExtendField(v.Get<short>("PAD")); byte[] bu = L.ExtendField(v.Get("BUSHC")), ro = L.ExtendField(v.Get("ROCKC")), ic = L.ExtendField(v.Get("ICE")); IceMask.Fill(L, ic); _ha = new float[n * n * 4]; _hb = new float[n * n * 4]; _hc = L.Churn;
         for (int i = 0; i < n * n; i++) { int o = i * 4; _ha[o] = L.Water[i]; _ha[o + 1] = wo[i] / 800f; _ha[o + 2] = ya[i] / 800f; _ha[o + 3] = bu[i] / 255f; _hb[o] = bo[i] / 800f; _hb[o + 1] = ro[i] / 255f; _hb[o + 2] = ic[i] / 255f; _hb[o + 3] = pa[i] / 800f; }
-        const int m = 401, H = LandData.HN; var h = new float[m * m * 4]; var X = LandData.Axis; for (int j = 0; j < m; j++) for (int i = 0; i < m; i++) { int k = (j + 57) * H + i + 57, o = (j * m + i) * 4; var N = Norm(L, i + 57, j + 57); h[o] = L.Hgt[k]; h[o + 1] = N.X; h[o + 2] = N.Z; h[o + 3] = 1; } _hgt = System.Runtime.InteropServices.MemoryMarshal.AsBytes(h.AsSpan()).ToArray();
+        int m = L.Rows, H = L.Heights; var h = new float[m * m * 4]; var X = L.Coordinates; for (int j = 0; j < m; j++) for (int i = 0; i < m; i++) { int k = (j + 57) * H + i + 57, o = (j * m + i) * 4; var N = Norm(L, i + 57, j + 57); h[o] = L.Hgt[k]; h[o + 1] = N.X; h[o + 2] = N.Z; h[o + 3] = 1; } _hgt = System.Runtime.InteropServices.MemoryMarshal.AsBytes(h.AsSpan()).ToArray();
     }
-    static Vector3 Norm(LandData L, int i, int j) { const int H = LandData.HN; var X = LandData.Axis; int a = Math.Max(0, i - 1), b = Math.Min(H - 1, i + 1), c = Math.Max(0, j - 1), d = Math.Min(H - 1, j + 1); return new Vector3(-(L.Hgt[j * H + b] - L.Hgt[j * H + a]) / (X[b] - X[a]), 1, -(L.Hgt[d * H + i] - L.Hgt[c * H + i]) / (X[d] - X[c])).Normalized(); }
+    static Vector3 Norm(LandData L, int i, int j) { int H = L.Heights; var X = L.Coordinates; int a = Math.Max(0, i - 1), b = Math.Min(H - 1, i + 1), c = Math.Max(0, j - 1), d = Math.Min(H - 1, j + 1); return new Vector3(-(L.Hgt[j * H + b] - L.Hgt[j * H + a]) / (X[b] - X[a]), 1, -(L.Hgt[d * H + i] - L.Hgt[c * H + i]) / (X[d] - X[c])).Normalized(); }
 
     // 地图外面的地：按 32 格一块切开，好让引擎剔掉看不见的
     void Outer(LandData L)
     {
-        const int H = LandData.HN, B = 32; var X = LandData.Axis; for (int bj = 0; bj < H - 1; bj += B) for (int bi = 0; bi < H - 1; bi += B)
+        int H = L.Heights, B = 32; var X = L.Coordinates; for (int bj = 0; bj < H - 1; bj += B) for (int bi = 0; bi < H - 1; bi += B)
         {
-            int i1 = Math.Min(H - 1, bi + B), j1 = Math.Min(H - 1, bj + B); if (bi >= 57 && bj >= 57 && i1 <= 457 && j1 <= 457) continue; int w = i1 - bi + 1; var p = new Vector3[w * (j1 - bj + 1)]; var n = new Vector3[p.Length]; var ix = new List<int>();
-            for (int j = bj; j <= j1; j++) for (int i = bi; i <= i1; i++) { int k = (j - bj) * w + i - bi; p[k] = new Vector3(X[i], L.Hgt[j * H + i], X[j]); n[k] = Norm(L, i, j); if (i == i1 || j == j1 || i >= 57 && i < 457 && j >= 57 && j < 457) continue; ix.Add(k); ix.Add(k + 1); ix.Add(k + w); ix.Add(k + 1); ix.Add(k + w + 1); ix.Add(k + w); }
+            int i1 = Math.Min(H - 1, bi + B), j1 = Math.Min(H - 1, bj + B); if (bi >= 57 && bj >= 57 && i1 <= H - 58 && j1 <= H - 58) continue; int w = i1 - bi + 1; var p = new Vector3[w * (j1 - bj + 1)]; var n = new Vector3[p.Length]; var ix = new List<int>();
+            for (int j = bj; j <= j1; j++) for (int i = bi; i <= i1; i++) { int k = (j - bj) * w + i - bi; p[k] = new Vector3(X[i], L.Hgt[j * H + i], X[j]); n[k] = Norm(L, i, j); if (i == i1 || j == j1 || i >= 57 && i < H - 58 && j >= 57 && j < H - 58) continue; ix.Add(k); ix.Add(k + 1); ix.Add(k + w); ix.Add(k + 1); ix.Add(k + w + 1); ix.Add(k + w); }
             if (ix.Count > 0) _out.Add((p, n, ix.ToArray()));
         }
     }
@@ -69,7 +74,7 @@ public sealed partial class TerrainPart : IPart
     void Tiles(Stage s) { Parallel.For(0, TN * TN, k => Tile(s, k)); }
     void Tile(Stage s, int k)
     {
-        int ti = k % TN, tj = k / TN; const int H = LandData.HN; var h = s.Land.Hgt; float lo = 1e9f, hi = -1e9f, st = 0; for (int j = 0; j <= TG; j++) for (int i = 0; i <= TG; i++) { int q = (57 + tj * TG + j) * H + 57 + ti * TG + i; float y = h[q]; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y); if (i < TG) st = MathF.Max(st, MathF.Abs(h[q + 1] - y)); if (j < TG) st = MathF.Max(st, MathF.Abs(h[q + H] - y)); }
+        int ti = k % TN, tj = k / TN; int H = s.Land.Heights; var h = s.Land.Hgt; float lo = 1e9f, hi = -1e9f, st = 0; for (int j = 0; j <= TG; j++) for (int i = 0; i <= TG; i++) { int q = (57 + tj * TG + j) * H + 57 + ti * TG + i; float y = h[q]; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y); if (i < TG) st = MathF.Max(st, MathF.Abs(h[q + 1] - y)); if (j < TG) st = MathF.Max(st, MathF.Abs(h[q + H] - y)); }
         _steep[k] = st / 3; int dlo = 0, dhi = 0; bool any = false; if (s.Ground.Det is { } D) for (int j = tj * TD; j <= Math.Min(DN - 1, tj * TD + TD); j++) for (int i = ti * TD; i <= Math.Min(DN - 1, ti * TD + TD); i++) { int v = D[j * DN + i]; if (v == 0) continue; any = true; dlo = Math.Min(dlo, v); dhi = Math.Max(dhi, v); }
         _det[k] = any; _lo[k] = lo + dlo * .01f - .1f; _hi[k] = hi + dhi * .01f + .1f;
     }
@@ -138,10 +143,10 @@ public sealed partial class TerrainPart : IPart
     // ---- 上传 ----
     public void Load(Stage s)
     {
-        Globals.Init(); var im = Image.CreateFromData(401, 401, false, Image.Format.Rgbaf, _hgt); Height = Keep(RenderingServer.Texture2DCreate(im)); _hgt = null; Bake(s); _lcT = Keep(RenderingServer.Texture2DLayeredCreate([.. _lc], RenderingServer.TextureLayeredType.Layered2DArray)); _lnT = Keep(RenderingServer.Texture2DLayeredCreate([.. _ln], RenderingServer.TextureLayeredType.Layered2DArray)); foreach (var q in _lc) q.Dispose(); foreach (var q in _ln) q.Dispose(); _lc = _ln = null;
+        Globals.Init(); var im = Image.CreateFromData(s.Land.Rows, s.Land.Rows, false, Image.Format.Rgbaf, _hgt); Height = Keep(RenderingServer.Texture2DCreate(im)); _hgt = null; Bake(s); _lcT = Keep(RenderingServer.Texture2DLayeredCreate([.. _lc], RenderingServer.TextureLayeredType.Layered2DArray)); _lnT = Keep(RenderingServer.Texture2DLayeredCreate([.. _ln], RenderingServer.TextureLayeredType.Layered2DArray)); foreach (var q in _lc) q.Dispose(); foreach (var q in _ln) q.Dispose(); _lc = _ln = null;
         Stamps(); if (_d0 != null) { MakeDet(); Put(0, 0, DN, DN, _d0, _a0, _b0); _d0 = null; _a0 = _b0 = null; } Tint = Wrap(_gc); Macro = Wrap(_gm); Kind = Wrap(_gl); Worn = Wrap(_tr); _rGr = Wrap(_gr); _rFc = Wrap(_fc);
         string[] geo = ["#define GEO 0\n#define STEP .25", "#define GEO 1\n#define STEP .5", "#define GEO 1\n#define STEP 1.", "#define GEO 0\n#define STEP 3."]; _mesh[0] = Grid(60, .25f); _mesh[1] = Soup(30, .5f); _mesh[2] = Soup(15, 1); _mesh[3] = Grid(TG, 3);
-        for (int i = 0; i < 4; i++) { _mat[i] = Mat(geo[i], false); _mm[i] = RenderingServer.MultimeshCreate(); RenderingServer.MultimeshSetMesh(_mm[i], _mesh[i]); RenderingServer.MultimeshAllocateData(_mm[i], TN * TN, RenderingServer.MultimeshTransformFormat.Transform3D, false, true); _buf[i] = RenderingServer.MultimeshGetBufferRdRid(_mm[i]); _inst[i] = new float[TN * TN * 16]; _prev[i] = new float[TN * TN * 16]; _pn[i] = -1; _in[i] = RenderingServer.InstanceCreate2(_mm[i], s.Scenario); RenderingServer.InstanceGeometrySetMaterialOverride(_in[i], _mat[i]); RenderingServer.InstanceGeometrySetCastShadowsSetting(_in[i], RenderingServer.ShadowCastingSetting.Off); RenderingServer.InstanceSetCustomAabb(_in[i], new Aabb(-Half, s.Land.Lo - 4, -Half, 1200, s.Land.Hi - s.Land.Lo + 8, 1200)); }
+        for (int i = 0; i < 4; i++) { _mat[i] = Mat(geo[i], false); _mm[i] = RenderingServer.MultimeshCreate(); RenderingServer.MultimeshSetMesh(_mm[i], _mesh[i]); RenderingServer.MultimeshAllocateData(_mm[i], TN * TN, RenderingServer.MultimeshTransformFormat.Transform3D, false, true); _buf[i] = RenderingServer.MultimeshGetBufferRdRid(_mm[i]); _inst[i] = new float[TN * TN * 16]; _prev[i] = new float[TN * TN * 16]; _pn[i] = -1; _in[i] = RenderingServer.InstanceCreate2(_mm[i], s.Scenario); RenderingServer.InstanceGeometrySetMaterialOverride(_in[i], _mat[i]); RenderingServer.InstanceGeometrySetCastShadowsSetting(_in[i], RenderingServer.ShadowCastingSetting.Off); RenderingServer.InstanceSetCustomAabb(_in[i], new Aabb(-Half, s.Land.Lo - 4, -Half, 2 * Half, s.Land.Hi - s.Land.Lo + 8, 2 * Half)); }
         _outMat = Mat("#define GEO 2\n#define STEP 3.", false); foreach (var (p, n, ix) in _out) { var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = p; a[(int)Mesh.ArrayType.Normal] = n; a[(int)Mesh.ArrayType.Index] = ix; var m = Keep(RenderingServer.MeshCreate()); Era.View.Assets.UploadTriangles(m, a); var r = RenderingServer.InstanceCreate2(m, s.Scenario); _rs.Insert(0, r); RenderingServer.InstanceGeometrySetMaterialOverride(r, _outMat); RenderingServer.InstanceGeometrySetCastShadowsSetting(r, RenderingServer.ShadowCastingSetting.Off); } _out.Clear();
         _shA = Mat(geo[1], true); _shB = Mat(geo[2], true); _shC = Mat(geo[3], true); float el = MathF.Asin(Math.Clamp(s.Sun.Y, .02f, 1)); _tan = MathF.Tan(el) * .6f; Hills(s); Feed(); _tick = 0; Recall(s);
     }
@@ -157,7 +162,7 @@ public sealed partial class TerrainPart : IPart
     static Rid Soup(int n, float st) { var p = new Vector3[n * n * 6]; int q = 0; for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) for (int k = 0; k < 6; k++) p[q++] = new Vector3(i * st, k, j * st); return Make(p, null); }
     static Rid Make(Vector3[] p, int[] ix) { var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = p; if (ix != null) a[(int)Mesh.ArrayType.Index] = ix; var m = RenderingServer.MeshCreate(); Era.View.Assets.UploadTriangles(m, a); return m; }
 
-    Rid Mat(string def, bool shade) { var sh = Assets.Code("shader_type spatial;\nrender_mode " + (shade ? "cull_disabled, unshaded" : "cull_back, specular_schlick_ggx, diffuse_lambert") + ";\n" + def + (shade ? "\n#define SHADE" : "") + "\n#include \"res://shaders/ground.gdshaderinc\"\n"); _sh.Add(sh); var m = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(m, sh.GetRid()); return m; }
+    Rid Mat(string def, bool shade) { var sh = Assets.Code("shader_type spatial;\nrender_mode " + (shade ? "cull_disabled, unshaded" : "cull_back, specular_schlick_ggx, diffuse_lambert") + ";\n" + "#define LAND_R " + (int)Half + ".0\n" + def + (shade ? "\n#define SHADE" : "") + "\n#include \"res://shaders/ground.gdshaderinc\"\n"); _sh.Add(sh); var m = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(m, sh.GetRid()); return m; }
     IEnumerable<Rid> Mats() { foreach (var m in _mat) yield return m; yield return _outMat; yield return _shA; yield return _shB; yield return _shC; }
     // 把贴图和数填给每个材质
     void Feed()
@@ -169,8 +174,8 @@ public sealed partial class TerrainPart : IPart
     // 用显卡烘地面，见 shaders/ground_bake.gdshaderinc
     void Bake(Stage s)
     {
-        var D = Rd.D; int M = _ms, mp = Rd.Mips(M); const int n = LandData.NN; var lin = Rd.Sampler(true); Rid F(int w, Fmt f, float[] d) => Rd.Tex(w, w, f, 1, false, Rd.B<float>(d).ToArray()); var ta = F(n, Fmt.R32G32B32A32Sfloat, _ha); var tb = F(n, Fmt.R32G32B32A32Sfloat, _hb); var tc = _hc != null ? F(n, Fmt.R32Sfloat, _hc) : F(1, Fmt.R32Sfloat, [0]);
-        _gr = Rd.Tex(2048, 2048, Fmt.R8G8B8A8Unorm, 1, true); Paint("LINE", _gr, _line, 700, RenderingDevice.BlendOperation.Maximum, true); _gc = Rd.Tex(M, M, Fmt.R8G8B8A8Unorm, mp); _gm = Rd.Tex(M, M, Fmt.R8G8B8A8Unorm, mp); _gl = Rd.Tex(M, M, Fmt.R8G8B8A8Unorm, mp); int fs = Math.Min(2048, M), fm = Rd.Mips(fs); _fc = Rd.Tex(fs, fs, Fmt.R8G8B8A8Unorm, fm, true); var kb = D.StorageBufferCreate((uint)_k.Length * 4, Rd.B<float>(_k), 0);
+        var D = Rd.D; int M = _ms, mp = Rd.Mips(M); int n = s.Land.Grid; var lin = Rd.Sampler(true); Rid F(int w, Fmt f, float[] d) => Rd.Tex(w, w, f, 1, false, Rd.B<float>(d).ToArray()); var ta = F(n, Fmt.R32G32B32A32Sfloat, _ha); var tb = F(n, Fmt.R32G32B32A32Sfloat, _hb); var tc = _hc != null ? F(n, Fmt.R32Sfloat, _hc) : F(1, Fmt.R32Sfloat, [0]);
+        _gr = Rd.Tex(2048, 2048, Fmt.R8G8B8A8Unorm, 1, true); Paint("LINE", _gr, _line, Border, RenderingDevice.BlendOperation.Maximum, true); _gc = Rd.Tex(M, M, Fmt.R8G8B8A8Unorm, mp); _gm = Rd.Tex(M, M, Fmt.R8G8B8A8Unorm, mp); _gl = Rd.Tex(M, M, Fmt.R8G8B8A8Unorm, mp); int fs = Math.Min(2048, M), fm = Rd.Mips(fs); _fc = Rd.Tex(fs, fs, Fmt.R8G8B8A8Unorm, fm, true); var kb = D.StorageBufferCreate((uint)_k.Length * 4, Rd.B<float>(_k), 0);
         MipChain a = new(_gc, M, mp), b = new(_gm, M, mp), c = new(_gl, M, mp), f = new(_fc, fs, fm); var sh = Rd.Compute("ground_bake"); var pi = D.ComputePipelineCreate(sh); var set = Rd.Set(sh, Rd.Smp(0, lin, ta), Rd.Smp(1, lin, tb), Rd.Smp(2, lin, tc), Rd.Smp(3, lin, _gr), Rd.Buf(4, kb), Rd.Img(5, a.Top), Rd.Img(6, b.Top), Rd.Img(7, c.Top)); Rd.Run(pi, set, M, M, 8); a.Run(); b.Run(); c.Run();
         var sf = Rd.Compute("ground_bake", "#define FAR"); var pf = D.ComputePipelineCreate(sf); var sg = Rd.Set(sf, Rd.Smp(0, lin, ta), Rd.Smp(1, lin, tb), Rd.Smp(2, lin, tc), Rd.Smp(3, lin, _gr), Rd.Buf(4, kb), Rd.Img(5, f.Top)); Rd.Run(pf, sg, fs, fs, 8); if (_farRiver.Length > 0) Paint("FLAT", f.Top, _farRiver, 6000, RenderingDevice.BlendOperation.Add, false); f.Run();
         foreach (var r in new[] { set, sg, pi, pf, sh, sf, kb, ta, tb, tc, lin }) D.FreeRid(r); a.Free(); b.Free(); c.Free(); f.Free(); _ha = _hb = _hc = null; _line = _farRiver = null;

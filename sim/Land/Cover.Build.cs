@@ -9,7 +9,7 @@ public sealed partial class Cover
 {
     // 位置是什么东西给的。Ref 是那样东西的号：房屋、碉堡、残骸、院子、树干（D.Trunk 第几棵）、石头（D.Rocks）、沙袋（D.Bags）、线（D.Lines）、弹坑（L.Craters）、战壕
     public enum Src : byte { Trench, Hole, Bag, Line, House, Pill, Tree, Rock, Wreck, Fort, Fence }
-    const int GN = 152; const float GS = 8, GO = -608; readonly int[] _head = new int[GN * GN]; int[] _next = []; Src[] _src = []; float[] _rad = [];  // _rad：树干、石头的半径
+    const int GN = 242; const float GS = 8, GO = -968; readonly int[] _head = new int[GN * GN]; int[] _next = []; Src[] _src = []; float[] _rad = [];  // _rad：树干、石头的半径
     int[] _w0, _w1; bool[] _razed; bool[][] _down; readonly HashSet<long> _holes = []; int _nh, _wrecks, _ver = -1; readonly List<int> _fence = [], _hulk = []; bool[] _pill;
     public Src From(int i) => _src[i];
     // 这座房子的窗口和岗位：[a,b)
@@ -17,7 +17,7 @@ public sealed partial class Cover
 
     int Add(CovK k, Src s, float x, float z, float nx, float nz, int rf, int up = 0, float r = 0)
     {
-        if (MathF.Max(MathF.Abs(x), MathF.Abs(z)) > 596) return -1; if (N == S.Length) { int n = Math.Max(1024, N * 2); Array.Resize(ref S, n); Array.Resize(ref _next, n); Array.Resize(ref _src, n); Array.Resize(ref _rad, n); }
+        if (MathF.Max(MathF.Abs(x), MathF.Abs(z)) > L.D.Radius - 4) return -1; if (N == S.Length) { int n = Math.Max(1024, N * 2); Array.Resize(ref S, n); Array.Resize(ref _next, n); Array.Resize(ref _src, n); Array.Resize(ref _rad, n); }
         S[N] = new CovSlot { X = x, Z = z, Nx = nx, Nz = nz, K = k, Owner = -1, Ref = rf, Up = (sbyte)up, Side = -1, Room = -1 }; _src[N] = s; _rad[N] = r; int c = Bin(x, z); _next[N] = _head[c]; _head[c] = N; return N++;
     }
     static int Bin(float x, float z) => Math.Clamp((int)((z - GO) / GS), 0, GN - 1) * GN + Math.Clamp((int)((x - GO) / GS), 0, GN - 1);
@@ -25,7 +25,7 @@ public sealed partial class Cover
     // 屋外的位置：不在别的房子、墙、碉堡里头，人也走得到
     int Out(CovK k, Src s, float x, float z, float nx, float nz, int rf, bool dry = true) { if (dry ? !Dry(x, z) : L.At(x, z) == 4) return -1; if (Inside(x, z, .1f) || !_live && !Near(x, z)) return -1; return Add(k, s, x, z, nx, nz, rf); }
     bool Inside(float x, float z, float e) { foreach (int i in L.BoxesAt(x, z)) { var b = L.Boxes[i]; if (b.Lo > 0 || !b.Has(x, z, e)) continue; bool ru = b.Hs.Length > 0; foreach (int h in b.Hs) if (h >= 0 && !Fallen(h)) { ru = false; break; } if (!ru) return true; } return false; }
-    bool Near(float x, float z) { var n = L.Nav; if (n == null) return true; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (n.Open(NavC.Foot, Math.Clamp(x + i * 4, -640, 640), Math.Clamp(z + j * 4, -640, 640))) return true; return false; }
+    bool Near(float x, float z) { var n = L.Nav; if (n == null) return true; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (n.Open(NavC.Foot, Math.Clamp(x + i * 4, -L.D.Radius - 40, L.D.Radius + 40), Math.Clamp(z + j * 4, -L.D.Radius - 40, L.D.Radius + 40))) return true; return false; }
     bool Fallen(int h) => L.D.Houses[h].Ruined || L.Houses[h]?.Razed == true;
 
     partial void Init()
@@ -51,8 +51,8 @@ public sealed partial class Cover
         }
         foreach (var h in D.Houses) House(h); foreach (var f in D.Forts) Yard(f);
         for (int q = 0; q < D.Pills.Length; q++) { var p = D.Pills[q]; float c = MathF.Cos(p.A), s = MathF.Sin(p.A); void P(float x, float z, float nx, float nz) => Add(CovK.Pill, Src.Pill, p.X + c * x + s * z, p.Z - s * x + c * z, c * nx + s * nz, -s * nx + c * nz, q); for (int e = 1; e >= -1; e -= 2) for (int i = -1; i <= 1; i++) P(i * MathF.Min(2.2f, p.W / 2 - .7f), e * (p.D / 2 - .7f), 0, e); P(p.W / 2 - .7f, 0, 1, 0); P(-p.W / 2 + .7f, 0, -1, 0); }
-        var t = D.Trunk; for (int i = 0; i < t.Length / 3; i++) if (t[i * 3 + 2] >= .2f && MathF.Max(MathF.Abs(t[i * 3]), MathF.Abs(t[i * 3 + 1])) < 560) Add(CovK.Tree, Src.Tree, t[i * 3], t[i * 3 + 1], 0, 0, i, 0, t[i * 3 + 2]);
-        for (int i = 0; i < D.Rocks.Length; i++) { var k = D.Rocks[i]; if (k.R > .72f && MathF.Max(MathF.Abs(k.X), MathF.Abs(k.Z)) < 560) Add(CovK.Rock, Src.Rock, k.X, k.Z, 0, 0, i, 0, k.R * .85f); }
+        var t = D.Trunk; for (int i = 0; i < t.Length / 3; i++) if (t[i * 3 + 2] >= .2f && MathF.Max(MathF.Abs(t[i * 3]), MathF.Abs(t[i * 3 + 1])) < L.D.Radius - 40) Add(CovK.Tree, Src.Tree, t[i * 3], t[i * 3 + 1], 0, 0, i, 0, t[i * 3 + 2]);
+        for (int i = 0; i < D.Rocks.Length; i++) { var k = D.Rocks[i]; if (k.R > .72f && MathF.Max(MathF.Abs(k.X), MathF.Abs(k.Z)) < L.D.Radius - 40) Add(CovK.Rock, Src.Rock, k.X, k.Z, 0, 0, i, 0, k.R * .85f); }
         Sync(); _live = true;
     }
 

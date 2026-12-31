@@ -20,6 +20,13 @@ public sealed partial class FxPart
         if (a != null && (a.Sticks || a.V0 is > 0 and < 120)) return;                         // 弓弩、投石、手榴弹：没有火光
         float D = Eye(P), dt = R() * .05f; if (D > 2600) return; bool far = D > 220; bool black = a?.Smoke ?? unit && U.Era.Gen == Gen.Classic; float cal = a?.DRef ?? .008f;
         bool buck = a?.Look == "ball" && !black, pistol = a is { V0: < 480, DRef: < .0125f }, heavy = cal > .0105f && !pistol; var aim = d; // 手枪弹有 11.5 毫米粗的，也只是手枪；霰弹一次出去九颗，只有一下
+        // 消声枪在近处留一小股气体。按实际持枪人识别，同班普通机枪仍有完整火光。
+        if (man >= 0 && (uint)_s.B.Arm[man] < (uint)PhysDb.Get.Weapons.Length && PhysDb.Get.Weapons[_s.B.Arm[man]]?.Sound is "m4sd" or "m250sd")
+        {
+            if (!far && Held(man, P, aim, out var tip, out var axis, out _))
+                Smoke.Add(tip + axis * .03f, axis * 1.8f + Vector3.Up * .24f, .72f, .036f, .21f, Puffs.White, .064f, _t + dt);
+            return;
+        }
         // 连发报一次：照发数和射速一下一下闪，火光跟着枪口走（枪在转、人在走），远处隔几发闪一下
         if (unit && e.G > 0 && e.F > 1 && !buck && U.K.Modern)
         {

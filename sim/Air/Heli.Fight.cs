@@ -40,11 +40,11 @@ public sealed partial class Aircraft
             else { float bd = M0.Hyp(p.BrkX - p.X, p.BrkZ - p.Z); HelTo(b, p, p.BrkX, p.BrkZ, 38, float.NaN, T.D.V); if (d > 470 || bd < 40 || t - p.StepT > 17) p.Leg = 0; } return;
         }
         // 悬停着打：导弹站在射程中段，机枪站在三四百米外；挨了打就横着挪；看不见就升高
-        bool veh = e?.Veh != null; float R = m != null && veh ? Lim(.62f * m.R1, 1.25f * m.R0, 930) : gn ? p.NoseN > 0 && b.T.Nose is { R: > 520 } ? 520 : 340 : m != null ? Lim(.6f * m.R1, 1.2f * m.R0, 900) : 340; if (float.IsNaN(a.Sx) || M0.Hyp(a.Sx - tx, a.Sz - tz) is var sd && (sd > R + 90 || sd < R - 160)) { a.Sx = Lim(tx - MathF.Sin(br) * R, -565, 565); a.Sz = Lim(tz - MathF.Cos(br) * R, -565, 565); }
-        if (t - a.HitT < 1.2f && t - a.JinkT > 7) { a.JinkT = t; float s = B.Rng(b.U.Id, Use.Fly, 11).P(.5f) ? 62 : -62; a.Sx = Lim(a.Sx + MathF.Cos(br) * s, -565, 565); a.Sz = Lim(a.Sz - MathF.Sin(br) * s, -565, 565); } if (k == 0 && (B.Tick + b.U.Id) % 10 == 0 && d < R + 160) { float gy = G(tx, tz) + 1.4f; bool see = B.L.LosY(p.X, p.Z, p.Y, tx, tz, gy); a.Pop = Lim(a.Pop + (see ? -.8f : 4.5f), 12, 68); }
+        bool veh = e?.Veh != null; float R = m != null && veh ? Lim(.62f * m.R1, 1.25f * m.R0, 930) : gn ? p.NoseN > 0 && b.T.Nose is { R: > 520 } ? 520 : 340 : m != null ? Lim(.6f * m.R1, 1.2f * m.R0, 900) : 340; if (float.IsNaN(a.Sx) || M0.Hyp(a.Sx - tx, a.Sz - tz) is var sd && (sd > R + 90 || sd < R - 160)) { a.Sx = Lim(tx - MathF.Sin(br) * R, 35 - B.Half, B.Half - 35); a.Sz = Lim(tz - MathF.Cos(br) * R, 35 - B.Half, B.Half - 35); }
+        if (t - a.HitT < 1.2f && t - a.JinkT > 7) { a.JinkT = t; float s = B.Rng(b.U.Id, Use.Fly, 11).P(.5f) ? 62 : -62; a.Sx = Lim(a.Sx + MathF.Cos(br) * s, 35 - B.Half, B.Half - 35); a.Sz = Lim(a.Sz - MathF.Sin(br) * s, 35 - B.Half, B.Half - 35); } if (k == 0 && (B.Tick + b.U.Id) % 10 == 0 && d < R + 160) { float gy = G(tx, tz) + 1.4f; bool see = B.L.LosY(p.X, p.Z, p.Y, tx, tz, gy); a.Pop = Lim(a.Pop + (see ? -.8f : 4.5f), 12, 68); }
         HelTo(b, p, a.Sx + MathF.Cos(br) * of, a.Sz - MathF.Sin(br) * of, d < R + 200 ? a.Pop : T.Cruise, d < R + 220 ? br : float.NaN, T.D.V);
     }
-    void Break(AirRec.Plane p, AirBrain b, float br, int k, float t) { p.Leg = 2; p.StepT = t; p.BrkS = ((int)(t * 3) + k) % 2 == 0 ? 1 : -1; float a = br + C.PI - p.BrkS * (1.15f + .35f * (k % 2)); p.BrkX = Lim(p.X + MathF.Sin(a) * 560, -575, 575); p.BrkZ = Lim(p.Z + MathF.Cos(a) * 560, -575, 575); }
+    void Break(AirRec.Plane p, AirBrain b, float br, int k, float t) { p.Leg = 2; p.StepT = t; p.BrkS = ((int)(t * 3) + k) % 2 == 0 ? 1 : -1; float a = br + C.PI - p.BrkS * (1.15f + .35f * (k % 2)); p.BrkX = Lim(p.X + MathF.Sin(a) * 560, 25 - B.Half, B.Half - 25); p.BrkZ = Lim(p.Z + MathF.Cos(a) * 560, 25 - B.Half, B.Half - 25); }
 
     // ---------- 导弹、火箭 ----------
     void HelShoot(AirBrain b, AirRec.Plane p)

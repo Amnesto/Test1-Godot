@@ -79,7 +79,7 @@ public sealed partial class Vehicles
         var T = v.Ty; int n = 0; List<Vector2> way = null; float x0 = v.X, z0 = v.Z; for (int i = 0; i < v.Cs.Length; i++)
         {
             if (v.Cs[i] == 0) continue; int sd = n % 2 == 1 ? 1 : -1; bool back = n % 3 == 2; float lx = back ? r.F() - .5f : sd * (T.V.Wid / 2 + .55f), lz = back ? -T.V.Len / 2 - .6f : (r.F() - .6f) * T.V.Len * .45f; var w = v.World(new(lx, 0, lz));
-            if (way == null) { var F = B.Fac[v.U.Fac]; float dx = F.HomeX - v.X, dz = F.HomeZ - v.Z, l = MathF.Max(1, M0.Hyp(dx, dz)), q = MathF.Min(l, 70 + r.F() * 70); way = B.Nav.Path(NavC.Foot, w.X, w.Z, Math.Clamp(v.X + dx / l * q, -575, 575), Math.Clamp(v.Z + dz / l * q, -575, 575)); }
+            if (way == null) { var F = B.Fac[v.U.Fac]; float dx = F.HomeX - v.X, dz = F.HomeZ - v.Z, l = MathF.Max(1, M0.Hyp(dx, dz)), q = MathF.Min(l, 70 + r.F() * 70); way = B.Nav.Path(NavC.Foot, w.X, w.Z, Math.Clamp(v.X + dx / l * q, 25 - B.Half, B.Half - 25), Math.Clamp(v.Z + dz / l * q, 25 - B.Half, B.Half - 25)); }
             float a = MathF.Atan2(w.X - v.X, w.Z - v.Z); Bail.Add(new Bailer { X = w.X, Z = w.Z, Px = w.X, Pz = w.Z, Y = B.L.Y(w.X, w.Z), Py = B.L.Y(w.X, w.Z), Dir = a, Pdir = a, T = B.T + .4f + n * (.55f + r.F() * .5f), H = back ? .5f : T.V.Hgt * .62f, Rn = r.F(), Ox = r.F() - .5f, Oz = r.F() - .5f, Un = v.U.Id, Man = i, Fac = v.U.Fac, Hurt = v.Cs[i] == 1, P = way }); n++;
         }
         if (n > 0) B.Say(new Ev { T = EvT.Bail, P = v.Pos, A = v.U.Id, B = n, Fac = v.U.Fac });
@@ -87,7 +87,7 @@ public sealed partial class Vehicles
     // 飞机上下来的人：迫降的、跳伞落地的。x z 是站的地方，过 delay 秒开始往自家那边跑
     public void Eject(Unit u, int man, float x, float z, float dir, bool hurt, float delay)
     {
-        var F = B.Fac[u.Fac]; var r = B.Rng(u.O + man, Use.Crew, 21); float dx = F.HomeX - x, dz = F.HomeZ - z, l = MathF.Max(1, M0.Hyp(dx, dz)), q = MathF.Min(l, 70 + r.F() * 70), y = B.L.Y(x, z); var way = B.Nav.Path(NavC.Foot, x, z, Math.Clamp(x + dx / l * q, -575, 575), Math.Clamp(z + dz / l * q, -575, 575)); Bail.Add(new Bailer { X = x, Z = z, Px = x, Pz = z, Y = y, Py = y, Dir = dir, Pdir = dir, T = B.T + delay, H = .6f, Rn = r.F(), Ox = r.F() - .5f, Oz = r.F() - .5f, Un = u.Id, Man = man, Fac = u.Fac, Hurt = hurt, P = way });
+        var F = B.Fac[u.Fac]; var r = B.Rng(u.O + man, Use.Crew, 21); float dx = F.HomeX - x, dz = F.HomeZ - z, l = MathF.Max(1, M0.Hyp(dx, dz)), q = MathF.Min(l, 70 + r.F() * 70), y = B.L.Y(x, z); var way = B.Nav.Path(NavC.Foot, x, z, Math.Clamp(x + dx / l * q, 25 - B.Half, B.Half - 25), Math.Clamp(z + dz / l * q, 25 - B.Half, B.Half - 25)); Bail.Add(new Bailer { X = x, Z = z, Px = x, Pz = z, Y = y, Py = y, Dir = dir, Pdir = dir, T = B.T + delay, H = .6f, Rn = r.F(), Ox = r.F() - .5f, Oz = r.F() - .5f, Un = u.Id, Man = man, Fac = u.Fac, Hurt = hurt, P = way });
     }
     void Runners()
     {

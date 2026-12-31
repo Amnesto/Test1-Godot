@@ -15,14 +15,14 @@ public sealed partial class Nav
     readonly object[] _lk = new object[K]; readonly bool[] _labOk = new bool[K], _clrOk = new bool[K]; readonly int[][] _lab = new int[K][], _size = new int[K][]; readonly int[] _main = new int[K]; readonly float[][] _clr = new float[K][];
     // 每种走法最便宜的路，估价用：略高于真值，大路多的图上最多绕远 3%，换来少搜一半格子
     static readonly float[] Hk = [.97f, .97f, .97f, .85f, 1, .92f, .97f, .97f, .75f, .85f];
-    static readonly int[] Step8 = [-1, 1, -N, N, -N - 1, -N + 1, N - 1, N + 1]; static readonly float[] Len8 = [4, 4, 4, 4, 5.656854f, 5.656854f, 5.656854f, 5.656854f];
-    static readonly int[] Sx = [-1, 1, 0, 0, -1, 1, -1, 1], Sz = [0, 0, -N, N, -N, -N, N, N];
+    int[] Step8, Sz; static readonly float[] Len8 = [4, 4, 4, 4, 5.656854f, 5.656854f, 5.656854f, 5.656854f];
+    static readonly int[] Sx = [-1, 1, 0, 0, -1, 1, -1, 1];
 
     struct Node { public float G; public int From; public uint St; }
-    sealed class Desk
+    sealed class Desk(int count)
     {
-        public readonly Node[] A = new Node[NN]; public uint Stamp; public readonly int[] Head = new int[BN]; public int[] Next = new int[8192], Q = new int[8192]; public float[] F = new float[8192]; public int Free, Cur, Count;
-        public readonly float[] Dg = new float[NN]; public readonly uint[] DgSt = new uint[NN]; public readonly List<int> Cells = new(512); public readonly List<Vector2> P = new(64); public Func<int, float> D;
+        public readonly Node[] A = new Node[count]; public uint Stamp; public readonly int[] Head = new int[BN]; public int[] Next = new int[8192], Q = new int[8192]; public float[] F = new float[8192]; public int Free, Cur, Count;
+        public readonly float[] Dg = new float[count]; public readonly uint[] DgSt = new uint[count]; public readonly List<int> Cells = new(512); public readonly List<Vector2> P = new(64); public Func<int, float> D;
         // 草稿纸一个线程一份：danger 里头再去寻路会把正在算的这一趟写花
         public void Lend(Func<int, float> d) { if (D != null) { D = null; throw new InvalidOperationException("寻路：danger 里不能再寻路，上一次的 danger 也不能抛异常"); } D = d; Open(); }
         public void Open() { if (Stamp > uint.MaxValue - 4) { Array.Clear(A); Array.Clear(DgSt); Stamp = 0; } Stamp += 2; Array.Fill(Head, -1); Free = Count = 0; Cur = int.MaxValue; }
@@ -31,6 +31,7 @@ public sealed partial class Nav
         public int Pop(out float f) { while (Head[Cur & (BN - 1)] < 0) Cur++; int e = Head[Cur & (BN - 1)]; Head[Cur & (BN - 1)] = Next[e]; Count--; f = F[e]; return Q[e]; }
     }
     const int BN = 4096; [ThreadStatic] static Desk _desk;
+    Desk Scratch() => _desk != null && _desk.A.Length >= NN ? _desk : _desk = new Desk(NN);
 
     // ---- 对外 ----
     partial void PathX(NavC c, float x0, float z0, float x1, float z1, Func<int, float> danger, ref List<Vector2> r)
@@ -41,10 +42,10 @@ public sealed partial class Nav
     // widths=false 时不算宽度（快一点）
     public List<NavWay> Route(NavC c, float x0, float z0, float x1, float z1, float hw = 0, Func<int, float> danger = null, bool widths = true)
     {
-        int k = (int)c; var C = _c[k]; var R = new List<NavWay>(8); float gx = Math.Clamp(x1, -642, 642), gz = Math.Clamp(z1, -642, 642), ax = x0, az = z0, bx = gx, bz = gz; if (!Snap2(k, ref ax, ref az) || !Snap2(k, ref bx, ref bz)) { R.Add(new(x1, z1, 99, null, 0)); return R; }
+        int k = (int)c; var C = _c[k]; var R = new List<NavWay>(8); float gx = Math.Clamp(x1, O + 6, -O - 6), gz = Math.Clamp(z1, O + 6, -O - 6), ax = x0, az = z0, bx = gx, bz = gz; if (!Snap2(k, ref ax, ref az) || !Snap2(k, ref bx, ref bz)) { R.Add(new(x1, z1, 99, null, 0)); return R; }
         // 起点终点不连着：去终点那边最近的能到的地方；自己困在小块地里就先翻出来
         var lab = Labels(k); int la = lab[Idx(ax, az)], lb = lab[Idx(bx, bz)]; if (la != lb) { if (_size[k][la] < 60 && _size[k][lb] > _size[k][la]) Nearest(k, lb, ref ax, ref az); else Nearest(k, la, ref bx, ref bz); }
-        float[] clr = hw > 0 || widths ? Clear(k) : null; if (hw <= 0) hw = 0; var T = _desk ??= new Desk(); T.Lend(danger); int s = Idx(ax, az), e = Idx(bx, bz); float d = M0.Hyp(bx - ax, bz - az); var P = T.P; P.Clear();
+        float[] clr = hw > 0 || widths ? Clear(k) : null; if (hw <= 0) hw = 0; var T = Scratch(); T.Lend(danger); int s = Idx(ax, az), e = Idx(bx, bz); float d = M0.Hyp(bx - ax, bz - az); var P = T.P; P.Clear();
         if (s == e || d < 6) P.Add(new(bx, bz));
         else
         {
@@ -81,15 +82,15 @@ public sealed partial class Nav
     // 绕开这些火力点：给 danger 用。r 米以内、看得见的每一处加 add 倍路程，16 米一块，边走边算
     public Func<int, float> Avoid(IReadOnlyList<Vector2> guns, float r = 330, float add = .55f)
     {
-        if (guns.Count == 0) return null; var m = new float[81 * 81]; return q => { int b = q / N / 4 * 81 + q % N / 4; float v = m[b]; if (v == 0) { v = 1; float x = O + (b % 81) * 16 + 8, z = O + (b / 81) * 16 + 8; foreach (var g in guns) if (M0.Hyp(g.X - x, g.Y - z) < r && L.Los(g.X, g.Y, 1.2f, x, z, .8f)) v += add; m[b] = v; } return v; };
+        if (guns.Count == 0) return null; int cells = (N + 3) / 4; var m = new float[cells * cells]; return q => { int b = q / N / 4 * cells + q % N / 4; float v = m[b]; if (v == 0) { v = 1; float x = O + (b % cells) * 16 + 8, z = O + (b / cells) * 16 + 8; foreach (var g in guns) if (M0.Hyp(g.X - x, g.Y - z) < r && L.Los(g.X, g.Y, 1.2f, x, z, .8f)) v += add; m[b] = v; } return v; };
     }
 
     // ---- 搜索 ----
     // 关了的格子不再打开：估价略高于真值，反复打开在路多的图上要多花三倍时间，找到的路几乎一样
-    static void Search(float[] C, float[] clr, float hw, Desk T, int k, int s, int e)
+    void Search(float[] C, float[] clr, float hw, Desk T, int k, int s, int e)
     {
         ref var A = ref MemoryMarshal.GetArrayDataReference(T.A); ref float c0 = ref MemoryMarshal.GetArrayDataReference(C); uint op = T.Stamp, cl = op + 1; int ex = e % N, ez = e / N; float hk = Hk[k] * 4; bool more = hw > 0 || T.D != null;
-        static float H(int q, int ex, int ez, float hk) { int u = Math.Abs(q % N - ex), v = Math.Abs(q / N - ez); return (u > v ? u + .41421356f * v : v + .41421356f * u) * hk; }
+        float H(int q, int ex, int ez, float hk) { int u = Math.Abs(q % N - ex), v = Math.Abs(q / N - ez); return (u > v ? u + .41421356f * v : v + .41421356f * u) * hk; }
         ref var n0 = ref Unsafe.Add(ref A, s); n0.G = 0; n0.From = -1; n0.St = op; T.Push(s, H(s, ex, ez, hk));
         while (T.Count > 0)
         {
@@ -105,14 +106,14 @@ public sealed partial class Nav
     static float Extra(Desk T, float[] clr, float hw, int q) { float m = 1; if (hw > 0 && clr[q] < hw + 2) m += .8f * (1 - clr[q] / (hw + 2)); if (T?.D != null) { if (T.DgSt[q] != T.Stamp) { T.DgSt[q] = T.Stamp; float v = T.D(q); T.Dg[q] = v > 1 ? v : 1; } m *= T.Dg[q]; } return m; }
 
     // 直着走的花费：逐格算走了多长，碰到过不去的格子返回 Inf
-    static float Seg(float[] C, float[] clr, float hw, Desk T, float x0, float z0, float x1, float z1)
+    float Seg(float[] C, float[] clr, float hw, Desk T, float x0, float z0, float x1, float z1)
     {
         float dx = x1 - x0, dz = z1 - z0, len = MathF.Sqrt(dx * dx + dz * dz); int i = Lim((x0 - O) / 4), j = Lim((z0 - O) / 4), i1 = Lim((x1 - O) / 4), j1 = Lim((z1 - O) / 4), n = Math.Abs(i1 - i) + Math.Abs(j1 - j), q = j * N + i; bool more = hw > 0 || T?.D != null; if (len < 1e-4f) return 0;
         int si = dx > 0 ? 1 : -1, sj = dz > 0 ? 1 : -1; float tx = MathF.Abs(dx) < 1e-6f ? Inf : ((O + 4 * (i + (dx > 0 ? 1 : 0))) - x0) / dx, tz = MathF.Abs(dz) < 1e-6f ? Inf : ((O + 4 * (j + (dz > 0 ? 1 : 0))) - z0) / dz, ux = MathF.Abs(dx) < 1e-6f ? Inf : 4 / MathF.Abs(dx), uz = MathF.Abs(dz) < 1e-6f ? Inf : 4 / MathF.Abs(dz), t = 0, s = 0;
         for (; ; n--) { float c = C[q]; if (!(c < Inf)) return Inf; if (more) c *= Extra(T, clr, hw, q); float e = n <= 0 ? 1 : MathF.Min(1, MathF.Min(tx, tz)); s += c * MathF.Max(0, e - t); t = MathF.Max(t, e); if (n <= 0) return s * len; if (tx < tz) { q += si; tx += ux; } else { q += sj * N; tz += uz; } }
     }
     // 拉直：直着走花的力气差不多就直着走
-    static void Pull(float[] C, float[] clr, float hw, Desk T, float ax, float az, float bx, float bz, float dir)
+    void Pull(float[] C, float[] clr, float hw, Desk T, float ax, float az, float bx, float bz, float dir)
     {
         var Q = T.Cells; Q.Clear(); int e = Idx(bx, bz); for (int q = e; q >= 0; q = T.A[q].From) Q.Add(q); Q.Reverse(); int n = Q.Count; var P = T.P; if (dir <= T.A[e].G * 1.03f + 2) { P.Add(new(bx, bz)); return; }
         float X(int i) => i == 0 ? ax : i == n - 1 ? bx : Cx(Q[i]); float Z(int i) => i == 0 ? az : i == n - 1 ? bz : Cz(Q[i]); int a = 0;
@@ -198,7 +199,7 @@ public sealed partial class Nav
     // 隔着墙的地方多算 40 米：屋里的人别从后墙“穿”出去
     bool Snap2(int k, ref float x, ref float z)
     {
-        x = Math.Clamp(x, -642, 642); z = Math.Clamp(z, -642, 642); var C = _c[k]; if (C[Idx(x, z)] < Inf) return true; int i = Lim((x - O) / 4), j = Lim((z - O) / 4); float bd = 1e9f, bx = 0, bz = 0; for (int r = 1; r < N; r++)
+        x = Math.Clamp(x, O + 6, -O - 6); z = Math.Clamp(z, O + 6, -O - 6); var C = _c[k]; if (C[Idx(x, z)] < Inf) return true; int i = Lim((x - O) / 4), j = Lim((z - O) / 4); float bd = 1e9f, bx = 0, bz = 0; for (int r = 1; r < N; r++)
         {
             if (r > 3 && bd < 1e9f && (bd < 40 || r * 4 - 6 > bd)) break; for (int e = -r; e <= r; e++) for (int s = 0; s < 4; s++) { int I = i + (s == 0 ? -r : s == 1 ? r : e), J = j + (s == 0 || s == 1 ? e : s == 2 ? -r : r); if (I < 0 || J < 0 || I >= N || J >= N || !(C[J * N + I] < Inf)) continue; float X = Math.Clamp(x, O + 4 * I + 1, O + 4 * I + 3), Z = Math.Clamp(z, O + 4 * J + 1, O + 4 * J + 3), d = M0.Hyp(X - x, Z - z); if (d >= bd) continue; if (Wall(x, z, X, Z)) d += 40; if (d < bd) { bd = d; bx = X; bz = Z; } }
             if (r <= 3 && bd < r * 4 - 2) break;

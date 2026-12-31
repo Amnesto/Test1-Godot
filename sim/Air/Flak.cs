@@ -13,7 +13,7 @@ public sealed partial class Aircraft
         {
             var e = o.U; if (!B.Foe(e, u) || (e.SeenBy >> u.Fac & 1) == 0) continue; foreach (var q in o.A.Planes)
             {
-                if (!q.On || MathF.Abs(q.X) > 660 || MathF.Abs(q.Z) > 660) continue; float dx = q.X - from.X, dz = q.Z - from.Z, dh = M0.Hyp(dx, dz), d = Vector3.Distance(q.Pos, from); if (d < r0 || d > r1 || q.Agl(B.L) > top || (q.Y - from.Y) / MathF.Max(1, dh) < min) continue; if (asp && MathF.Cos(q.H - MathF.Atan2(dx, dz)) < -.05f) continue;
+                if (!q.On || MathF.Abs(q.X) > B.Half + 60 || MathF.Abs(q.Z) > B.Half + 60) continue; float dx = q.X - from.X, dz = q.Z - from.Z, dh = M0.Hyp(dx, dz), d = Vector3.Distance(q.Pos, from); if (d < r0 || d > r1 || q.Agl(B.L) > top || (q.Y - from.Y) / MathF.Max(1, dh) < min) continue; if (asp && MathF.Cos(q.H - MathF.Atan2(dx, dz)) < -.05f) continue;
                 float s = d + (q.Ph_ == AirPh.Out || o.A.H == HelSt.Ret ? 90 : 0) - (q == now ? 120 : 0) + (msl ? 320 * Ms.On(u.Fac, e.Id, q.I) : 0); if (s >= bs || !B.L.LosY(from.X, from.Z, from.Y, q.X, q.Z, q.Y + (q.Gear ? 1.6f : 0))) continue; bs = s; b = q; eu = e;
             }
         }

@@ -89,7 +89,7 @@ public sealed partial class SquadBrain
     {
         float s = MathF.Sin(D), c = MathF.Cos(D), ex = x + s * 170, ez = z + c * 170, bs = -1e9f; T.Kx = x - s * 24; T.Kz = z - c * 24; T.Kd = D; foreach (int d in Backs) foreach (int o in Sides)
             {
-                float X = x - s * d + c * o, Z = z - c * d - s * o; if (MathF.Abs(X) > 585 || MathF.Abs(Z) > 585 || Bar(X, Z) || Bar(X - s * 8, Z - c * 8) || !T.Motor && Bar(X - s * 14, Z - c * 14)) continue; float q = -MathF.Abs(d - 28) * .12f - MathF.Abs(o) * .06f; if (!L.Los(X, Z, 1.6f, ex, ez, 1.4f)) q += 5;
+                float X = x - s * d + c * o, Z = z - c * d - s * o; if (MathF.Abs(X) > B.Half - 15 || MathF.Abs(Z) > B.Half - 15 || Bar(X, Z) || Bar(X - s * 8, Z - c * 8) || !T.Motor && Bar(X - s * 14, Z - c * 14)) continue; float q = -MathF.Abs(d - 28) * .12f - MathF.Abs(o) * .06f; if (!L.Los(X, Z, 1.6f, ex, ez, 1.4f)) q += 5;
                 foreach (var u in B.Units) if (u != U && u.Brain is SquadBrain { A: { T: { } t } }) if (M0.Hyp((float.IsFinite(t.Kx) ? t.Kx : t.X) - X, (float.IsFinite(t.Kx) ? t.Kz : t.Z) - Z) < 9) q -= 6; if (q > bs) { bs = q; T.Kx = X; T.Kz = Z; }
             }
     }
@@ -131,7 +131,7 @@ public sealed partial class SquadBrain
         {
             if (T.On || T.Tw > 0) Loose(T); if (T.N < 1) return; if (T.Md != 4)                    // 炮没人要了：往自己后方跑
             {
-                T.Md = 4; float h = B.Fac[U.Fac].HomeDir, hx = -MathF.Sin(h), hz = -MathF.Cos(h), e = MathF.Min(MathF.Abs(hx) > .01f ? (586 - MathF.Sign(hx) * T.X) / MathF.Abs(hx) : 1e9f, MathF.Abs(hz) > .01f ? (586 - MathF.Sign(hz) * T.Z) / MathF.Abs(hz) : 1e9f); T.Path(e > 5 ? Road(T, T.X + hx * e, T.Z + hz * e, float.NaN, 0) : null);
+                T.Md = 4; float h = B.Fac[U.Fac].HomeDir, hx = -MathF.Sin(h), hz = -MathF.Cos(h), e = MathF.Min(MathF.Abs(hx) > .01f ? (B.Half - 14 - MathF.Sign(hx) * T.X) / MathF.Abs(hx) : 1e9f, MathF.Abs(hz) > .01f ? (B.Half - 14 - MathF.Sign(hz) * T.Z) / MathF.Abs(hz) : 1e9f); T.Path(e > 5 ? Road(T, T.X + hx * e, T.Z + hz * e, float.NaN, 0) : null);
             }
             if (T.Q != null) T.Follow(vr); else T.Coast(); if (was) T.Rows(); Show(g, T); return;
         }

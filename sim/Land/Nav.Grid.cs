@@ -14,11 +14,14 @@ public sealed class NavPass
     public int Files(float sx) => Math.Max(1, (int)((Gap - .5f) / sx));
 }
 
-// 过路费：一张 324×324 的图，每格 4 米，盖住 ±648；十种走法各一张。费用是“走一米相当于平地几米”，Inf 过不去。
+// 过路费：每格 4 米，战场外留 48 米；十种走法各一张。费用是“走一米相当于平地几米”，Inf 过不去。
 // 查询可以多线程；Touch、Wreck 只在串行阶段调用
 public sealed partial class Nav
 {
-    public const int N = 324, NN = N * N, K = (int)NavC.N; public const float O = -648, S = 4, Inf = float.PositiveInfinity;
+    public const int K = (int)NavC.N; public const float S = 4, Inf = float.PositiveInfinity;
+    public int N { get; private set; }
+    public int NN => N * N;
+    public float O { get; private set; }
     readonly float[][] _c = new float[K][]; public readonly List<NavPass> Passes = []; public int Version; int[] _ph; readonly List<(int p, int next)> _pn = [];
     readonly List<(float x, float z, float c, float s, float w, float l)> _wreck = []; readonly List<int> _cored = [];
 
@@ -53,13 +56,16 @@ public sealed partial class Nav
     static readonly float[] Need = [.9f, .9f, 1.3f, 2.2f, 2.4f, 2.6f, 3.4f, 3f, 2.4f, 2f];                    // 最少要多宽的路（米）
     static readonly float[] Break = [1.8f, 1.8f, 1.8f, 3.2f, 3.2f, 3.2f, 1.8f, 3.2f, 3.2f, 3.2f];             // 爬缺口的瓦砾
 
-    public static int Idx(float x, float z) => Math.Clamp((int)((z - O) * .25f), 0, N - 1) * N + Math.Clamp((int)((x - O) * .25f), 0, N - 1); // 坐标 → 格子号，danger 的参数就是它
-    public static float Cx(int q) => O + 4 * (q % N) + 2; public static float Cz(int q) => O + 4 * (q / N) + 2;
+    public int Idx(float x, float z) => Math.Clamp((int)((z - O) * .25f), 0, N - 1) * N + Math.Clamp((int)((x - O) * .25f), 0, N - 1); // 坐标 → 格子号，danger 的参数就是它
+    public float Cx(int q) => O + 4 * (q % N) + 2; public float Cz(int q) => O + 4 * (q / N) + 2;
     public ReadOnlySpan<float> Costs(NavC c) => _c[(int)c];
     partial void CostX(NavC c, float x, float z, ref float r) => r = _c[(int)c][Idx(x, z)];
 
     partial void Init()
     {
+        O = -L.D.Radius - 48; N = (int)(-O / 2);
+        Step8 = [-1, 1, -N, N, -N - 1, -N + 1, N - 1, N + 1];
+        Sz = [0, 0, -N, N, -N, -N, N, N];
         L.Nav ??= this; for (int k = 0; k < K; k++) { _c[k] = new float[NN]; _lk[k] = new(); } _ph = new int[NN]; Array.Fill(_ph, -1);
         foreach (var h in L.D.Houses) if (h.Cored) _cored.Add(h.I); foreach (var p in FixedPasses()) if (!Twin(p)) Add(p); _fix = Passes.Count; foreach (var p in Holes()) Add(p); Graph(); Rebuild();
     }
@@ -73,7 +79,7 @@ public sealed partial class Nav
         bool holes = false; foreach (int i in _cored) { var h = L.D.Houses[i]; if (M0.Hyp(h.X - x, h.Z - z) < h.R + r + 8) { holes = true; break; } } if (!holes) foreach (var f in L.D.Forts) if (MathF.Abs(f.X - x) < f.W / 2 + r + 8 && MathF.Abs(f.Z - z) < f.D / 2 + r + 8) { holes = true; break; }
         bool ch = holes && Rehole(); r += 6; int i0 = Lim((x - r - O) / 4), i1 = Lim((x + r - O) / 4), j0 = Lim((z - r - O) / 4), j1 = Lim((z + r - O) / 4); for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) ch |= Redo(j * N + i); if (ch) Version++;
     }
-    static int Lim(float v) => Math.Clamp((int)MathF.Floor(v), 0, N - 1);
+    int Lim(float v) => Math.Clamp((int)MathF.Floor(v), 0, N - 1);
     bool Redo(int q) { Span<float> o = stackalloc float[K]; for (int k = 0; k < K; k++) o[k] = _c[k][q]; Cell(q, q % N, q / N); bool ch = false; for (int k = 0; k < K; k++) { float c = _c[k][q]; if (c == o[k]) continue; ch = true; if (c < Inf != o[k] < Inf) { _labOk[k] = false; _clrOk[k] = false; } } return ch; }
     // 毁掉的车挡路，停在桥上、门洞里的把路面占窄。wid、len 是全宽、全长。返回残骸号，拖走、炸散了交给 Unwreck
     public int Wreck(float x, float z, float dir, float len, float wid) { _wreck.Add((x, z, MathF.Cos(dir), MathF.Sin(dir), wid / 2 + .8f, len / 2 + .8f)); Hulk(x, z, len * .7f + wid); return _wreck.Count - 1; }
@@ -97,15 +103,15 @@ public sealed partial class Nav
     void Cell(int q, int i, int j)
     {
         for (int k = 0; k < K; k++) _c[k][q] = Inf; if (i == 0 || j == 0 || i == N - 1 || j == N - 1) return;               // 最外一圈永远不通，寻路就不用查边界
-        var D = L.D; float x = O + 4 * i + 2, z = O + 4 * j + 2; int gc = LandData.Cell(x, z), g = L.Code[gc]; float ch = D.Churn == null ? 0 : D.Churn[gc]; bool deck = false;
+        var D = L.D; float x = O + 4 * i + 2, z = O + 4 * j + 2; int gc = D.Index(x, z), g = L.Code[gc]; float ch = D.Churn == null ? 0 : D.Churn[gc]; bool deck = false;
         if (g == 7) { deck = !float.IsNaN(D.Deck(x, z)); if (!deck) g = D.Water[gc] < -.5f ? 4 : D.Water[gc] < 0 ? 3 : 0; }
         float a = D.Bare(x + 3, z) - D.Bare(x - 3, z), b = D.Bare(x, z + 3) - D.Bare(x, z - 3), sl = deck ? 0 : MathF.Sqrt(a * a + b * b) / 6; float wr = 0, dp = 0, tw = 0;
         if (L.Wire != null) { if (Wired(x - 1, z - 1)) wr += .25f; if (Wired(x + 1, z - 1)) wr += .25f; if (Wired(x - 1, z + 1)) wr += .25f; if (Wired(x + 1, z + 1)) wr += .25f; }
         if (L.Dt(x - 1.5f, z - 1.5f) is var d0 && L.Det != null) { dp = d0; for (int v = 0; v < 4; v++) for (int u = 0; u < 4; u++) dp = MathF.Min(dp, L.Dt(x - 1.5f + u, z - 1.5f + v)); if (dp < -1.3f && InTrench(x, z, 3.2f, out int tr, out _, out _)) tw = 2 * D.Trenches[tr].Hw; }
         int box = 0, ru = 0; bool wk = false; foreach (int bi in L.BoxesAt(x, z)) { var o = L.Boxes[bi]; if (o.Lo > 0) continue; if (o.Has(x, z, 2.6f)) { if (Ruined(o)) ru = 1; else box = 2; } else if (box == 0 && o.Has(x, z, 3.8f) && !Ruined(o)) box = 1; } foreach (var w in _wreck) { float dx = x - w.x, dz = z - w.z; if (MathF.Abs(w.c * dx - w.s * dz) < w.w && MathF.Abs(w.s * dx + w.c * dz) < w.l) { box = 2; wk = true; } }
         float yard = 0; bool wall = false; foreach (var f in D.Forts) { float d = MathF.Max(MathF.Abs(x - f.X) - f.W / 2, MathF.Abs(z - f.Z) - f.D / 2); if (d >= 2.6f) continue; if (d > -1.7f) wall = true; else yard = d > -6 ? 6 : 14; }
-        int wet = 0; if (g != 4 && !deck) { if (L.Code[gc - 1] == 4) wet++; if (L.Code[gc + 1] == 4) wet++; if (L.Code[gc - LandData.NN] == 4) wet++; if (L.Code[gc + LandData.NN] == 4) wet++; }
-        float edge = MathF.Max(MathF.Abs(x), MathF.Abs(z)) > 594 ? 1.5f : 1;
+        int wet = 0; if (g != 4 && !deck) { if (L.Code[gc - 1] == 4) wet++; if (L.Code[gc + 1] == 4) wet++; if (L.Code[gc - D.Grid] == 4) wet++; if (L.Code[gc + D.Grid] == 4) wet++; }
+        float edge = MathF.Max(MathF.Abs(x), MathF.Abs(z)) > D.Radius - 6 ? 1.5f : 1;
         for (int k = 0; k < K; k++)
         {
             float v = Sp[g * K + k]; bool wheel = k is (int)NavC.Gun or (int)NavC.Chariot or >= (int)NavC.TankBig; if (g == 1 && ch > .5f && wheel) v = MathF.Max(v, .45f); float c0 = Inf;   // 炸烂的林子没有树挡
@@ -125,7 +131,7 @@ public sealed partial class Nav
             _c[k][q] = c;
         }
     }
-    bool Wired(float x, float z) { int i = (int)MathF.Floor((x + 600) / 2), j = (int)MathF.Floor((z + 600) / 2); return i >= 0 && j >= 0 && i < LandData.WN && j < LandData.WN && L.Wire[j * LandData.WN + i] != 0; }
+    bool Wired(float x, float z) { int i = (int)MathF.Floor((x + L.D.Radius) / 2), j = (int)MathF.Floor((z + L.D.Radius) / 2); return i >= 0 && j >= 0 && i < L.D.Radius && j < L.D.Radius && L.Wire[j * L.D.Radius + i] != 0; }
     // 盒子里的房子全成了废墟：人爬得进去，重坦克碾得过去
     bool Ruined(Box b) { if (b.Hs == null || b.Hs.Length == 0) return false; foreach (int h in b.Hs) if (h >= 0 && !L.D.Houses[h].Ruined && L.Houses[h]?.Razed != true) return false; return true; }
 

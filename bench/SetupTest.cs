@@ -52,7 +52,7 @@ public static partial class SetupTest
                     var mine = b.Factions[i].Units.ToList(); foreach (var u in pos[i].EnumerateArray().OrderByDescending(u => u[5].GetString() == "garrison" ? 1 : 0)) // 进驻的先对上
                     {
                         string k = u[0].GetString(); float x = u[2].GetSingle(), z = u[3].GetSingle(); if (u[5].GetString() == "garrison") { int at = mine.FindIndex(q => q.Kind == k && q.Fort >= 0 && q.Form == Form.Garrison); if (at < 0) lock (lk) far.Add($"{era} {map} 没进驻 {k}"); else mine.RemoveAt(at); continue; }
-                        var m = mine.Where(q => q.Kind == k).MinBy(q => M0.Hyp(q.X - x, q.Z - z)); mine.Remove(m); if (m.Fort >= 0) lock (lk) far.Add($"{era} {map} 多进驻了 {k}"); float d = M0.Hyp(m.X - x, m.Z - z); int bad = db.Kind[k].Cls == Cls.Air ? 0 : Skirmish.Field.Of(b.MapFile).Bad(x, z); lock (lk) { row.U++; if (d < 1) row.D1++; if (d < 10) row.D10++; if (d < 40) row.D40++; row.Dist += d; if (bad != 0) row.Bad++; if (d >= 40 && v) far.Add($"{era} {map} {(i == 0 ? "南" : "北")} {db.Kind[k].Label}：差 {d:f0} 米 网页 {x:f0},{z:f0} 我 {m.X:f0},{m.Z:f0} {(bad != 0 ? "网页站在坏地方 " + bad : "")}"); }
+                        var m = mine.Where(q => q.Kind == k).MinBy(q => M0.Hyp(q.X - x, q.Z - z)); mine.Remove(m); if (m.Fort >= 0) lock (lk) far.Add($"{era} {map} 多进驻了 {k}"); float d = M0.Hyp(m.X - x, m.Z - z); int bad = db.Kind[k].Cls == Cls.Air ? 0 : Skirmish.Field.Of(b.MapFile, b.Wide).Bad(x, z); lock (lk) { row.U++; if (d < 1) row.D1++; if (d < 10) row.D10++; if (d < 40) row.D40++; row.Dist += d; if (bad != 0) row.Bad++; if (d >= 40 && v) far.Add($"{era} {map} {(i == 0 ? "南" : "北")} {db.Kind[k].Label}：差 {d:f0} 米 网页 {x:f0},{z:f0} 我 {m.X:f0},{m.Z:f0} {(bad != 0 ? "网页站在坏地方 " + bad : "")}"); }
                     }
                 }
             }
@@ -70,7 +70,7 @@ public static partial class SetupTest
     static (int n, int bad) Under(Skirmish.Field W, UnitSetup u) { var (w, d) = Skirmish.SizeOf(u); var (s, c) = MathF.SinCos(u.Dir); int n = 0, bad = 0; for (int e = -5; e <= 5; e += 2) for (int g = -1; g <= 1; g += 2) { n++; float a = e / 5f * w, b = g * d; int q = W.Bad(u.X + a * c + b * s, u.Z - a * s + b * c, 0, u.Fort >= 0); if (q is 2 or 3) bad++; } return (n, bad); }
     static void Check(Skirmish.Options o, BattleSetup b, Look r, string what, object lk)
     {
-        var db = GameDb.Get; var W = Skirmish.Field.Of(b.MapFile); int bad = 0, outs = 0, lap = 0, ally = 0, cut = 0, fn = 0, fb = 0, un = 0, near = 9999, men = 0, see = 0, N = b.Factions.Count; bool two = b.Rule != Rule.Brawl; var notes = new List<string>(); string Nm(UnitSetup u) => db.Kind[u.Kind].Label; var All = new List<(UnitSetup u, int f)>(); double room = 0, low = 1; var Z = Skirmish.Zones(o);
+        var db = GameDb.Get; var W = Skirmish.Field.Of(b.MapFile, b.Wide); int bad = 0, outs = 0, lap = 0, ally = 0, cut = 0, fn = 0, fb = 0, un = 0, near = 9999, men = 0, see = 0, N = b.Factions.Count; bool two = b.Rule != Rule.Brawl; var notes = new List<string>(); string Nm(UnitSetup u) => db.Kind[u.Kind].Label; var All = new List<(UnitSetup u, int f)>(); double room = 0, low = 1; var Z = Skirmish.Zones(o);
         for (int f = 0; f < N; f++)
         {
             var F = b.Factions[f]; float q0 = Skirmish.Room(W, Z[f]); room += q0; low = Math.Min(low, q0); if (F.Units.Count(u => db.Kind[u.Kind].Cls == Cls.Gen) != 1) notes.Add($"{what} {F.Name} 的主将不合规矩"); if (F.Name == null || b.Factions.Count(g => g.Name == F.Name) > 1) notes.Add($"{what} {F.Name} 重名，不合规矩"); if (F.Units.Any(u => u.Name == null && db.Kind[u.Kind].Cls != Cls.Gen)) notes.Add($"{what} {F.Name} 有部队没番号，不合规矩");
@@ -99,7 +99,7 @@ public static partial class SetupTest
         {
             var F = Skirmish.Battles(m).ToArray(); if (F.Length == 0) { lock (lk) none++; return; } foreach (var f in F)
             {
-                var o = Skirmish.Historic(f); var b = Timed(o, r, lk); Check(o, b, r, f.Name, lk); var e = web?[m.Id].FirstOrDefault(e => J.S(e, "era") == f.Era) ?? default; if (e.ValueKind != JsonValueKind.Object) continue; var W = Skirmish.Field.Of(b.MapFile); var P = new UnitSetup[2][];
+                var o = Skirmish.Historic(f); var b = Timed(o, r, lk); Check(o, b, r, f.Name, lk); var e = web?[m.Id].FirstOrDefault(e => J.S(e, "era") == f.Era) ?? default; if (e.ValueKind != JsonValueKind.Object) continue; var W = Skirmish.Field.Of(b.MapFile, b.Wide); var P = new UnitSetup[2][];
                 for (int i = 0; i < 2; i++) P[i] = J.E(e, "pos")[i].EnumerateArray().Select(u => new UnitSetup { Kind = u[0].GetString(), Men = u[1].GetInt32(), X = u[2].GetSingle(), Z = u[3].GetSingle(), Dir = i == 0 ? C.PI : 0, Form = u[5].GetString() switch { "column" => Form.Column, "skirm" => Form.Skirm, "battery" => Form.Battery, "garrison" => Form.Garrison, _ => Form.Line } }).Where(u => !Off(u)).ToArray();
                 int lap = 0, see = 0; foreach (var S in P) for (int a = 0; a < S.Length; a++) for (int c = 0; c < a; c++) if (Skirmish.Overlap(S[a], S[c], -.02f)) lap++; for (int i = 0; i < 2; i++) foreach (var u in P[i]) if (P[1 - i].Any(q => M0.Hyp(u.X - q.X, u.Z - q.Z) < b.Sight && W.Los(u.X, u.Z, 1.7f, q.X, q.Z, 1.6f))) see++; lock (lk) { r.LapWeb += lap; r.SeeWeb += see; r.SeeWebN += P[0].Length + P[1].Length; }
             }

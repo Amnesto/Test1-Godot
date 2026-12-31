@@ -42,7 +42,7 @@ public sealed partial class TroopPart
     void TrenchFeet(ref float x, ref float z, ref float y)
     {
         var land = _s.Land; var ids = land.TrenchId; if (ids == null) return;
-        const int n = LandData.TN; int a = (int)((x + 600) / 4), b = (int)((z + 600) / 4), last = -1; Trench t = null; Polyline.Near hit = default;
+        int n = land.Radius / 2; int a = (int)((x + land.Radius) / 4), b = (int)((z + land.Radius) / 4), last = -1; Trench t = null; Polyline.Near hit = default;
         for (int j = b - 1; j <= b + 1; j++) for (int i = a - 1; i <= a + 1; i++)
         {
             if ((uint)i >= n || (uint)j >= n) continue; int k = ids[j * n + i]; if (k < 0 || k == last) continue; last = k;
@@ -55,8 +55,8 @@ public sealed partial class TroopPart
         int count = Math.Max(1, (int)MathF.Round(len / .75f)); float s = (Math.Min(count - 1, (int)(hit.T * count)) + .5f) * len / count;
         float cx = line.X[seg] + s * dx, cz = line.Z[seg] + s * dz; var g = _s.Ground;
         foreach (var c in land.Causeways) { float u = cx - c.x, v = cz - c.z; if (MathF.Abs(u * c.dx + v * c.dz) < 9 && MathF.Abs(u * c.dz - v * c.dx) < 3.15f) return; }
-        const int dn = LandData.DN;
-        int cell = Math.Clamp((int)MathF.Round((cz + 600) * 2), 0, dn - 1) * dn + Math.Clamp((int)MathF.Round((cx + 600) * 2), 0, dn - 1);
+        int dn = land.Detail;
+        int cell = Math.Clamp((int)MathF.Round((cz + land.Radius) * 2), 0, dn - 1) * dn + Math.Clamp((int)MathF.Round((cx + land.Radius) * 2), 0, dn - 1);
         if (Math.Abs(g.Det[cell] - land.Det[cell]) > 22) return;
         float side = dx * t.To < 0 ? -1 : 1, nx = -dz * side, nz = dx * side, w = t.Hw, dep = t.K == "c" ? 1.8f : 1.95f;
         float h = MathF.Max(-dep + .055f, -dep * t.Dug), o = (x - cx) * nx + (z - cz) * nz;
@@ -112,7 +112,9 @@ public sealed partial class TroopPart
             case Do.Cheer when !low: if (pi) { p.T = Fr(_now / 2.6f + rn * 5) * 2.6f; p.N = Q.fwv; } else p.N = Q.cheer; return;
         }
         if ((_B.Dk[i] > 0 || b.Sup > 34) && _B.Up[i] == 0 && low && (!free || sta == Pose.Prone)) { p.N = sta == Pose.Prone ? Q.pduck : Q.cduck; return; } float od = _now - m.OvT; if (m.Ov == 1 && od >= 0 && od < .85f && !low && !pi) { p.T = od; p.N = Q.flinch; return; } if (m.Ov == 2 && od >= 0 && od < 1.35f && !low && !pi && C.Has(Q.duck)) { p.T = od; p.N = Q.duck; return; }
-        if (sta == Pose.Prone) { p.N = free ? Q.fpr : Q.pidle; return; } if (sta == Pose.Crouch) { p.N = free ? Rest(u, i, ref m, true) : pi ? Q.fiK : Q.cidle; return; } if (_dtS > 0 && MathF.Abs(Wrap(_B.Dir[i] - _A.Dir[i])) / _dtS > .6f) { p.N = free ? Q.fwk : pi ? Q.swalk : Q.turn; return; } p.N = free ? Rest(u, i, ref m, false) : pi ? Q.fiS : b.Danger || rn >= .34f ? Q.idle : Q.idle2;
+        if (sta == Pose.Prone) { p.N = free ? Q.fpr : Q.pidle; return; } if (sta == Pose.Crouch) { p.N = free ? Rest(u, i, ref m, true) : pi ? Q.fiK : Q.cidle; return; } if (_dtS > 0 && MathF.Abs(Wrap(_B.Dir[i] - _A.Dir[i])) / _dtS > .6f) { p.N = free ? Q.fwk : pi ? Q.swalk : Q.turn; return; }
+        // idle2 会倒提枪管，装有消声器时保持低持。
+        p.N = free ? Rest(u, i, ref m, false) : pi ? Q.fiS : b.Danger || rn >= .34f || a.D.Snd is "m4sd" or "m250sd" ? Q.idle : Q.idle2;
     }
 
     // 手枪这会儿在不在手里：瞄着、打着的时候在，用完三秒收起来

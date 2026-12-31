@@ -55,11 +55,18 @@ public sealed class Men
     public bool Stunned(int i, float t) => Stun[i] > t;
 }
 
-// 士兵的空间格子：4 米一格，盖住 ±720 米。每刻重建一次，之后只读
+// 士兵的空间格子：4 米一格，比战场每边宽 120 米。每刻重建一次，之后只读
 public sealed class Grid
 {
-    public const int W = 360; public const float O = -720, S = 4; public readonly int[] Start = new int[W * W + 1]; public int[] Items = []; int[] _c = []; readonly int[] _n = new int[W * W];
-    public static int Cell(float x, float z) { int i = (int)((x - O) * .25f), j = (int)((z - O) * .25f); return Math.Clamp(j, 0, W - 1) * W + Math.Clamp(i, 0, W - 1); }
+    public const float S = 4;
+    public readonly int W; public readonly float O;
+    public readonly int[] Start; public int[] Items = []; int[] _c = []; readonly int[] _n;
+    public Grid(int radius = 600)
+    {
+        O = -radius - 120; W = (radius + 120) / 2;
+        Start = new int[W * W + 1]; _n = new int[W * W];
+    }
+    public int Cell(float x, float z) { int i = (int)((x - O) * .25f), j = (int)((z - O) * .25f); return Math.Clamp(j, 0, W - 1) * W + Math.Clamp(i, 0, W - 1); }
     public void Build(Men m)
     {
         if (_c.Length < m.N) { _c = new int[m.N]; Items = new int[m.N]; } Array.Clear(_n); int k = 0; for (int i = 0; i < m.N; i++) { if (!m.Here(i)) { _c[i] = -1; continue; } int c = Cell(m.X[i], m.Z[i]); _c[i] = c; _n[c]++; k++; }
@@ -72,9 +79,9 @@ public sealed class Grid
     public ref struct Walk
     {
         readonly Grid _g; readonly int _i0, _i1, _j1; int _i, _j, _p, _e;
-        public Walk(Grid g, float x, float z, float r) { _g = g; _i0 = Math.Clamp((int)((x - r - O) * .25f), 0, W - 1); _i1 = Math.Clamp((int)((x + r - O) * .25f), 0, W - 1); _j = Math.Clamp((int)((z - r - O) * .25f), 0, W - 1); _j1 = Math.Clamp((int)((z + r - O) * .25f), 0, W - 1); _i = _i0 - 1; _p = 0; _e = 0; Current = -1; }
+        public Walk(Grid g, float x, float z, float r) { _g = g; int W = g.W; float O = g.O; _i0 = Math.Clamp((int)((x - r - O) * .25f), 0, W - 1); _i1 = Math.Clamp((int)((x + r - O) * .25f), 0, W - 1); _j = Math.Clamp((int)((z - r - O) * .25f), 0, W - 1); _j1 = Math.Clamp((int)((z + r - O) * .25f), 0, W - 1); _i = _i0 - 1; _p = 0; _e = 0; Current = -1; }
         public int Current { get; private set; }
         public readonly Walk GetEnumerator() => this;
-        public bool MoveNext() { while (_p >= _e) { if (++_i > _i1) { _i = _i0; if (++_j > _j1) return false; } int c = _j * W + _i; _p = _g.Start[c]; _e = _g.Start[c + 1]; } Current = _g.Items[_p++]; return true; }
+        public bool MoveNext() { while (_p >= _e) { if (++_i > _i1) { _i = _i0; if (++_j > _j1) return false; } int c = _j * _g.W + _i; _p = _g.Start[c]; _e = _g.Start[c + 1]; } Current = _g.Items[_p++]; return true; }
     }
 }

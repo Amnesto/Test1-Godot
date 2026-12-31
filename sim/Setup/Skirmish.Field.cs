@@ -10,30 +10,35 @@ public static partial class Skirmish
     public sealed class Field
     {
         public readonly LandData D; public readonly LandState L; readonly object _lk = new(); Nav _nav; Cover _cov; readonly float[][] _c = new float[6][]; int[] _cs; float[] _cx, _cz, _cw;
-        const int NW = 176; const float NO = -704; public const float Inf = 1e9f; const int CN = 152; const float CO = -608;
-        Field(string file) { D = LandData.Load(file); L = new LandState(D); }
+        readonly int NW, CN; readonly float NO, CO; public const float Inf = 1e9f;
+        Field(string file, bool wide)
+        {
+            D = LandData.Load(file, wide); L = new LandState(D);
+            NW = (D.Border + 4) / 4; NO = -4 * NW;
+            CN = (D.Radius + 8) / 4; CO = -4 * CN;
+        }
         public Nav Nav { get { lock (_lk) return _nav ??= new Nav(L); } }
         public Cover Cover { get { lock (_lk) { _nav ??= new Nav(L); return _cov ??= new Cover(L); } } }
 
         static readonly Field[] _keep = new Field[2]; static readonly string[] _key = new string[2];
-        public static Field Of(string file)
+        public static Field Of(string file, bool wide = false)
         {
-            lock (_keep) { for (int i = 0; i < 2; i++) if (_key[i] == file) { if (i == 1) { (_keep[0], _keep[1]) = (_keep[1], _keep[0]); (_key[0], _key[1]) = (_key[1], _key[0]); } return _keep[0]; } }
-            var f = new Field(file); lock (_keep) { _keep[1] = _keep[0]; _key[1] = _key[0]; _keep[0] = f; _key[0] = file; } return f;
+            lock (_keep) { for (int i = 0; i < 2; i++) if (_key[i] == file && (_keep[i].D.Radius > C.Half) == wide) { if (i == 1) { (_keep[0], _keep[1]) = (_keep[1], _keep[0]); (_key[0], _key[1]) = (_key[1], _key[0]); } return _keep[0]; } }
+            var f = new Field(file, wide); lock (_keep) { _keep[1] = _keep[0]; _key[1] = _key[0]; _keep[0] = f; _key[0] = file; } return f;
         }
 
         // ---- 8 米一格的过路费：0 步兵 1 散兵 2 骑兵 3 火炮 4 战象 5 战车；Inf 过不去 ----
         static readonly float[] Tv = [1, 1, 1, 1, 1, 1, .74f, .92f, .5f, .42f, .72f, .3f, .9f, 1, .84f, .7f, 1, .6f, .5f, .55f, .55f, .35f, .75f, .35f, 0, 0, 0, 0, 0, 0, .5f, .6f, .34f, .2f, .4f, .18f, 1.06f, 1.06f, 1.05f, 1.3f, 1, 1.15f, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, .5f, .7f, .45f, .25f, .85f, .15f, .66f, .85f, .42f, .25f, .5f, .2f, 1, 1, 1, 1, 1, 1, .8f, .85f, .65f, .6f, .5f, .5f, .68f, .75f, .5f, .3f, .7f, .25f, .95f, 1, .8f, .5f, .95f, .5f, .3f, .4f, .15f, .12f, .5f, .1f]; // 每个地形码六个数：走多快
-        static int Ci(double x, double z) => Math.Clamp((int)Math.Floor((z - NO) / 8), 0, NW - 1) * NW + Math.Clamp((int)Math.Floor((x - NO) / 8), 0, NW - 1);
+        int Ci(double x, double z) => Math.Clamp((int)Math.Floor((z - NO) / 8), 0, NW - 1) * NW + Math.Clamp((int)Math.Floor((x - NO) / 8), 0, NW - 1);
         float[] Costs(int k)
         {
             lock (_c)
             {
-                if (_c[k] != null) return _c[k]; var C = new float[NW * NW]; Array.Fill(C, Inf); var g = D.Code; const int G = LandData.NN;
+                if (_c[k] != null) return _c[k]; var C = new float[NW * NW]; Array.Fill(C, Inf); var g = D.Code; int G = D.Grid;
                 for (int j = 0; j < NW; j++) for (int i = 0; i < NW; i++)
                     {
-                        float x = NO + 8 * i + 4, z = NO + 8 * j + 4; if (MathF.Max(MathF.Abs(x), MathF.Abs(z)) > 646) continue; double s = 0; int n = 0, bad = 0; bool rd = false;
-                        for (int b = 2 * j - 1; b <= 2 * j; b++) for (int a = 2 * i - 1; a <= 2 * i; a++) { if (a < 0 || b < 0 || a >= G || b >= G) continue; int c = g[b * G + a]; float v = Tv[c * 6 + k]; if (c == 6 || c == 7 && !L.Wet(-698 + 4 * a, -698 + 4 * b)) rd = true; if (v == 0) bad++; else { s += 1.0 / v; n++; } }
+                        float x = NO + 8 * i + 4, z = NO + 8 * j + 4; if (MathF.Max(MathF.Abs(x), MathF.Abs(z)) > D.Radius + 46) continue; double s = 0; int n = 0, bad = 0; bool rd = false;
+                        for (int b = 2 * j - 1; b <= 2 * j; b++) for (int a = 2 * i - 1; a <= 2 * i; a++) { if (a < 0 || b < 0 || a >= G || b >= G) continue; int c = g[b * G + a]; float v = Tv[c * 6 + k]; if (c == 6 || c == 7 && !L.Wet(2 - D.Border + 4 * a, 2 - D.Border + 4 * b)) rd = true; if (v == 0) bad++; else { s += 1.0 / v; n++; } }
                         if (bad > 0 && !rd || n == 0) continue; double sx = D.Bare(x + 5, z) - D.Bare(x - 5, z), sz = D.Bare(x, z + 5) - D.Bare(x, z - 5), sl = Math.Sqrt(sx * sx + sz * sz) / 10; C[j * NW + i] = (float)((rd && bad > 0 ? 1.1 : s / n) * (1 + Math.Max(0, sl - .12) * 3));
                     }
                 var C0 = (float[])C.Clone();
@@ -44,7 +49,7 @@ public static partial class Skirmish
                 return _c[k] = C;
             }
         }
-        static int Fl(float v) => (int)MathF.Floor((v - NO) / 8);
+        int Fl(float v) => (int)MathF.Floor((v - NO) / 8);
         public float Price(double x, double z, int k) => Costs(k)[Ci(x, z)];
         // 离得最近的能站的格子
         public (double x, double z) Snap(double x, double z, int k)
@@ -77,12 +82,12 @@ public static partial class Skirmish
             float x = (float)X, z = (float)Z, v = 0; int a0 = Math.Max(0, (int)((x - r - CO) / 8)), a1 = Math.Min(CN - 1, (int)((x + r - CO) / 8)), b0 = Math.Max(0, (int)((z - r - CO) / 8)), b1 = Math.Min(CN - 1, (int)((z + r - CO) / 8)); for (int b = b0; b <= b1; b++) for (int a = a0; a <= a1; a++) for (int i = _cs[b * CN + a]; i < _cs[b * CN + a + 1]; i++) { float dx = _cx[i] - x, dz = _cz[i] - z; if (dx * dx + dz * dz <= r * r && (v += _cw[i]) >= max) return max; }
             return v;
         }
-        static int Bin(float x, float z) => Math.Clamp((int)((z - CO) / 8), 0, CN - 1) * CN + Math.Clamp((int)((x - CO) / 8), 0, CN - 1);
+        int Bin(float x, float z) => Math.Clamp((int)((z - CO) / 8), 0, CN - 1) * CN + Math.Clamp((int)((x - CO) / 8), 0, CN - 1);
 
         // 这个点站不得：1 出了战场 2 深水 3 房子、墙、碉堡里 4 大石头上 5 院子里（只有进驻的能站）0 没事。e 离墙留多宽
         public int Bad(float x, float z, float e = .4f, bool yard = false)
         {
-            if (MathF.Max(MathF.Abs(x), MathF.Abs(z)) > 585) return 1; if (L.Wet(x, z)) return 2; foreach (int i in L.BoxesAt(x, z)) { var b = L.Boxes[i]; if (b.Lo <= 0 && b.Has(x, z, e) && !Low(b)) return 3; } if (OnRock(x, z, e)) return 4;
+            if (MathF.Max(MathF.Abs(x), MathF.Abs(z)) > D.Radius - 15) return 1; if (L.Wet(x, z)) return 2; foreach (int i in L.BoxesAt(x, z)) { var b = L.Boxes[i]; if (b.Lo <= 0 && b.Has(x, z, e) && !Low(b)) return 3; } if (OnRock(x, z, e)) return 4;
             if (!yard) foreach (var f in D.Forts) if (x > f.X0 - e - 1 && x < f.X1 + e + 1 && z > f.Z0 - e - 1 && z < f.Z1 + e + 1) return 5; return 0;
         }
         bool Low(Box b) { if (b.Hs == null || b.Hs.Length == 0) return false; foreach (int h in b.Hs) if (h < 0 || !D.Houses[h].Ruined) return false; return true; }                             // 开战前就是废墟的，人爬得进去

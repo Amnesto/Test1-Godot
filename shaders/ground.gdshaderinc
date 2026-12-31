@@ -2,6 +2,7 @@
 // 高度和模拟用的完全一样：3 米格切成两个三角（对角线 b–c），再加半米一格的细节。颜色算法照抄网页版 terra.js 的 groundMat
 #include "res://shaders/globals.gdshaderinc"
 #define GAL .84
+#define GRID_R (LAND_R + 100.)
 #define TS 15.
 #if GEO < 2
 uniform sampler2D ht : filter_nearest, repeat_disable; // 401²：高度、法线 xz
@@ -23,7 +24,7 @@ varying vec3 vP; varying vec3 vN; varying vec2 vG; varying float cs; varying flo
 
 #if GEO < 2
 float hgt(vec2 p) {
-	vec2 q = clamp((p + 600.) / 3., 0., 399.999); ivec2 i = ivec2(q); vec2 f = q - vec2(i); float a = texelFetch(ht, i, 0).r, b = texelFetch(ht, i + ivec2(1, 0), 0).r, c = texelFetch(ht, i + ivec2(0, 1), 0).r, d = texelFetch(ht, i + ivec2(1, 1), 0).r; return f.x + f.y < 1. ? a + (b - a) * f.x + (c - a) * f.y : d + (c - d) * (1. - f.x) + (b - d) * (1. - f.y);
+	vec2 q = clamp((p + LAND_R) / 3., 0., (LAND_R * 2. / 3. - .001)); ivec2 i = ivec2(q); vec2 f = q - vec2(i); float a = texelFetch(ht, i, 0).r, b = texelFetch(ht, i + ivec2(1, 0), 0).r, c = texelFetch(ht, i + ivec2(0, 1), 0).r, d = texelFetch(ht, i + ivec2(1, 1), 0).r; return f.x + f.y < 1. ? a + (b - a) * f.x + (c - a) * f.y : d + (c - d) * (1. - f.x) + (b - d) * (1. - f.y);
 }
 #endif
 vec2 fuv(vec2 p) { return vec2(p.x * .9928 + p.y * .1197 + 9. * sin(p.y / 210.), -p.x * .1197 + p.y * .9928 + 10. * sin(p.x / 260. + 1.)); }
@@ -42,7 +43,7 @@ vec3 wheel(vec2 p) {
 }
 // 垄沟和车辙的高低，米
 float relief(vec2 p, float d) {
-	float k = 1. - smoothstep(near_r * .45, near_r * .9, d); if (k <= 0.) return 0.; vec2 u = (p + 700.) / 1400.; float rs = textureLod(gmv, u, 0.).a * 2. - 1., ra = abs(rs), h = 0.; if (ra > .06) { vec2 f = furrow(p, rs, 0.); h = sin(f.x) * .055 * smoothstep(.06, .5, ra) * f.y; }
+	float k = 1. - smoothstep(near_r * .45, near_r * .9, d); if (k <= 0.) return 0.; vec2 u = (p + GRID_R) / (2. * GRID_R); float rs = textureLod(gmv, u, 0.).a * 2. - 1., ra = abs(rs), h = 0.; if (ra > .06) { vec2 f = furrow(p, rs, 0.); h = sin(f.x) * .055 * smoothstep(.06, .5, ra) * f.y; }
     vec4 L = textureLod(gr, u, 0.);
     if (L.r > .985) {
         vec3 track = wheel(p); float s = ((1. - L.g) * 4. - track.x) / track.y;
@@ -55,7 +56,7 @@ float relief(vec2 p, float d) {
 vec3 node(vec2 w, vec3 cam) {
 	float d = 0.; vec2 g = w;
 #if GEO == 1
-	ivec2 k = clamp(ivec2(round((w + 600.) * 2.)), ivec2(0), ivec2(2399)); d = texelFetch(td, k, 0).r; vec4 a = texelFetch(ta, k, 0); w += (a.xy - 128. / 255.) * 1.2; float soil = texelFetch(tb, k, 0).g;
+	ivec2 k = clamp(ivec2(round((w + LAND_R) * 2.)), ivec2(0), ivec2(int(LAND_R * 4.) - 1)); d = texelFetch(td, k, 0).r; vec4 a = texelFetch(ta, k, 0); w += (a.xy - 128. / 255.) * 1.2; float soil = texelFetch(tb, k, 0).g;
 #endif
 	float y = hgt(w) + d;
 #ifndef SHADE
@@ -71,7 +72,7 @@ void vertex() {
 	vec2 o = MODEL_MATRIX[3].xz, g = VERTEX.xz; vec4 C = INSTANCE_CUSTOM; vec3 cam = CAMERA_POSITION_WORLD;
 #if GEO == 1
 	// 方块按坡切：高差小的那条对角线留着，沟边才平直
-	int v = int(VERTEX.y + .5); ivec2 k = ivec2(round((o + g + 600.) * 2.)), e = ivec2(int(STEP * 2.)); ivec2 M = ivec2(2399); float a = texelFetch(td, min(k, M), 0).r, b = texelFetch(td, min(k + ivec2(e.x, 0), M), 0).r, c = texelFetch(td, min(k + ivec2(0, e.y), M), 0).r, d = texelFetch(td, min(k + e, M), 0).r; int i;
+	int v = int(VERTEX.y + .5); ivec2 k = ivec2(round((o + g + LAND_R) * 2.)), e = ivec2(int(STEP * 2.)); ivec2 M = ivec2(int(LAND_R * 4.) - 1); float a = texelFetch(td, min(k, M), 0).r, b = texelFetch(td, min(k + ivec2(e.x, 0), M), 0).r, c = texelFetch(td, min(k + ivec2(0, e.y), M), 0).r, d = texelFetch(td, min(k + e, M), 0).r; int i;
 	if (abs(a - d) < abs(b - c)) i = v == 0 ? 0 : v == 1 ? 3 : v == 2 ? 2 : v == 3 ? 0 : v == 4 ? 1 : 3; else i = v == 0 ? 0 : v == 1 ? 1 : v == 2 ? 2 : v == 3 ? 1 : v == 4 ? 3 : 2; g += vec2(float(i & 1), float(i >> 1)) * STEP;
 #endif
 	// 边上挨着粗一档的格子：顶点落到人家的边线上，不留缝
@@ -80,7 +81,7 @@ void vertex() {
 		float t = alongz ? g.y : g.x, q = floor(t / s + 1e-3) * s, f = (t - q) / s; vec2 g0 = alongz ? vec2(g.x, q) : vec2(q, g.y), g1 = alongz ? vec2(g.x, min(q + s, TS)) : vec2(min(q + s, TS), g.y);
 		if (s > 2.) { p = vec3(o.x + g.x, hgt(o + g), o.y + g.y); } else p = f < .01 ? node(o + g0, cam) : mix(node(o + g0, cam), node(o + g1, cam), f);
 	} else p = node(o + g, cam);
-	vP = p; vG = o + g; vD = p.y - hgt(p.xz); vec2 q = clamp((p.xz + 600.) / 3., 0., 399.999); ivec2 j = ivec2(q); vec2 f = q - vec2(j); vec2 n = mix(mix(texelFetch(ht, j, 0).gb, texelFetch(ht, j + ivec2(1, 0), 0).gb, f.x), mix(texelFetch(ht, j + ivec2(0, 1), 0).gb, texelFetch(ht, j + ivec2(1, 1), 0).gb, f.x), f.y); vN = vec3(n.x, sqrt(max(1. - dot(n, n), .01)), n.y); NORMAL = vN; VERTEX = p - MODEL_MATRIX[3].xyz;
+	vP = p; vG = o + g; vD = p.y - hgt(p.xz); vec2 q = clamp((p.xz + LAND_R) / 3., 0., (LAND_R * 2. / 3. - .001)); ivec2 j = ivec2(q); vec2 f = q - vec2(j); vec2 n = mix(mix(texelFetch(ht, j, 0).gb, texelFetch(ht, j + ivec2(1, 0), 0).gb, f.x), mix(texelFetch(ht, j + ivec2(0, 1), 0).gb, texelFetch(ht, j + ivec2(1, 1), 0).gb, f.x), f.y); vN = vec3(n.x, sqrt(max(1. - dot(n, n), .01)), n.y); NORMAL = vN; VERTEX = p - MODEL_MATRIX[3].xyz;
 #ifdef SHADE
 	VERTEX.y -= .05;
 #endif
@@ -105,9 +106,9 @@ float lum(vec3 c) { return dot(c, vec3(.333)); }
 #define NRM(l, p, s, w) nrm(l, p, s, w, PX, PY, FN)
 
 void fragment() {
-	vec2 p = vP.xz, gu = (p + 700.) / 1400.; vec3 cam = CAMERA_POSITION_WORLD, V = normalize(cam - vP); float dist = length(vP - cam); vec3 N = normalize(vN), Dn = vec3(0., 1., 0.); vec4 T = vec4(1., 0., 0., 0.);
+	vec2 p = vP.xz, gu = (p + GRID_R) / (2. * GRID_R); vec3 cam = CAMERA_POSITION_WORLD, V = normalize(cam - vP); float dist = length(vP - cam); vec3 N = normalize(vN), Dn = vec3(0., 1., 0.); vec4 T = vec4(1., 0., 0., 0.);
 #if GEO < 2
-	if (det > .5) { vec2 u = (vG + 600.25) / 1200.; T = texture(tb, u); vec2 q = texture(ta, u).ba - 128. / 255.; q *= 2.; q *= step(.012, max(abs(q.x), abs(q.y))); Dn = vec3(q.x, sqrt(max(.02, 1. - dot(q, q))), q.y); N = normalize(vec3(N.xz / N.y + Dn.xz / Dn.y, 1.)).xzy; p -= Dn.xz * vD / (1. + Dn.y); /* 坑壁沟壁上纹理别拉长：按深浅顺着坡铺开，正好等于坡面的长度。不能用海拔算，朝向稍微一变就错开好几米 */ }
+	if (det > .5) { vec2 u = (vG + (LAND_R + .25)) / (2. * LAND_R); T = texture(tb, u); vec2 q = texture(ta, u).ba - 128. / 255.; q *= 2.; q *= step(.012, max(abs(q.x), abs(q.y))); Dn = vec3(q.x, sqrt(max(.02, 1. - dot(q, q))), q.y); N = normalize(vec3(N.xz / N.y + Dn.xz / Dn.y, 1.)).xzy; p -= Dn.xz * vD / (1. + Dn.y); /* 坑壁沟壁上纹理别拉长：按深浅顺着坡铺开，正好等于坡面的长度。不能用海拔算，朝向稍微一变就错开好几米 */ }
 #endif
 	vec2 PX = dFdx(p), PY = dFdy(p); vec3 qx = dFdx(vP), qy = dFdy(vP); if (max(dot(PX, PX), dot(PY, PY)) > 5. * max(dot(qx, qx), dot(qy, qy))) { PX = qx.xz; PY = qy.xz; }
 	float nl = log2(max(pow(max(dot(PX, PX), dot(PY, PY)), .35) * pow(max(min(dot(PX, PX), dot(PY, PY)), 1e-9), .15), 1e-4) * float(textureSize(g_noise, 0).x)); // 杂点贴图该用第几级：远处不糊掉会闪、会看出格子
@@ -115,8 +116,8 @@ void fragment() {
 	#define NR(s, c, n) textureLod(g_noise, mat2(vec2(c, n), vec2(-(n), c)) * p / s, max(nl - log2(s), 0.)) /* 转一个角度再取，几层叠起来看不出重复 */
     float edge = max(abs(p.x), abs(p.y)), inn = 1., river = 0.;
     vec4 g0 = vec4(0.), m = vec4(0., 0., 0., .5), L = vec4(0.), W = vec4(0.); vec3 mac = vec3(0.);
-    if (edge > 458.) {
-        float phase = smoothstep(458., 699., edge);
+    if (edge > LAND_R - 142.) {
+        float phase = smoothstep(LAND_R - 142., GRID_R - 1., edge);
         inn = 1. - smoothstep(0., 1., phase + (NO(185.).g - .5) * phase * (1. - phase) * 1.8);
         vec4 farMap = texture(fc, (p + 6000.) / 12000.);
         mac = farMap.rgb * farMap.rgb; river = (1. - inn) * farMap.a;
@@ -159,7 +160,7 @@ void fragment() {
 	if (cob > .01) { vec3 dc = DET(2, p, 2.6, vec2(0.), .7); a = mix(a, mac * dc * mix(.85, 1.1, big), cob); nb = mix(nb, NRM(2, p, 2.6, vec2(0.)) * 1.1, cob); ro = mix(ro, .66, cob); }
 	float cg = smoothstep(.12, .5, crop); a *= mix(1., .76, cg * fn);
 	// 车辙：离路中 .82 米的两道沟，里面颜色深，边上翻起一点
-	float rut = 0.; if (inn > 0. && dist < 132.) { vec4 R = textureLod(gr, gu, 0.); if (R.r > .985 && R.a < .9) { vec3 track = wheel(p); float c = (1. - R.g) * 4., k = (1. - R.a) * (1. - smoothstep(58., 132., dist)) * (1. - T.g) * track.z, e = .35, s = (c - track.x) / track.y; rut = exp(-s * s) * k; vec2 dg2 = vec2(textureLod(gr, gu + vec2(e / 1400., 0.), 0.).g - textureLod(gr, gu - vec2(e / 1400., 0.), 0.).g, textureLod(gr, gu + vec2(0., e / 1400.), 0.).g - textureLod(gr, gu - vec2(0., e / 1400.), 0.).g); float l = length(dg2); if (l > 1e-4) nb += dg2 / l * s * exp(-s * s) * -.62 * k; a *= 1. - .17 * rut * (.6 + .8 * nz); } }
+	float rut = 0.; if (inn > 0. && dist < 132.) { vec4 R = textureLod(gr, gu, 0.); if (R.r > .985 && R.a < .9) { vec3 track = wheel(p); float c = (1. - R.g) * 4., k = (1. - R.a) * (1. - smoothstep(58., 132., dist)) * (1. - T.g) * track.z, e = .35, s = (c - track.x) / track.y; rut = exp(-s * s) * k; vec2 dg2 = vec2(textureLod(gr, gu + vec2(e / (2. * GRID_R), 0.), 0.).g - textureLod(gr, gu - vec2(e / (2. * GRID_R), 0.), 0.).g, textureLod(gr, gu + vec2(0., e / (2. * GRID_R)), 0.).g - textureLod(gr, gu - vec2(0., e / (2. * GRID_R)), 0.).g); float l = length(dg2); if (l > 1e-4) nb += dg2 / l * s * exp(-s * s) * -.62 * k; a *= 1. - .17 * rut * (.6 + .8 * nz); } }
     // 陡岸投向两个立面。只在镜头近处取土层，原有的泥土、岩石和磨损底色不变。
     float slope = (1. - smoothstep(.55, .82, N.y)) * (1. - smoothstep(13., 38., dist));
     if (slope > .01) {

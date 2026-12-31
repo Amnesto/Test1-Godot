@@ -132,7 +132,7 @@ public sealed partial class Sight
     bool NeedLook(Unit e, byte fac) => e.Here || e.Veh is { Dead: true } v && _ls[e.Id * _f + fac] < v.DeadT;
     void Look(int id)
     {
-        var u = B.Units[id]; if (!u.Here || u.RideIn >= 0) return; if (u.Cls == Cls.Air) { Fly(u); return; } if (u.N < 1 && u.Cls != Cls.Veh) return; float t = B.T, nv = Nv(u), s0 = _r0, gl = Glass(u); bool night = B.Setup.Night, dim = s0 < 500; int step = B.Tick / 10; bool veh = u.Cls == Cls.Veh;
+        var u = B.Units[id]; if (!u.Here || u.RideIn >= 0) return; if (u.Cls == Cls.Air) { Fly(u); return; } if (u.N < 1 && u.Cls != Cls.Veh) return; float t = B.T, nv = Nv(u), s0 = u.K.Gen >= Gen.Modern00 ? _r0 : MathF.Min(900, _r0), gl = Glass(u); bool night = B.Setup.Night, dim = s0 < 500; int step = B.Tick / 10; bool veh = u.Cls == Cls.Veh;
         for (int e = 0; e < _n; e++)
         {
             var E = B.Units[e]; if (!NeedLook(E, u.Fac) || E.RideIn >= 0 || !B.Foe(u.Fac, E.Fac)) continue; float dx = E.X - u.X, dz = E.Z - u.Z, d = MathF.Sqrt(dx * dx + dz * dz); if (E.Cls == Cls.Air) { if (Sky1(u, E, night, nv)) _lt[id * _n + e] = t; continue; }
@@ -188,5 +188,5 @@ public sealed partial class Sight
         }
     }
     // 打一发照明弹到 (x,z) 上空；电脑和命令都走这里
-    public void Light(Unit u, float x, float z) { float g = Gy(Math.Clamp(x, -600, 600), Math.Clamp(z, -600, 600)); Flares.Add(new FlareAt { X = x, Z = z, Y = g + 95, T = B.T, Life = 27, Fac = u.Fac, Unit = u.Id }); B.Say(new Ev { T = EvT.Flare, P = new Vector3(x, g + 95, z), A = u.Id, F = 27, Fac = u.Fac }); }
+    public void Light(Unit u, float x, float z) { float g = Gy(Math.Clamp(x, -B.Half, B.Half), Math.Clamp(z, -B.Half, B.Half)); Flares.Add(new FlareAt { X = x, Z = z, Y = g + 95, T = B.T, Life = 27, Fac = u.Fac, Unit = u.Id }); B.Say(new Ev { T = EvT.Flare, P = new Vector3(x, g + 95, z), A = u.Id, F = 27, Fac = u.Fac }); }
 }

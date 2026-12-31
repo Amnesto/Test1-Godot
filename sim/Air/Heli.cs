@@ -14,16 +14,16 @@ public sealed partial class Aircraft
     // 这块地能不能放下半径 r 的旋翼：没有树、水、房子、残骸，也别太斜。返回高差，−1 不行
     float Clear(float x, float z, float r)
     {
-        if (MathF.Abs(x) > 574 || MathF.Abs(z) > 574) return -1; var L = B.L; float lo = 1e9f, hi = -1e9f; for (int i = 0; i < 9; i++) { float a = i * C.TAU / 8, q = i == 8 ? 0 : r * .92f, px = x + MathF.Sin(a) * q, pz = z + MathF.Cos(a) * q; int c = L.At(px, pz); if (c is 1 or 4 or 14 || L.Wet(px, pz) || L.InBox(px, pz, r * .42f) >= 0) return -1; float y = L.Y(px, pz); lo = MathF.Min(lo, y); hi = MathF.Max(hi, y); } if (hi - lo > .34f * r) return -1;
+        if (MathF.Abs(x) > B.Half - 26 || MathF.Abs(z) > B.Half - 26) return -1; var L = B.L; float lo = 1e9f, hi = -1e9f; for (int i = 0; i < 9; i++) { float a = i * C.TAU / 8, q = i == 8 ? 0 : r * .92f, px = x + MathF.Sin(a) * q, pz = z + MathF.Cos(a) * q; int c = L.At(px, pz); if (c is 1 or 4 or 14 || L.Wet(px, pz) || L.InBox(px, pz, r * .42f) >= 0) return -1; float y = L.Y(px, pz); lo = MathF.Min(lo, y); hi = MathF.Max(hi, y); } if (hi - lo > .34f * r) return -1;
         foreach (var o in All) foreach (var p in o.A.Planes) if (p.Dead && p.Down && !p.Gone && M0.Hyp(p.X - x, p.Z - z) < r + o.T.D.Len * .5f) return -1; foreach (var v in Vs.All) if (v.R.Dead && M0.Hyp(v.R.X - x, v.R.Z - z) < r + v.R.Hl) return -1; return Trees(x, z, r + 1.9f) ? -1 : hi - lo;
     }
-    bool Trees(float x, float z, float r) { var D = B.L.D; if (D.TrunkHead == null) return false; int i0 = LandData.Cell(x - r, z - r), i1 = LandData.Cell(x + r, z + r); if (i0 < 0 || i1 < 0) return true; int N = LandData.NN, xa = i0 % N, xb = i1 % N, za = i0 / N, zb = i1 / N; for (int j = za; j <= zb; j++) for (int i = xa; i <= xb; i++) for (int k = D.TrunkHead[j * N + i]; k >= 0; k = D.TrunkNext[k]) { if (B.L.Down(k)) continue; if (M0.Hyp(D.Trunk[k * 3] - x, D.Trunk[k * 3 + 1] - z) < r) return true; } return false; }
+    bool Trees(float x, float z, float r) { var D = B.L.D; if (D.TrunkHead == null) return false; int i0 = D.Index(x - r, z - r), i1 = D.Index(x + r, z + r); if (i0 < 0 || i1 < 0) return true; int N = D.Grid, xa = i0 % N, xb = i1 % N, za = i0 / N, zb = i1 / N; for (int j = za; j <= zb; j++) for (int i = xa; i <= xb; i++) for (int k = D.TrunkHead[j * N + i]; k >= 0; k = D.TrunkNext[k]) { if (B.L.Down(k)) continue; if (M0.Hyp(D.Trunk[k * 3] - x, D.Trunk[k * 3 + 1] - z) < r) return true; } return false; }
     // 在 (x,z) 附近给这一架找个地方，躲开别的直升机和它们要落的地方
     bool Zone(AirBrain b, AirRec.Plane p, float x, float z, out float ox, out float oz)
     {
-        float r = b.T.Rr + (b.T.D.Big || b.T.Tandem ? 3.2f : .8f), best = 1e9f; ox = Lim(x, -570, 570); oz = Lim(z, -570, 570); bool ok = false; for (int q = 0; q < 330; q++)
+        float r = b.T.Rr + (b.T.D.Big || b.T.Tandem ? 3.2f : .8f), best = 1e9f; ox = Lim(x, 30 - B.Half, B.Half - 30); oz = Lim(z, 30 - B.Half, B.Half - 30); bool ok = false; for (int q = 0; q < 330; q++)
         {
-            float a = q * 2.4f, d = MathF.Sqrt(q) * 6.4f; if (d >= best) break; float px = Lim(x + MathF.Sin(a) * d, -570, 570), pz = Lim(z + MathF.Cos(a) * d, -570, 570); float c = Clear(px, pz, r); if (c < 0) continue; bool bad = false; foreach (var o in All) { if (!o.T.D.Hel || bad) continue; foreach (var e in o.A.Planes) { if (e == p || !e.On) continue; float s = o == b ? 2.25f * b.T.Rr : r + o.T.Rr + 2; bool land = e.St is HelSt.Land or HelSt.Gnd; if (land && M0.Hyp(e.Gx - px, e.Gz - pz) < s || e.Gear && M0.Hyp(e.X - px, e.Z - pz) < s) { bad = true; break; } } } if (bad) continue; float sc = d + 7 * c; if (sc < best) { best = sc; ox = px; oz = pz; ok = true; }
+            float a = q * 2.4f, d = MathF.Sqrt(q) * 6.4f; if (d >= best) break; float px = Lim(x + MathF.Sin(a) * d, 30 - B.Half, B.Half - 30), pz = Lim(z + MathF.Cos(a) * d, 30 - B.Half, B.Half - 30); float c = Clear(px, pz, r); if (c < 0) continue; bool bad = false; foreach (var o in All) { if (!o.T.D.Hel || bad) continue; foreach (var e in o.A.Planes) { if (e == p || !e.On) continue; float s = o == b ? 2.25f * b.T.Rr : r + o.T.Rr + 2; bool land = e.St is HelSt.Land or HelSt.Gnd; if (land && M0.Hyp(e.Gx - px, e.Gz - pz) < s || e.Gear && M0.Hyp(e.X - px, e.Z - pz) < s) { bad = true; break; } } } if (bad) continue; float sc = d + 7 * c; if (sc < best) { best = sc; ox = px; oz = pz; ok = true; }
         }
         return ok;
     }
@@ -34,7 +34,7 @@ public sealed partial class Aircraft
     bool Gunship(AirBrain b) => b.T.Atk || b.T.Fit.Rocket != null || b.T.Fit.Nose != null;
     public bool HelCmd(AirBrain b, in Order o)
     {
-        var a = b.A; var u = b.U; var T = b.T; if (a.Left == 0) return false; bool rid = u.Riders is { Count: > 0 }, ship = T.D.Cap > 0 && !T.Atk; float x = Lim(o.X, -575, 575), z = Lim(o.Z, -575, 575); if (a.H == HelSt.Ret && o.T is not (Ord.Home or Ord.Hold) && a.Up == 0) { a.BkX = x; a.BkZ = z; }
+        var a = b.A; var u = b.U; var T = b.T; if (a.Left == 0) return false; bool rid = u.Riders is { Count: > 0 }, ship = T.D.Cap > 0 && !T.Atk; float x = Lim(o.X, 25 - B.Half, B.Half - 25), z = Lim(o.Z, 25 - B.Half, B.Half - 25); if (a.H == HelSt.Ret && o.T is not (Ord.Home or Ord.Hold) && a.Up == 0) { a.BkX = x; a.BkZ = z; }
         switch (o.T)
         {
             case Ord.Hold: case Ord.Halt: a.Unl = false; if (AllDown(a)) a.H = HelSt.Gnd; else HovAt(b, u.X, u.Z, o.HasDir ? o.Dir : float.NaN); break;
@@ -100,12 +100,12 @@ public sealed partial class Aircraft
             var p = a.Planes[i]; if (p.Dead) continue; if (p.Gone)
             {
                 // 回后方加油装弹的：到点从自家边缘飞回来
-                if (t < p.StepT) continue; p.Arm(); p.Fix(); p.Gone = false; p.Gear = false; float l = Lim(a.BkX * hc - a.BkZ * hs, -520, 520) + (i - (n - 1) / 2f) * T.Rr * 3; p.X = l * hc - 735 * hs; p.Z = -l * hs - 735 * hc; p.Y = G(Lim(p.X, -640, 640), Lim(p.Z, -640, 640)) + T.Cruise; p.H = f.HomeDir; float v = T.D.V * .6f; p.Vx = hs * v; p.Vz = hc * v; p.Vy = 0; p.P = p.R = 0; p.Rpm = 1; p.St = HelSt.Hov; p.Px = p.X; p.Py = p.Y; p.Pz = p.Z; p.Ph = p.H; if (a.H == HelSt.Ret) { HovAt(b, a.BkX, a.BkZ, float.NaN); u.Order = Order.Of(Ord.Hold); Msg(u, u.Name + " 补好弹药回来了", p.Pos); } else { p.Gx = a.Gx + (i - (n - 1) / 2f) * T.Rr * 2.9f * hc; p.Gz = a.Gz - (i - (n - 1) / 2f) * T.Rr * 2.9f * hs; if (a.H is HelSt.Land or HelSt.Gnd) { Zone(b, p, p.Gx, p.Gz, out p.Gx, out p.Gz); p.St = HelSt.Land; } } p.Frame(); continue;
+                if (t < p.StepT) continue; p.Arm(); p.Fix(); p.Gone = false; p.Gear = false; float l = Lim(a.BkX * hc - a.BkZ * hs, 80 - B.Half, B.Half - 80) + (i - (n - 1) / 2f) * T.Rr * 3; p.X = l * hc - (B.Half + 135) * hs; p.Z = -l * hs - (B.Half + 135) * hc; p.Y = G(Lim(p.X, -B.Half - 40, B.Half + 40), Lim(p.Z, -B.Half - 40, B.Half + 40)) + T.Cruise; p.H = f.HomeDir; float v = T.D.V * .6f; p.Vx = hs * v; p.Vz = hc * v; p.Vy = 0; p.P = p.R = 0; p.Rpm = 1; p.St = HelSt.Hov; p.Px = p.X; p.Py = p.Y; p.Pz = p.Z; p.Ph = p.H; if (a.H == HelSt.Ret) { HovAt(b, a.BkX, a.BkZ, float.NaN); u.Order = Order.Of(Ord.Hold); Msg(u, u.Name + " 补好弹药回来了", p.Pos); } else { p.Gx = a.Gx + (i - (n - 1) / 2f) * T.Rr * 2.9f * hc; p.Gz = a.Gz - (i - (n - 1) / 2f) * T.Rr * 2.9f * hs; if (a.H is HelSt.Land or HelSt.Gnd) { Zone(b, p, p.Gx, p.Gz, out p.Gx, out p.Gz); p.St = HelSt.Land; } } p.Frame(); continue;
             }
             // 伤重了：坐着人的就近落地放人，空的回家
             if (p.Bad && p.St != HelSt.Ret && a.H != HelSt.Ret) { if (rid) { if (!a.Auto) { if (!(p.Gear || a.H == HelSt.Land && M0.Hyp(p.Gx - p.X, p.Gz - p.Z) < 150)) LandAt(b, p.X + p.Vx * 2, p.Z + p.Vz * 2, float.NaN, true); a.Unl = true; a.Auto = true; if (p.Gear) { Vs.Drop(u, true); a.Unl = false; } } } else if (!busy) p.St = HelSt.Ret; }
             bool ret = p.St == HelSt.Ret || a.H == HelSt.Ret && !rid; if (p.Gear) { bool go = !busy && a.HoldT < t && (ret || a.H is HelSt.Hov or HelSt.Atk || a.H == HelSt.Land && M0.Hyp(p.X - p.Gx, p.Z - p.Gz) > 4); Ground(b, p, go); }
-            else if (ret) { float l = Lim(p.X * hc - p.Z * hs, -560, 560); HelTo(b, p, l * hc - 790 * hs, -l * hs - 790 * hc, T.Cruise, float.NaN, MathF.Max(T.D.V, 44)); if (p.X * hs + p.Z * hc < -722) { p.Gone = true; p.V = 0; p.StepT = t + T.Rear * (p.Hp < .5f ? 1.4f : 1) * B.Rng(u.O + i, Use.Fly, 3).R(.92f, 1.08f); } }
+            else if (ret) { float l = Lim(p.X * hc - p.Z * hs, 40 - B.Half, B.Half - 40); HelTo(b, p, l * hc - (B.Half + 190) * hs, -l * hs - (B.Half + 190) * hc, T.Cruise, float.NaN, MathF.Max(T.D.V, 44)); if (p.X * hs + p.Z * hc < -B.Half - 122) { p.Gone = true; p.V = 0; p.StepT = t + T.Rear * (p.Hp < .5f ? 1.4f : 1) * B.Rng(u.O + i, Use.Fly, 3).R(.92f, 1.08f); } }
             else if (a.H == HelSt.Atk) Assault(b, p, i, n); else if (a.H == HelSt.Hov) Hang(b, p); else Touch(b, p);
             if (p.Gone) continue; p.Frame(); if (Armed(b)) { HelGuns(b, p); if (!p.Gear && (B.Tick + i * 3 + u.Id) % 4 == 0) HelShoot(b, p); }
         }

@@ -96,7 +96,7 @@ public sealed partial class Bodies
                 if (!horse && same && (g & (F_DOWN | F_HORSE)) == 0) { float fw = dx * s + dz * c; if (fw < -.3f && fw > -1.45f && MathF.Abs(dx * c - dz * s) < .5f && _s[j] * s + _c[j] * c > .7f) best = MathF.Max(best, 1 + _dep[_id[j]]); }
                 if (horse) { float a1 = Math.Clamp(dx * s + dz * c, -h0, h0), ex = dx - a1 * s, ez = dz - a1 * c; d2 = ex * ex + ez * ez; } R = horse || jh ? rb + _r[j] + H[j] : same ? NEAR - .18f : tm == _tm[j] ? NEAR - .10f : NEAR; if (d2 > R * R || cnt == NB || down != ((g & F_DOWN) != 0) && !horse && !jh) continue; _nb[o + cnt++] = j; // 倒在地上的人，步兵跨过去，马会踩到
             }
-            _nc[p] = (byte)cnt; _dp1[_id[p]] = MathF.Min(16, best); Sup[_id[p]] = MathF.Min(6, best); if (_bigN > 0 && inn == 0 && _bigHead[Grid.Cell(x, z)] >= 0) _fl[p] |= F_BIG;
+            _nc[p] = (byte)cnt; _dp1[_id[p]] = MathF.Min(16, best); Sup[_id[p]] = MathF.Min(6, best); if (_bigN > 0 && inn == 0 && _bigHead[B.Grid.Cell(x, z)] >= 0) _fl[p] |= F_BIG;
         }
     }
     // ---- 4 一次迭代：读 _x _z，写 _nx _nz ----

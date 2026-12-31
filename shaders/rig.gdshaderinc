@@ -78,6 +78,7 @@ vec4 badge(vec2 d, float R, int k, float sd) {
 	if (k == 35) return vec4(s > -.045 ? rc : s > -.17 ? w_ : rc, 1. - smoothstep(-w * .6, w * .6, s));
 	if (k == 36) { float ds = ov(.52, w, r), bo = ov(1., f, a.x) * ov(.17, f, a.y), bi = step(a.x, .955) * step(a.y, .125); return vec4(vec3(.035, .038, .042), max(ds * smoothstep(-w * .6, w * .6, star(q / .47)), bo * (1. - bi) * (1. - ds))); }
 	if (k == 37) return vec4(r < .5 ? vec3(.20, .030, .026) : vec3(.022, .040, .10), ov(1., w, r));
+	if (k == 101) return vec4(mix(vec3(.014, .093, .32), yc, ov(.62, w, r)), ov(1., w, r)); // 乌克兰蓝黄机徽
 	if (k == 100) return vec4(q.x < 0. ? vec3(.20, .030, .026) : vec3(.022, .040, .10), step(a.x, 1.) * step(a.y, 1.));
 	if (k == 38) return vec4(w_, ov(.20, f, abs(q.y + .35 - a.x * .9)) * step(a.x, .85));
 	if (k >= 40 && k < 100) { // 号码：个位是数字，十位是颜色：4 白 5 红 6 黑 7 黄 8 蓝 9 红字白边。每辆车换一套数字，两边一样

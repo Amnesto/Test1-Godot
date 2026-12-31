@@ -31,11 +31,11 @@ public static partial class Skirmish
 
     static partial void DeployX(Options o, BattleSetup b, ref bool done)
     {
-        var Z = Zones(o); int n = Z.Length; var T = TeamOf(o.Sides); bool pair = T.Max() == 1; var db = GameDb.Get; var W = Field.Of(b.MapFile); var D = W.D; int def = Defender(o); bool mix = o.Sides.Any(s => New(db.Era[s.Era])) && !o.Sides.All(s => New(db.Era[s.Era])); float cx = J.F(D.Desc, "cx"); b.Sight = SightOf(b.Sky, b.Night); if (pair && b.Rule == Rule.Brawl) b.Rule = Rule.Meet;
+        var Z = Zones(o); int n = Z.Length; var T = TeamOf(o.Sides); bool pair = T.Max() == 1; var db = GameDb.Get; var W = Field.Of(b.MapFile, b.Wide); var D = W.D; int def = Defender(o); bool mix = o.Sides.Any(s => New(db.Era[s.Era])) && !o.Sides.All(s => New(db.Era[s.Era])); float cx = J.F(D.Desc, "cx"); b.Sight = SightOf(b.Sky, b.Night, b.Wide); if (pair && b.Rule == Rule.Brawl) b.Rule = Rule.Meet;
         Strong P = default; if (def >= 0 || !pair) { P = pair ? PointOf(D, def) : Middle(W); b.Point = (P.X, P.Z, P.R, P.Name); } int keep = -1; float kd = 1e9f; Shrink(b); Christen(o, b);
         for (int i = 0; i < n; i++)
         {
-            var f = b.Factions[i]; f.Team = T[i]; f.Zone = Z[i].P; f.HomeDir = Z[i].Dir; f.Attacker = def >= 0 && T[i] != def; bool solo = pair && T.Count(t => t == T[i]) == 1; (f.HomeX, f.HomeZ) = pair ? (solo ? 0 : (Z[i].X0 + Z[i].X1) / 2, T[i] == 0 ? 680 : -680) : Z[i].Map(0, 680);
+            var f = b.Factions[i]; f.Team = T[i]; f.Zone = Z[i].P; f.HomeDir = Z[i].Dir; f.Attacker = def >= 0 && T[i] != def; bool solo = pair && T.Count(t => t == T[i]) == 1; (f.HomeX, f.HomeZ) = pair ? (solo ? 0 : (Z[i].X0 + Z[i].X1) / 2, T[i] == 0 ? D.Radius + 80 : -D.Radius - 80) : Z[i].Map(0, D.Radius + 80);
             if (T[i] == def && P.Fort >= 0) { float d = MathF.Max(0, MathF.Max(Z[i].X0 - P.X, P.X - Z[i].X1)); if (d < kd) { kd = d; keep = i; } }                                    // 守方有几家时，院子归离它最近的那家守
         }
         var others = new List<Rect>(); var reach = new Func<double, double, bool>[2]; for (int i = 0; i < n; i++)
@@ -54,7 +54,12 @@ public static partial class Skirmish
         done = true;
     }
     // 从对面走得过来的地方
-    static Func<double, double, bool> Ahead(Field W, float x, float z) { var r = W.Reach(x, z); if (!W.D.Ww) return r; return (a, b) => r(a, b) && W.Nav.Reach(NavC.Foot, (float)a, (float)b, x, z); }
+    static Func<double, double, bool> Ahead(Field W, float x, float z) { if (W.D.Radius > C.Half)
+        {
+            // 延伸区的河流和海岸可能把对面阵地的几何中心隔开，部署必须连到主陆地。
+            return (a, b) => W.Nav.Open(NavC.Foot, (float)a, (float)b) && W.Price(a, b, 0) < 1e8f;
+        }
+        var r = W.Reach(x, z); if (!W.D.Ww) return r; return (a, b) => r(a, b) && W.Nav.Reach(NavC.Foot, (float)a, (float)b, x, z); }
 
     // 全场超过 12000 人就把 1914 年以前的编队按比例缩小
     static void Shrink(BattleSetup b)
@@ -93,7 +98,7 @@ public static partial class Skirmish
         static bool Heavy(Kind c) => c.Big == BigK.Elephant || c.Scy; static bool IsSk(Kind c) => c.Skirm == 1 && (c.Range > 150 || c.Proj != null);
         var art = L.Where(e => e.K.Cls == Cls.Art).OrderByDescending(e => e.K.Range).ToList(); var van = L.Where(e => Heavy(e.K)).OrderBy(e => e.K.Scy ? 1 : 0).ToList(); var cav = L.Where(e => e.K.Cls == Cls.Cav && !Heavy(e.K)).OrderBy(e => e.K.Spd == 0 ? 1 : e.K.Spd).ToList(); var sk = L.Where(e => e.K.Cls == Cls.Inf && IsSk(e.K)).ToList(); var foot = L.Where(e => e.K.Cls == Cls.Inf && !IsSk(e.K)).ToList(); bool deep = foot.Any(e => e.K.Range == 0);
         double Lw(Spot e) => Math.Ceiling((double)e.N / e.K.Ranks) * .78;
-        double Eq(double x, double d) { double z = fr - f * d, s = o.Y(x, z) * .8; for (int q = -120; q <= 120; q += 120) for (int r = 250; r <= 400; r += 150) if (o.Los(x, z, 1.6f, Math.Clamp(x + q, -600, 600), fr + f * r, 1.6f)) s += 1.2; return s - Math.Abs(x - cx) * .006; }
+        double Eq(double x, double d) { double z = fr - f * d, s = o.Y(x, z) * .8; for (int q = -120; q <= 120; q += 120) for (int r = 250; r <= 400; r += 150) if (o.Los(x, z, 1.6f, Math.Clamp(x + q, -o.W.D.Radius, o.W.D.Radius), fr + f * r, 1.6f)) s += 1.2; return s - Math.Abs(x - cx) * .006; }
         double sh = 0; if (o.Role == 2) { double b = -1e9; for (double s = 0; s <= Math.Max(0, D - 135); s += 9) { double v = 0; for (int i = 0; i < 9; i++) v += Eq(zx0 + wid * (i + .5) / 9, 8 + s); v -= s * .045; if (v > b) { b = v; sh = s; } } }                 // 守方可以整体后撤到更好的棱线
         var slots = new List<(double x, double w)>(); foreach (var e in art)
         {
@@ -166,7 +171,7 @@ public static partial class Skirmish
         {
             (double x, double z) b = (x, fr - f * d); double bs = -1e9; for (int q = 0; q < 60; q++) { double a = q * 2.4, R = q * .9, X = x + Math.Cos(a) * R * 1.4, Z = fr - f * (d + Math.Sin(a) * R * .8); if (!z.In(X, Z, 6, 4) || !Dry(X, Z) || Near(X, Z, r)) continue; double s = -R * .05 + o.Shelter(X, Z, 9, 8) * .22 + (sc?.Invoke(X, Z) ?? 0); if (s > bs) { bs = s; b = (X, Z); } } return b;
         }
-        double Eq(double x, double Z) { int v = 0; for (int q = -130; q <= 130; q += 130) foreach (int r in (ReadOnlySpan<int>)[160, 300, 460]) if (o.Los(x, Z, 1.4f, Math.Clamp(x + q, -590, 590), Z + f * r, 1.4f)) v++; return v * .22; }
+        double Eq(double x, double Z) { int v = 0; for (int q = -130; q <= 130; q += 130) foreach (int r in (ReadOnlySpan<int>)[160, 300, 460]) if (o.Los(x, Z, 1.4f, Math.Clamp(x + q, 10 - o.W.D.Radius, o.W.D.Radius - 10), Z + f * r, 1.4f)) v++; return v * .22; }
         (double, double)? Tw(double x, double r, double dp) { double bs = 1e9; (double, double) b = default; foreach (var t in T) { if (Near(t.x, t.z, r)) continue; double s = Math.Abs(t.x - x) + Math.Abs(t.d - dp) * .55; if (s < bs) { bs = s; b = (t.x, t.z); } } return bs < 150 ? b : null; }
         void LineUp(List<Spot> E, double g, double dp, double r, Func<double, double, double> sc) { for (int i = 0; i < E.Count; i++) { double x = cx + ((i + .5) / E.Count - .5) * wid * g; Sit(E[i], Tw(x, r, dp) ?? Pick(x, 14 + dp * .8, r, sc)); } }
         List<Spot> Cl(Func<Kind, bool> q) => L.Where(e => q(e.K)).ToList(); var foot = Cl(c => c.Cls == Cls.Inf); double deep = o.Role == 1 ? 0 : 10; LineUp(Cl(c => c.Mg), .72, deep, 20, Eq);
@@ -176,7 +181,7 @@ public static partial class Skirmish
         // 反坦克导弹、无后坐力炮：满阵地找能俯瞰前头一大片的地方
         (double, double)? Over(double x)
         {
-            (double, double)? b = null; double bs = -1e9; for (int q = 0; q < 150; q++) { double X = Math.Clamp(x + (q * .618034 % 1 - .5) * wid * .72, z.X0 + 6, z.X1 - 6), Z = Math.Clamp(fr - f * (6 + q * .754877 % 1 * Math.Min(dz - 24, 170)), z.Z0 + 4, z.Z1 - 4); if (!z.In(X, Z, 5, 3) || !Dry(X, Z) || Near(X, Z, 22)) continue; int v = 0; for (int h = -260; h <= 260; h += 130) foreach (int r in (ReadOnlySpan<int>)[170, 290, 410, 540, 680]) if (o.Los(X, Z, 1.2f, Math.Clamp(X + h * (.5 + r / 900.0), -590, 590), fr + f * r, 1.7f)) v++; double s = v - Math.Abs(X - x) * .008 + o.Shelter(X, Z, 8, 6) * .25; if (s > bs) { bs = s; b = (X, Z); } } return b;
+            (double, double)? b = null; double bs = -1e9; for (int q = 0; q < 150; q++) { double X = Math.Clamp(x + (q * .618034 % 1 - .5) * wid * .72, z.X0 + 6, z.X1 - 6), Z = Math.Clamp(fr - f * (6 + q * .754877 % 1 * Math.Min(dz - 24, 170)), z.Z0 + 4, z.Z1 - 4); if (!z.In(X, Z, 5, 3) || !Dry(X, Z) || Near(X, Z, 22)) continue; int v = 0; for (int h = -260; h <= 260; h += 130) foreach (int r in (ReadOnlySpan<int>)[170, 290, 410, 540, 680]) if (o.Los(X, Z, 1.2f, Math.Clamp(X + h * (.5 + r / 900.0), 10 - o.W.D.Radius, o.W.D.Radius - 10), fr + f * r, 1.7f)) v++; double s = v - Math.Abs(X - x) * .008 + o.Shelter(X, Z, 8, 6) * .25; if (s > bs) { bs = s; b = (X, Z); } } return b;
         }
         var gun = L.Where(e => e.K.Cls == Cls.Art && !e.K.Mg && !e.K.Mo).OrderBy(e => e.K.Lob ? 1 : 0).ToList(); for (int i = 0; i < gun.Count; i++) { var c = gun[i].K; double x = cx + ((i + .5) / gun.Count - .5) * wid * .8; Sit(gun[i], (c.Gen >= Gen.Cw60 && !c.Lob && !c.Aag ? Over(x) : null) ?? Pick(x, Math.Min(dz - 20, c.Lob ? 210 : 112), 24, c.Lob ? null : Eq)); }
         // 二战以后的坦克不在开阔地上露头：挑对面布阵区看不见的地方等着
@@ -199,7 +204,7 @@ public static partial class Skirmish
         foreach (var e in L) if (e.K.Cls == Cls.Gen) Sit(e, Pick(cx, 64 + deep, 12, null));
         // 直升机停在布阵区最里头，一架一架岔开；飞机从自家那边的场外进来
         var hl = Cl(c => c.Hel); for (int i = 0; i < hl.Count; i++) { hl[i].X = Math.Clamp(cx + ((i + .5) / hl.Count - .5) * Math.Min(wid, 130 * hl.Count + 60), z.X0 + 30, z.X1 - 30); hl[i].Z = Math.Clamp(fr - f * (dz - 26), z.Z0 + 20, z.Z1 - 20); hl[i].F = Form.Loose; U.Add(hl[i]); }
-        foreach (var e in L) if (e.K.Cls == Cls.Air && !e.K.Hel) { e.X = o.Home; e.Z = o.South ? 680 : -680; e.F = Form.Loose; U.Add(e); } L.Clear(); L.AddRange(U);
+        foreach (var e in L) if (e.K.Cls == Cls.Air && !e.K.Hel) { e.X = o.Home; e.Z = o.South ? o.W.D.Radius + 80 : -o.W.D.Radius - 80; e.F = Form.Loose; U.Add(e); } L.Clear(); L.AddRange(U);
     }
 
     // ---------- 合不合规矩 ----------
@@ -219,10 +224,10 @@ public static partial class Skirmish
         bool Free(int i, double x, double z, double gap) { for (int j = 0; j < U.Count; j++) if (j != i && U[j].F != Form.Garrison && !Aloft(U[j].K) && Math.Abs(x - U[j].X) < F[i].w + F[j].w + gap && Math.Abs(z - U[j].Z) < F[i].d + F[j].d + gap) return false; return !o.Hit(x, z, F[i].w, F[i].d, gap); }
         for (int i = 0; i < U.Count; i++)
         {
-            var u = U[i]; if (Aloft(u.K) || u.F == Form.Garrison) continue; bool bad = Is(u, u.X, u.Z) != 0 || (W.D.Ww || !o.Pair) && !u.K.Hel && !o.Ok(u.X, u.Z) || !o.Z.In(u.X, u.Z, 0, 0); if (!bad && Free(i, u.X, u.Z, 0)) continue; bool done = false;
-            for (int pass = 0; pass < 3 && !done; pass++) for (int r = 6; r <= (pass == 0 ? 190 : 640) && !done; r += 6)                                             // 先找不压人的，再放宽间隔，最后只求站得住
+            var u = U[i]; if (Aloft(u.K) || u.F == Form.Garrison) continue; bool bad = Is(u, u.X, u.Z) != 0 || !u.K.Hel && ((W.D.Ww || !o.Pair || W.D.Radius > C.Half) && !o.Ok(u.X, u.Z) || !o.Open(NavC.Foot, u.X, u.Z)) || !o.Z.In(u.X, u.Z, 0, 0); if (!bad && Free(i, u.X, u.Z, 0)) continue; bool done = false;
+            for (int pass = 0; pass < 3 && !done; pass++) for (int r = 6; r <= (pass == 0 ? 190 : W.D.Radius + 40) && !done; r += 6)                                             // 先找不压人的，再放宽间隔，最后只求站得住
                 {
-                    int m = Math.Max(6, r / 3); for (int q = 0; q < m; q++) { double a = (double)q / m * C.TAU + .3, x = u.X + Math.Sin(a) * r, z = u.Z + Math.Cos(a) * r; if (!o.Z.In(x, z, 4, 4) || Is(u, x, z) != 0 || !o.Ok(x, z) || pass < 2 && !Free(i, x, z, pass == 0 ? 2 : 0)) continue; u.X = x; u.Z = z; done = true; break; }
+                    int m = Math.Max(6, r / 3); for (int q = 0; q < m; q++) { double a = (double)q / m * C.TAU + .3, x = u.X + Math.Sin(a) * r, z = u.Z + Math.Cos(a) * r; if (!o.Z.In(x, z, 4, 4) || Is(u, x, z) != 0 || !o.Ok(x, z) || !o.Open(NavC.Foot, x, z) || pass < 2 && !Free(i, x, z, pass == 0 ? 2 : 0)) continue; u.X = x; u.Z = z; done = true; break; }
                     if (!bad && pass == 1 && r > 420) break;
                 }
         }
@@ -231,7 +236,7 @@ public static partial class Skirmish
     // 界面里挪一支部队：不能放就说为什么，能放返回 null。u 是 b.Factions[fac].Units 里的第几个；dir 不给就是朝着战场中心
     public static string WhyNot(BattleSetup b, int fac, int u, float x, float z, float? dir = null)
     {
-        var db = GameDb.Get; var W = Field.Of(b.MapFile); var F = b.Factions[fac]; var S = F.Units[u]; var K = db.Kind[S.Kind]; if (Aloft(K)) return "飞机在场外待命"; if (!Inside(F.Zone, x, z)) return "出了布阵区"; if (BadAt(W, K, x, z) is int q and > 0) return q switch { 1 => "出了战场", 2 => "水太深", 3 => "这儿有房子", 4 => "这儿是大石头", 5 => "院子要用“进驻”", _ => "这儿过不去" };
+        var db = GameDb.Get; var W = Field.Of(b.MapFile, b.Wide); var F = b.Factions[fac]; var S = F.Units[u]; var K = db.Kind[S.Kind]; if (Aloft(K)) return "飞机在场外待命"; if (!Inside(F.Zone, x, z)) return "出了布阵区"; if (BadAt(W, K, x, z) is int q and > 0) return q switch { 1 => "出了战场", 2 => "水太深", 3 => "这儿有房子", 4 => "这儿是大石头", 5 => "院子要用“进驻”", _ => "这儿过不去" };
         var a = RectOf(S) with { X = x, Z = z, Dir = dir ?? F.HomeDir }; for (int f = 0; f < b.Factions.Count; f++) if (f == fac || b.Factions[f].Team == F.Team) { var U = b.Factions[f].Units; for (int j = 0; j < U.Count; j++) if ((f != fac || j != u) && U[j].Form != Form.Garrison && !Aloft(db.Kind[U[j].Kind]) && Clash(a, RectOf(U[j]), 0)) return "和" + (U[j].Name ?? db.Kind[U[j].Kind].Label) + "挤在一起"; } return null;
     }
     // 点在不在凸多边形里（布阵区）

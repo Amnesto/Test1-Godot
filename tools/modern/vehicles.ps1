@@ -1,41 +1,60 @@
 # 在主脚本的内存副本中创建新条目。未改型的车辆继续引用旧数据。
-function Add-ModernVehicles {
-    function Add-VehicleVariant($id,$template,$key,$name,$card,$info,$price,$base,$fields) {
-        $unit = Add-ModernKind $id $template $name $card $info $price
-        if ($null -eq $base) { return }
-        if ($db.VEH.Contains($key)) { throw "车型重复 $key" }
-        $unit.vh = $key
-        foreach ($part in 'VEH','BOX','LAY') {
-            $db[$part][$key] = Copy-ModernValue $db[$part][$base]
-        }
-        $tables.guns.veh[$key] = Copy-ModernValue $tables.guns.veh[$base]
-        $db.LAY[$key].k = $key
-        $v = $db.VEH[$key]
-        $v.n = $card
-        foreach ($k in $fields.Keys) { $v[$k] = $fields[$k] }
+function Add-VehicleVariant($id,$template,$key,$name,$card,$info,$price,$base,$fields) {
+    $unit = Add-ModernKind $id $template $name $card $info $price
+    if ($null -eq $base) { return }
+    if ($db.VEH.Contains($key)) { throw "车型重复 $key" }
+    $unit.vh = $key
+    foreach ($part in 'VEH','BOX','LAY') {
+        $db[$part][$key] = Copy-ModernValue $db[$part][$base]
     }
-    function Set-TankWeapon($key,$gun,$base,$name,$reload,$estimate,$velocity,$mass) {
-        $g = Copy-ModernValue $db.GUN[$base]
-        $p = Copy-ModernValue $tables.guns.guns[$base]
-        $g.n = $name
-        $g.ap[0] = $estimate
-        $g.v = $p.ap.v = $velocity
-        $p.ap.m = $mass
-        $db.GUN[$gun] = $g
-        $tables.guns.guns[$gun] = $p
-        $w = $db.VEH[$key].w[0]
-        $w.g = $gun
-        $w.c = $reload
-        $w.ap = Copy-ModernValue $g.ap
-    }
+    $tables.guns.veh[$key] = Copy-ModernValue $tables.guns.veh[$base]
+    $db.LAY[$key].k = $key
+    $v = $db.VEH[$key]
+    $v.n = $card
+    foreach ($k in $fields.Keys) { $v[$k] = $fields[$k] }
+}
+function Set-TankWeapon($key,$gun,$base,$name,$reload,$estimate,$velocity,$mass) {
+    $g = Copy-ModernValue $db.GUN[$base]
+    $p = Copy-ModernValue $tables.guns.guns[$base]
+    $g.n = $name
+    $g.ap[0] = $estimate
+    $g.v = $p.ap.v = $velocity
+    $p.ap.m = $mass
+    $db.GUN[$gun] = $g
+    $tables.guns.guns[$gun] = $p
+    $w = $db.VEH[$key].w[0]
+    $w.g = $gun
+    $w.c = $reload
+    $w.ap = Copy-ModernValue $g.ap
+}
 
+function Add-ModernVehicles {
     # 英军星光沿用对空指令制导的持续跟踪判定。三枚飞镖合并为一次命中。
     $db.MSL.hvm = [ordered]@{n='“星光”高速防空导弹';r=@(260,1600);v=900;g='cmd';pk=@(0.65,0.43);d=57;f=0.1;s='blpm'}
     $tables.guns.msl.hvm = @(14,130,'sam_m')
     $db.AAV += @('aveng','strmr')
     $db.SPF3 += ' m2a3 strmr'
 
-    Add-VehicleVariant ua_113 za_113 m113a 'M113A3 装甲运兵车' 'M113A3' '搭载 11 人，车顶配有 12.7 毫米机枪。' 440
+    # 选兵卡保留原编号，车辆、武器、舱室和登车点都换成八轮步兵输送车型。
+    Add-VehicleVariant ua_113 za_113 m1126 'M1126“史崔克”步兵输送车' 'M1126 史崔克' '两人车组，后跳板搭载 9 名步兵，遥控武器站配 M2 重机枪。' 540 b80 @{
+        crew=2;cap=9;am=0;wt=17.5;len=6.95;wid=2.72;hgt=2.9;v=16.5;turn=0.62;rearRamp=1
+        arm=@(25,20,13);hp=62;nv=3;stab=1;fc=0.85
+        w=@([ordered]@{k='mg';p=@(-0.42,2.62,0.72);a=0;h=3.2;r=760;c=1.4;nb=4;q=0.21;tur=1;ap=21;sd='m50'})
+    }
+    $tables.guns.veh.m1126 = [ordered]@{hmg='m2ap'}
+    $b = $db.BOX.m1126
+    $l = $db.LAY.m1126
+    $b.h = @(1.34,0.5,2.17,-3.39,3.4)
+    $b.u[0] = @(-0.42,2.16,0.66,0.43,0,0.72,-0.45,0.42)
+    $l.h=Copy-ModernValue $b.h
+    $l.U=Copy-ModernValue $b.u
+    $l.S = @($l.S[0],$l.S[1])
+    $l.S[0].x=0.66; $l.S[0].z=1.92; $l.S[0].y=1.08
+    $l.S[1].x=-0.42; $l.S[1].z=0.66; $l.S[1].y=1.17
+    $l.P.eng=@(-1.08,0.19,0.67,1.68,1.23,2.74)
+    $l.P.fuel=@(-1.17,1.17,0.56,0.79,-3.18,-2.43)
+    $l.P.ring=@(-0.78,-0.06,2.06,2.27,0.3,1.02)
+    $l.en='F'; $l.C=[ordered]@{s='dLh@1.92 cRh@.66'; w=@(1); en='F'}
     Add-VehicleVariant ua_m2b za_m2b m2a3 'M2A3“布雷德利”步兵战车' 'M2A3' '独立车长观瞄镜，搭载 7 人。配有 25 毫米炮和“陶”2 导弹。' 1060 m2b @{
         wt=30;arm=@(49,36,16);v=11.8;vr=6.5;turn=0.78;am=0;fc=0.5;stab=3
     }
@@ -110,14 +129,15 @@ function Add-ModernVehicles {
 # 重烘改型。复用已有行走机构和骨骼，把新增零件分别烘到车身、炮塔和俯仰架。
 # 生成后直接读 data/proc，不要求终端用户执行脚本。
 function Write-ModernVehiclePacks {
-    param([string]$Destination = (Join-Path $PSScriptRoot '../../data/proc'))
+    param([string]$Destination = (Join-Path $PSScriptRoot '../../data/proc'), [switch]$RecentOnly)
+    . "$PSScriptRoot/vehicles20.ps1"
     $source = (Resolve-Path (Join-Path $PSScriptRoot '../../data/proc')).Path
     $out = (Resolve-Path $Destination).Path
     if (!('ModernPacks.Detail' -as [type])) {
         $codec = Get-Content -Raw (Join-Path $PSScriptRoot '../../sim/Io/Pak.cs')
         $code = 'using V = System.Numerics.Vector3;' + $codec.Replace('namespace Era.Io;', 'namespace ModernPacks;') + @'
 
-public sealed class Detail {
+public sealed partial class Detail {
     const int rubber = 0x222426, steel = 0x34383a, glass = 0x365f69, edge = 0x53564b;
     readonly List<float> xyz = [];
     readonly List<ushort> normals = [], uv = [];
@@ -407,13 +427,21 @@ public sealed class Detail {
         }
     }
     public static void Bake(RMesh m, string id, string part, bool high, int paint) {
+        // 旧底盘的油漆顶点也要用新迷彩底色。只替换涂漆材质，保留橡胶、玻璃与钢件。
+        if (paint is 0xa68c5c or 0x4e5a3c) {
+            for(int i=0;i<m.Verts;i++){
+                int k=i*4, color=(m.B[k]<<16)|(m.B[k+1]<<8)|m.B[k+2];
+                if(m.B[k+3]!=0 || color is not (0x363e25 or 0x444e31 or 0x3c3f28 or 0x3b4034)) continue;
+                m.B[k]=(byte)(paint>>16);m.B[k+1]=(byte)(paint>>8);m.B[k+2]=(byte)paint;
+            }
+        }
         if(id=="aveng" && part=="whl") {
             for(int i=0;i<m.Verts;i++) if(m.B[4*i]>98){
                 m.B[4*i]=59;m.B[4*i+1]=64;m.B[4*i+2]=52;
             }
         }
-        if(part is not ("tur" or "hull" or "gun")) return;
-        bool replace = (id.StartsWith("ztz") && part=="tur") || id=="aveng" || ((id=="pgz95" || id=="strmr") && part!="hull");
+        if(part is not ("tur" or "hull" or "gun" or "launcher" or "coax")) return;
+        bool replace = (id is "ztz96" or "ztz99" && part=="tur") || id=="aveng" || ((id=="pgz95" || id=="strmr") && part!="hull") || NewPiece(id,part);
         var b = new Detail(paint,high);
         if(!replace){
             for(int i=0;i<m.Verts;i++) {
@@ -423,7 +451,7 @@ public sealed class Detail {
                     m.B[4*i]=(byte)(paint>>16);m.B[4*i+1]=(byte)(paint>>8);m.B[4*i+2]=(byte)paint;
                 }
             }
-            if(id.StartsWith("ztz") && part=="hull"){
+            if(id is "ztz96" or "ztz99" && part=="hull"){
                 for(int i=0;i<m.I.Length;i+=3) {
                     bool drum=true;
                     for(int j=0;j<3;j++) {
@@ -439,6 +467,7 @@ public sealed class Detail {
             b.colors.AddRange(m.B); b.normals.AddRange(m.N);
         }
         b.Shape(id,part);
+        b.Recent(id,part);
         if(b.xyz.Count==0 || m.NX!=8 || m.NB!=4) throw new InvalidDataException($"{id}/{part}");
         m.SetPos(b.xyz.ToArray());
         m.I=b.indices.ToArray(); m.N=b.normals.ToArray(); m.B=b.colors.ToArray(); m.X=b.uv.ToArray();
@@ -446,7 +475,7 @@ public sealed class Detail {
     }
 }
 '@
-        Add-Type -TypeDefinition $code
+        Add-Type -TypeDefinition ($code + [Environment]::NewLine + (Get-Content -Raw "$PSScriptRoot/Vehicle20Bake.cs"))
     }
     function Write-Variant($id,$from,$paint,$newNat) {
         $pk=[ModernPacks.Pak]::Read([IO.File]::ReadAllBytes((Join-Path $source "veh_$from.prc")))
@@ -477,6 +506,8 @@ public sealed class Detail {
             $j.V2.bz = @(@(1.122,0.194),@(-1.122,0.194),@(1.122,-0.194),@(-1.122,-0.194))
         }
         if($id -eq 'strmr') { $j.V2.bz=@(foreach($x in 0.688,1.004,-0.688,-1.004){ ,@($x,0.148); ,@($x,-0.148) }) }
+        $current = Set-RecentRig $j $id
+        $baked = [Collections.Generic.HashSet[int]]::new()
         foreach($p in $j.parts) {
             $part = $p.k.Split('/')[1]
             if($newNat -eq 'cn8' -and $part -in 'hull','tur','gun') {
@@ -485,12 +516,28 @@ public sealed class Detail {
             if($id -eq 'aveng') {
                 $j.camo[$p.k]=[ordered]@{k=1;a='#41473a';b='#4d413b';c='#2e2f30';s=0.09}
             }
-            [ModernPacks.Detail]::Bake($mesh[$p.m],$id,$part,($p.q -eq 0),$paint)
+            if($id -eq 'strdv' -and $part -in 'hull','tur','gun') {
+                $j.camo[$p.k]=[ordered]@{k=1;a='#4c543d';b='#695442';c='#30332e';s=0.115}
+            }
+            if($id -in 'btr4e','m1sa','m2ods','t64bv17' -and $part -in 'hull','tur','gun') {
+                $j.camo[$p.k]=[ordered]@{k=1;a='#566343';b='#7c734c';c='#343e2f';s=0.105}
+            }
+            if($id -in 't72s','boragh','z4ir','bmp2ir','m60ir' -and $part -in 'hull','tur','gun') {
+                $j.camo[$p.k]=[ordered]@{k=1;a='#ae9565';b='#796340';c='#5a5a38';s=0.088}
+            }
+            if($baked.Add($p.m)) { [ModernPacks.Detail]::Bake($mesh[$p.m],$id,$part,($p.q -eq 0),$paint) }
+            if($current){
+                $m=$mesh[$p.m]
+                $p.tris=$m.Tris
+                $p.bb=@($m.Min)+@(foreach($i in 0..2){$m.Min[$i]+$m.Ext[$i]})
+            }
         }
         $seg=[ModernPacks.Pak+Seg]::new('M',[ModernPacks.RMesh]::Join($mesh),0,1)
         $json=[Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $j -Depth 50 -Compress))
         [ModernPacks.Pak]::Write((Join-Path $out "veh_$id.prc"),$json,[ModernPacks.Pak+Seg[]]@($seg),8)
     }
+    Write-Variant m1126 b80 0x434b36 us8
+    if ($RecentOnly) { Write-RecentVariants; return }
     Write-Variant m1sep m1 0x3b4034
     Write-Variant m2a3 m2b 0x3b4034
     Write-Variant aveng s222 0x3b4034 us8
@@ -500,4 +547,5 @@ public sealed class Detail {
     Write-Variant ztz96 t72 0x475232 cn8
     Write-Variant ztz99 t72 0x475232 cn8
     Write-Variant pgz95 tung 0x475232 cn8
+    Write-RecentVariants
 }

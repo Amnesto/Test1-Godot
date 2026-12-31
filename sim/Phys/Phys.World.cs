@@ -15,7 +15,7 @@ public sealed partial class Phys
     void Ignite(Vector3 p, float strength) => B.L.Ignite(B, p, strength);
 
     // ---- 矮墙、栅栏、沙袋、大石头。尺寸照网页版 house.js 的 line()、w1_field.js 量的；Box.Id 借来放种类 ----
-    const int WallK = 0, FenceK = 1, BagK = 2, RockK = 3; readonly List<Box> _obs = []; readonly List<int> _obRef = []; bool[] _obGone; int[] _os, _oi; bool[] _bag; const int ON = 176; const float OO = -704; // 8 米一格
+    const int WallK = 0, FenceK = 1, BagK = 2, RockK = 3; readonly List<Box> _obs = []; readonly List<int> _obRef = []; bool[] _obGone; int[] _os, _oi; bool[] _bag; const int ON = 272; const float OO = -1088; // 8 米一格
     static readonly (float a, float b, float t)[] ObMat = [(4.4e7f, 1.5e-5f, .60f), (1.15e7f, 2e-5f, .05f), (3e6f, 1.2e-4f, .55f), (5.4e7f, 1.5e-5f, 1.2f)];
     void InitObs()
     {
@@ -50,11 +50,11 @@ public sealed partial class Phys
     int _gapN; void SyncGaps() { var G = B.L.Gaps; for (; _gapN < G.Count; _gapN++) { var g = G[_gapN]; for (int i = 0; i < _obs.Count; i++) { var b = _obs[i]; if (b.Id <= FenceK && M0.Hyp(b.X - g.x, b.Z - g.z) < g.r + b.W * .5f) _obGone[i] = true; } } }
 
     // ---- 每 16 米一格：地面、房顶、树、人和牲口最高到哪。弹丸在这之上就什么都不用查 ----
-    float[] _ceil; const int CN = 88;
+    float[] _ceil; const int CN = 136;
     void InitCeil()
     {
         var L = B.L; var D = L.D; var t = new float[CN * CN]; float man = 2.7f; foreach (var u in B.Units) if (u.Big != BigK.No) man = 4.4f;
-        for (int j = 0; j < CN; j++) for (int i = 0; i < CN; i++) { float m = -1e9f; for (int b = 0; b <= 4; b++) for (int a = 0; a <= 4; a++) { float x = Math.Clamp(OO + i * 16 + a * 4, -699, 699), z = Math.Clamp(OO + j * 16 + b * 4, -699, 699); m = MathF.Max(m, D.Bare(x, z) + (L.At(x, z) is 1 or 14 ? 12 : 0)); } t[j * CN + i] = m + man + 1; }
+        for (int j = 0; j < CN; j++) for (int i = 0; i < CN; i++) { float m = -1e9f; for (int b = 0; b <= 4; b++) for (int a = 0; a <= 4; a++) { float x = Math.Clamp(OO + i * 16 + a * 4, 1 - D.Border, D.Border - 1), z = Math.Clamp(OO + j * 16 + b * 4, 1 - D.Border, D.Border - 1); m = MathF.Max(m, D.Bare(x, z) + (L.At(x, z) is 1 or 14 ? 12 : 0)); } t[j * CN + i] = m + man + 1; }
         void Up(float x, float z, float r, float y) { for (int j = Cc(z - r); j <= Cc(z + r); j++) for (int i = Cc(x - r); i <= Cc(x + r); i++) t[j * CN + i] = MathF.Max(t[j * CN + i], y); }
         foreach (var b in L.Boxes) Up(b.X, b.Z, b.R, b.Y + b.H + 1); for (int k = 0; k + 2 < D.Trunk.Length; k += 3) Up(D.Trunk[k], D.Trunk[k + 1], 1, D.Bare(D.Trunk[k], D.Trunk[k + 1]) + D.Trunk[k + 2] * 40 + .5f); foreach (var b in D.Bridges) Up(b.X, b.Z, b.L, MathF.Max(b.Y0, b.Y1) + b.Arch + man + 1);
         _ceil = new float[CN * CN]; for (int j = 0; j < CN; j++) for (int i = 0; i < CN; i++) { float m = -1e9f; for (int b = Math.Max(0, j - 1); b <= Math.Min(CN - 1, j + 1); b++) for (int a = Math.Max(0, i - 1); a <= Math.Min(CN - 1, i + 1); a++) m = MathF.Max(m, t[b * CN + a]); _ceil[j * CN + i] = m; } // 扩一圈：一小步不会超过 16 米太多

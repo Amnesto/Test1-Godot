@@ -19,6 +19,10 @@ public sealed class AirType
     public readonly float Rr, Ry; public readonly Vector3[] Hub; public readonly bool Tandem;                                                                      // 旋翼半径、高度、桨毂在哪
     public readonly float R, Mid, Area;                                                                                                                            // 外接球半径、球心高、侧面大概多大
     public readonly float BombCep;
+    public readonly int External;
+    public readonly (float x, float rear, float front, float h)[] Wing;
+    // 固定重型挂架的两列三联装挂位。画面和离架瞬间共用同一组局部坐标。
+    public static Vector3 Store(int i) => new(((i & 1) == 0 ? 1 : -1) * (6.8f + (i / 2 % 3 - 1) * .74f), -.37f, i < 6 ? 3.2f : -.95f);
     public readonly float Hp, Wk, Plt, Fsz; public readonly bool OldFuel; public readonly float Stk, Alt, Rear, Cruise, Rad, Roll, Kh, Thr; public readonly int Gun, Flr, Count; public readonly bool Smoke, Flares, Run, Atk; // 结实程度、机翼多脆、装甲挡掉几成、起火容易程度
     public readonly (float x, float z)[] Exit; public readonly AirDoor[] Doors; public readonly bool Ramp; public readonly NoseGun Nose; public readonly float[] Muz;
     public sealed class NoseGun { public float A, H, Y, Z, C, R; public int Per; public bool Cannon; }
@@ -48,7 +52,17 @@ public sealed class AirType
         R = MathF.Max(MathF.Max(Half, d.Hel && !Tandem ? Rr : 0), MathF.Max(MathF.Abs(z[0]), z[1]) + (Tandem ? Rr * .6f : 0)) + .4f; Mid = d.Hel ? (h[1] + h[2]) * .5f : 0; Area = (d.Hel ? 1.25f : 1) * len * (h[2] - h[1]) * .75f + (d.Hel ? 0 : Half * (Zf - Zr) * .5f);
         // 结实程度：网页版的 hp 乘上各档的系数，量纲是“一发步枪弹打中结构算一点五”
         Hp = d.Hp * (d.Hel ? .62f : d.Hv ? .23f : d.Hp > 60 ? .38f : d.W2 && !d.Cw ? (d.Bm ? .93f : 1) * 1.8f : d.Cw ? d.Bm ? .38f : .46f : 2.6f); Wk = d.Cw || d.Hel || d.Hv || d.Hp > 60 ? 1 : 2.6f; Plt = J.F(raw, "plt"); OldFuel = !d.Cw && !d.Hel; Fsz = d.Cw || d.Hel ? 1 : d.W2 ? .6f : .36f;
-        BombCep = J.F(raw, "cep"); Stk = J.F(raw, "stk"); if (Stk <= 0) Stk = d.Hv ? 320 : d.Big ? 120 : d.Low ? 80 : 60; Alt = d.Alt > 0 ? d.Alt : d.Hv ? 430 : d.Big ? 230 : d.Low ? 70 : 150; Rear = J.F(raw, "rea"); if (Rear <= 0) Rear = d.Hel ? 75 : d.Hv ? 240 : d.Bm ? d.Big ? 118 : 96 : 78; Rad = d.V / (MathF.Max(.1f, d.Turn) * .8f); Gun = J.I(raw, "gun"); Atk = d.Atk; Run = J.B(raw, "run"); Count = Math.Max(1, d.Count > 0 ? d.Count : 1);
+        External = J.I(raw, "external");
+        if (d.Box.TryGetProperty("wing", out var wing))
+        {
+            Wing = new (float, float, float, float)[wing.GetArrayLength()];
+            for (int i = 0; i < Wing.Length; i++)
+            {
+                var pt = J.Fs(wing[i]); Wing[i] = (pt[0], pt[1], pt[2], pt[3]);
+            }
+            Fin = Tail = default;
+        }
+        BombCep = J.F(raw, "cep"); Stk = J.F(raw, "stk"); if (Stk <= 0) Stk = d.Hv ? 320 : d.Big ? 120 : d.Low ? 80 : 60; Alt = d.Alt > 0 ? d.Alt : BombCep > 0 ? 240 : d.Hv ? 430 : d.Big ? 230 : d.Low ? 70 : 150; Rear = J.F(raw, "rea"); if (Rear <= 0) Rear = d.Hel ? 75 : d.Hv ? 240 : d.Bm ? d.Big ? 118 : 96 : 78; Rad = d.V / (MathF.Max(.1f, d.Turn) * .8f); Gun = J.I(raw, "gun"); Atk = d.Atk; Run = J.B(raw, "run"); Count = Math.Max(1, d.Count > 0 ? d.Count : 1);
         Roll = d.Big || d.Hv ? .5f : d.Bm ? 1 : d.W2 || d.Cw ? d.Jet ? 2.2f : 2.5f : 1.6f; Kh = Roll < .6f ? .8f : Roll < 1.5f ? 1.2f : 1.8f; Thr = d.Jet ? 5 : d.W2 || d.Cw ? 4 : 3; Smoke = J.B(raw, "smk"); Flares = J.B(raw, "fl"); Flr = Flares ? 6 : 0; Cruise = d.Hel ? d.Atk ? 26 : 44 : d.V;
         // 同型改装机沿用基型的舱门几何，武器和载员仍取本机数据。
         var doors = J.S(raw, "doorModel") ?? d.Key; Exit = d.Hel ? Ex.GetValueOrDefault(doors) ?? [(1.5f, 0)] : []; Doors = Fit.Door != null ? Dg.GetValueOrDefault(doors) ?? [] : []; Ramp = doors is "ch47" or "ch47b" or "ch47d" or "mi8" or "mi8m" or "mi4" or "mi4v" or "z5";

@@ -159,7 +159,7 @@ public sealed partial class LandState
         for (int f = 0; f < D.Forts.Length; f++) { var F = D.Forts[f]; if (p.X < F.X0 - 3 || p.X > F.X1 + 3 || p.Z < F.Z0 - 3 || p.Z > F.Z1 + 3 || h0 > 6 + c) continue; var M = FMat(f); FortWear(b, f, p.X, p.Z, 0, M.Bl * c * MathF.Sqrt(small)); if ((Forts[f]?.Fire ?? 0) <= 0 && M.Fi > 0 && Dice(b).P(.05f * .7f * (1 + c) * small * (Damp(b) > 0 ? .3f : 1))) Alight(b, f); }
         if (h0 < 3 + c)                                                                      // 树：炸倒直径 D 米的树贴着要 17.6·D² 千克（工兵手册里的估算式），离远了按距离平方加
         {
-            float rm = MathF.Min(24, .5f * MathF.Sqrt(MathF.Max(0, w / (17.6f * .04f) - 1)) + .3f); if (rm > .35f) { int n = (int)(rm / 4) + 1, c0 = LandData.Cell(p.X, p.Z); if (c0 >= 0) for (int j = -n; j <= n; j++) for (int i = -n; i <= n; i++) { int x = c0 % LandData.NN + i, z = c0 / LandData.NN + j; if (x < 0 || z < 0 || x >= LandData.NN || z >= LandData.NN) continue; for (int k = D.TrunkHead[z * LandData.NN + x]; k >= 0; k = D.TrunkNext[k]) { if (Down(k)) continue; float ex = D.Trunk[k * 3] - p.X, ez = D.Trunk[k * 3 + 1] - p.Z, r = D.Trunk[k * 3 + 2], dd = MathF.Max(0, M0.Hyp(ex, ez) - r); if (w > 70.4f * r * r * (1 + 4 * dd * dd)) Fell(b, k, ex, ez); } } }
+            float rm = MathF.Min(24, .5f * MathF.Sqrt(MathF.Max(0, w / (17.6f * .04f) - 1)) + .3f); if (rm > .35f) { int n = (int)(rm / 4) + 1, c0 = D.Index(p.X, p.Z); if (c0 >= 0) for (int j = -n; j <= n; j++) for (int i = -n; i <= n; i++) { int x = c0 % D.Grid + i, z = c0 / D.Grid + j; if (x < 0 || z < 0 || x >= D.Grid || z >= D.Grid) continue; for (int k = D.TrunkHead[z * D.Grid + x]; k >= 0; k = D.TrunkNext[k]) { if (Down(k)) continue; float ex = D.Trunk[k * 3] - p.X, ez = D.Trunk[k * 3 + 1] - p.Z, r = D.Trunk[k * 3 + 2], dd = MathF.Max(0, M0.Hyp(ex, ez) - r); if (w > 70.4f * r * r * (1 + 4 * dd * dd)) Fell(b, k, ex, ez); } } }
             CutWire(b, p.X, p.Z, c * (w > 2 ? 1.3f : .7f)); if (w > .4f) Flatten(b, p.X, p.Z, .8f * c, 0, 0);
         }
     }
@@ -179,37 +179,37 @@ public sealed partial class LandState
     // r、d 是坑的半径和深（米）。水里、桥上、屋里不留坑；战壕挨了重炮有六成机会塌方
     public void Dig(Battle b, float x, float z, float r, float d)
     {
-        if (!(r >= .35f && MathF.Abs(x) <= 590 && MathF.Abs(z) <= 590) || At(x, z) is 3 or 4 or 7 || InBox(x, z) >= 0) return; int cave = r > 1.3f && D.TrenchId != null && Deep(x, z) > .9f && Dice(b).P(.6f) ? 1 : 0; Do(b, new Ev { T = EvT.Crater, P = new(x, Y(x, z), z), F = r, G = d > 0 ? d : .36f * r + .12f, C = cave }); Touch(x, z, r * 1.8f);
+        if (!(r >= .35f && MathF.Abs(x) <= D.Radius - 10 && MathF.Abs(z) <= D.Radius - 10) || At(x, z) is 3 or 4 or 7 || InBox(x, z) >= 0) return; int cave = r > 1.3f && D.TrenchId != null && Deep(x, z) > .9f && Dice(b).P(.6f) ? 1 : 0; Do(b, new Ev { T = EvT.Crater, P = new(x, Y(x, z), z), F = r, G = d > 0 ? d : .36f * r + .12f, C = cave }); Touch(x, z, r * 1.8f);
     }
     static float Hs(int x, int y) { unchecked { uint h = (uint)(x * 374761393 + y * 668265263 + 7 * 144269); h = (h ^ h >> 13) * 1274126177; h = (h ^ h >> 16) * 2246822519; return ((h ^ h >> 15) & 0xffffff) / 16777216f; } }
     static float Noise(float x, float y) { int i = (int)MathF.Floor(x), j = (int)MathF.Floor(y); float f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (Hs(i, j) * (1 - u) + Hs(i + 1, j) * u) * (1 - v) + (Hs(i, j + 1) * (1 - u) + Hs(i + 1, j + 1) * u) * v; }
     void Stamp(float x, float z, float r, float dep, bool cave)
     {
-        const int N = LandData.DN; NeedDet(); float Rm = r * 1.75f; int i0 = Math.Max(0, (int)MathF.Floor((x - Rm + 600) * 2)), i1 = Math.Min(N - 1, (int)MathF.Ceiling((x + Rm + 600) * 2)), j0 = Math.Max(0, (int)MathF.Floor((z - Rm + 600) * 2)), j1 = Math.Min(N - 1, (int)MathF.Ceiling((z + Rm + 600) * 2)), sd = (int)(x * 31 + z * 17) & 4095; var X = Det;
+        int N = D.Detail; NeedDet(); float Rm = r * 1.75f; int i0 = Math.Max(0, (int)MathF.Floor((x - Rm + D.Radius) * 2)), i1 = Math.Min(N - 1, (int)MathF.Ceiling((x + Rm + D.Radius) * 2)), j0 = Math.Max(0, (int)MathF.Floor((z - Rm + D.Radius) * 2)), j1 = Math.Min(N - 1, (int)MathF.Ceiling((z + Rm + D.Radius) * 2)), sd = (int)(x * 31 + z * 17) & 4095; var X = Det;
         for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
             {
-                float dx = i * .5f - 600 - x, dz = j * .5f - 600 - z, d = M0.Hyp(dx, dz) / r * (1 + .22f * (Noise(dx * 1.1f + sd, dz * 1.1f) - .5f)); if (d > 1.75f) continue; ref short o = ref X[j * N + i];
+                float dx = i * .5f - D.Radius - x, dz = j * .5f - D.Radius - z, d = M0.Hyp(dx, dz) / r * (1 + .22f * (Noise(dx * 1.1f + sd, dz * 1.1f) - .5f)); if (d > 1.75f) continue; ref short o = ref X[j * N + i];
                 float d2 = d * d, v = d < 1 ? -dep * (1 - d2) * (1 - .25f * d) + dep * .26f * d2 * d2 * d2 : dep * .26f * MathF.Exp(-(d - 1) * (d - 1) / .1024f), n = v < 0 ? cave && o < -60 ? o * .45f : MathF.Min(o, o * .45f + v * 100) : o < -60 ? o : MathF.Max(o, o * .6f + v * 100); o = (short)Math.Clamp(n, -230, 90); // 塌方：土把沟填浅
             }
-        float e = r * 1.8f; if (ReferenceEquals(Crop, D.Crop)) Crop = (byte[])D.Crop.Clone(); for (int j = Math.Max(0, (int)((z - e + 700) / 4)); j <= Math.Min(LandData.NN - 1, (int)((z + e + 700) / 4)); j++) for (int i = Math.Max(0, (int)((x - e + 700) / 4)); i <= Math.Min(LandData.NN - 1, (int)((x + e + 700) / 4)); i++) { _dm[j * LandData.NN + i] = true; Crop[j * LandData.NN + i] = 0; }
+        float e = r * 1.8f; if (ReferenceEquals(Crop, D.Crop)) Crop = (byte[])D.Crop.Clone(); for (int j = Math.Max(0, (int)((z - e + D.Border) / 4)); j <= Math.Min(D.Grid - 1, (int)((z + e + D.Border) / 4)); j++) for (int i = Math.Max(0, (int)((x - e + D.Border) / 4)); i <= Math.Min(D.Grid - 1, (int)((x + e + D.Border) / 4)); i++) { _dm[j * D.Grid + i] = true; Crop[j * D.Grid + i] = 0; }
         if (r > .87f) { float kg = MathF.Pow(r / .6f, 1 / .34f); for (int i = 0; i < BagGone.Length; i++) { var g = D.Bags[i]; if (!BagGone[i] && M0.Hyp(g.X - x, g.Z - z) < r + .35f * g.L && Hs(i, Craters.Count) < kg / 14) BagGone[i] = true; } } // 沙袋、拒马：3 千克以上的弹才掀得动，14 千克的必定掀掉。两份状态的坑数一样，所以抽签也一样
         Craters.Add(new Crater(x, z, r, dep, r > 1.3f && (At(x, z) == 5 || _wetc && r > 2))); Version++;
     }
     // 离 (x,z) 走一步要慢多少：1 平地；弹坑的坡、坑底的泥水会拖慢。战壕不算，进出战壕由步兵自己掌握
     public float Going(float x, float z, float x1, float z1)
     {
-        if (_dm == null) return 1; int c = LandData.Cell(x1, z1); if (c < 0 || !_dm[c] || D.TrenchId != null && Trench(x1, z1)) return 1; float a = Dt(x, z), b = Dt(x1, z1), l = MathF.Max(.02f, M0.Hyp(x1 - x, z1 - z)), s = (b - a) / l, k = 1 / (1 + 1.6f * MathF.Max(0, s > 0 ? s - .15f : -.5f * s - .15f)); if (b < -.45f && Soggy(x1, z1)) k *= .5f; return MathF.Max(.3f, k);
+        if (_dm == null) return 1; int c = D.Index(x1, z1); if (c < 0 || !_dm[c] || D.TrenchId != null && Trench(x1, z1)) return 1; float a = Dt(x, z), b = Dt(x1, z1), l = MathF.Max(.02f, M0.Hyp(x1 - x, z1 - z)), s = (b - a) / l, k = 1 / (1 + 1.6f * MathF.Max(0, s > 0 ? s - .15f : -.5f * s - .15f)); if (b < -.45f && Soggy(x1, z1)) k *= .5f; return MathF.Max(.3f, k);
     }
-    bool Trench(float x, float z) { int i = (int)((x + 600) / 4), j = (int)((z + 600) / 4); return i >= 0 && j >= 0 && i < LandData.TN && j < LandData.TN && D.TrenchId[j * LandData.TN + i] >= 0; }
+    bool Trench(float x, float z) { int i = (int)((x + D.Radius) / 4), j = (int)((z + D.Radius) / 4); return i >= 0 && j >= 0 && i < (D.Radius / 2) && j < (D.Radius / 2) && D.TrenchId[j * (D.Radius / 2) + i] >= 0; }
     bool Soggy(float x, float z) => At(x, z) == 5 || _wetc;
 
     // 铁丝网：r 米以内的几段断开
     public void CutWire(Battle b, float x, float z, float r)
     {
-        if (Wire == null) return; float e = r + 3.6f; bool any = false; for (int j = Math.Max(0, (int)((z - e + 600) / 2)); !any && j <= Math.Min(LandData.WN - 1, (int)((z + e + 600) / 2)); j++) for (int i = Math.Max(0, (int)((x - e + 600) / 2)); i <= Math.Min(LandData.WN - 1, (int)((x + e + 600) / 2)); i++) if (Wire[j * LandData.WN + i] == 3) { any = true; break; } if (!any) return;
+        if (Wire == null) return; float e = r + 3.6f; bool any = false; for (int j = Math.Max(0, (int)((z - e + D.Radius) / 2)); !any && j <= Math.Min(D.Radius - 1, (int)((z + e + D.Radius) / 2)); j++) for (int i = Math.Max(0, (int)((x - e + D.Radius) / 2)); i <= Math.Min(D.Radius - 1, (int)((x + e + D.Radius) / 2)); i++) if (Wire[j * D.Radius + i] == 3) { any = true; break; } if (!any) return;
         any = false; for (int i = 0; i < WireGone.Length && !any; i++) any = !WireGone[i] && M0.Hyp(D.WireSegs[i].X - x, D.WireSegs[i].Z - z) <= r + 1.6f; if (!any) return; Do(b, new Ev { T = EvT.WireCut, P = new(x, Y(x, z), z), F = r }); Touch(x, z, r + 4);
     }
-    void Mark(WireSeg e, byte v) { float L = MathF.Max(.01f, M0.Hyp(e.X1 - e.X0, e.Z1 - e.Z0)), nx = -(e.Z1 - e.Z0) / L, nz = (e.X1 - e.X0) / L; for (float a = 0; a <= L; a++) for (float q = -e.W / 2; q <= e.W / 2; q++) { int i = (int)MathF.Floor((e.X0 + (e.X1 - e.X0) * a / L + nx * q + 600) / 2), j = (int)MathF.Floor((e.Z0 + (e.Z1 - e.Z0) * a / L + nz * q + 600) / 2); if (i >= 0 && j >= 0 && i < LandData.WN && j < LandData.WN) Wire[j * LandData.WN + i] = v; } }
+    void Mark(WireSeg e, byte v) { float L = MathF.Max(.01f, M0.Hyp(e.X1 - e.X0, e.Z1 - e.Z0)), nx = -(e.Z1 - e.Z0) / L, nz = (e.X1 - e.X0) / L; for (float a = 0; a <= L; a++) for (float q = -e.W / 2; q <= e.W / 2; q++) { int i = (int)MathF.Floor((e.X0 + (e.X1 - e.X0) * a / L + nx * q + D.Radius) / 2), j = (int)MathF.Floor((e.Z0 + (e.Z1 - e.Z0) * a / L + nz * q + D.Radius) / 2); if (i >= 0 && j >= 0 && i < D.Radius && j < D.Radius) Wire[j * D.Radius + i] = v; } }
 
     // 矮墙、栅栏、树篱：开出两倍 r 宽的口子（按 4 米格去掉地面代码 9）。壕沟不受影响
     public void Flatten(Battle b, float x, float z, float r, float dx, float dz)
@@ -317,7 +317,7 @@ public sealed partial class LandState
             case EvT.FortWall: { var d = HurtF(e.A); if (e.B < 0) { d.Core = e.G; d.Fire = e.F; } else d.K[e.B][e.C] = e.G; int f = 0, n = 0; foreach (var K in d.K) foreach (float k in K) { n++; if (k <= 0) f++; } d.Ruin = M0.Clamp01(.6875f * f / n + .6f * (1 - d.Core)); break; }
             case EvT.PillHit: PillHp[e.A] = e.G; if (e.G <= 0) { for (int i = 0; i < Boxes.Count; i++) if (Boxes[i].Pill == e.A) Kill(i); Bin(); } break;
             case EvT.TreeFall: (TrunkGone ??= new bool[D.TrunkNext.Length])[e.A] = true; Felled.Add((e.A, e.Time, e.V.X, e.V.Z)); break;
-            case EvT.WallCut: if (e.A >= 0) { Stake[e.A] = e.G; if (e.G <= 0) { Kill(e.A); Bin(); } } else { Gaps.Add((e.P.X, e.P.Z, e.F)); float r = e.F * .7f; for (int i = 0; i < 9; i++) { int c = LandData.Cell(e.P.X + (i % 3 - 1) * r, e.P.Z + (i / 3 - 1) * r); if (c >= 0 && Code[c] == 9) Code[c] = 0; } Version++; } break;
+            case EvT.WallCut: if (e.A >= 0) { Stake[e.A] = e.G; if (e.G <= 0) { Kill(e.A); Bin(); } } else { Gaps.Add((e.P.X, e.P.Z, e.F)); float r = e.F * .7f; for (int i = 0; i < 9; i++) { int c = D.Index(e.P.X + (i % 3 - 1) * r, e.P.Z + (i / 3 - 1) * r); if (c >= 0 && Code[c] == 9) Code[c] = 0; } Version++; } break;
         }
     }
     // 一片墙倒了，旁边的跟着受力。墙角两边也相连
@@ -334,7 +334,7 @@ public sealed partial class LandState
             var q = Boxes[i]; if (q.Gone || Array.IndexOf(q.Hs, e.A) < 0) continue; if (q.Hs.Length == 1) { Kill(i); continue; }
             int at = i; bool used = false; _slot.Clear(); for (int k = 0; k <= q.Hs.Length; k++) { if (k < q.Hs.Length && !Houses_(q.Hs[k])) { _slot.Add(q.Hs[k]); continue; } if (_slot.Count == 0) continue; var b = Row(_slot); _slot.Clear(); if (!used) { used = true; b.Id = at; Boxes[at] = b; } else { b.Id = Boxes.Count; Boxes.Add(b); } } if (!used) Kill(at); // 连排的只塌这一间，两头的还挡着
         }
-        for (int j = (int)((H.Z - H.R + 700) / 4) - 1; j <= (int)((H.Z + H.R + 700) / 4) + 1; j++) for (int i = (int)((H.X - H.R + 700) / 4) - 1; i <= (int)((H.X + H.R + 700) / 4) + 1; i++) { if (i < 0 || j < 0 || i >= LandData.NN || j >= LandData.NN) continue; H.Local(-698 + 4 * i, -698 + 4 * j, out float x, out float z); if (MathF.Abs(x) < H.W / 2 && MathF.Abs(z) < H.D / 2 && Code[j * LandData.NN + i] is not (3 or 4 or 7)) Code[j * LandData.NN + i] = 10; } int c = LandData.Cell(H.X, H.Z); if (c >= 0 && Code[c] is not (3 or 4 or 7)) Code[c] = 10; // 乱石
+        for (int j = (int)((H.Z - H.R + D.Border) / 4) - 1; j <= (int)((H.Z + H.R + D.Border) / 4) + 1; j++) for (int i = (int)((H.X - H.R + D.Border) / 4) - 1; i <= (int)((H.X + H.R + D.Border) / 4) + 1; i++) { if (i < 0 || j < 0 || i >= D.Grid || j >= D.Grid) continue; H.Local(2 - D.Border + 4 * i, 2 - D.Border + 4 * j, out float x, out float z); if (MathF.Abs(x) < H.W / 2 && MathF.Abs(z) < H.D / 2 && Code[j * D.Grid + i] is not (3 or 4 or 7)) Code[j * D.Grid + i] = 10; } int c = D.Index(H.X, H.Z); if (c >= 0 && Code[c] is not (3 or 4 or 7)) Code[c] = 10; // 乱石
         Bin();
     }
 

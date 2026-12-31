@@ -38,7 +38,7 @@ public partial class SetupPage : Control
     static string[] Duo(string era) { var (a, b) = Skirmish.DefaultPair(era); return [a, b]; }
     Fame Now => Skirmish.Battles(C0.Era).FirstOrDefault(f => f.MapId == C0.Map);
     // 仅“使用推演双方”按该年配备。自由选兵、切换地图或国家和大乱斗都用完整名单。
-    bool IsModernDrill => Db.Era[C0.Era].Gen == Gen.Modern00 && Now?.Hyp == true;
+    bool IsModernDrill => Db.Era[C0.Era].Gen >= Gen.Modern00 && Now?.Hyp == true;
     bool Allowed(Kind k) => !C0.Scenario || !Now.No.Contains(k.Id);
     void First() { C0.Scenario = false; var L = Skirmish.Battles(C0.Era); var f = L.FirstOrDefault(f => f.Nat[0] == C0.Nat[0] && f.Nat[1] == C0.Nat[1]) ?? L.FirstOrDefault(f => f.Nat.Contains(C0.Nat[0]) || f.Nat.Contains(C0.Nat[1])) ?? L[0]; C0.Map = f.MapId; C0.Sky = f.Sky.ToString(); C0.Me = f.South; }
     bool Modern => Db.Era[C0.Era].Modern; float SizeK => Modern ? 1 : C0.Size;
@@ -97,7 +97,7 @@ public partial class SetupPage : Control
         _hist.Text = C0.Scenario ? "恢复自由选兵" : hyp ? "使用推演双方" : "换成当年的双方";
         _hist.TooltipText = C0.Scenario ? "保留现有部队，开放整个年代的装备" : hyp ? $"按假想推演配置{f.SideName(0)}和{f.SideName(1)}" : "两边换成当年交战的国家和部队";
         _desc.Text = hyp
-            ? $"{f.Name}（{f.When}）" + (f.Brief == null ? "。" + m.Text : $" · {Txt.Map(m.Id, false)}\n{f.Brief}")
+            ? $"{f.Name}（{f.When}）" + (IsModernDrill ? " · 1.92 × 1.92 公里" : "") + (f.Brief == null ? "。" + m.Text : $" · {Txt.Map(m.Id, false)}\n{f.Brief}")
             : Txt.Map(m.Id, f == null) + (f != null ? $"（{f.When}）" : "") + "。" + m.Text;
         if (IsModernDrill) _desc.Text += C0.Scenario
             ? $"\n当前只可选择 {f.Year} 年本场推演的参演装备。"

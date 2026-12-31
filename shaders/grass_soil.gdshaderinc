@@ -27,7 +27,7 @@ vec4 fcell(vec2 q, uint sd, float fs) {
 	vec2 w = b - a; return vec4(d, uf(c, 5u), uf(c, 6u), w.x > w.y ? 1.0 : -1.0);
 }
 void main() {
-	ivec2 px = ivec2(gl_GlobalInvocationID.xy); vec2 vU = (vec2(px) + 0.5) / vec2(imageSize(oC)), p = vU * 1400.0 - 700.0; vec4 A = textureLod(uA, vU, 0.0), B = textureLod(uB, vU, 0.0), L = textureLod(uL, vU, 0.0); float wa = A.x, wd = A.y, yd = A.z, bu = A.w, bg = B.x, rk = B.y;
+	ivec2 px = ivec2(gl_GlobalInvocationID.xy); vec2 vU = (vec2(px) + 0.5) / vec2(imageSize(oC)), p = (vU - .5) * (float(textureSize(uA, 0).x) * 4.); vec4 A = textureLod(uA, vU, 0.0), B = textureLod(uB, vU, 0.0), L = textureLod(uL, vU, 0.0); float wa = A.x, wd = A.y, yd = A.z, bu = A.w, bg = B.x, rk = B.y;
 	int S = int(a.x); float uGh = a.w, uSn = cs.w, uDn = cd.w, uPd = ck.w, n1 = fb(p / 61.0, 4, S + 3), n2 = fb(p / 9.0, 3, S + 5), n3 = ns(p / 2.3, S + 9), nb = fb(p / 240.0, 3, S + 7); wd += (n2 - 0.5) * 7.0; wa += (n2 - 0.5) * 2.2;
 	vec3 gr = mix(g1.rgb, g2.rgb, ss(0.30, 0.70, nb * 0.55 + n1 * 0.45)); gr = mix(gr, cd.rgb, ss(1.0 - uDn * 0.9, 1.25 - uDn * 0.5, n1 * 0.5 + n2 * 0.5 + (nb - 0.5) * 0.4) * 0.75); gr = mix(gr, mix(g1.rgb, g2.rgb, 0.2) * vec3(0.78, 1.02, 0.72), (1.0 - ss(2.0, 16.0, wa)) * 0.6 * (1.0 - uSn));
 	vec3 c = gr; float h = uGh * (0.6 + 0.8 * ns(p / 33.0, S)), dt = 0.0, row = 0.0, cob = 0.0, tp = 0.0;

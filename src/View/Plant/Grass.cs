@@ -15,7 +15,7 @@ sealed class Grass
     sealed class Batch
     {
         public readonly Rid Mm, Ins, Buf, Cmd; public readonly int Cap; bool _on;
-        public Batch(Rid mesh, Rid mat, int cap, Rid scenario) { Cap = cap; Mm = RenderingServer.MultimeshCreate(); RenderingServer.MultimeshSetMesh(Mm, mesh); RenderingServer.MultimeshAllocateData(Mm, cap, RenderingServer.MultimeshTransformFormat.Transform3D, false, false, true); Buf = RenderingServer.MultimeshGetBufferRdRid(Mm); Cmd = RenderingServer.MultimeshGetCommandBufferRdRid(Mm); Ins = RenderingServer.InstanceCreate2(Mm, scenario); RenderingServer.InstanceGeometrySetMaterialOverride(Ins, mat); RenderingServer.InstanceGeometrySetCastShadowsSetting(Ins, RenderingServer.ShadowCastingSetting.Off); RenderingServer.InstanceSetCustomAabb(Ins, new Aabb(-620, -200, -620, 1240, 800, 1240)); RenderingServer.InstanceSetVisible(Ins, false); }
+        public Batch(Rid mesh, Rid mat, int cap, Rid scenario) { Cap = cap; Mm = RenderingServer.MultimeshCreate(); RenderingServer.MultimeshSetMesh(Mm, mesh); RenderingServer.MultimeshAllocateData(Mm, cap, RenderingServer.MultimeshTransformFormat.Transform3D, false, false, true); Buf = RenderingServer.MultimeshGetBufferRdRid(Mm); Cmd = RenderingServer.MultimeshGetCommandBufferRdRid(Mm); Ins = RenderingServer.InstanceCreate2(Mm, scenario); RenderingServer.InstanceGeometrySetMaterialOverride(Ins, mat); RenderingServer.InstanceGeometrySetCastShadowsSetting(Ins, RenderingServer.ShadowCastingSetting.Off); RenderingServer.InstanceSetCustomAabb(Ins, new Aabb(-1000, -200, -1000, 2000, 800, 2000)); RenderingServer.InstanceSetVisible(Ins, false); }
         public void Show(bool v) { if (v == _on) return; _on = v; RenderingServer.InstanceSetVisible(Ins, v); }
         public void Clear() => Gpu.D.BufferUpdate(Cmd, 4, 4, Zero);
         public void Free() { RenderingServer.FreeRid(Ins); RenderingServer.FreeRid(Mm); }
@@ -38,10 +38,12 @@ sealed class Grass
     }
     Rid Mat(string file, string def) { var m = new ShaderMaterial { Shader = Assets.Code("shader_type spatial;\n" + Species.Env + def + $"#include \"res://shaders/{file}\"\n") }; _mat.Add(m); return m.GetRid(); }
 
+    float _radius;
     public void Load(Stage s, Soil soil, Wear wear)
     {
+        _radius = s.Land.Radius;
         var D = Gpu.D; _soil = soil; _noise = Assets.Tex("tex/noise.webp", false); var noise = RenderingServer.TextureGetRdTexture(_noise.GetRid()); using var ss = new RDSamplerState { MinFilter = RenderingDevice.SamplerFilter.Linear, MagFilter = RenderingDevice.SamplerFilter.Linear, RepeatU = RenderingDevice.SamplerRepeatMode.Repeat, RepeatV = RenderingDevice.SamplerRepeatMode.Repeat }; _rep = D.SamplerCreate(ss);
-        _shG = Gpu.Compute("grass_sow.gdshaderinc", "#define SOW\n"); _ppG = D.ComputePipelineCreate(_shG); _shR = Gpu.Compute("grass_sow.gdshaderinc", "#define ROW\n"); _ppR = D.ComputePipelineCreate(_shR); const RenderingDevice.UniformType st = RenderingDevice.UniformType.SamplerWithTexture, sb = RenderingDevice.UniformType.StorageBuffer;
+        _shG = Gpu.Compute("grass_sow.gdshaderinc", "#define SOW\n" + "#define DN " + s.Land.Detail + "\n"); _ppG = D.ComputePipelineCreate(_shG); _shR = Gpu.Compute("grass_sow.gdshaderinc", "#define ROW\n" + "#define DN " + s.Land.Detail + "\n"); _ppR = D.ComputePipelineCreate(_shR); const RenderingDevice.UniformType st = RenderingDevice.UniformType.SamplerWithTexture, sb = RenderingDevice.UniformType.StorageBuffer;
         Rid Base(Rid sh) => D.UniformSetCreate([Gpu.U(0, sb, wear.Buf), Gpu.U(1, st, soil.Lin, soil.C), Gpu.U(2, st, soil.Lin, soil.M), Gpu.U(3, st, soil.Pt, soil.T), Gpu.U(4, st, soil.Pt, soil.H), Gpu.U(5, st, _rep, noise)], sh, 0); _setG = Base(_shG); _setR = Base(_shR);
         var q = s.Q; float bl = q.Blade / 150f; int n = q.Blades; if (n > 0) { Add(0, 0, 24 * bl, .20f, Math.Max(6, n), 5, 1, 26000); Add(1, 17 * bl, 76 * bl, .46f, Math.Max(5, (int)(n * .70f)), 2, 1.45f, 52000); } Add(2, n > 0 ? 58 * bl : 0, MathF.Min(200, q.Grass > 0 ? q.Grass * .6f : 150), 1.02f, 8, 1, 1.5f, 60000); Add(3, 150, Math.Max(q.Grass * 1.3f, q.Crop * .8f), 2.3f, 8, 1, 2.1f, 60000); if (q.Grass <= 0) _flag |= 1;
         void Add(int i, float r0, float r1, float cell, int blades, int seg, float wd, int cap) { var g = new Ring { R0 = r0, R1 = r1, Cell = cell, Mesh = Clump(blades, seg), Mat = Mat("grass.gdshaderinc", $"#define RG {i}\n#define CC {cell.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)}\n#define WD {wd.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}\n") }; g.B = new Batch(g.Mesh, g.Mat, cap, s.Scenario); g.Set = D.UniformSetCreate([Gpu.U(0, sb, g.B.Buf), Gpu.U(1, sb, g.B.Cmd)], _shG, 1); _ring.Add(g); }
@@ -58,7 +60,7 @@ sealed class Grass
     static Vector4 V(Plane p) => new(p.Normal.X, p.Normal.Y, p.Normal.Z, p.D);
     public void Frame(Stage s)
     {
-        var fr = s.Cam.GetFrustum(); var eye = s.Eye; float zk = Math.Clamp(s.Fovk, 1, 3), alt = eye.Y - s.Land.Bare(Math.Clamp(eye.X, -600, 600), Math.Clamp(eye.Z, -600, 600)); Span<Vector3> dir = stackalloc Vector3[9]; var vp = s.Root.GetViewport().GetVisibleRect().Size; for (int i = 0; i < 9; i++) dir[i] = s.Cam.ProjectRayNormal(new Vector2(vp.X * (i % 3) * .5f, vp.Y * (i / 3) * .5f)); // 含边框中点，球面鼓出去的部分也罩得住
+        var fr = s.Cam.GetFrustum(); var eye = s.Eye; float zk = Math.Clamp(s.Fovk, 1, 3), alt = eye.Y - s.Land.Bare(Math.Clamp(eye.X, -_radius, _radius), Math.Clamp(eye.Z, -_radius, _radius)); Span<Vector3> dir = stackalloc Vector3[9]; var vp = s.Root.GetViewport().GetVisibleRect().Size; for (int i = 0; i < 9; i++) dir[i] = s.Cam.ProjectRayNormal(new Vector2(vp.X * (i % 3) * .5f, vp.Y * (i / 3) * .5f)); // 含边框中点，球面鼓出去的部分也罩得住
         var p = new Push { F0 = V(fr[2]), F1 = V(fr[3]), F2 = V(fr[4]), F3 = V(fr[5]) }; foreach (var g in _ring) g.B.Clear(); foreach (var w in _row) { w.Near.Clear(); w.Far.Clear(); }
         float rf = RowFar(s) * zk; long l = -1; var D = Gpu.D;
         foreach (var g in _ring)
@@ -79,7 +81,7 @@ sealed class Grass
     }
     void Go(long l, in Push p, int nx, int nz) { MemoryMarshal.Write(_pb, p); Gpu.D.ComputeListSetPushConstant(l, _pb, 128); Gpu.D.ComputeListDispatch(l, (uint)((nx + 7) / 8), (uint)((nz + 7) / 8), 1); }
     // 镜头里 r 米以内罩住的地面范围
-    static bool Box(Vector3 e, ReadOnlySpan<Vector3> d, float r, out Vector2 a, out Vector2 b) { a = b = new(e.X, e.Z); foreach (var v in d) { var q = new Vector2(e.X + v.X * r, e.Z + v.Z * r); a = a.Min(q); b = b.Max(q); } a = a.Max(new Vector2(-600, -600)); b = b.Min(new Vector2(600, 600)); return a.X < b.X && a.Y < b.Y; }
+    bool Box(Vector3 e, ReadOnlySpan<Vector3> d, float r, out Vector2 a, out Vector2 b) { a = b = new(e.X, e.Z); foreach (var v in d) { var q = new Vector2(e.X + v.X * r, e.Z + v.Z * r); a = a.Min(q); b = b.Max(q); } a = a.Max(new Vector2(-_radius, -_radius)); b = b.Min(new Vector2(_radius, _radius)); return a.X < b.X && a.Y < b.Y; }
 
     // 开发用：每一批实际画了几丛
     public string Stat() { var D = Gpu.D; string N(Batch b) => BitConverter.ToUInt32(D.BufferGetData(b.Cmd, 4, 4)).ToString(); var a = new List<string>(); foreach (var g in _ring) a.Add(N(g.B)); foreach (var w in _row) a.Add($"{w.Kind}:{N(w.Near)}+{N(w.Far)}"); return "草 " + string.Join(' ', a); }

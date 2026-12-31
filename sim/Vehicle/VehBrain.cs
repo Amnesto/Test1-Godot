@@ -39,7 +39,7 @@ public sealed partial class VehBrain : Brain
                 { var e = o.Target >= 0 && o.Target < B.Units.Count ? B.Units[o.Target] : null; if (e == null || S.Room(U) < e.N && !S.Fits(e, U)) return false; U.Charge = false; if (M0.Hyp(e.X - R.X, e.Z - R.Z) > 24) { o.T = Ord.Pick; o.V = 0; U.Order = o; Go(e.X, e.Z); } else { Hold(); return S.Seat(e, U); } return true; }
             case Ord.Attack: { var e = o.Target >= 0 && o.Target < B.Units.Count ? B.Units[o.Target] : null; if (e == null || !e.Here || !B.Foe(U, e) || e.Cls == Cls.Air || T.Fits.Length == 0) return false; U.Order = o; U.Charge = o.Charge; _atT = 0; _ordT = B.T; return true; }
             case Ord.Bomb: { if (T.Gun < 0) return false; U.Order = o; U.Charge = false; Shell(); return true; }
-            case Ord.Move: case Ord.Garrison: case Ord.Home: { if (o.T == Ord.Home) { o.X = B.Fac[U.Fac].HomeX; o.Z = B.Fac[U.Fac].HomeZ; } o.T = Ord.Move; o.X = Math.Clamp(o.X, -585, 585); o.Z = Math.Clamp(o.Z, -585, 585); U.Order = o; U.Charge = false; _ordT = B.T; Go(o.X, o.Z); return true; }
+            case Ord.Move: case Ord.Garrison: case Ord.Home: { if (o.T == Ord.Home) { o.X = B.Fac[U.Fac].HomeX; o.Z = B.Fac[U.Fac].HomeZ; } o.T = Ord.Move; o.X = Math.Clamp(o.X, 15 - B.Half, B.Half - 15); o.Z = Math.Clamp(o.Z, 15 - B.Half, B.Half - 15); U.Order = o; U.Charge = false; _ordT = B.T; Go(o.X, o.Z); return true; }
             default: return false;
         }
     }
@@ -107,7 +107,7 @@ public sealed partial class VehBrain : Brain
     void Shake()
     {
         if (_shakeT > B.T || !Able || R.Unl.Count > 0 || R.HoldT > B.T) return; int f = 0, k = 0; float s = R.Az.X, c = R.Az.Z; foreach (int i in B.Grid.Around(R.X, R.Z, V.Len / 2 + 5)) { var u = B.Units[B.M.Un[i]]; if (!B.Foe(U, u) || B.M.In[i] >= 0) continue; float dx = B.M.X[i] - R.X, dz = B.M.Z[i] - R.Z, w = dx * s + dz * c; if (w > 0) f++; else k++; }
-        if (f + k < 5) { _shakeN = 0; return; } if (U.Order.T is Ord.Move && R.Way != null || U.Charge && R.Way != null) return; if ((_shakeN += .25f) < 1.2f) return; _shakeN = 0; _shakeT = B.T + 9; float g = V.Whl || k <= f ? -1 : 1; if (f < k) g = 1; float x = R.X + s * 55 * g, z = R.Z + c * 55 * g; if (MathF.Abs(x) > 580 || MathF.Abs(z) > 580) { g = -g; x = R.X + s * 55 * g; z = R.Z + c * 55 * g; } Go(x, z); _atT = 6; R.Rev = g < 0; _back = g < 0;
+        if (f + k < 5) { _shakeN = 0; return; } if (U.Order.T is Ord.Move && R.Way != null || U.Charge && R.Way != null) return; if ((_shakeN += .25f) < 1.2f) return; _shakeN = 0; _shakeT = B.T + 9; float g = V.Whl || k <= f ? -1 : 1; if (f < k) g = 1; float x = R.X + s * 55 * g, z = R.Z + c * 55 * g; if (MathF.Abs(x) > B.Half - 20 || MathF.Abs(z) > B.Half - 20) { g = -g; x = R.X + s * 55 * g; z = R.Z + c * 55 * g; } Go(x, z); _atT = 6; R.Rev = g < 0; _back = g < 0;
     }
     bool _back;                                                                            // 这一趟是倒着开的
 
@@ -122,7 +122,7 @@ public sealed partial class VehBrain : Brain
         else if (U.State == UState.Rout) { if (R.Way == null && B.T - U.RoutT > 6) { U.Morale += 1.2f; if (U.Morale > 32) { U.State = UState.Ok; U.Rallied = B.T; _fell = false; Hold(); B.Say(new Ev { T = EvT.Rally, A = U.Id, P = R.Pos, Fac = U.Fac }); } } else U.Morale = MathF.Min(32, U.Morale + .25f); }
     }
     // 撑不住了：倒着往自家那边撤，正面朝敌人
-    void Flee() { var F = B.Fac[U.Fac]; float dx = F.HomeX - R.X, dz = F.HomeZ - R.Z, l = M0.Hyp(dx, dz), k = MathF.Min(1, 200 / MathF.Max(1, l)); Go(Math.Clamp(R.X + dx * k, -575, 575), Math.Clamp(R.Z + dz * k, -575, 575)); _back = !V.Whl && MathF.Abs(M0.Wrap(MathF.Atan2(dx, dz) - R.Dir)) > 1.6f; }
+    void Flee() { var F = B.Fac[U.Fac]; float dx = F.HomeX - R.X, dz = F.HomeZ - R.Z, l = M0.Hyp(dx, dz), k = MathF.Min(1, 200 / MathF.Max(1, l)); Go(Math.Clamp(R.X + dx * k, 25 - B.Half, B.Half - 25), Math.Clamp(R.Z + dz * k, 25 - B.Half, B.Half - 25)); _back = !V.Whl && MathF.Abs(M0.Wrap(MathF.Atan2(dx, dz) - R.Dir)) > 1.6f; }
 
     public override void OnPress(float v, bool heavy, float fx, float fz, int byUnit)
     {

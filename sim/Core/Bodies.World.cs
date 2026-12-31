@@ -10,9 +10,9 @@ public sealed partial class Bodies
 
     void InitWorld()
     {
-        var D = B.L.D; _rkHead = new int[LandData.NN * LandData.NN]; Array.Fill(_rkHead, -1); int n = 0; for (int w = 0; w < 2; w++) { if (w == 1) { _rkNext = new int[n]; _rkId = new short[n]; n = 0; } for (int k = 0; k < D.Rocks.Length; k++) { var q = D.Rocks[k]; if (q.R < .7f) continue; float e = q.R + 1.5f; int i0 = Cl((q.X - e + 700) / 4), i1 = Cl((q.X + e + 700) / 4), j1 = Cl((q.Z + e + 700) / 4); for (int j = Cl((q.Z - e + 700) / 4); j <= j1; j++) for (int i = i0; i <= i1; i++) { if (w == 1) { int c = j * LandData.NN + i; _rkId[n] = (short)k; _rkNext[n] = _rkHead[c]; _rkHead[c] = n; } n++; } } }
+        var D = B.L.D; _rkHead = new int[D.Grid * D.Grid]; Array.Fill(_rkHead, -1); int n = 0; for (int w = 0; w < 2; w++) { if (w == 1) { _rkNext = new int[n]; _rkId = new short[n]; n = 0; } for (int k = 0; k < D.Rocks.Length; k++) { var q = D.Rocks[k]; if (q.R < .7f) continue; float e = q.R + 1.5f; int i0 = Cl((q.X - e + B.L.D.Border) / 4), i1 = Cl((q.X + e + B.L.D.Border) / 4), j1 = Cl((q.Z + e + B.L.D.Border) / 4); for (int j = Cl((q.Z - e + B.L.D.Border) / 4); j <= j1; j++) for (int i = i0; i <= i1; i++) { if (w == 1) { int c = j * D.Grid + i; _rkId[n] = (short)k; _rkNext[n] = _rkHead[c]; _rkHead[c] = n; } n++; } } }
     }
-    static int Cl(float v) => Math.Clamp((int)v, 0, LandData.NN - 1);
+    int Cl(float v) => Math.Clamp((int)v, 0, B.L.D.Grid - 1);
 
     // 从 (px,pz) 走到 (x,z)，半径 r。改成能站的位置
     void Keep(int man, float px, float pz, ref float x, ref float z, float r)
@@ -51,15 +51,15 @@ public sealed partial class Bodies
     }
     bool Trunks(int man, float px, float pz, ref float x, ref float z, float e)
     {
-        var L = B.L; var D = L.D; bool moved = false; float g = e + .45f; int i0 = Cl((x - g + 700) / 4), i1 = Cl((x + g + 700) / 4), j0 = Cl((z - g + 700) / 4), j1 = Cl((z + g + 700) / 4); // 最粗的树干半径 .42
-        for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) for (int k = D.TrunkHead[j * LandData.NN + i]; k >= 0; k = D.TrunkNext[k]) if (!L.Down(k)) moved |= Disc(man, px, pz, ref x, ref z, D.Trunk[k * 3], D.Trunk[k * 3 + 1], D.Trunk[k * 3 + 2] + e);
+        var L = B.L; var D = L.D; bool moved = false; float g = e + .45f; int i0 = Cl((x - g + B.L.D.Border) / 4), i1 = Cl((x + g + B.L.D.Border) / 4), j0 = Cl((z - g + B.L.D.Border) / 4), j1 = Cl((z + g + B.L.D.Border) / 4); // 最粗的树干半径 .42
+        for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) for (int k = D.TrunkHead[j * D.Grid + i]; k >= 0; k = D.TrunkNext[k]) if (!L.Down(k)) moved |= Disc(man, px, pz, ref x, ref z, D.Trunk[k * 3], D.Trunk[k * 3 + 1], D.Trunk[k * 3 + 2] + e);
         return moved;
     }
     // 树干和石头：圆。正对着撞上去的往旁边滑一点，免得顶在那儿不动
     bool Round(int man, float px, float pz, ref float x, ref float z, float r)
     {
         var D = B.L.D; float e = .75f * r; bool moved = Trunks(man, px, pz, ref x, ref z, e);
-        int c = LandData.Cell(x, z); if (c >= 0) for (int k = _rkHead[c]; k >= 0; k = _rkNext[k]) { var q = D.Rocks[_rkId[k]]; moved |= Disc(man, px, pz, ref x, ref z, q.X, q.Z, q.R * .8f + e); } return moved;
+        int c = D.Index(x, z); if (c >= 0) for (int k = _rkHead[c]; k >= 0; k = _rkNext[k]) { var q = D.Rocks[_rkId[k]]; moved |= Disc(man, px, pz, ref x, ref z, q.X, q.Z, q.R * .8f + e); } return moved;
     }
     static bool Disc(int man, float px, float pz, ref float x, ref float z, float cx, float cz, float R)
     {

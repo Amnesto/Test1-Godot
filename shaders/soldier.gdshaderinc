@@ -9,6 +9,8 @@ uniform sampler2D tb : filter_linear_mipmap_anisotropic, repeat_disable, hint_de
 uniform vec3 skin = vec3(0.0);
 uniform bool drill = false; uniform bool horse = false;
 uniform vec4 plate = vec4(0.0);
+uniform float field = 0.0;
+uniform vec3 fabric[4];
 uniform vec3 dc[7]; uniform vec3 dt[7]; uniform vec4 db = vec4(0.0);
 uniform float moust = 0.0; uniform float iron = 0.0; uniform float strap = 0.0; uniform float trou = 0.45; uniform float bones = 99.0; // trou 白裤子按人变旧变色的程度；bones 动作里有几根骨头，多出来的（通条）归到武器那根
 uniform float wet = 0.0; uniform float snow = 0.0; uniform vec3 fac[8];
@@ -105,6 +107,33 @@ vec3 dapple(vec3 c, vec2 uv, vec3 b, float r, float D) {
 #endif
 
 #if KIND == 0 && NEAR > 0
+// 在绑定姿势的坐标上取样。图案跟着肢体活动，远处退到原贴图的织纹。
+float fabric_hash(vec3 g) {
+	vec3 a = fract(g * vec3(.1031, .1030, .0973));
+	a += dot(a, a.yxz + 33.33);
+	return fract((a.x + a.y) * a.z);
+}
+float fabric_layer(vec3 p) {
+	vec3 g = floor(p), t = fract(p);
+	t = t * t * (3.0 - 2.0 * t);
+	float a = mix(fabric_hash(g), fabric_hash(g + vec3(1,0,0)), t.x);
+	float b = mix(fabric_hash(g + vec3(0,1,0)), fabric_hash(g + vec3(1,1,0)), t.x);
+	float c = mix(fabric_hash(g + vec3(0,0,1)), fabric_hash(g + vec3(1,0,1)), t.x);
+	float d = mix(fabric_hash(g + vec3(0,1,1)), fabric_hash(g + vec3(1,1,1)), t.x);
+	return mix(mix(a,b,t.y),mix(c,d,t.y),t.z);
+}
+vec3 field_cloth(vec3 c, vec3 p, float r, float D) {
+	vec3 q = p + r * vec3(7.0,5.5,3.0);
+	if (field > 0.001) { q = floor(q / field) * field; }
+	float h = fabric_layer(q * vec3(12.0, 16.0, 13.0)) * .70;
+	h += .23 * fabric_layer(q * 46.0) + .07 * fabric_hash(floor(q * 105.0));
+	vec3 k = mix(fabric[0], fabric[1], smoothstep(.34, .36, h));
+	k = mix(k, fabric[2], smoothstep(.48, .51, h));
+	k = mix(k, fabric[3], smoothstep(.65, .67, h));
+	float light = clamp(.66 + lum(c) * 3.8, .58, 1.29);
+	vec3 mid = (fabric[0]+fabric[3])*.14+(fabric[1]+fabric[2])*.36;
+	return mix(k, mid, smoothstep(5.0, 18.0, D)) * light;
+}
 // 熊皮帽正面的铜牌：冲压出来的鹰，四周一道凸边。返回 高度、凸起、底色
 vec3 eagle(vec2 p) {
 	float ax = abs(p.x); vec2 q = vec2(ax, p.y); float w = max(max(dot(q - vec2(0.10, -0.10), vec2(-0.417, -0.909)), dot(q - vec2(0.58, -0.32), vec2(0.995, -0.10))), max(dot(q - vec2(0.64, 0.28), vec2(0.49, 0.872)), max(dot(q - vec2(0.32, 0.46), vec2(-0.763, 0.646)), -q.x + 0.08))), f = 0.5 + 0.5 * sin((q.x * 0.95 - q.y * 0.35) * 46.0);
@@ -175,6 +204,19 @@ void fragment() {
 			float y = vb.y - 1.78, width = .011 + .023 * exp(-95. * y * y);
 			float blaze = 1. - smoothstep(width - .005, width + .005, abs(vb.x + .004 * sin(31. * y + r)));
 			c = mix(c, vec3(.33,.31,.285), blaze * smoothstep(1.49, 1.61, vb.y) * (1. - smoothstep(1.79, 1.90, vb.y)));
+		}
+	}
+	#endif
+	#if KIND == 0 && NEAR > 0
+	if (field > 0.0 && D < 28.0 && vm.w > .98) {
+		// 保留脸、领口和原来的皮带等配件。手改为战术手套。
+		bool head = vb.y > 1.595 || (vb.y > 1.54 && vb.z < .076 && abs(vb.x) > .078);
+		bool suit = vb.y < 1.408 && vb.y > .121 && (abs(vb.x) > .205 || vb.y < .942);
+		if (head || suit) {
+			vec3 cloth = abs(vb.x) > .439 && vb.y < 1.064 ? fabric[1] * .70 : field_cloth(c, vb, vi.y, D);
+			c = mix(cloth, c, smoothstep(16.0, 28.0, D));
+			ro = .84;
+			me = 0.0;
 		}
 	}
 	#endif

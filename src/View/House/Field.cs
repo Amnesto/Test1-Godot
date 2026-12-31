@@ -47,7 +47,7 @@ public sealed partial class HousePart
         float Caus(float x, float z) { float f = 1; foreach (var c in _d.Causeways) { float a = x - c.x, b = z - c.z; if (MathF.Abs(a) < 14 && MathF.Abs(b) < 14 && MathF.Abs(a * c.dx + b * c.dz) < 9) { float o = MathF.Abs(a * c.dz - b * c.dx); if (o < 3.4f) f = MathF.Min(f, Sm(2.3f, 3.2f, o)); } } return f; }
         static float Sm(float a, float b, float x) { x = Math.Clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }
         // 开仗以后这里被炸低、堆高了多少
-        float Dl(float x, float z) { if (_g.Det == null || _d.Det == null) return 0; int i = Math.Clamp((int)MathF.Round((x + 600) * 2), 0, LandData.DN - 1), j = Math.Clamp((int)MathF.Round((z + 600) * 2), 0, LandData.DN - 1), k = j * LandData.DN + i; return (_g.Det[k] - _d.Det[k]) / 100f; }
+        float Dl(float x, float z) { if (_g.Det == null || _d.Det == null) return 0; int i = Math.Clamp((int)MathF.Round((x + _d.Radius) * 2), 0, _d.Detail - 1), j = Math.Clamp((int)MathF.Round((z + _d.Radius) * 2), 0, _d.Detail - 1), k = j * _d.Detail + i; return (_g.Det[k] - _d.Det[k]) / 100f; }
 
         static readonly Vector3 Plank = new(.150f, .116f, .078f), Post = new(.145f, .110f, .076f), Sack = new(.205f, .172f, .118f), Stone = new(.30f, .28f, .24f), Conc = new(.262f, .250f, .205f), Iron = new(.105f, .055f, .032f);
         Vector3 Limestone => Stone.Lerp(_so, .62f);

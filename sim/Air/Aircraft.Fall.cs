@@ -42,7 +42,7 @@ public sealed partial class Aircraft
         {
             // 发动机停了：压低机头保持速度，贴着地拉平，肚皮着地滑行
             if (p.Glide) { p.V = MathF.Max(0, p.V - (9 + 3 * (1 - p.V / 30)) * dt); p.P = M0.Mix(p.P, 0, .1f); p.R = M0.Mix(p.R, 0, .08f); var (s1, c1) = MathF.SinCos(p.H); p.Vel = new(s1 * p.V, 0, c1 * p.V); p.X += p.Vel.X * dt; p.Z += p.Vel.Z * dt; p.Y = G(p.X, p.Z) + .75f; int at = B.L.At(p.X, p.Z); if (B.L.InBox(p.X, p.Z, 1) >= 0 || at is 1 or 14 && p.V > 9 || B.L.Wet(p.X, p.Z) && p.V > 14) { Crash(b, p, false, false); return; } if (p.V <= .6f) { Crash(b, p, true, false); return; } p.Frame(); return; }
-            float vt = V * (T.D.Jet ? .66f : .62f), sk = h < 14 ? 2.6f : .12f * p.V + 1.5f; p.V += Lim(vt - p.V, -4 * dt, 5 * dt); p.P += Lim((h < 14 ? .03f : -.17f) - p.P, -.35f * dt, .35f * dt); p.R = M0.Mix(p.R, h < 20 ? 0 : MathF.Sin(f * .7f) * .16f, .03f); p.H = M0.Wrap(p.H + p.R * .10f * dt); var (s, c) = MathF.SinCos(p.H); p.Vel = new(s * p.V, -sk, c * p.V); Slide(p); if (p.Y <= G(p.X, p.Z) + .75f) { p.Glide = true; p.Y = G(p.X, p.Z) + .75f; if (MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Z)) > 590) p.Gone = true; } else if (House(p)) Crash(b, p, false, false); p.Frame(); return;
+            float vt = V * (T.D.Jet ? .66f : .62f), sk = h < 14 ? 2.6f : .12f * p.V + 1.5f; p.V += Lim(vt - p.V, -4 * dt, 5 * dt); p.P += Lim((h < 14 ? .03f : -.17f) - p.P, -.35f * dt, .35f * dt); p.R = M0.Mix(p.R, h < 20 ? 0 : MathF.Sin(f * .7f) * .16f, .03f); p.H = M0.Wrap(p.H + p.R * .10f * dt); var (s, c) = MathF.SinCos(p.H); p.Vel = new(s * p.V, -sk, c * p.V); Slide(p); if (p.Y <= G(p.X, p.Z) + .75f) { p.Glide = true; p.Y = G(p.X, p.Z) + .75f; if (MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Z)) > B.Half - 10) p.Gone = true; } else if (House(p)) Crash(b, p, false, false); p.Frame(); return;
         }
         if (p.Why == 10)
         {
@@ -69,7 +69,7 @@ public sealed partial class Aircraft
     // 落地：摔散、起火、砸着下面的人；肚皮着陆、自旋迫降成功的，机组爬出来往回跑
     void Crash(AirBrain b, AirRec.Plane p, bool ok, bool fire)
     {
-        var u = b.U; var T = b.T; bool heli = T.D.Hel; p.Down = true; p.Glide = false; float v = p.Vel.Length(); var r = B.Rng(u.O + p.I, Use.Fall, 5); p.Vel = default; p.V = 0; p.Rotor = 0; if (MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Z)) > 590) { p.Gone = true; Cargo(b, p, 1); return; }
+        var u = b.U; var T = b.T; bool heli = T.D.Hel; p.Down = true; p.Glide = false; float v = p.Vel.Length(); var r = B.Rng(u.O + p.I, Use.Fall, 5); p.Vel = default; p.V = 0; p.Rotor = 0; if (MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Z)) > B.Half - 10) { p.Gone = true; Cargo(b, p, 1); return; }
         float g = G(p.X, p.Z); p.Y = g + (heli ? .05f : ok ? .75f : .6f); p.P = Lim(p.P, -.2f, .12f); p.R = ok ? 0 : r.R(-.35f, .35f); By(p.ByMan, p.ByUnit, p.ByFac, p.Pos, Cause.Crash); if (!ok)
         {
             for (int i = 0; i < 3; i++) if ((!heli || i == 2) && r.P(heli ? .45f : .6f)) p.Cut |= 1u << i; if (heli) p.Cut |= 8; float bombs = p.Bm * (T.Fit.Bomb?.M ?? 0) + p.Bm2 * (T.Fit.Bomb2?.M ?? 0); string k = bombs > 60 ? "msl_xl" : v > 30 ? "msl_l" : "heat_xl"; B.Phys.Explode(new Boom { P = p.Pos + new Vector3(0, .8f, 0), V = Vector3.UnitY, Burst = (short)B.Ph.BurstBy[k].Id, Man = -1, Un = -1, In = -1, Fac = 255 }); p.Bm = p.Bm2 = 0; p.Show();
@@ -91,7 +91,7 @@ public sealed partial class Aircraft
                 var p = B.Units[c.Un].Air.Planes[c.Plane]; if (p.Down || p.Gone) { c.St = 3; continue; } if (t < c.T) continue; var r = B.Rng(q, Use.Fall, 17); c.St = 0; c.T = t; c.X = c.Px = p.X; c.Y = c.Py = p.Y + 1; c.Z = c.Pz = p.Z; c.H = p.H; c.V = p.Vel * .8f + (c.Ej ? new Vector3(0, 17 + 3 * r.F(), 0) : new Vector3(r.Tri() * 3, 2, r.Tri() * 3)); B.Say(new Ev { T = EvT.Eject, P = new(c.X, c.Y, c.Z), V = c.V, A = c.Un, B = c.Plane, C = c.Seat, Fac = c.Fac }); continue;
             }
             float f = t - c.T, open = M0.Clamp01((f - c.Open) / 1.1f), vt = M0.Mix(52, 5.6f, open), v = c.V.Length(); c.St = open > 0 ? 1 : 0; c.V += new Vector3(0, -C.Grav, 0) * C.DT; c.V *= MathF.Max(0, 1 - C.Grav * v / (vt * vt) * C.DT); if (open > 0) { c.V.Y = MathF.Max(c.V.Y, open >= 1 ? -6.5f : -52); c.V.X += (1.4f + B.Wind.X - c.V.X) * .5f * C.DT * open; c.V.Z += (.6f + B.Wind.Z - c.V.Z) * .5f * C.DT * open; }
-            c.X += c.V.X * C.DT; c.Y += c.V.Y * C.DT; c.Z += c.V.Z * C.DT; float g = G(c.X, c.Z); if (c.Y > g) continue; c.Y = g; bool safe = open > .6f && MathF.Max(MathF.Abs(c.X), MathF.Abs(c.Z)) < 585 && !B.L.Wet(c.X, c.Z); c.St = safe ? 2 : 3; if (safe && B.L.InBox(c.X, c.Z, .4f) < 0) Vs.Eject(B.Units[c.Un], c.Seat, c.X, c.Z, c.H, c.Hurt, 1.6f);
+            c.X += c.V.X * C.DT; c.Y += c.V.Y * C.DT; c.Z += c.V.Z * C.DT; float g = G(c.X, c.Z); if (c.Y > g) continue; c.Y = g; bool safe = open > .6f && MathF.Max(MathF.Abs(c.X), MathF.Abs(c.Z)) < B.Half - 15 && !B.L.Wet(c.X, c.Z); c.St = safe ? 2 : 3; if (safe && B.L.InBox(c.X, c.Z, .4f) < 0) Vs.Eject(B.Units[c.Un], c.Seat, c.X, c.Z, c.H, c.Hurt, 1.6f);
         }
     }
 }

@@ -9,13 +9,13 @@ namespace Era.View;
 // 地面标记：选中圈、箭头、射程、掩体。这里只管画；画什么由界面（Ui/Marks.cs）每帧通过 Paint 决定
 public sealed partial class MarkPart : IPart
 {
-    const int G = 621; const float Hm = 620, St = 2 * Hm / (G - 1); const int Max = 6000;
+    int G; float Hm; const float St = 2; const int Max = 6000;
     public Action<MarkPart> Paint; public int N; Inst[] _d = new Inst[512]; float[] _h; Rid _mesh, _mat, _mm, _ins, _tex, _rd; Shader _sh; int _cap; bool _vis; RenderingDevice _dev; float _br = 1; // 夜里压暗一半，不晃眼
     public static readonly Color Cream = new(.93f, .90f, .80f), Red = new(.95f, .15f, .09f), Aim = new(1, .62f, .22f), Fire = new(1, .36f, .08f), Sky = new(.45f, .78f, 1), Ride = new(.55f, .92f, .48f), Strip = new(1, .78f, .28f), CovA = new(.50f, .95f, .42f), CovB = new(.96f, .86f, .34f), CovC = new(.98f, .66f, .36f);
 
     public void Prepare(Stage s)
     {
-        _h = new float[G * G]; var g = s.Ground; Parallel.For(0, G, j => { float z = -Hm + j * St; for (int i = 0; i < G; i++) { float x = -Hm + i * St; _h[j * G + i] = g.At(x, z) == 7 ? g.Y(x, z) : g.Bare(x, z); } });
+        G = s.Land.Radius + 21; Hm = G - 1; _h = new float[G * G]; var g = s.Ground; Parallel.For(0, G, j => { float z = -Hm + j * St; for (int i = 0; i < G; i++) { float x = -Hm + i * St; _h[j * G + i] = g.At(x, z) == 7 ? g.Y(x, z) : g.Bare(x, z); } });
     }
     public void Load(Stage s)
     {
@@ -23,12 +23,12 @@ public sealed partial class MarkPart : IPart
         const int K = 7; var P = new Vector3[K * K]; var I = new int[(K - 1) * (K - 1) * 6]; for (int j = 0; j < K; j++) for (int i = 0; i < K; i++) P[j * K + i] = new Vector3((float)i / (K - 1) - .5f, 0, (float)j / (K - 1) - .5f); int n = 0; for (int j = 0; j < K - 1; j++) for (int i = 0; i < K - 1; i++) { int a = j * K + i; I[n++] = a; I[n++] = a + 1; I[n++] = a + K; I[n++] = a + 1; I[n++] = a + K + 1; I[n++] = a + K; }
         var ar = new Godot.Collections.Array(); ar.Resize((int)Mesh.ArrayType.Max); ar[(int)Mesh.ArrayType.Vertex] = P; ar[(int)Mesh.ArrayType.Index] = I; _mesh = RenderingServer.MeshCreate(); Era.View.Assets.UploadTriangles(_mesh, ar);
         _sh = Assets.Gd("mark"); _mat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_mat, _sh.GetRid()); RenderingServer.MaterialSetParam(_mat, "hgt", _tex); bool white = s.Setup.Sky == Era.Sim.Sky.Snow || s.Land.Desc.ValueKind == System.Text.Json.JsonValueKind.Object && (s.Land.Desc.TryGetProperty("gp", out var gp) || s.Land.Desc.TryGetProperty("st", out gp)) && gp.ValueEquals("snow"); RenderingServer.MaterialSetParam(_mat, "snow", white ? 1f : 0f); RenderingServer.MaterialSetParam(_mat, "half_m", Hm); RenderingServer.MaterialSetParam(_mat, "texels", (float)G); RenderingServer.MaterialSetRenderPriority(_mat, 20);
-        _mm = RenderingServer.MultimeshCreate(); RenderingServer.MultimeshSetMesh(_mm, _mesh); _ins = RenderingServer.InstanceCreate2(_mm, s.Scenario); RenderingServer.InstanceGeometrySetMaterialOverride(_ins, _mat); RenderingServer.InstanceGeometrySetCastShadowsSetting(_ins, RenderingServer.ShadowCastingSetting.Off); RenderingServer.InstanceSetVisible(_ins, false); RenderingServer.InstanceSetCustomAabb(_ins, new Aabb(-900, -400, -900, 1800, 1200, 1800));
+        _mm = RenderingServer.MultimeshCreate(); RenderingServer.MultimeshSetMesh(_mm, _mesh); _ins = RenderingServer.InstanceCreate2(_mm, s.Scenario); RenderingServer.InstanceGeometrySetMaterialOverride(_ins, _mat); RenderingServer.InstanceGeometrySetCastShadowsSetting(_ins, RenderingServer.ShadowCastingSetting.Off); RenderingServer.InstanceSetVisible(_ins, false); RenderingServer.InstanceSetCustomAabb(_ins, new Aabb(-1100, -400, -1100, 2200, 1200, 2200));
     }
     public void Frame(Stage s)
     {
         float br = 1 - .5f * s.Night; if (MathF.Abs(br - _br) > .01f) RenderingServer.MaterialSetParam(_mat, "bright", _br = br); N = 0; Paint?.Invoke(this); if (N == 0) { if (_vis) { _vis = false; RenderingServer.InstanceSetVisible(_ins, false); } return; }
-        if (N > _cap) { _cap = Math.Max(512, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)N)); RenderingServer.MultimeshAllocateData(_mm, _cap, RenderingServer.MultimeshTransformFormat.Transform3D, true, true); _rd = RenderingServer.MultimeshGetBufferRdRid(_mm); RenderingServer.InstanceSetCustomAabb(_ins, new Aabb(-900, -400, -900, 1800, 1200, 1800)); }
+        if (N > _cap) { _cap = Math.Max(512, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)N)); RenderingServer.MultimeshAllocateData(_mm, _cap, RenderingServer.MultimeshTransformFormat.Transform3D, true, true); _rd = RenderingServer.MultimeshGetBufferRdRid(_mm); RenderingServer.InstanceSetCustomAabb(_ins, new Aabb(-1100, -400, -1100, 2200, 1200, 2200)); }
         _dev.BufferUpdate(_rd, 0, (uint)(N * 80), MemoryMarshal.AsBytes(_d.AsSpan(0, N))); RenderingServer.MultimeshSetVisibleInstances(_mm, N); if (!_vis) { _vis = true; RenderingServer.InstanceSetVisible(_ins, true); }
     }
     public void Unload(Stage s) { Paint = null; _br = 1; foreach (var r in new[] { _ins, _mm, _mat, _mesh, _tex }) if (r.IsValid) RenderingServer.FreeRid(r); _ins = _mm = _mat = _mesh = _tex = _rd = default; _cap = 0; _vis = false; }

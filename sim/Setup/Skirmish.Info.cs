@@ -46,7 +46,7 @@ public static partial class Skirmish
 
     // 界面列表
     public static Era[] Eras => GameDb.Get.Eras; public static IEnumerable<Nation> Nations(string era) => GameDb.Get.Nations(era);
-    static readonly Dictionary<string, (string a, string b)> Duo = new() { ["bz"] = ("eg", "ht"), ["ia"] = ("ji", "cu"), ["gp"] = ("gk", "pe"), ["rr"] = ("ro", "ca"), ["re"] = ("ri", "de"), ["dis"] = ("es", "az"), ["tyw"] = ("sw", "hr"), ["syw"] = ("px", "au"), ["nap"] = ("fr", "gb"), ["em"] = ("nm", "ag"), ["hm"] = ("cr", "ay"), ["lm"] = ("en", "fq"), ["in"] = ("us", "cs"), ["bx"] = ("bx", "zu"), ["ww"] = ("wb", "wd"), ["w2"] = ("xb", "xd"), ["c6"] = ("va", "vn"), ["c8"] = ("za", "zr"), ["m0"] = ("ua", "ur") };
+    static readonly Dictionary<string, (string a, string b)> Duo = new() { ["bz"] = ("eg", "ht"), ["ia"] = ("ji", "cu"), ["gp"] = ("gk", "pe"), ["rr"] = ("ro", "ca"), ["re"] = ("ri", "de"), ["dis"] = ("es", "az"), ["tyw"] = ("sw", "hr"), ["syw"] = ("px", "au"), ["nap"] = ("fr", "gb"), ["em"] = ("nm", "ag"), ["hm"] = ("cr", "ay"), ["lm"] = ("en", "fq"), ["in"] = ("us", "cs"), ["bx"] = ("bx", "zu"), ["ww"] = ("wb", "wd"), ["w2"] = ("xb", "xd"), ["c6"] = ("va", "vn"), ["c8"] = ("za", "zr"), ["m0"] = ("ua", "ur"), ["m2"] = ("ya", "yr") };
     public static (string a, string b) DefaultPair(string era) => Duo.TryGetValue(era, out var d) ? d : (GameDb.Get.Nations(era).First().Key, GameDb.Get.Nations(era).Last().Key);
 
     // 军队的账

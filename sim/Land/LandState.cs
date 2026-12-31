@@ -13,33 +13,33 @@ public sealed partial class LandState
 {
     public readonly LandData D; public int Version;                                              // 地形、盒子变了就加一
     public short[] Det; public byte[] Code; public byte[] Wire; bool[] _dm;                      // _dm：这一格（4 米）有没有细节高度，没有就不用查
-    public readonly List<Box> Boxes = []; int[] _bs, _bi, _bn; const int BN = 88; const float BO = -704;  // 16 米格子里的盒子
+    public readonly List<Box> Boxes = []; int[] _bs, _bi, _bn; const int BN = 136; const float BO = -1088;  // 16 米格子里的盒子
     public readonly List<Crater> Craters = [];
 
     public LandState(LandData d)
     {
-        D = d; Code = (byte[])d.Code.Clone(); Craters.AddRange(d.Craters); Boxes.AddRange(d.Boxes); if (d.Det != null) { Det = (short[])d.Det.Clone(); Wire = (byte[])d.Wire.Clone(); _dm = new bool[LandData.NN * LandData.NN]; Remask(0, 0, LandData.DN - 1, LandData.DN - 1); }
+        D = d; Code = (byte[])d.Code.Clone(); Craters.AddRange(d.Craters); Boxes.AddRange(d.Boxes); if (d.Det != null) { Det = (short[])d.Det.Clone(); Wire = (byte[])d.Wire.Clone(); _dm = new bool[D.Grid * D.Grid]; Remask(0, 0, D.Detail - 1, D.Detail - 1); }
         InitHurt(); Bin();
     }
     // 细节高度改过以后更新掩码（半米格坐标范围）
     public void Remask(int i0, int j0, int i1, int j1)
     {
-        for (int j = Math.Max(0, j0); j <= Math.Min(LandData.DN - 1, j1); j++) for (int i = Math.Max(0, i0); i <= Math.Min(LandData.DN - 1, i1); i++) if (Det[j * LandData.DN + i] != 0) { float x = i * .5f - 600, z = j * .5f - 600; for (int q = 0; q < 4; q++) { int c = LandData.Cell(x + (q & 1) * .5f - .25f, z + (q >> 1) * .5f - .25f); if (c >= 0) _dm[c] = true; } }
+        for (int j = Math.Max(0, j0); j <= Math.Min(D.Detail - 1, j1); j++) for (int i = Math.Max(0, i0); i <= Math.Min(D.Detail - 1, i1); i++) if (Det[j * D.Detail + i] != 0) { float x = i * .5f - D.Radius, z = j * .5f - D.Radius; for (int q = 0; q < 4; q++) { int c = D.Index(x + (q & 1) * .5f - .25f, z + (q >> 1) * .5f - .25f); if (c >= 0) _dm[c] = true; } }
     }
     // 没有细节高度的地图第一次被炸出弹坑时才分配
-    public void NeedDet() { if (Det != null) return; Det = new short[LandData.DN * LandData.DN]; _dm = new bool[LandData.NN * LandData.NN]; }
+    public void NeedDet() { if (Det != null) return; Det = new short[D.Detail * D.Detail]; _dm = new bool[D.Grid * D.Grid]; }
 
     // ---- 高度 ----
     public float Bare(float x, float z) => D.Bare(x, z);                                         // 不含壕沟、桥
     public float Dt(float x, float z)                                                            // 壕沟、弹坑、胸墙：比地面高（正）低（负）多少
     {
-        if (_dm == null) return 0; int c = LandData.Cell(x, z); if (c < 0 || !_dm[c]) return 0; float u = (x + 600) * 2, v = (z + 600) * 2; if (u < 0 || v < 0) return 0; int i = (int)u, j = (int)v; if (i >= LandData.DN - 1 || j >= LandData.DN - 1) return 0;
-        float f = u - i, g = v - j; int k = j * LandData.DN + i; var X = Det; return ((X[k] * (1 - f) + X[k + 1] * f) * (1 - g) + (X[k + LandData.DN] * (1 - f) + X[k + LandData.DN + 1] * f) * g) / 100;
+        if (_dm == null) return 0; int c = D.Index(x, z); if (c < 0 || !_dm[c]) return 0; float u = (x + D.Radius) * 2, v = (z + D.Radius) * 2; if (u < 0 || v < 0) return 0; int i = (int)u, j = (int)v; if (i >= D.Detail - 1 || j >= D.Detail - 1) return 0;
+        float f = u - i, g = v - j; int k = j * D.Detail + i; var X = Det; return ((X[k] * (1 - f) + X[k + 1] * f) * (1 - g) + (X[k + D.Detail] * (1 - f) + X[k + D.Detail + 1] * f) * g) / 100;
     }
     public float Deep(float x, float z) => MathF.Max(0, -Dt(x, z));
-    public byte At(float x, float z) { int c = LandData.Cell(x, z); return c < 0 ? (byte)0 : Code[c]; }
-    public float CropAt(float x, float z) { int c = LandData.Cell(x, z); return c < 0 ? 0 : Crop[c] / 100f; }
-    public float ChurnAt(float x, float z) { if (D.Churn == null) return 0; int c = LandData.Cell(x, z); return c < 0 ? 0 : D.Churn[c]; }
+    public byte At(float x, float z) { int c = D.Index(x, z); return c < 0 ? (byte)0 : Code[c]; }
+    public float CropAt(float x, float z) { int c = D.Index(x, z); return c < 0 ? 0 : Crop[c] / 100f; }
+    public float ChurnAt(float x, float z) { if (D.Churn == null) return 0; int c = D.Index(x, z); return c < 0 ? 0 : D.Churn[c]; }
     // 人站的地方有多高：桥面、翻矮墙、战壕都算
     public float Y(float x, float z)
     {
@@ -50,7 +50,7 @@ public sealed partial class LandState
     }
     static float Ss(float a, float b, float x) { float t = Math.Clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
     // 过不去的水
-    public bool Wet(float x, float z) { int k = LandData.Cell(x, z); if (k < 0) return false; int c = Code[k]; return c == 4 || c == 7 && float.IsNaN(D.Deck(x, z)) && D.Water[k] < -.5f; }
+    public bool Wet(float x, float z) { int k = D.Index(x, z); if (k < 0) return false; int c = Code[k]; return c == 4 || c == 7 && float.IsNaN(D.Deck(x, z)) && D.Water[k] < -.5f; }
 
     // ---- 盒子 ----
     public void Bin()
@@ -70,10 +70,10 @@ public sealed partial class LandState
     public bool Los(float x0, float z0, float e0, float x1, float z1, float e1) => LosY(x0, z0, D.Bare(x0, z0) + e0, x1, z1, D.Bare(x1, z1) + e1);
     public bool LosY(float x0, float z0, float a, float x1, float z1, float b)
     {
-        float d = MathF.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)); int n = Math.Max(2, Math.Min(60, (int)(d / 8))); float st = d / n, w = 0, o = 0; int last = -1;
+        float d = MathF.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)); int n = Math.Max(2, Math.Min(D.Radius / 10, (int)(d / 8))); float st = d / n, w = 0, o = 0; int last = -1;
         for (int i = 1; i < n; i++)
         {
-            float t = (float)i / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, y = a + (b - a) * t, h = D.Bare(x, z); if (h > y) return false; int k = LandData.Cell(x, z), c = k < 0 ? 0 : Code[k];
+            float t = (float)i / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, y = a + (b - a) * t, h = D.Bare(x, z); if (h > y) return false; int k = D.Index(x, z), c = k < 0 ? 0 : Code[k];
             if (c == 1 && y < h + 9) { float q = D.Churn == null ? 0 : D.Churn[k]; if ((w += st * (1 - q * .9f)) > 38) return false; } else if (c == 14 && y < h + 5) { if ((o += st) > 130) return false; }
             int bx = Bc(x), bz = Bc(z), g = bz * BN + bx; if (g == last || bx < 0 || bz < 0 || bx >= BN || bz >= BN) continue; last = g;
             for (int p = _bs[g]; p < _bs[g + 1]; p++) { var q = Boxes[_bi[p]]; if (!q.Thin && y < q.Y + q.H && !(q.Lo > 0 && y < q.Y + q.Lo) && q.Slab(x0, z0, x1, z1) && !q.Has(x0, z0, .9f) && !q.Has(x1, z1, .9f)) return false; }
@@ -88,7 +88,7 @@ public sealed partial class LandState
         // 地面：0.5 到 2 米一步，再二分
         float hor = MathF.Sqrt(v.X * v.X + v.Z * v.Z); if (MathF.Min(a.Y, b.Y) < D.Hi + 1.2f) { int n = Math.Clamp((int)(hor / 1.5f) + 1, 1, 200); float pt = 0; for (int i = 1; i <= n; i++) { float t = (float)i / n; var p = a + v * t; if (p.Y > D.Hi + 1.2f) { pt = t; continue; } if (p.Y < Y(p.X, p.Z)) { float lo = pt, hi = t; for (int q = 0; q < 9; q++) { float m = (lo + hi) * .5f; var r = a + v * m; if (r.Y < Y(r.X, r.Z)) hi = m; else lo = m; } best = hi; hit = true; var g = a + v * hi; h = new LandHit { What = HitWhat.Ground, T = hi, P = g, N = Normal(g.X, g.Z), Id = -1 }; break; } pt = t; } }
         // 水面
-        if (b.Y < a.Y) { float y = D.Level(b.X, b.Z); if (!float.IsNaN(y) && b.Y < y && a.Y > y) { float t = (a.Y - y) / (a.Y - b.Y); if (t < best) { var p = a + v * t; int k = LandData.Cell(p.X, p.Z); if (k >= 0 && D.Water[k] < 0 && float.IsNaN(D.Deck(p.X, p.Z))) { best = t; hit = true; h = new LandHit { What = HitWhat.Water, T = t, P = p, N = Vector3.UnitY, Id = -1 }; } } } }
+        if (b.Y < a.Y) { float y = D.Level(b.X, b.Z); if (!float.IsNaN(y) && b.Y < y && a.Y > y) { float t = (a.Y - y) / (a.Y - b.Y); if (t < best) { var p = a + v * t; int k = D.Index(p.X, p.Z); if (k >= 0 && D.Water[k] < 0 && float.IsNaN(D.Deck(p.X, p.Z))) { best = t; hit = true; h = new LandHit { What = HitWhat.Water, T = t, P = p, N = Vector3.UnitY, Id = -1 }; } } } }
         // 盒子和树干：沿水平方向走 4 米格
         int m4 = Math.Max(1, (int)MathF.Ceiling(hor / 4)); int lastB = -1, lastT = -1; Span<int> seen = stackalloc int[24]; int ns = 0;
         for (int i = 0; i <= m4; i++)
@@ -102,8 +102,8 @@ public sealed partial class LandState
                     if (RayBox(Boxes[id], a, v, out float t0, out float t1, out var nrm) && t0 < best && t0 >= 0) { best = t0; hit = true; h = new LandHit { What = HitWhat.Box, T = t0, P = a + v * t0, N = nrm, Id = id, Depth = (t1 - t0) * len }; }
                 }
             }
-            if (!trunks) continue; int c0 = LandData.Cell(x, z); if (c0 == lastT || c0 < 0) continue; lastT = c0;
-            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) { int c = c0 + dz * LandData.NN + dx; if (c < 0 || c >= D.TrunkHead.Length) continue; for (int k = D.TrunkHead[c]; k >= 0; k = D.TrunkNext[k]) { if (Down(k)) continue; float px = D.Trunk[k * 3], pz = D.Trunk[k * 3 + 1], r = D.Trunk[k * 3 + 2]; if (RayDisc(a, v, px, pz, r, out float q) && q < best) { var P = a + v * q; float gy = D.Bare(px, pz); if (P.Y > gy + r * 40 || P.Y < gy - .5f) continue; best = q; hit = true; var nn = Vector3.Normalize(new Vector3(P.X - px, 0, P.Z - pz)); h = new LandHit { What = HitWhat.Trunk, T = q, P = P, N = nn, Id = k, Depth = 2 * r * .8f }; } } }
+            if (!trunks) continue; int c0 = D.Index(x, z); if (c0 == lastT || c0 < 0) continue; lastT = c0;
+            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) { int c = c0 + dz * D.Grid + dx; if (c < 0 || c >= D.TrunkHead.Length) continue; for (int k = D.TrunkHead[c]; k >= 0; k = D.TrunkNext[k]) { if (Down(k)) continue; float px = D.Trunk[k * 3], pz = D.Trunk[k * 3 + 1], r = D.Trunk[k * 3 + 2]; if (RayDisc(a, v, px, pz, r, out float q) && q < best) { var P = a + v * q; float gy = D.Bare(px, pz); if (P.Y > gy + r * 40 || P.Y < gy - .5f) continue; best = q; hit = true; var nn = Vector3.Normalize(new Vector3(P.X - px, 0, P.Z - pz)); h = new LandHit { What = HitWhat.Trunk, T = q, P = P, N = nn, Id = k, Depth = 2 * r * .8f }; } } }
         }
         return hit;
     }

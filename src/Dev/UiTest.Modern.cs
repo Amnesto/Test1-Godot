@@ -8,16 +8,18 @@ namespace Era.Dev;
 
 public partial class UiTest
 {
-    IEnumerable<float> ModernDrill()
+    IEnumerable<float> ModernDrill(bool recent)
     {
+        string era = recent ? "m2" : "m0";
         if (!Prefs.Frozen) { Ok(false, "需要内存存档"); yield break; }
+        Prefs.SaveLast("skirmish", new SkirmishCfg { Funds = 20000 });
         foreach (var x in Push("遭遇战")) yield return x;
         yield return 1.4f;
-        foreach (var x in Push(GameDb.Get.Era["m0"].Name)) yield return x;
+        foreach (var x in Push(GameDb.Get.Era[era].Name)) yield return x;
         yield return .8f;
         ArmyPane[] Panes() => Walk(Sh.Root).OfType<ArmyPane>().OrderBy(p => p.GlobalPosition.X).ToArray();
-        Ok(Panes().Length == 2 && Panes().All(p => p.S.Era == "m0"), "当前双方都使用 2000 年代的兵种");
-        foreach (var f in Skirmish.Battles("m0"))
+        Ok(Panes().Length == 2 && Panes().All(p => p.S.Era == era), "当前双方都使用 " + era);
+        foreach (var f in Skirmish.Battles(era))
         {
             foreach (var x in Push(f.Name)) yield return x;
             yield return .22f;
@@ -26,7 +28,8 @@ public partial class UiTest
             var now = Prefs.LoadLast<SkirmishCfg>("skirmish");
             Ok(now.Scenario && now.Map == f.MapId && now.Nat.SequenceEqual(f.Nat), f.Name + " 切换双方");
             Ok(Panes().All(p => p.S.Army.Count > 0 && !p.S.Army.Keys.Intersect(f.No).Any()), f.Name + " 限选");
-            if (f.Year is 2001 or 2008 or 2010) Shot("u_m" + f.Year);
+            if (f.Year is 2001 or 2008 or 2010 or 2020 or 2025 or 2026) Shot("u_m" + f.Year);
+            if (f.Year == 2024) Shot("u_" + f.Nat[0]);
             if (f.Year == 2001)
             {
                 Ok(Find("F-16C · GBU-38") == null && Find("B-52H · GBU-31") == null, "早期山谷推演没有固定翼炸弹");
@@ -39,7 +42,7 @@ public partial class UiTest
         var left = Panes()[0];
         var reset = Walk(left).OfType<Button>().First(b => b.Text == "清空");
         foreach (var x in Tap(reset.GetGlobalRect().GetCenter())) yield return x;
-        foreach (var id in new[] { "ua_rif", "ua_m1", "ua_f16j", "ua_a10j", "ua_b52j" })
+        foreach (var id in recent ? new[] { "ya_ran", "ya_113", "ya_f35", "ya_b2", "ya_b2m", "ya_b52j" } : new[] { "ua_ran", "ua_mar", "ua_113", "ua_f16j", "ua_b2", "ua_b52j" })
         {
             var k = GameDb.Get.Kind[id];
             var row = Walk(left).OfType<Button>().First(c => Walk(c).OfType<Label>().Any(l => l.Text == (J.S(k.Raw, "shop") ?? k.Label)));
@@ -49,18 +52,43 @@ public partial class UiTest
             foreach (var x in Tap(add.GetGlobalRect().GetCenter())) yield return x;
             Ok(left.S.Army.GetValueOrDefault(id) == 1, "已选 " + k.Label);
         }
-        foreach (var x in Push("F-16C · GBU-38")) yield return x;
+        if (!recent) foreach (var x in Push("F-16C · GBU-38")) yield return x;
         yield return .5f;
-        var last = Find("B-52H · GBU-31");
+        var last = Find(recent ? "B-52H · 20 枚" : "B-52H · 12 枚");
         for (Node node = last?.GetParent(); node != null; node = node.GetParent())
             if (node is ScrollContainer sc) sc.EnsureControlVisible(last);
         yield return .3f;
-        Shot("u_jdam");
+        if (recent)
+        {
+            foreach (var x in Push("B-2A · GBU-57")) yield return x;
+            yield return .3f;
+        }
+        Shot(recent ? "u_b2" : "u_jdam");
         foreach (var x in Push("进入部署")) yield return x;
         foreach (var x in Loaded()) yield return x;
         yield return 1;
-        Shot("u_modern_deploy");
-        Ok(Sh.Play.U.Count(u => u.K.Ac != null && GameDb.Get.Air[u.K.Ac].Raw.TryGetProperty("cep", out _)) == 3, "部署三种制导挂载");
-        Ok(Sh.Play.U.Any(u => u.K.Nat == "ua") && Sh.Play.U.Any(u => u.K.Nat == "ur"), "部署场景包含美俄双方");
+        Shot(recent ? "u_recent_deploy" : "u_modern_deploy");
+        Ok(Sh.Play.S.Land.Radius == LandData.WideRadius, "现代地图已扩展");
+        Ok(Sh.Play.U.Count(u => u.Fac == Sh.Play.Me && u.K.Ac != null && GameDb.Get.Air[u.K.Ac].Raw.TryGetProperty("cep", out _)) == (recent ? 4 : 3), "部署全部选中的制导挂载");
+        Ok(Sh.Play.U.Any(u => u.K.Nat == (recent ? "ya" : "ua")) && Sh.Play.U.Any(u => u.K.Nat == (recent ? "yr" : "ur")), "部署场景包含美俄双方");
+        if (!recent) yield break;
+        var play = Sh.Play;
+        Ky(Key.Space);
+        for (int i = 0; i < 200 && play.Deploy; i++) yield return .05f;
+        int plane = First(k => k.Id == "ya_b52j");
+        Ok(plane >= 0 && !play.Deploy, "可指挥 B-52H");
+        if (plane < 0) yield break;
+        play.Pick(plane, false);
+        Sh.Rig.Jump(0, -765, 450, Mathf.Pi, 1.04f);
+        yield return .7f;
+        Ky(Key.B);
+        yield return .2f;
+        foreach (var x in Drag(At(0, -765, 0), At(135, -765, 0), MouseButton.Left, false)) yield return x;
+        Shot("u_wide_area");
+        Bt(MouseButton.Left, false);
+        yield return .35f;
+        var order = play.OrderOf(plane);
+        Ok(order.T == Ord.Bomb && order.Z < -700 && order.R is > 115 and < 155,
+            $"扩展区空袭 z={order.Z:0}，半径 {order.R:0} 米");
     }
 }

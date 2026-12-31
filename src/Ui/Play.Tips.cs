@@ -59,7 +59,11 @@ public sealed partial class Play
     }
     void BombTip()
     {
-        if (!GndOk) return; int n = 0, ok = 0; float bd = 1e9f; foreach (var i in Ground_()) if (Gunner(i)) { n++; ref var q = ref S.B.U[i]; float d = M0.Hyp(Gnd.X - q.X, Gnd.Z - q.Z), r = RangeOf(i, out float near); bd = MathF.Min(bd, d); if (d <= r && d >= near && (Lobs(U[i].K) || S.Ground.Los(q.X, q.Z, Eye(i), Gnd.X, Gnd.Z, 1))) ok++; } if (HovHouse >= 0 && _dg != Dg.Bomb) { var H = S.Land.Houses[HovHouse]; Ln("[b]专打这栋房子[/b]"); if (H.Mat.T > 0) Ln($"墙厚 {H.Mat.T * 100:0} 厘米", 'd'); } else Ln($"[b]轰击半径 {BombR:0} 米[/b]"); if (Sel.Any(SelectedPlane)) Ln("空袭瞄准圈内，弹着可能偏出。请让友军远离目标区", 'n'); if (n > 0) Ln(ok == n ? $"{n} 支都够得着，最近的 {bd:0} 米" : ok > 0 ? $"{n} 支里 {ok} 支够得着" : "现在都够不着：太远、太近，或者被挡住", ok > 0 ? 'g' : 'b'); foreach (var u in U) if (Friend(u.Id) && Live(u.Id) && u.Cls != Cls.Air && M0.Hyp(S.B.U[u.Id].X - (_dg == Dg.Bomb && _on ? _g0.X : Gnd.X), S.B.U[u.Id].Z - (_dg == Dg.Bomb && _on ? _g0.Z : Gnd.Z)) < BombR + 14 + S.B.U[u.Id].Hw) { Ln($"{u.Name} 离得太近，会伤到自己人", 'b'); break; }
+        if (!GndOk) return; int n = 0, ok = 0; float bd = 1e9f; foreach (var i in Ground_()) if (Gunner(i)) { n++; ref var q = ref S.B.U[i]; float d = M0.Hyp(Gnd.X - q.X, Gnd.Z - q.Z), r = RangeOf(i, out float near); bd = MathF.Min(bd, d); if (d <= r && d >= near && (Lobs(U[i].K) || S.Ground.Los(q.X, q.Z, Eye(i), Gnd.X, Gnd.Z, 1))) ok++; } if (HovHouse >= 0 && _dg != Dg.Bomb) { var H = S.Land.Houses[HovHouse]; Ln("[b]专打这栋房子[/b]"); if (H.Mat.T > 0) Ln($"墙厚 {H.Mat.T * 100:0} 厘米", 'd'); } else Ln($"[b]轰击半径 {BombR:0} 米[/b]"); if (Sel.Any(SelectedPlane))
+        {
+            bool guided = Sel.Any(i => SelectedPlane(i) && S.Db.Air[U[i].K.Ac].Raw.TryGetProperty("cep", out _));
+            Ln(guided ? "点地集中投弹，拖圈让制导炸弹分配给圈内已发现的敌军" : "空袭瞄准圈内，弹着可能偏出。请让友军远离目标区", 'n');
+        } if (n > 0) Ln(ok == n ? $"{n} 支都够得着，最近的 {bd:0} 米" : ok > 0 ? $"{n} 支里 {ok} 支够得着" : "现在都够不着：太远、太近，或者被挡住", ok > 0 ? 'g' : 'b'); foreach (var u in U) if (Friend(u.Id) && Live(u.Id) && u.Cls != Cls.Air && M0.Hyp(S.B.U[u.Id].X - (_dg == Dg.Bomb && _on ? _g0.X : Gnd.X), S.B.U[u.Id].Z - (_dg == Dg.Bomb && _on ? _g0.Z : Gnd.Z)) < BombR + 14 + S.B.U[u.Id].Hw) { Ln($"{u.Name} 离得太近，会伤到自己人", 'b'); break; }
     }
     void AirTip()
     {

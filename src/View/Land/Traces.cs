@@ -13,8 +13,8 @@ public sealed partial class TerrainPart
     // 在地上留一块痕迹。strength 0..1，重复画会加深；边缘由着色器用噪声打碎
     public void Stain(Vector3 pos, float radius, Mark kind, float strength)
     {
-        if (!_stBuf.IsValid || strength <= 0 || Math.Abs(pos.X) > 699 || Math.Abs(pos.Z) > 699) return; if (_nst == Cap) Flush(); float px = 1400f / _ws; radius = MathF.Max(radius, px * 1.3f); int o = _nst++ * 8; _st[o] = pos.X; _st[o + 1] = pos.Z; _st[o + 2] = radius; _st[o + 3] = 0; _st[o + 4] = _st[o + 5] = _st[o + 6] = _st[o + 7] = 0; _st[o + 4 + (int)kind] = strength;
-        int a = (int)((pos.X - radius + 700) / px) - 1, b = (int)((pos.Z - radius + 700) / px) - 1, c = (int)((pos.X + radius + 700) / px) + 2, d = (int)((pos.Z + radius + 700) / px) + 2; if (_dx1 < 0) { _dx0 = a; _dy0 = b; _dx1 = c; _dy1 = d; } else { _dx0 = Math.Min(_dx0, a); _dy0 = Math.Min(_dy0, b); _dx1 = Math.Max(_dx1, c); _dy1 = Math.Max(_dy1, d); }
+        if (!_stBuf.IsValid || strength <= 0 || Math.Abs(pos.X) > Border - 1 || Math.Abs(pos.Z) > Border - 1) return; if (_nst == Cap) Flush(); float px = (2 * Border) / _ws; radius = MathF.Max(radius, px * 1.3f); int o = _nst++ * 8; _st[o] = pos.X; _st[o + 1] = pos.Z; _st[o + 2] = radius; _st[o + 3] = 0; _st[o + 4] = _st[o + 5] = _st[o + 6] = _st[o + 7] = 0; _st[o + 4 + (int)kind] = strength;
+        int a = (int)((pos.X - radius + Border) / px) - 1, b = (int)((pos.Z - radius + Border) / px) - 1, c = (int)((pos.X + radius + Border) / px) + 2, d = (int)((pos.Z + radius + Border) / px) + 2; if (_dx1 < 0) { _dx0 = a; _dy0 = b; _dx1 = c; _dy1 = d; } else { _dx0 = Math.Min(_dx0, a); _dy0 = Math.Min(_dy0, b); _dx1 = Math.Max(_dx1, c); _dy1 = Math.Max(_dy1, d); }
     }
     // 踩踏
     public void Wear(Vector3 pos, float radius, float strength) => Stain(pos, radius, Mark.Trample, strength);
@@ -28,7 +28,7 @@ public sealed partial class TerrainPart
     void FreeStamps() { Rd.Free(ref _stSet); Rd.Free(ref _stBuf); Rd.Free(ref _stPipe); Rd.Free(ref _stFb); Rd.Free(ref _stSh); _mTr?.Free(); _mTr = null; }
     void Flush()
     {
-        if (_nst == 0) return; var D = Rd.D; D.BufferUpdate(_stBuf, 0, (uint)_nst * 32, Rd.B<float>(_st.AsSpan(0, _nst * 8))); ReadOnlySpan<float> q = [1 / 700f, 0, 0, 0]; long l = D.DrawListBegin(_stFb, RenderingDevice.DrawFlags.DefaultAll, ReadOnlySpan<Color>.Empty, 1f, 0u, (Rect2?)null, 0u); D.DrawListBindRenderPipeline(l, _stPipe); D.DrawListBindUniformSet(l, _stSet, 0); D.DrawListSetPushConstant(l, Rd.B(q), 16); D.DrawListDraw(l, false, (uint)_nst, 4); D.DrawListEnd(); _nst = 0;
+        if (_nst == 0) return; var D = Rd.D; D.BufferUpdate(_stBuf, 0, (uint)_nst * 32, Rd.B<float>(_st.AsSpan(0, _nst * 8))); ReadOnlySpan<float> q = [1 / Border, 0, 0, 0]; long l = D.DrawListBegin(_stFb, RenderingDevice.DrawFlags.DefaultAll, ReadOnlySpan<Color>.Empty, 1f, 0u, (Rect2?)null, 0u); D.DrawListBindRenderPipeline(l, _stPipe); D.DrawListBindUniformSet(l, _stSet, 0); D.DrawListSetPushConstant(l, Rd.B(q), 16); D.DrawListDraw(l, false, (uint)_nst, 4); D.DrawListEnd(); _nst = 0;
     }
 
     // 一件事在地上留下什么

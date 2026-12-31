@@ -62,7 +62,7 @@ public sealed partial class Aircraft : ISystem, IHulls
     {
         foreach (var b in All) foreach (var p in b.A.Planes)
             {
-                if (!p.On || p.Rotor > 0 && p.Gear) continue; float h = p.Agl(B.L); if (h > 240 || MathF.Abs(p.X) > 620 || MathF.Abs(p.Z) > 620) continue; float r = b.T.D.Hel ? 90 : 110 + h * .4f, dive = p.P < -.25f ? 1.6f : 1; foreach (var u in B.Units)
+                if (!p.On || p.Rotor > 0 && p.Gear) continue; float h = p.Agl(B.L); if (h > 240 || MathF.Abs(p.X) > B.Half + 20 || MathF.Abs(p.Z) > B.Half + 20) continue; float r = b.T.D.Hel ? 90 : 110 + h * .4f, dive = p.P < -.25f ? 1.6f : 1; foreach (var u in B.Units)
                 {
                     if (!u.Here || u.RideIn >= 0 || u.Cls == Cls.Air || u.Veh != null || !B.Foe(u, b.U)) continue; float d = M0.Hyp(u.X - p.X, u.Z - p.Z) - MathF.Min(u.Hw, 40) * .6f; if (d > r) continue; float v = (1 - MathF.Max(0, d) / r) * (1 - h / 300) * dive * (b.T.D.Jet || b.T.D.Big ? 1.4f : 1); v *= u.K.Modern ? dive > 1 ? 3 : 0 : (u.Horse || u.Big != BigK.No ? 11 : 8); if (v > .3f) u.Brain.OnPress(v, !u.K.Modern, p.X, p.Z, b.U.Id);
                 }

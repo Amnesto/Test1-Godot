@@ -3,6 +3,7 @@ shader_type spatial;
 // UV 水流方向，UV2.x 深水，UV2.y 离岸（负的在水里），COLOR.r 种类：0 河 .5 湖 1 海，COLOR.g 水田
 render_mode blend_premul_alpha, depth_draw_never, cull_disabled, ambient_light_disabled, fog_disabled, specular_schlick_ggx;
 #include "res://shaders/globals.gdshaderinc"
+uniform float land_r = 600.0;
 #include "res://shaders/sky.gdshaderinc"
 uniform sampler2D ht : filter_nearest, repeat_disable; uniform vec3 wd; uniform vec3 wt; uniform float turb; uniform float ssr; uniform vec4 ring[24]; // 圈：xz、什么时候、多大
 uniform sampler2D field : filter_linear_mipmap, repeat_disable;
@@ -10,7 +11,7 @@ uniform sampler2D scr : hint_screen_texture, repeat_disable, filter_linear_mipma
 varying vec3 vP; varying vec4 vA; varying float vB; varying vec3 lb; varying float lg; varying float cs;
 
 float hgt(vec2 p) {
-	vec2 u = clamp((p + 600.) / 3., 0., 399.999); ivec2 i = ivec2(u); vec2 f = u - vec2(i); float a = texelFetch(ht, i, 0).r, b = texelFetch(ht, i + ivec2(1, 0), 0).r, c = texelFetch(ht, i + ivec2(0, 1), 0).r, d = texelFetch(ht, i + ivec2(1, 1), 0).r; return f.x + f.y < 1. ? a + (b - a) * f.x + (c - a) * f.y : d + (c - d) * (1. - f.x) + (b - d) * (1. - f.y);
+	vec2 u = clamp((p + land_r) / 3., 0., (land_r * 2. / 3. - .001)); ivec2 i = ivec2(u); vec2 f = u - vec2(i); float a = texelFetch(ht, i, 0).r, b = texelFetch(ht, i + ivec2(1, 0), 0).r, c = texelFetch(ht, i + ivec2(0, 1), 0).r, d = texelFetch(ht, i + ivec2(1, 1), 0).r; return f.x + f.y < 1. ? a + (b - a) * f.x + (c - a) * f.y : d + (c - d) * (1. - f.x) + (b - d) * (1. - f.y);
 }
 // 波纹的坡度。lp：一个像素盖住多少米，按它挑贴图的级数，不然远处的水面会闪
 vec2 rip(vec2 p, float s, vec2 o, float lp) { vec2 u = p / s + o; float z = float(textureSize(g_noise, 0).x), l = max(log2(lp / s * z), 0.), e = max(.012, exp2(l) / z), k = .06 / e * smoothstep(5.5, 3., l); if (k <= 0.) return vec2(0.); float a = textureLod(g_noise, u, l).g, b = textureLod(g_noise, u + vec2(e, 0.), l).g, c = textureLod(g_noise, u + vec2(0., e), l).g; return vec2(a - b, a - c) * k; }
@@ -54,9 +55,9 @@ vec4 mirror(vec3 origin, vec3 ray, mat4 proj, mat4 inv, float dist) {
 void fragment() {
 	bool paddy = vB > 2.5;
     vec2 p = vP.xz;
-    float cover = paddy ? smoothstep(.56, .90, texture(field, (p + 700.) / 1400.).a) : 1.;
+    float cover = paddy ? smoothstep(.56, .90, texture(field, (p + land_r + 100.) / (2. * land_r + 200.)).a) : 1.;
     if (cover < .01) discard;
-    vec3 cam = CAMERA_POSITION_WORLD; bool in_ = max(abs(p.x), abs(p.y)) <= 597.; float dep = paddy ? .09 : in_ ? vP.y - hgt(p) : max(0., -vA.w * .10); if (dep < -.02) discard;
+    vec3 cam = CAMERA_POSITION_WORLD; bool in_ = max(abs(p.x), abs(p.y)) <= land_r - 3.; float dep = paddy ? .09 : in_ ? vP.y - hgt(p) : max(0., -vA.w * .10); if (dep < -.02) discard;
     // 支流和干沟交会时，河床两侧有时陡降数米，插值水面却还在上层。
     // 浅河的水深至多约 0.75 米；在明显离开床面的边缘收口，深河、湖海不裁。
     if (vB < .5 && vA.z < .5 && in_) cover *= 1. - smoothstep(.95, 1.85, dep);

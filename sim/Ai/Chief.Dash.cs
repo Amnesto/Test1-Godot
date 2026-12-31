@@ -85,7 +85,7 @@ public sealed partial class Chief
     {
         var a = _a[u.Id]; var e = Prey(u, out float d); bool horse = u.Cls == Cls.Cav; if (e != null && d < Leap(u) * .6f && u.Morale > 25) { Hit(u, e); return; } if (u.Order.T == Ord.Attack && !(u.Engaged > 0)) Halt(u); if (_look >= 6) return; bool mv = u.Order.T == Ord.Move && u.Speed > .2f; if (mv ? _t - a.LastT < (_t - a.Hurt < 4 ? 5 : 45) : a.Cd > 0) return; _look++;                                              // 走在半路挨了打也重新找地方
         Danger(u); float here = Heat(u, u.X, u.Z), tall = horse ? 2.2f : 1.4f; if (mv && here <= Calm) return; if (here > Calm) { if (Cower(u, here, out float hx, out float hz)) { a.Bare = false; Lie(u, false); Go(u, hx, hz, MathF.Atan2(_eX - hx, _eZ - hz), true); a.Cd = 2; } else { a.Bare = here > 1.2e-3f; a.Cd = 4; if (u.Cls == Cls.Inf && here > 2e-3f && u.Order.T == Ord.Hold) Lie(u, true); } return; }
-        a.Bare = false; float gx = _eX, gz = _eZ; if (horse) { float s = a.Lane - _cx >= 0 ? 1 : -1, l = _eL + s * (_eW + 150), up = _eA - 30; gx = Cl(Px(up, l), -560, 560); gz = Cl(Pz(up, l), -560, 560); } else if (_role == Role.Att && _pt != null) { gx = _pt.X; gz = _pt.Z; } else if (e != null && d < 300) { gx = e.X; gz = e.Z; }
+        a.Bare = false; float gx = _eX, gz = _eZ; if (horse) { float s = a.Lane - _cx >= 0 ? 1 : -1, l = _eL + s * (_eW + 150), up = _eA - 30; gx = Cl(Px(up, l), 40 - B.Half, B.Half - 40); gz = Cl(Pz(up, l), 40 - B.Half, B.Half - 40); } else if (_role == Role.Att && _pt != null) { gx = _pt.X; gz = _pt.Z; } else if (e != null && d < 300) { gx = e.X; gz = e.Z; }
         float far = D(u, gx, gz); if (e != null && d < Leap(u) || far < 60) { a.Cd = 4; if (u.Cls == Cls.Inf && u.Order.T == Ord.Hold) Lie(u, true); return; }
         if (!Step1(u, gx, gz, far, here, _hot.Count > 0 ? 3 : .2f, out float x, out float z, out float h) || h > Calm * 2 && !_bored) { a.Cd = 5; if (u.Cls == Cls.Inf && u.Order.T == Ord.Hold && _hot.Count > 0) Lie(u, true); return; }
         Lie(u, false); if (u.Form == Form.Line && _hot.Count == 0 && here + h <= 0) Shape(u, Form.Column); else if (Foot(u) && u.Form == Form.Column && d < 260) Shape(u, u.K.Skirm > 0 ? Form.Skirm : Form.Line); Go(u, x, z, MathF.Atan2(gx - x, gz - z), h > Calm); a.Cd = 2;
@@ -95,7 +95,7 @@ public sealed partial class Chief
     {
         bx = bz = 0; float bs = here * 45 * .7f; bool ok = false; var nc = Nc(u); float tall = u.Horse ? 2.2f : 1.4f, v = u.Horse ? 6 : 3, toE = MathF.Atan2(_eX - u.X, _eZ - u.Z); for (int i = 0; i < 26; i++)
         {
-            float r = 28 + i * 6.5f, w = toE + i * 2.4f, x = u.X + MathF.Sin(w) * r, z = u.Z + MathF.Cos(w) * r; if (MathF.Abs(x) > 575 || MathF.Abs(z) > 575 || B.Nav.Cost(nc, x, z) > 6) continue; float s = here * r / v - .02f * MathF.Cos(w - toE) * r / 100; if (s >= bs) continue; foreach (var m in Pals) if (m != u && D(m, x, z) < 10 + (m.Hw + u.Hw) * .5f) s += .03f; if (s >= bs) continue; s += Heat(u, x, z, tall) * 45; if (s < bs) { bs = s; bx = x; bz = z; ok = true; }
+            float r = 28 + i * 6.5f, w = toE + i * 2.4f, x = u.X + MathF.Sin(w) * r, z = u.Z + MathF.Cos(w) * r; if (MathF.Abs(x) > B.Half - 25 || MathF.Abs(z) > B.Half - 25 || B.Nav.Cost(nc, x, z) > 6) continue; float s = here * r / v - .02f * MathF.Cos(w - toE) * r / 100; if (s >= bs) continue; foreach (var m in Pals) if (m != u && D(m, x, z) < 10 + (m.Hw + u.Hw) * .5f) s += .03f; if (s >= bs) continue; s += Heat(u, x, z, tall) * 45; if (s < bs) { bs = s; bx = x; bz = z; ok = true; }
         }
         return ok;
     }
@@ -104,7 +104,7 @@ public sealed partial class Chief
     {
         float a0 = MathF.Atan2(gx - u.X, gz - u.Z), K = 70 * fear, bs = -here * K + (here < 3e-4f ? .3f : 0) + .1f; bx = bz = 0; bh = here; bool ok = false; var nc = Nc(u); foreach (float L1 in (ReadOnlySpan<float>)[130, 70]) for (int i = -3; i <= 3; i++)
             {
-                float l = MathF.Min(L1, far), w = a0 + i * .42f, x = u.X + MathF.Sin(w) * l, z = u.Z + MathF.Cos(w) * l; if (MathF.Abs(x) > 575 || MathF.Abs(z) > 575) continue; float c = B.Nav.Cost(nc, x, z); if (c > 7) continue; float s = (far - M0.Hyp(gx - x, gz - z)) / 130 * .75f - (c > 1.5f ? .1f : 0); if (s + .3f <= bs) continue;
+                float l = MathF.Min(L1, far), w = a0 + i * .42f, x = u.X + MathF.Sin(w) * l, z = u.Z + MathF.Cos(w) * l; if (MathF.Abs(x) > B.Half - 25 || MathF.Abs(z) > B.Half - 25) continue; float c = B.Nav.Cost(nc, x, z); if (c > 7) continue; float s = (far - M0.Hyp(gx - x, gz - z)) / 130 * .75f - (c > 1.5f ? .1f : 0); if (s + .3f <= bs) continue;
                 foreach (var m in Pals) if (m != u && D(m, x, z) < 14 + (m.Hw + u.Hw) * .6f) s -= .3f; if (s + .3f <= bs) continue; float h = Heat(u, x, z); s += -h * K + (h < 3e-4f ? .3f : 0) + (L.At(x, z) == 1 ? .12f : 0); if (s > bs) { bs = s; bx = x; bz = z; bh = h; ok = true; }
             }
         return ok;

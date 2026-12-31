@@ -34,6 +34,7 @@ public sealed class VehType
     public readonly int[] SeatOf, Loader; public readonly bool[] Needed;             // 第几件武器归哪个座位、谁装弹；这个座位空着要不要补
     public readonly float[] Arm, Ah; public readonly float Cal, Ti, Op, R, Top, Mass, Dit; public readonly char En; public readonly int Dr, Cm, Gun, Msl; public readonly bool HasApc, AaMsl;
     public readonly (float x, float z, float dir)[] Doors;                          // 车身坐标：门口位置，朝外的方向
+    public readonly float ReverseMax;
 
     static readonly Dictionary<string, VehType> _all = []; static readonly object _lk = new();
     public static VehType Of(string key) { lock (_lk) { if (!_all.TryGetValue(key, out var t)) _all[key] = t = new VehType(GameDb.Get.Veh[key]); return t; } }
@@ -53,7 +54,8 @@ public sealed class VehType
         AaMsl = J.B(v.Aa, "msl"); float r = M0.Hyp(MathF.Max(h[0], v.Wid / 2), MathF.Max(MathF.Abs(h[3]), h[4])), top = h[2]; foreach (var q in U) { r = MathF.Max(r, M0.Hyp(q.X, q.Z) + M0.Hyp(q.Hw, MathF.Max(MathF.Abs(q.Box.Z0), q.Box.Z1))); top = MathF.Max(top, q.Y + q.Box.Y1); } R = r + .1f; Top = top;
         // 掉进战壕出不来的机会：长车身跨得过去，前后悬空的（圣沙蒙、A7V）容易栽进去。网页版的数
         Dit = v.Key switch { "mk5" or "mk5f" => .02f, "whi" or "ft" or "ftm" => .07f, "sch" => .17f, "a7v" => .2f, _ => v.W2 || v.Cw ? .06f : .3f };
-        Doors = v.Whl ? [(v.Wid / 2 + .65f, .1f, C.PI / 2), (-v.Wid / 2 - .65f, .1f, -C.PI / 2)] : [(0, -v.Len / 2 - .75f, C.PI)];
+        ReverseMax = J.F(v.Raw, "reverseMax", float.PositiveInfinity);
+        Doors = v.Whl && !J.B(v.Raw, "rearRamp") ? [(v.Wid / 2 + .65f, .1f, C.PI / 2), (-v.Wid / 2 - .65f, .1f, -C.PI / 2)] : [(0, -v.Len / 2 - .75f, C.PI)];
     }
     // 这种车挨打的一面有多厚（正着打，轧制装甲毫米）：0 正 1 侧 2 背 3 顶 4 底
     public float Plate(int face, bool jet) { var a = jet ? Ah : Arm; return face >= 3 ? a[2] * .45f : a[face]; }

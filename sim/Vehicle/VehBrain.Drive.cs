@@ -35,6 +35,8 @@ public sealed partial class VehBrain
             }
         }
         else if (can && !float.IsNaN(r.FDir) && !wh) { e = M0.Wrap(r.FDir - a); float w = V.Turn * (r.Trn > 0 ? .6f : 1); a = M0.Wrap(a + Math.Clamp(e, -w * C.DT, w * C.DT)); if (MathF.Abs(e) < .03f) r.FDir = float.NaN; }
+        // 倒挡的机械限速独立于公路、越野前进速度。
+        if (tv < -T.ReverseMax) tv = -T.ReverseMax;
         // 加减速：上坡的时候劲小
         float up = r.Pitch * MathF.Sign(tv == 0 ? 1 : tv), acc = (wh ? 1.3f : .7f) * Math.Clamp(1 - 1.6f * up, .3f, 1.3f), dec = 2.2f; r.Sp += tv >= 0 == r.Sp >= 0 && MathF.Abs(tv) > MathF.Abs(r.Sp) ? Math.Clamp(tv - r.Sp, -acc * C.DT, acc * C.DT) : Math.Clamp(tv - r.Sp, -dec * C.DT, dec * C.DT); if (MathF.Abs(r.Sp) < .01f && tv == 0) r.Sp = 0;
         float yaw = M0.Wrap(a - r.Dir); if (r.Sp != 0) Roll(x, z, a);
@@ -64,7 +66,7 @@ public sealed partial class VehBrain
     {
         var r = R; var N = B.Nav; float s = MathF.Sin(a), c = MathF.Cos(a), nx = x + s * r.Sp * C.DT, nz = z + c * r.Sp * C.DT, dir = r.Sp > 0 ? 1 : -1; bool ng = float.IsInfinity(N.Cost(T.Nav, nx, nz)) && !float.IsInfinity(N.Cost(T.Nav, x, z));
         if (ng) { bool sx = !float.IsInfinity(N.Cost(T.Nav, nx, z)) && MathF.Abs(nx - x) > .002f, sz = !float.IsInfinity(N.Cost(T.Nav, x, nz)) && MathF.Abs(nz - z) > .002f; if (sz && (!sx || MathF.Abs(nz - z) >= MathF.Abs(nx - x))) { nx = x; r.Sp *= .95f; } else if (sx) { nz = z; r.Sp *= .95f; } else { float up = (B.L.Y(x + s * dir * 3, z + c * dir * 3) - B.L.Y(x, z)) / 3; if (up > .6f) { _by = "陡坡"; Block(); return; } r.Sp = dir * MathF.Min(MathF.Abs(r.Sp), 1.2f); nx = x + s * r.Sp * C.DT; nz = z + c * r.Sp * C.DT; } }       // 路网说不通，眼前却没有东西挡着：慢慢蹭过去
-        int k = Ahead(x, z, nx, nz, s, c, dir); if (k == 2) { Block(); return; } if (k == 1) { float v = dir * MathF.Min(MathF.Abs(r.Sp), 1.2f); r.Sp = v; } if (MathF.Abs(nx) > C.Edge || MathF.Abs(nz) > C.Edge) { Block(); return; }
+        int k = Ahead(x, z, nx, nz, s, c, dir); if (k == 2) { Block(); return; } if (k == 1) { float v = dir * MathF.Min(MathF.Abs(r.Sp), 1.2f); r.Sp = v; } if (MathF.Abs(nx) > B.Edge || MathF.Abs(nz) > B.Edge) { Block(); return; }
         r.BlkT = MathF.Max(0, r.BlkT - C.DT * .5f); if ((_free += MathF.Abs(r.Sp) * C.DT) > 18) { _free = 0; r.BlkN = 0; } r.X = nx; r.Z = nz;
         // 栽进壕里
         bool ditch = B.L.Dt(nx, nz) < -1.35f; if (ditch && !r.InT && B.Rng(U.Id, Use.Drive).P(T.Dit)) { r.StuckT = 28 + B.Rng(U.Id, Use.Drive, 1).F() * 45; r.Sp = 0; r.Halt = "陷在壕里"; Msg("陷在壕里了，正在想办法开出来"); } r.InT = ditch;
@@ -92,7 +94,7 @@ public sealed partial class VehBrain
         // 树：推得倒的慢下来推，推不倒的停；大石头一律停
         float push = .7f * R.Mass * C.Grav + R.Mass * R.Sp * R.Sp / 3, cx = x1 + s * f, cz = z1 + c * f; var D = L.D; int i0 = Cl(cx - hw - .6f), i1 = Cl(cx + hw + .6f), j0 = Cl(cz - hw - .6f), j1 = Cl(cz + hw + .6f); for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
             {
-                int cell = j * LandData.NN + i; for (int q = D.TrunkHead[cell]; q >= 0; q = D.TrunkNext[q]) { if (L.Down(q)) continue; float tx = D.Trunk[q * 3], tz = D.Trunk[q * 3 + 1], tr = D.Trunk[q * 3 + 2]; if (!Bump(tx, tz, tr, x0, z0, x1, z1, s, c, dir)) continue; if (push > 5.4e6f * 8 * tr * tr * tr) k = Math.Max(k, tr > .12f ? 1 : 0); else { _by = "大树"; return 2; } }
+                int cell = j * B.L.D.Grid + i; for (int q = D.TrunkHead[cell]; q >= 0; q = D.TrunkNext[q]) { if (L.Down(q)) continue; float tx = D.Trunk[q * 3], tz = D.Trunk[q * 3 + 1], tr = D.Trunk[q * 3 + 2]; if (!Bump(tx, tz, tr, x0, z0, x1, z1, s, c, dir)) continue; if (push > 5.4e6f * 8 * tr * tr * tr) k = Math.Max(k, tr > .12f ? 1 : 0); else { _by = "大树"; return 2; } }
                 for (int q = S.RockHead[cell]; q >= 0; q = S.RockNext[q]) { var o = D.Rocks[S.RockId[q]]; if (!Bump(o.X, o.Z, o.R * .8f, x0, z0, x1, z1, s, c, dir)) continue; if (o.R < .95f && !V.Whl && R.Mass > 9000) k = 1; else { _by = "石头"; return 2; } }
             }
         foreach (var v in S.All)
@@ -110,7 +112,7 @@ public sealed partial class VehBrain
         float l = MathF.Min(5, d), sg = _bend < 0 || _bend == 0 && U.Id % 2 == 0 ? -1 : 1; bool Free(float a) { float s = MathF.Sin(a), c = MathF.Cos(a); return Ahead(x, z, x + s * l * .5f, z + c * l * .5f, s, c, 1) < 2 && Ahead(x + s * l * .5f, z + c * l * .5f, x + s * l, z + c * l, s, c, 1) < 2; }
         if (l < 1 || Free(h)) return 0; foreach (float b in Bend) { if (Free(h + b * sg)) return b * sg; if (Free(h - b * sg)) return -b * sg; } return 0;
     }
-    static int Cl(float v) => Math.Clamp((int)((v + 700) / 4), 0, LandData.NN - 1);
+    int Cl(float v) => Math.Clamp((int)((v + B.L.D.Border) / 4), 0, B.L.D.Grid - 1);
     static float In(Box b, float x, float z) { float a = x - b.X, q = z - b.Z; return MathF.Min(b.W - MathF.Abs(b.C * a - b.S * q), b.D - MathF.Abs(b.S * a + b.C * q)); } // 离盒子边多深，外头是负的
     bool Bump(float tx, float tz, float tr, float x0, float z0, float x1, float z1, float s, float c, float dir) { float dx = tx - x1, dz = tz - z1, u = dx * c - dz * s, w = (dx * s + dz * c) * dir; if (MathF.Abs(u) > R.Hw + tr || w < R.Hl * .5f || w > R.Hl + tr) return false; float w0 = ((tx - x0) * s + (tz - z0) * c) * dir; return w < w0; }
 

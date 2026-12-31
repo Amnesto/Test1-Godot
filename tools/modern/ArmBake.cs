@@ -27,7 +27,9 @@ public static class ModernArmBake
             lod=level;
             sides=level==0?16:level==1?10:6;
             if (m.NX!=8 || m.NB!=4) throw new InvalidDataException(key);
-            bool ar=key is "m4car" or "m4gl", tube=key=="fgm148";
+            bool ar=key is "m4car" or "m4gl" or "m4sd" or "m4sg", tube=key=="fgm148";
+            bool modern=key is "m16a4" or "m16gl" or "m27" or "m7" or "m250" or "m110" or "ak12" or "l85a3" or "l129" or "qbz191" or "qbu191";
+            float end=key switch { "m27" => .585f, "m7" => .49f, "m250" => .608f, "m110" => .713f, "l129" => .596f, "qbz191" => .584f, "qbu191" => .682f, _ => m.Min[1]+m.Ext[1] };
             for (int i=0;i<m.Verts;i++) {
                 m.Pos(i,out float u,out float v,out float w);
                 int h=i*4;
@@ -39,6 +41,21 @@ public static class ModernArmBake
                     if(v<.152f && v>-.16f && w>.061f) w=.061f+(w-.061f)*.095f;
                     if(v<-.084f) v+=Math.Min(.028f,(-v-.084f)*.14f);
                     if(mat!=4 && v<-.104f && v>-.204f && w<-.033f) w=-.033f+(w+.033f)*.41f;
+                } else if(key=="g3a6") {
+                    if(v>.205f)v=.205f+(v-.205f)*.871f;
+                    // 原型的提把收回到机匣上，准星、照门另画。
+                    if(w>.049f)w=.049f+(w-.049f)*.13f;
+                    if(v<-.076f || (v>.161f && v<.513f))color=green;
+                    else color=steel;
+                } else if(modern) {
+                    if(v>.22f) v=.22f+(v-.22f)*(end-.22f)/(m.Min[1]+m.Ext[1]-.22f);
+                    if(w>.055f && v<.17f && v>-.20f)w=.055f+(w-.055f)*.075f;
+                    if(key is "m7" or "m250" or "l85a3" or "m110" or "l129") {
+                        if(mat!=4 && mat!=7 && v<end-.145f && w>-.077f)color=mat==1?0x6e6149:0x867254;
+                    }
+                    if(key is "ak12" or "qbz191" or "qbu191") {
+                        if(mat!=4 && mat!=7 && v<end-.11f) color=mat==1?steel:polymer;
+                    }
                 } else if(tube) {
                     // 肩扛筒沿原来轴线增长。缩回原型号前端支脚，另加制导组件。
                     if(v<-.05f) v*=1.12f;
@@ -59,7 +76,25 @@ public static class ModernArmBake
                 p.Add(u); p.Add(v); p.Add(w); Color(color,mat);
             }
             n.AddRange(m.N); x.AddRange(m.X); t.AddRange(m.I);
-            if(ar) Carbine(key=="m4gl"); else if(tube) Launcher(); else Bullpup(key);
+            if(ar) {
+                Carbine(key is "m4gl" or "m4sg", key is "m4sd" or "m4sg");
+                if(key is "m4sd" or "m4sg") Can(.545f,.034f,false);
+            }
+            else if(key=="g3a6") {
+                Round(0,.344f,.048f,.014f,.363f,steel);
+                Box(0,.34f,.029f,.048f,.332f,.055f,green,15);
+                Round(0,.52f,.068f,.018f,.017f,dark);
+                Box(0,.52f,.048f,.018f,.015f,.038f,steel);
+                if (lod<2) {
+                    Round(-.026f,.43f,.048f,.007f,.029f,polymer,15,true);
+                    Round(0,-.047f,.069f,.016f,.025f,steel);
+                    for(int i=0;i<4;i++)
+                        foreach(int side in new[]{-1,1})Box(side*.024f,.373f+i*.031f,.039f,.002f,.02f,.009f,dark);
+                }
+            }
+            else if(tube) Launcher();
+            else if(modern) Rails(key,end);
+            else Bullpup(key);
         }
 
         void Color(int c,byte mat)
@@ -129,21 +164,77 @@ public static class ModernArmBake
                 Round(r*.8f,y,z,r*.44f,r*.77f,steel,1,true);
             }
         }
-        void Carbine(bool grenade)
+        void Carbine(bool grenade, bool suppressed)
         {
             Box(0,.025f,.063f,.025f,.208f,.013f,dark);
             Box(0,.012f,.076f,.026f,.068f,.022f,steel);
             Sight(.01f,.098f,.124f,.022f);
             Box(0,-.213f,-.014f,.052f,.086f,.096f,polymer,15);
             Round(0,-.138f,.016f,.02f,.128f,steel);
+            if(suppressed){
+                // 托枪手落在护木末端，延长握持段，留出前方消声器。
+                Round(0,.365f,.029f,.028f,.101f,polymer,15);
+                Box(0,.359f,.059f,.022f,.093f,.011f,dark);
+                if(lod<2)for(int i=0;i<5;i++)Round(0,.338f+.015f*i,.029f,.029f,.004f,steel);
+            }
             if(lod>1)return;
             Box(0,.251f,.059f,.021f,.174f,.01f,steel);
             Box(.026f,.264f,.038f,.038f,.076f,.033f,0x605643,15);
             Round(.03f,.305f,.039f,.009f,.011f,black,10);
-            if(!grenade) Bar(new(0,.245f,.017f),new(0,.233f,-.082f),.026f,.036f,polymer,15);
+            if(!grenade && !suppressed) Bar(new(0,.245f,.017f),new(0,.233f,-.082f),.026f,.036f,polymer,15);
             if(lod==0)for(int i=0;i<14;i++){
                 Box(0,.172f+i*.012f,.066f,.025f,.006f,.005f,dark);
                 Box(0,-.078f+i*.014f,.072f,.027f,.007f,.006f,polymer);
+            }
+        }
+        void Can(float end,float z,bool tan)
+        {
+            int c=tan?0x706042:0x343531;
+            // 前端单独一圈深色端盖，枪口由渲染器读取最前端坐标。
+            Round(0,end+.046f,z,.021f,.17f,c);
+            Round(0,end-.024f,z,.022f,.033f,steel);
+            Round(0,end+.131f,z,.019f,.004f,dark);
+            Round(0,end+.134f,z,.005f,.003f,black,10);
+            if(lod==0)for(int i=0;i<5;i++)Round(0,end+.078f+.01f*i,z,.0216f,.0025f,c);
+        }
+        void Rails(string key,float end)
+        {
+            bool longScope=key is "m110" or "qbu191" or "l129" or "m7" or "m250";
+            bool brit=key=="l85a3", ak=key=="ak12", gl=key=="m16gl";
+            bool tan=key is "m7" or "m250" or "l85a3" or "m110" or "l129";
+            int shell=tan?0x7e704e:0x242725;
+            float h=key=="m250"?.081f:.059f;
+            float y=brit?-.041f:.007f;
+            Box(0,.083f,h,.029f,.397f,.015f,shell);
+            Box(0,y,h+.016f,.03f,.118f,.026f,dark);
+            Sight(y,h+.045f,longScope?.252f:.15f,longScope?.027f:.024f);
+            float length=end-(brit?.26f:ak?.37f:.283f);
+            float front=length+.133f;
+            Box(0,.133f+length/2,.033f,.053f,length,.065f,shell,15);
+            Box(0,.133f+length/2,.068f,.027f,length,.01f,steel);
+            if(key is "m27" or "m7" or "m250")Can(end,key=="m250"?.04f:.034f,tan);
+            if(key is "m7" or "m250"){
+                Box(-.024f,y,h+.043f,.033f,.122f,.045f,0x5b4e38);
+                Box(0,y,h+.075f,.047f,.105f,.025f,0x8a7e58);
+                Round(0,y+.054f,h+.075f,.009f,.005f,glass,6);
+            }
+            if(key is not ("m16a4" or "m16gl" or "l85a3" or "m110")){
+                Box(0,-.229f,-.005f,.047f,.123f,.081f,shell,15);
+                Box(0,-.28f,-.018f,.05f,.019f,.117f,dark,15);
+            }
+            if(lod==2)return;
+            if(!gl && !longScope)Bar(new(0,.263f,.006f),new(0,.247f,-.03f),.021f,.027f,polymer,15);
+            if(longScope && key is not ("m250" or "m7"))foreach(int sign in new[]{1,-1}) {
+                V foot=new(sign*.096f,front+.012f,-.189f);
+                Bar(new(sign*.018f,front-.022f,.013f),foot,.009f,.012f,steel);
+                Box(foot.X,foot.Y,foot.Z,.027f,.031f,.016f,black,15);
+            }
+            if(lod==0) {
+                for(float v=-.10f;v<front;v+=.012f)Box(0,v,.074f,.027f,.006f,.007f,steel);
+                for(float v=.157f;v<front-.014f;v+=.029f)foreach(int sign in new[]{1,-1}){
+                    Box(sign*.027f,v,.042f,.003f,.019f,.008f,black,10);
+                    Box(sign*.027f,v,.024f,.003f,.019f,.008f,dark,10);
+                }
             }
         }
         void Bullpup(string key)
@@ -222,7 +313,7 @@ public static class ModernArmBake
     public static void Run(string dir)
     {
         var parts=new List<object>(); var all=new List<RMesh>(); var entries=new Dictionary<(string key,int level),RMesh>();
-        foreach(int i in new[]{4,5}) {
+        foreach(int i in new[]{4,5,6}) {
             var pak=Pak.Read(File.ReadAllBytes(Path.Combine(dir,$"arm_{i}.prc")));
             var meshes=RMesh.Split(pak.Get("M"));
             foreach(var e in pak.Json.GetProperty("parts").EnumerateArray()){
@@ -232,7 +323,13 @@ public static class ModernArmBake
                 entries[(near?k[2..]:k,near?0:q+1)]=meshes[e.GetProperty("m").GetInt32()];
             }
         }
-        foreach(var (source,key) in new (string,string)[]{("l85","qbz95"),("l86","qbb95"),("l85","qbu88"),("m162","m4car"),("m203","m4gl"),("drg","fgm148")}) {
+        var variants=new (string,string)[]{
+            ("l85","qbz95"),("l86","qbb95"),("l85","qbu88"),("m162","m4car"),("m203","m4gl"),("drg","fgm148"),
+            ("m162","m4sd"),("m203","m4sg"),("m162","m16a4"),("m203","m16gl"),("m162","m27"),
+            ("m162","m7"),("m249","m250"),("m162","m110"),("l85","l85a3"),("m162","l129"),
+            ("ak74","ak12"),("m162","qbz191"),("m162","qbu191"),("slr","g3a6")
+        };
+        foreach(var (source,key) in variants) {
             int prev=int.MaxValue;
             for(int i=0;i<3;i++) {
                 var m=new Model(entries[(source,i)],key,i).Build();
@@ -246,7 +343,7 @@ public static class ModernArmBake
         string path=Path.Combine(dir,"arm_m0.prc");
         Pak.Write(path,JsonSerializer.SerializeToUtf8Bytes(new{parts}),[new Pak.Seg("M",RMesh.Join(all))],7);
         var result=RMesh.Split(Pak.Read(File.ReadAllBytes(path)).Get("M"));
-        if(result.Length!=18)throw new InvalidDataException(path);
+        if(result.Length!=3*variants.Length)throw new InvalidDataException(path);
         foreach(var m in result)foreach(var i in m.I)if(i<0||i>=m.Verts)throw new InvalidDataException(path);
     }
 }

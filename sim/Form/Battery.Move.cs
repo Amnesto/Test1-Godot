@@ -23,7 +23,7 @@ public sealed partial class BatteryBrain : Brain
     static float Bearing(Vector2 p) => MathF.Atan2(p.X, p.Y);
     Vector2 Grounded(NavC c, Vector2 p)
     {
-        p = Vector2.Clamp(p, new(-C.Edge), new(C.Edge)); B.Nav.Snap(c, ref p.X, ref p.Y); return p;
+        p = Vector2.Clamp(p, new(-B.Edge), new(B.Edge)); B.Nav.Snap(c, ref p.X, ref p.Y); return p;
     }
     // 左右间隔十三米。掉头时按新正面的投影重新编号，免得几门炮迎面相撞。
     Vector2 Station(int j, Vector2 origin, bool init)
@@ -300,7 +300,7 @@ public sealed partial class BatteryBrain : Brain
             // 靠角落布阵时本方大营仍在方形地图内。炮手跟着步兵的退路出界。
             B.FormF.Step(); var flow = B.FormF.Flee(U); float ax = U.X, az = U.Z;
             if (flow != null && flow.Ahead(ax, az, out float tx, out float tz)) U.Dir = MathF.Atan2(tx - ax, tz - az);
-            else if (MathF.Max(MathF.Abs(ax), MathF.Abs(az)) > 632) U.Dir = MathF.Atan2(ax, az);
+            else if (MathF.Max(MathF.Abs(ax), MathF.Abs(az)) > B.Half + 32) U.Dir = MathF.Atan2(ax, az);
             else U.Dir = MathF.Atan2(_dest.X - ax, _dest.Y - az);
             U.X += MathF.Sin(U.Dir) * 3.5f * C.DT; U.Z += MathF.Cos(U.Dir) * 3.5f * C.DT;
         }

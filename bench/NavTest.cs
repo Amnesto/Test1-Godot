@@ -37,7 +37,7 @@ public static class NavTest
     {
         var r = new Random(5); int wet = 0, box = 0, open = 0; for (int q = 0; q < 6000; q++)
         {
-            float x = (float)r.NextDouble() * 1160 - 580, z = (float)r.NextDouble() * 1160 - 580; int c = Nav.Idx(x, z); float cx = Nav.Cx(c), cz = Nav.Cz(c); bool near = n.Passes.Any(p => p.Open && MathF.Abs(p.Along(cx, cz)) < p.L + 6 && MathF.Abs(p.Side(cx, cz)) < p.W / 2 + 6); if (near) continue;
+            float x = (float)r.NextDouble() * 1160 - 580, z = (float)r.NextDouble() * 1160 - 580; int c = n.Idx(x, z); float cx = n.Cx(c), cz = n.Cz(c); bool near = n.Passes.Any(p => p.Open && MathF.Abs(p.Along(cx, cz)) < p.L + 6 && MathF.Abs(p.Side(cx, cz)) < p.W / 2 + 6); if (near) continue;
             float f = n.Cost(NavC.Foot, x, z); if (L.Wet(cx, cz)) { wet++; Check(All.All(k => float.IsInfinity(n.Cost(k, x, z))), $"{m.File} 深水能走 {cx:f0},{cz:f0}"); continue; }
             int bi = L.InBox(cx, cz, .3f, true); if (bi >= 0 && L.Boxes[bi].Hs.All(h => !L.D.Houses[h].Ruined) && L.Boxes[bi].Hs.Length > 0) { box++; Check(All.All(k => float.IsInfinity(n.Cost(k, x, z))), $"{m.File} 墙里能走 {cx:f0},{cz:f0}"); continue; }
             if (L.At(cx, cz) == 0 && L.InBox(cx, cz, 5, true) < 0 && L.ChurnAt(cx, cz) == 0 && L.Deep(cx, cz) == 0 && !float.IsInfinity(f)) { open++; Check(f >= 1 && f < 60, $"{m.File} 空地费用 {f}"); }
@@ -70,7 +70,7 @@ public static class NavTest
     // 4 米一格，墙角最多蹭进 .23 米，人自己会让开
     static int InSolid(LandState L, float x, float z) { foreach (int i in L.BoxesAt(x, z)) { var b = L.Boxes[i]; if (b.Lo <= 0 && b.Has(x, z, -.25f) && !(b.Hs.Length > 0 && b.Hs.All(h => L.D.Houses[h].Ruined || L.Houses[h]?.Razed == true))) return i; } return -1; }
     // 对照：普通的 Dijkstra，8 邻格
-    static float Exact(Nav n, NavC c, (float x, float z) a, (float x, float z) b) { var f = n.Spread(c, [(Nav.Idx(b.x, b.z), 0)]); return f.Dist(a.x, a.z); }
+    static float Exact(Nav n, NavC c, (float x, float z) a, (float x, float z) b) { var f = n.Spread(c, [(n.Idx(b.x, b.z), 0)]); return f.Dist(a.x, a.z); }
 
     // 典型的 600 米路线
     static void Typical()
@@ -98,7 +98,7 @@ public static class NavTest
             foreach (var h in L.D.Houses.Where((h, i) => !h.Cored && i % 7 == 0).Take(12)) { var o = L.Boxes.Where(b => b.Hs.Contains(h.I)).ToArray(); if (o.Any(b => b.Hs.Length > 1)) continue; L.Hurt(h.I).Razed = true; L.Boxes.RemoveAll(o.Contains); L.Bin(); T(h.X, h.Z, h.R + 3); }
             foreach (var h in L.D.Houses.Where((h, i) => h.Cored && h.K != "gate" && i % 9 == 0).Take(6)) { var u = L.Hurt(h.I); Array.Clear(u.A); Array.Clear(u.B); L.Boxes.RemoveAll(b => b.Hs.Contains(h.I)); L.Bin(); T(h.X, h.Z, h.R + 2); }
             foreach (var o in L.D.Forts) { var u = L.HurtF(o.I); u.K[0][1] = 0; u.K[1][u.K[1].Length / 2] = 0; T(o.X, o.Z, 40); }
-            n.Wreck(20, 30, .7f, 7, 3.4f); var m = new Nav(L); m.Wreck(20, 30, .7f, 7, 3.4f); foreach (var c in All) { var a = n.Costs(c); var b = m.Costs(c); for (int q = 0; q < a.Length; q++) if (!(a[q] == b[q] || MathF.Abs(a[q] - b[q]) < 1e-4f)) { cells++; if (cells < 6) Bad.Add($"{f} {c} 局部重算和整张不一样 {Nav.Cx(q):f0},{Nav.Cz(q):f0}：{a[q]} / {b[q]}"); } }
+            n.Wreck(20, 30, .7f, 7, 3.4f); var m = new Nav(L); m.Wreck(20, 30, .7f, 7, 3.4f); foreach (var c in All) { var a = n.Costs(c); var b = m.Costs(c); for (int q = 0; q < a.Length; q++) if (!(a[q] == b[q] || MathF.Abs(a[q] - b[q]) < 1e-4f)) { cells++; if (cells < 6) Bad.Add($"{f} {c} 局部重算和整张不一样 {n.Cx(q):f0},{n.Cz(q):f0}：{a[q]} / {b[q]}"); } }
             // 缺口要能过人
             foreach (var p in n.Passes) if (p.Open && p.K == "缺口") { float x0 = p.X - p.Nx * (p.L + 4), z0 = p.Z - p.Nz * (p.L + 4), x1 = p.X + p.Nx * (p.L + 4), z1 = p.Z + p.Nz * (p.L + 4); if (!n.Open(NavC.Foot, x0, z0) || !n.Open(NavC.Foot, x1, z1)) continue; var w = n.Route(NavC.Foot, x0, z0, x1, z1); Check(Nav.Length(w, x0, z0) < 2 * p.L + 30, $"{f} 缺口 {p.X:f0},{p.Z:f0} 过不去：绕了 {Nav.Length(w, x0, z0):f0} 米"); }
         }
@@ -161,7 +161,7 @@ public static class NavTest
         // 没改变任何东西的 Touch 不让存着的路线作废
         int v = n.Version; for (int i = 0; i < 20; i++) n.Touch(i * 20 - 200, 30, 8); Check(n.Version == v, "没变化也加了 Version"); L.Hurt(L.D.Houses.First(h => h.Rooms != null && !h.Ruined).I); var o = L.D.Houses.First(h => h.Rooms != null && !h.Ruined && MathF.Abs(h.X) < 400 && MathF.Abs(h.Z) < 400); L.Hurt(o.I).Razed = true; L.Boxes.RemoveAll(b => b.Hs.Length == 1 && b.Hs[0] == o.I); L.Bin(); n.Touch(o.X, o.Z, o.R + 2); Check(n.Version > v, "房子塌了 Version 没变");
         // 盒子按 16 米格子存，边上放宽 2.5 米；路网要查到 3.8 米远
-        int far = 0, miss = 0, cells = 0; foreach (var f in new[] { "m000", "m059", "m068", "m084", "m088", "m116", "m119" }) { var l = new LandState(LandData.Load(Skirmish.Map(f).Path)); var near = new HashSet<int>(); for (int i = 0; i < l.Boxes.Count; i++) { var b = l.Boxes[i]; if (b.Lo > 0) continue; float q = b.R + 6; for (int z = Nav.Idx(0, b.Z - q) / Nav.N; z <= Nav.Idx(0, b.Z + q) / Nav.N; z++) for (int x = Nav.Idx(b.X - q, 0) % Nav.N; x <= Nav.Idx(b.X + q, 0) % Nav.N; x++) { float X = Nav.Cx(z * Nav.N + x), Z = Nav.Cz(z * Nav.N + x); if (!b.Has(X, Z, 3.8f)) continue; cells++; if (l.BoxesAt(X, Z).Contains(i)) continue; if (b.Has(X, Z, 2.6f)) miss++; else far++; } } } Console.WriteLine($"房屋边上的格子 {cells} 个：没查到的 2.6 米内 {miss} 个、3.8 米内 {far} 个"); Check(miss == 0 && far < cells / 1000, "盒子格子放宽得不够，路网查不全");
+        int far = 0, miss = 0, cells = 0; foreach (var f in new[] { "m000", "m059", "m068", "m084", "m088", "m116", "m119" }) { var l = new LandState(LandData.Load(Skirmish.Map(f).Path)); var grid = new Nav(l); var near = new HashSet<int>(); for (int i = 0; i < l.Boxes.Count; i++) { var b = l.Boxes[i]; if (b.Lo > 0) continue; float q = b.R + 6; for (int z = grid.Idx(0, b.Z - q) / grid.N; z <= grid.Idx(0, b.Z + q) / grid.N; z++) for (int x = grid.Idx(b.X - q, 0) % grid.N; x <= grid.Idx(b.X + q, 0) % grid.N; x++) { float X = grid.Cx(z * grid.N + x), Z = grid.Cz(z * grid.N + x); if (!b.Has(X, Z, 3.8f)) continue; cells++; if (l.BoxesAt(X, Z).Contains(i)) continue; if (b.Has(X, Z, 2.6f)) miss++; else far++; } } } Console.WriteLine($"房屋边上的格子 {cells} 个：没查到的 2.6 米内 {miss} 个、3.8 米内 {far} 个"); Check(miss == 0 && far < cells / 1000, "盒子格子放宽得不够，路网查不全");
     }
     // 十种走法、带和不带宽度的大量路线：不穿墙、不下深水、都走得到。前七条是以前会擦到桥边深水的
     static void Soak(string[] ms)

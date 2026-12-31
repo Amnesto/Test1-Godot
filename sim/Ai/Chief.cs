@@ -57,7 +57,7 @@ public sealed partial class Chief : Commander
     static bool Near(in Order a, in Order b, float r) => a.T == b.T && a.House == b.House && M0.Hyp(a.X - b.X, a.Z - b.Z) < r;
     bool Go(Unit u, float x, float z, float dir, bool run, int files = 0)
     {
-        x = Cl(x, -585, 585); z = Cl(z, -585, 585); var a = _a[u.Id]; var o = Order.Move(x, z, run); o.Dir = M0.Wrap(dir); o.HasDir = true; o.Files = files; float d = D(u, x, z), tol = Cl(d * .13f, 9, 45);  // 目标还远，挪了一点就不重发
+        x = Cl(x, 15 - B.Half, B.Half - 15); z = Cl(z, 15 - B.Half, B.Half - 15); var a = _a[u.Id]; var o = Order.Move(x, z, run); o.Dir = M0.Wrap(dir); o.HasDir = true; o.Files = files; float d = D(u, x, z), tol = Cl(d * .13f, 9, 45);  // 目标还远，挪了一点就不重发
         if (u.Order.T == Ord.Move && (Near(u.Order, o, tol) || Near(a.Last, o, tol)) && u.Run == run) return true; if (u.Order.T == Ord.Hold && d < 6 && MathF.Abs(M0.Wrap(u.Dir - dir)) < .35f) return true;
         if (u.Order.T == Ord.Hold && Near(a.Last, o, 9) && _t - a.LastT < 8) return true; return Send(u, o);                                                             // 刚去过、已经停下来的地方，走不到就算了
     }

@@ -21,7 +21,7 @@ public static partial class AirTest
             bool drag = float.IsFinite(heading);
             var o = drag ? Aircraft.FlightOrder(x, z, 40, heading, true) : Aircraft.FlightOrder(x, z);
             bool ok = o.T == Ord.Bomb && o.Target == -1 && o.HasDir == drag && b.Cmd(u, o)
-                && a.Mx == Math.Clamp(x, -C.Half, C.Half) && a.Mz == z && (!drag || a.DirIn == heading);
+                && a.Mx == Math.Clamp(x, -b.Half, b.Half) && a.Mz == z && (!drag || a.DirIn == heading);
             int drops = 0, hits = 0; float near = float.PositiveInfinity;
             Steps(b, 150, () =>
             {
@@ -29,11 +29,11 @@ public static partial class AirTest
                 {
                     if (e.T == EvT.Bomb && e.A == u.Id) drops++;
                     if (e.T != EvT.Boom || e.A != f.Bomb?.Id && e.A != f.Bomb2?.Id) continue;
-                    hits++; near = MathF.Min(near, M0.Hyp(e.P.X - o.X, e.P.Z - o.Z));
+                    hits++; near = MathF.Min(near, M0.Hyp(e.P.X - a.Job.X, e.P.Z - a.Job.Z));
                 }
             }, () => a.Phase == 2);
             Ok(ok && drops > 0 && hits > 0 && near < 60 && a.Phase == 2,
-                $"{id} 飞到空地 ({o.X}, {o.Z})，投下 {drops} 枚，爆炸 {hits} 枚，最近弹着 {near:0.0} 米");
+                $"{id} 飞到空地 ({a.Job.X}, {a.Job.Z})，投下 {drops} 枚，爆炸 {hits} 枚，最近弹着 {near:0.0} 米");
         }
 
         // 同一敌人在旧的 75 米搜寻范围内，改变选区半径，验证既能排除圈外目标也能打圈内目标。

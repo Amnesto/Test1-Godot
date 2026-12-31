@@ -24,6 +24,8 @@ public sealed partial class RigPart
     {
         var v = View("a/" + key); if (v == null) return null; var u = _s.Units[un]; var st = new AirState { Key = key, V = v, D = _s.Db.Air[key], Crew = u.K.Pilot ?? u.K.Crew }; if (_wait.ContainsKey("x/" + key)) st.X = View("x/" + key); var R = new List<(string, Vector3, float)>();
         var rack = J.S(st.D.Raw, "rackModel") ?? key;
+        int count = J.I(st.D.Raw, "external");
+        for (int i = 0; i < count; i++) R.Add(("s/bomb", Stage.G(AirType.Store(i)), 1.25f));
         if (st.D.Raw.TryGetProperty("bomb", out var b) && b.ValueKind == JsonValueKind.Array && !J.B(st.D.Raw, "bay")) { float sc = Math.Clamp(MathF.Pow(b[0].GetSingle() / 11, .33f) * .62f, .5f, 1.25f); if (RigLib.Tables.GetProperty("RACK").TryGetProperty(rack, out var rk)) foreach (var q in rk.EnumerateArray()) for (int s = 1; s >= -1; s -= 2) R.Add(("s/bomb", new Vector3(q[0].GetSingle() * s, q[1].GetSingle(), q[2].GetSingle()), sc)); else if (!st.D.W2) foreach (float x in new[] { 1.4f, 1.0f }) for (int s = 1; s >= -1; s -= 2) R.Add(("s/bomb", new Vector3(x * s, -.66f, .5f), sc)); }
         if (Rkp.TryGetValue(rack, out var kp)) foreach (var q in kp) for (int s = 1; s >= -1; s -= 2) R.Add(("s/rkA", new Vector3(q[0] * s, q[1], q[2]), 1)); st.Racks = R.ToArray(); return st;
     }

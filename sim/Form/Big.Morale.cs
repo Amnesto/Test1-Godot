@@ -78,7 +78,7 @@ public sealed partial class BigBrain
 
     bool Off(int i)
     {
-        var m = B.M; if (MathF.Max(MathF.Abs(m.X[i]), MathF.Abs(m.Z[i])) <= 640) return false;
+        var m = B.M; if (MathF.Max(MathF.Abs(m.X[i]), MathF.Abs(m.Z[i])) <= B.Half + 40) return false;
         m.Alive[i] = 0; m.St[i] = Do.Off; m.V[i] = 0; return true;
     }
 

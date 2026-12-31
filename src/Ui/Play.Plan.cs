@@ -27,7 +27,7 @@ public sealed partial class Play
         float d = M0.Hyp(x - cx, z - cz), d0 = S.B.U[G[0]].Dir, home = Obs ? 0 : S.Setup.Factions[Me].HomeDir, nd = d > 25 ? MathF.Atan2(x - cx, z - cz) : d0, rot = M0.Wrap(nd - d0); bool back = MathF.Abs(M0.Wrap(nd - home)) > 2.2f; if (n > 1 && MathF.Abs(rot) < .7f || back) rot = 0; var (s, c) = MathF.SinCos(rot); float R = 1; foreach (var i in G) R = MathF.Max(R, M0.Hyp(S.B.U[i].X - cx, S.B.U[i].Z - cz)); float k = cl == n ? 1 : MathF.Min(1, (14 + 27.2f * MathF.Sqrt(n)) / R); // 小队离得太开就收拢些
         foreach (var i in G) { ref var q = ref S.B.U[i]; float a = (q.X - cx) * k, b = (q.Z - cz) * k; bool mod = U[i].K.Modern; if (mod) { L.Add(new Goal { U = i, X = Cl(x + a), Z = Cl(z + b), Dir = q.Dir }); continue; } L.Add(new Goal { U = i, X = Cl(x + a * c + b * s), Z = Cl(z - a * s + b * c), Dir = n == 1 ? back ? q.Dir : nd : q.Dir + rot, HasDir = true }); } return L;
     }
-    static float Cl(float v) => Math.Clamp(v, -585, 585);
+    float Cl(float v) => Math.Clamp(v, 15 - S.Land.Radius, S.Land.Radius - 15);
     // 点的是房子：装得下几个班就进几个，其余围在外头
     void House(List<Goal> L, List<int> G, int h)
     {

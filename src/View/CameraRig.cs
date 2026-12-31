@@ -16,6 +16,7 @@ public sealed class CameraRig
     public bool Free = true;                                                                   // 关掉后不受地图边界限制（主菜单）
 
     public CameraRig(Camera3D c) { Cam = c; }
+    float Radius => Ground?.D.Radius ?? 600;
     public float H(float x, float z) => Ground?.Y(Math.Clamp(x, -2000, 2000), Math.Clamp(z, -2000, 2000)) ?? 0;
 
     public void Jump(float x, float z, float d, float yaw, float pitch) { X = Tx = x; Z = Tz = z; D = Td = d; Yaw = Tyaw = yaw; Pitch = Tpitch = pitch; Up = Tup = 0; Unfollow(); _lift = 0; _wall = 2.5f; _jp = true; } bool _jp; // _jp：刚刚换了地方，这一帧不算速度
@@ -35,7 +36,7 @@ public sealed class CameraRig
     Vector3 _an; Vector2 _am; float _at = -9, _clk;
     public void Wheel(float dy, Vector2 mouse)
     {
-        float f = MathF.Exp(Math.Clamp(dy, -120, 120) * .0016f), d0 = Td; Td = Math.Clamp(Td * f, Near, Far); f = Td / d0; if (f > 1 || Tup <= 0) Tup = MathF.Max(0, f > 1 ? Tup - .2f : Tup); if (!FollowAir) Tilt(); Moved = true; if (f > 1) _at = -9; if (f >= 1 || Follow >= 0) return;
+        float f = MathF.Exp(Math.Clamp(dy, -120, 120) * .0016f), d0 = Td; Td = Math.Clamp(Td * f, Near, Far * Radius / 600); f = Td / d0; if (f > 1 || Tup <= 0) Tup = MathF.Max(0, f > 1 ? Tup - .2f : Tup); if (!FollowAir) Tilt(); Moved = true; if (f > 1) _at = -9; if (f >= 1 || Follow >= 0) return;
         if (_clk - _at > .7f || _am.DistanceTo(mouse) > 6) { if (!Pick(mouse, out _an)) { _at = -9; return; } } _at = _clk; _am = mouse; float ox = _an.X - Tx, oz = _an.Z - Tz; if (Under(mouse, Td, Tpitch, Tyaw, out float ux, out float uz)) { ox = ux; oz = uz; } float l = MathF.Sqrt(ox * ox + oz * oz), m = .42f * Td; if (l > m) { ox *= m / l; oz *= m / l; } Tx = _an.X - ox; Tz = _an.Z - oz;
     }
     // 镜头停在这个距离、俯角、朝向时，鼠标指着的地面离注视点多远（当地面是平的）；指到天边返回 false
@@ -54,7 +55,7 @@ public sealed class CameraRig
 
     public void Step(float dt)
     {
-        _clk += dt; if (Free) { Tx = Math.Clamp(Tx, -560, 560); Tz = Math.Clamp(Tz, -580, 600); } Tpitch = Math.Clamp(Tpitch, Low, High); Td = Math.Clamp(Td, Near, Far); Tup = Math.Clamp(Tup, 0, 1.25f);
+        _clk += dt; if (Free) { Tx = Math.Clamp(Tx, 40 - Radius, Radius - 40); Tz = Math.Clamp(Tz, 20 - Radius, Radius); } Tpitch = Math.Clamp(Tpitch, Low, High); Td = Math.Clamp(Td, Near, Far * Radius / 600); Tup = Math.Clamp(Tup, 0, 1.25f);
         if (Follow >= 0)
         {
             if (_fnew) { _fnew = false; _fy = FollowAt.Y; } float k = 1 - MathF.Exp(-dt * 5); Tx = FollowAt.X; Tz = FollowAt.Z; _fy += (FollowAt.Y - _fy) * k; if (FollowAir) { X += (Tx - X) * (1 - MathF.Exp(-dt * 14)); Z += (Tz - Z) * (1 - MathF.Exp(-dt * 14)); }

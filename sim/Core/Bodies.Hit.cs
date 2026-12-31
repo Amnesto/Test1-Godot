@@ -10,12 +10,12 @@ public sealed partial class Bodies
 {
     public enum BigT : byte { Elephant, Chariot, Track, Wheel, Plane, Gun }
     public struct Big { public BigT T; public int Id, Man, Unit; public byte Team; public float X, Z, S, C, Hw, Hl, V, Mass, Pinc, Blade; public bool Mad; } // Man −1 不是士兵表里的；Pinc 躺在底下被碾过去一次伤亡的机会（大象：踩中 .75 × 落脚盖得住一半多点）；Blade 刀轮伸出多远
-    public Big[] Bigs_ = new Big[64]; public int BigN => _bigN; int _bigN; bool[] _bigHit; readonly int[] _bigHead = new int[Grid.W * Grid.W]; int[] _bnBig = new int[256], _bnNext = new int[256], _bnCell = new int[256]; int _bn;
+    public Big[] Bigs_ = new Big[64]; public int BigN => _bigN; int _bigN; bool[] _bigHit; int[] _bigHead; int[] _bnBig = new int[256], _bnNext = new int[256], _bnCell = new int[256]; int _bn;
     float[] _hitT, _dgT, _dgTry, _dgX, _dgZ, _refNext, _asT, _asS; int[] _hitS, _asB; short[] _refU; public float[] RefT;                          // RefT：这匹马到什么时候为止不肯往前
     bool[] _shy = []; public int Downs, Crushed, Refused, Went;                                                           // 统计：撞倒、踩死撞死、不肯冲的马、照样冲进去的马
     public bool Refusing(int i) => RefT[i] > B.T;
 
-    void InitHit() { int n = B.M.N; _bigHit = new bool[n]; _hitT = new float[n]; _hitS = new int[n]; _dgT = new float[n]; _dgTry = new float[n]; _dgX = new float[n]; _dgZ = new float[n]; _refNext = new float[n]; _refU = new short[n]; _asT = new float[n]; _asS = new float[n]; _asB = new int[n]; Array.Fill(_asT, -9); RefT = new float[n]; Array.Fill(_hitT, -9); Array.Fill(_dgT, -9); Array.Fill(_dgTry, -9); Array.Fill(_refNext, -9); Array.Fill(_refU, (short)-1); Array.Fill(RefT, -9); Array.Fill(_bigHead, -1); }
+    void InitHit() { _bigHead = new int[B.Grid.W * B.Grid.W]; int n = B.M.N; _bigHit = new bool[n]; _hitT = new float[n]; _hitS = new int[n]; _dgT = new float[n]; _dgTry = new float[n]; _dgX = new float[n]; _dgZ = new float[n]; _refNext = new float[n]; _refU = new short[n]; _asT = new float[n]; _asS = new float[n]; _asB = new int[n]; Array.Fill(_asT, -9); RefT = new float[n]; Array.Fill(_hitT, -9); Array.Fill(_dgT, -9); Array.Fill(_dgTry, -9); Array.Fill(_refNext, -9); Array.Fill(_refU, (short)-1); Array.Fill(RefT, -9); Array.Fill(_bigHead, -1); }
 
     // ---- 大家伙：先列出来，象和战车互相让开、挤出房屋，再登记到 4 米格子里 ----
     void Bigs()
@@ -38,7 +38,7 @@ public sealed partial class Bodies
         for (int a = 0; a < _bigN; a++)
         {
             ref var p = ref Bigs_[a]; if (p.Man >= 0) { int i = p.Man; if (p.X != _okX[i] || p.Z != _okZ[i] || _okV[i] != L.Version) { float ox = p.X, oz = p.Z; Keep(i, M.Px[i], M.Pz[i], ref p.X, ref p.Z, p.T == BigT.Elephant ? 1.7f : 1.9f); if (M0.Hyp(p.X - ox, p.Z - oz) > .05f) M.V[i] *= .8f; _okX[i] = p.X; _okZ[i] = p.Z; _okV[i] = L.Version; } M.X[i] = p.X; M.Z[i] = p.Z; _v0[i] = M.V[i]; }
-            float r = p.Hl + p.Hw + 1.3f; int i0 = Math.Clamp((int)((p.X - r + 720) / 4), 0, Grid.W - 1), i1 = Math.Clamp((int)((p.X + r + 720) / 4), 0, Grid.W - 1), j1 = Math.Clamp((int)((p.Z + r + 720) / 4), 0, Grid.W - 1); for (int j = Math.Clamp((int)((p.Z - r + 720) / 4), 0, Grid.W - 1); j <= j1; j++) for (int i = i0; i <= i1; i++) { if (_bn == _bnBig.Length) { Array.Resize(ref _bnBig, _bn * 2); Array.Resize(ref _bnNext, _bn * 2); Array.Resize(ref _bnCell, _bn * 2); } int c = j * Grid.W + i; _bnBig[_bn] = a; _bnNext[_bn] = _bigHead[c]; _bnCell[_bn] = c; _bigHead[c] = _bn++; }
+            float r = p.Hl + p.Hw + 1.3f; int i0 = Math.Clamp((int)((p.X - r - B.Grid.O) / 4), 0, B.Grid.W - 1), i1 = Math.Clamp((int)((p.X + r - B.Grid.O) / 4), 0, B.Grid.W - 1), j1 = Math.Clamp((int)((p.Z + r - B.Grid.O) / 4), 0, B.Grid.W - 1); for (int j = Math.Clamp((int)((p.Z - r - B.Grid.O) / 4), 0, B.Grid.W - 1); j <= j1; j++) for (int i = i0; i <= i1; i++) { if (_bn == _bnBig.Length) { Array.Resize(ref _bnBig, _bn * 2); Array.Resize(ref _bnNext, _bn * 2); Array.Resize(ref _bnCell, _bn * 2); } int c = j * B.Grid.W + i; _bnBig[_bn] = a; _bnNext[_bn] = _bigHead[c]; _bnCell[_bn] = c; _bigHead[c] = _bn++; }
             if (MathF.Abs(p.V) > 1.2f && p.T <= BigT.Plane) Dodge(p);
         }
     }
@@ -59,7 +59,7 @@ public sealed partial class Bodies
     // 某人和身边的大家伙：在前头就撞上，在旁边就挤开，躺着就碾过去
     void Under(int p, int i, ref float x, ref float z, bool first, bool down)
     {
-        if (first) _bigHit[i] = false; if (_in[p] != 0) return; int c = Grid.Cell(x, z); for (int k = _bigHead[c]; k >= 0; k = _bnNext[k])
+        if (first) _bigHit[i] = false; if (_in[p] != 0) return; int c = B.Grid.Cell(x, z); for (int k = _bigHead[c]; k >= 0; k = _bnNext[k])
         {
             int bi = _bnBig[k]; ref var b = ref Bigs_[bi]; if (b.T == BigT.Gun && (b.Unit == _un[p] || down)) continue; bool horse = (_fl[p] & F_HORSE) != 0, foe = b.Team != _tm[p] || b.Mad; float dx = x - b.X, dz = z - b.Z, w = dx * b.S + dz * b.C, u = dx * b.C - dz * b.S, r = horse ? .60f : RF, hw = b.Hw + r, hl = b.Hl + r, V = MathF.Abs(b.V), wf = b.V < 0 ? -w : w, bl = V > 3 && foe ? b.Blade : 0, au = MathF.Abs(u), aw = MathF.Abs(w); if (au >= hw + bl || aw >= hl) continue;
             if (b.T is BigT.Track or BigT.Wheel && B.M.Deep[i] > 1.1f) continue;                                                                       // 蹲在深壕里，车从头上过去
@@ -110,7 +110,7 @@ public sealed partial class Bodies
             ref var b = ref Bigs_[a]; if (b.T is not (BigT.Track or BigT.Wheel) || MathF.Abs(b.V) < .3f) continue; float dir = b.V > 0 ? 1 : -1, fx = b.X + b.S * b.Hl * dir, fz = b.Z + b.C * b.Hl * dir, push = .7f * b.Mass * C.Grav + b.Mass * b.V * b.V / 3; var V = new Vector3(b.S * b.V, 0, b.C * b.V); L.ByMan = -1; L.ByUnit = b.Unit; L.ByFac = B.Units[b.Unit].Fac; // push 牛：附着力加上撞上去一米半内停住的力
             if (b.T == BigT.Track) for (int s = -1; s <= 1; s += 2) L.CutWire(B, fx + b.C * b.Hw * .8f * s, fz - b.S * b.Hw * .8f * s, .7f); if (b.Mass > 6000) L.Flatten(B, fx, fz, b.Hw, b.S * dir, b.C * dir);
             foreach (int id in L.BoxesAt(fx, fz)) { var q = L.Boxes[id]; if (q.Gone || q.Lo > 0) continue; if (q.Thin) { if (q.Has(fx, fz, b.Hw * .7f + .3f)) { L.Shove(B, id, push, V * dir); break; } } else if (b.Mass > 15000 && MathF.Abs(b.V) > 1.5f && q.Hs.Length > 0 && (B.Tick + b.Unit) % 10 == 0 && q.Has(fx, fz, .6f)) { L.Ram(B, id, new(fx, q.Y + 1, fz), V, b.Mass); break; } }
-            var T = L.D.Trunk; int i0 = Cl((b.X - b.Hl - 1.5f + 700) / 4), i1 = Cl((b.X + b.Hl + 1.5f + 700) / 4), j1 = Cl((b.Z + b.Hl + 1.5f + 700) / 4); for (int j = Cl((b.Z - b.Hl - 1.5f + 700) / 4); j <= j1; j++) for (int i = i0; i <= i1; i++) for (int k = L.D.TrunkHead[j * LandData.NN + i]; k >= 0; k = L.D.TrunkNext[k]) { if (L.Down(k)) continue; float dx = T[k * 3] - b.X, dz = T[k * 3 + 1] - b.Z, r = T[k * 3 + 2], w = dx * b.S + dz * b.C, u = dx * b.C - dz * b.S; if (MathF.Abs(u) < b.Hw + r && MathF.Abs(w) < b.Hl + r + .25f && push > 5.4e6f * 8 * r * r * r) L.Fell(B, k, b.S * dir, b.C * dir); } // 推倒直径 D 米的树要 5.4e6·D³ 牛（越野力学里的经验式，保险杠高一米左右；估计值）
+            var T = L.D.Trunk; int i0 = Cl((b.X - b.Hl - 1.5f + B.L.D.Border) / 4), i1 = Cl((b.X + b.Hl + 1.5f + B.L.D.Border) / 4), j1 = Cl((b.Z + b.Hl + 1.5f + B.L.D.Border) / 4); for (int j = Cl((b.Z - b.Hl - 1.5f + B.L.D.Border) / 4); j <= j1; j++) for (int i = i0; i <= i1; i++) for (int k = L.D.TrunkHead[j * L.D.Grid + i]; k >= 0; k = L.D.TrunkNext[k]) { if (L.Down(k)) continue; float dx = T[k * 3] - b.X, dz = T[k * 3 + 1] - b.Z, r = T[k * 3 + 2], w = dx * b.S + dz * b.C, u = dx * b.C - dz * b.S; if (MathF.Abs(u) < b.Hw + r && MathF.Abs(w) < b.Hl + r + .25f && push > 5.4e6f * 8 * r * r * r) L.Fell(B, k, b.S * dir, b.C * dir); } // 推倒直径 D 米的树要 5.4e6·D³ 牛（越野力学里的经验式，保险杠高一米左右；估计值）
         }
     }
 }

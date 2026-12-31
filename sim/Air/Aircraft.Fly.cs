@@ -12,7 +12,7 @@ public sealed partial class Aircraft
     public static Order FlightOrder(float x, float z, float radius = 9, float dir = 0, bool directed = false, int target = -1, bool patrol = false)
     {
         var o = patrol ? Order.Of(Ord.Cap) : target >= 0 ? Order.Attack(target) : Order.Of(Ord.Bomb);
-        o.X = Lim(x, -C.Half, C.Half); o.Z = Lim(z, -C.Half, C.Half);
+        o.X = x; o.Z = z; // 进入 Cmd 时按本场实际地图限制坐标
         o.R = patrol ? 200 : radius > 0 ? radius : 9;
         o.Dir = dir; o.HasDir = directed;
         return o;
@@ -24,8 +24,9 @@ public sealed partial class Aircraft
         if (o.T == Ord.Call) return Cmd(b, FlightOrder(o.X, o.Z, o.R, o.Dir, o.HasDir)); // 兼容旧的固定翼点地命令
         if (o.T is not (Ord.Bomb or Ord.Attack or Ord.Move or Ord.Cap) || a.Left == 0) return false; bool up = a.Up > 0; if (a.Phase == 2 || a.Phase == 1 && !(up && a.CapOn)) return false; bool bm = T.D.Bm; if (o.T == Ord.Cap && bm) return false; bool cap = !bm && o.T is Ord.Cap or Ord.Move && !bm; float x = o.X, z = o.Z; int tg = -1;
         if (o.T == Ord.Attack) { if ((uint)o.Target >= (uint)B.Units.Count) return false; var e = B.Units[o.Target]; if (!e.Here || !B.Foe(u, e)) return false; tg = e.Id; if (e.Cls == Cls.Air) { if (bm || e.Air.Up == 0) return false; cap = true; } x = e.X; z = e.Z; }
-        float edge = o.T == Ord.Bomb ? C.Half : 585;
-        x = Lim(x, -edge, edge); z = Lim(z, -edge, edge); var f = B.Fac[u.Fac]; float hs = MathF.Sin(f.HomeDir), hc = MathF.Cos(f.HomeDir), lat = x * hc - z * hs, dir = o.HasDir ? o.Dir : f.HomeDir - Lim(lat / 900, -.35f, .35f); a.Job = o; a.Job.Target = tg; a.Mx = x; a.Mz = z; a.CapOn = cap; a.CapT = 0;
+        float edge = o.T == Ord.Bomb ? B.Half : B.Half - 15;
+        a.Assigned.Clear();
+        x = Lim(x, -edge, edge); z = Lim(z, -edge, edge); var f = B.Fac[u.Fac]; float hs = MathF.Sin(f.HomeDir), hc = MathF.Cos(f.HomeDir), lat = x * hc - z * hs, dir = o.HasDir ? o.Dir : f.HomeDir - Lim(lat / (B.Half + 300), -.35f, .35f); a.Job = o; a.Job.Target = tg; a.Mx = x; a.Mz = z; a.CapOn = cap; a.CapT = 0;
         if (o.T == Ord.Bomb) { a.Job.X = x; a.Job.Z = z; if (!(o.R > 0)) a.Job.R = 9; }
         u.Order = a.Job;
         if (up) { foreach (var p in a.Planes) if (p.On) { p.Ph_ = cap ? AirPh.Cap : AirPh.App; p.Pass = o.HasDir ? 0 : 1; p.RunDir = dir; p.Gt = -1; if (bm && !T.D.Dive && MathF.Cos(dir - p.H) < -.25f) dir += C.PI; } a.DirIn = dir; return true; }
@@ -33,21 +34,22 @@ public sealed partial class Aircraft
         Entry(T, x, z, dir, f.HomeDir, out float ex, out float ez, out float eh); float sn = MathF.Sin(eh), cs = MathF.Cos(eh), wo = wv == 0 ? 0 : (wv % 2 == 1 ? 1 : -1) * (16 + 8 * wv); int k = 0, n = a.Left; float mid = bm ? n == 2 ? .5f : 0 : 0;
         foreach (var p in a.Planes)
         {
-            if (p.Dead) continue; int row = (k + 1) / 2, sd = k == 0 ? 0 : k % 2 == 1 ? 1 : -1; float g = (sd * row - mid) * T.D.Span * 1.9f, rr = -row * T.D.Len * 2.1f; p.Lead = k == 0; p.Ofs = g * (bm ? .8f : .55f); p.La = rr; p.Lift = 14 * wv + (k % 2) * 3; float gx = g + wo, gb = rr - wv * 150; p.X = ex + cs * gx + sn * gb; p.Z = ez - sn * gx + cs * gb; float hh = T.D.Dive ? 330 : bm ? T.Alt + (T.D.Low ? 35 : 25) : 190; p.Y = G(Lim(x, -640, 640), Lim(z, -640, 640)) + hh + 12 * r.F() + p.Lift; p.H = eh; p.P = p.R = p.Yaw = 0; p.V = T.D.V * .96f;
+            if (p.Dead) continue; int row = (k + 1) / 2, sd = k == 0 ? 0 : k % 2 == 1 ? 1 : -1; float g = (sd * row - mid) * T.D.Span * 1.9f, rr = -row * T.D.Len * 2.1f; p.Lead = k == 0; p.Ofs = g * (bm ? .8f : .55f); p.La = rr; p.Lift = 14 * wv + (k % 2) * 3; float gx = g + wo, gb = rr - wv * 150; p.X = ex + cs * gx + sn * gb; p.Z = ez - sn * gx + cs * gb; float hh = T.D.Dive ? 330 : bm ? T.Alt + (T.D.Low ? 35 : 25) : 190; p.Y = G(x, z) + hh + 12 * r.F() + p.Lift; p.H = eh; p.P = p.R = p.Yaw = 0; p.V = T.D.V * .96f;
             p.Gone = false; p.Ph_ = cap ? AirPh.Cap : AirPh.App; p.T = 0; p.Pass = 0; p.RunDir = dir; p.Dog = p.Gt = -1; p.DogT = 0; p.Dropped = false; p.Drop = 0; p.GoN = 0; p.Solo = false; p.Slide = 0; p.NoseA = 0; p.AimE = new(r.Tri() * 20, r.Tri() * 20); p.Frame(); p.Vel = p.Az * p.V; p.Px = p.X; p.Py = p.Y; p.Pz = p.Z; p.Ph = p.H; p.Pp = 0; p.Pr = 0; k++;
         }
         Msg(u, $"{u.Name} {(cap ? "起飞去巡逻" : "正在飞来")}", new(x, G(x, z), z)); return true;
     }
 
     // 从哪儿进来：最好从目标后头的场外直接对上攻击航线；不行就在自家边上和两侧挑一个转弯最少、最顺的入口
-    static void Entry(AirType T, float x, float z, float dir, float home, out float ox, out float oz, out float oh)
+    void Entry(AirType T, float x, float z, float dir, float home, out float ox, out float oz, out float oh)
     {
-        // 换到自家坐标：f 从自家边缘往前，l 往左；自家边缘在 f=−600
+        // 换到自家坐标：f 从自家边缘往前，l 往左；按本场边长向外留出进场距离
+        float edge = B.Half, gate = edge + 350;
         float hs = MathF.Sin(home), hc = MathF.Cos(home), tl = x * hc - z * hs, tf = x * hs + z * hc, d = M0.Wrap(dir - home), sd = MathF.Sin(d), cd = MathF.Cos(d), R = T.Rad; float A = T.Fall(T.D.V * .96f, T.Alt) + T.Stk / 2 + 90 + .9f * T.D.V, back = MathF.Max(T.D.Hv ? 1250 : 1000, A + 140), bl, bf, bh;
         void Out(out float ox, out float oz, out float oh) { ox = bl * hc + bf * hs; oz = -bl * hs + bf * hc; oh = M0.Wrap(bh + home); }
-        if (!T.D.Bm) { back = 900; bl = tl - sd * back; bf = tf - cd * back; if (bf > -620) { bl = Lim(tl + (bl - tl) * .5f, -700, 700); bf = -950; } bh = MathF.Atan2(tl - bl, tf - bf); Out(out ox, out oz, out oh); return; }
-        bl = tl - sd * back; bf = tf - cd * back; bh = d; if (bf < -620 && MathF.Abs(bl) < 1500) { Out(out ox, out oz, out oh); return; } float best = 1e9f, al = tl - sd * A, af = tf - cd * A, cl = 0, cf = -950, ch = 0; void Try(float l, float f, float h) { var q = Dubins.Of(l, f, h, al, af, d, R); if (!q.Ok) return; var w = Dubins.Of(l, f, h, al, af, d, R * 1.13f); float s = q.L + MathF.Max(0, w.L - q.L - 200) + (q.L < .6f * R ? 400 : 0) + (q.P < 150 && q.T + q.Q > .1f ? 500 : 0) + (q.T > 3.6f || q.Q > 3.6f ? 900 : 0); if (s < best) { best = s; cl = l; cf = f; ch = h; } }
-        for (int i = -4; i <= 4; i++) for (int k = -2; k <= 2; k++) Try(i * 300, -950, k * .35f); for (int s = -1; s <= 1; s += 2) for (int w = 0; w < 2; w++) for (int i = 0; i <= 6; i++) for (int k = -2; k <= 2; k++) Try(s * (w == 0 ? 1250 : 1600), -(60 + i * 120), -s * C.PI / 2 + k * .25f); bl = cl; bf = cf; bh = ch; Out(out ox, out oz, out oh);
+        if (!T.D.Bm && T.BombCep <= 0) { back = 900; bl = tl - sd * back; bf = tf - cd * back; if (bf > -edge - 20) { bl = Lim(tl + (bl - tl) * .5f, -edge - 100, edge + 100); bf = -gate; } bh = MathF.Atan2(tl - bl, tf - bf); Out(out ox, out oz, out oh); return; }
+        bl = tl - sd * back; bf = tf - cd * back; bh = d; if (bf < -edge - 20 && MathF.Abs(bl) < edge + 900) { Out(out ox, out oz, out oh); return; } float best = 1e9f, al = tl - sd * A, af = tf - cd * A, cl = 0, cf = -gate, ch = 0; void Try(float l, float f, float h) { var q = Dubins.Of(l, f, h, al, af, d, R); if (!q.Ok) return; var w = Dubins.Of(l, f, h, al, af, d, R * 1.13f); float s = q.L + MathF.Max(0, w.L - q.L - 200) + (q.L < .6f * R ? 400 : 0) + (q.P < 150 && q.T + q.Q > .1f ? 500 : 0) + (q.T > 3.6f || q.Q > 3.6f ? 900 : 0); if (s < best) { best = s; cl = l; cf = f; ch = h; } }
+        for (int i = -4; i <= 4; i++) for (int k = -2; k <= 2; k++) Try(i * (.25f * (edge + 600)), -gate, k * .35f); for (int s = -1; s <= 1; s += 2) for (int w = 0; w < 2; w++) for (int i = 0; i <= 6; i++) for (int k = -2; k <= 2; k++) Try(s * (edge + (w == 0 ? 650 : 1000)), -(60 + i * (edge + 120) / 6), -s * C.PI / 2 + k * .25f); bl = cl; bf = cf; bh = ch; Out(out ox, out oz, out oh);
     }
 
     // ---------- 一架飞机往一点飞 ----------
@@ -78,7 +80,7 @@ public sealed partial class Aircraft
             return;
         }
         // 跟着命令里的目标走：人家挪了，瞄准点也跟着挪
-        if (a.Job.Target >= 0) { var e = B.Units[a.Job.Target]; if (e.Here && (e.SeenBy >> u.Fac & 1) != 0) { if (e.Cls != Cls.Air || e.Air.Up > 0) { a.Mx = Lim(e.X, -590, 590); a.Mz = Lim(e.Z, -590, 590); } } }
+        if (a.Job.Target >= 0) { var e = B.Units[a.Job.Target]; if (e.Here && (e.SeenBy >> u.Fac & 1) != 0) { if (e.Cls != Cls.Air || e.Air.Up > 0) { a.Mx = Lim(e.X, 10 - B.Half, B.Half - 10); a.Mz = Lim(e.Z, 10 - B.Half, B.Half - 10); } } }
         AirRec.Plane F = null; foreach (var p in a.Planes) if (p.On && p.Ph_ != AirPh.Out) { F = p; break; } if (a.CapOn) a.CapT += C.DT; foreach (var p in a.Planes)
         {
             if (!p.On) continue; p.T += C.DT; if (p.Bad && p.Ph_ != AirPh.Out) p.Ph_ = AirPh.Out; if (p.Ph_ == AirPh.Out) Leave(b, p); else if (!T.D.Bm) Fighter(b, p, F ?? p); else if (T.D.Dive) Diver(b, p); else Level(b, p, F ?? p); if (p.Gone) continue; Apart(b, p); p.Frame(); if (T.D.Bm && (B.Tick + p.I * 3) % 10 == 0) Rear(b, p); if (p.Dead) continue; Shoots(b, p);
@@ -86,7 +88,7 @@ public sealed partial class Aircraft
     }
     void Leave(AirBrain b, AirRec.Plane p)
     {
-        var T = b.T; var f = B.Fac[b.U.Fac]; float hs = MathF.Sin(f.HomeDir), hc = MathF.Cos(f.HomeDir), fw = p.X * hs + p.Z * hc, l = Lim(p.X * hc - p.Z * hs, -900, 900) * .8f; Steer(p, T, l * hc - 1050 * hs, G(p.X, p.Z) + (T.D.Hv ? T.Alt : T.D.Bm ? 200 : 150) + p.Lift, -l * hs - 1050 * hc, 1); if (fw < -900 || MathF.Abs(l) > 1500 || p.T > 150 && MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Z)) > 700) { p.Gone = true; p.V = 0; }
+        var T = b.T; var f = B.Fac[b.U.Fac]; float hs = MathF.Sin(f.HomeDir), hc = MathF.Cos(f.HomeDir), fw = p.X * hs + p.Z * hc, l = Lim(p.X * hc - p.Z * hs, -B.Half - 300, B.Half + 300) * .8f; Steer(p, T, l * hc - (B.Half + 450) * hs, G(p.X, p.Z) + (T.D.Hv ? T.Alt : T.D.Bm ? 200 : 150) + p.Lift, -l * hs - (B.Half + 450) * hc, 1); if (fw < -B.Half - 300 || p.T > 150 && MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Z)) > B.Half + 100) { p.Gone = true; p.V = 0; }
     }
 
     // ---------- 水平投弹 ----------
@@ -121,7 +123,7 @@ public sealed partial class Aircraft
     void Release(AirBrain b, AirRec.Plane p, AirType T)
     {
         var f = T.Fit; bool two = p.Bm2 > 0 && (p.Bm == 0 || p.Bm2 * f.NBomb > p.Bm * f.NBomb2); var am = two ? f.Bomb2 : f.Napalm ?? f.Bomb; int left = p.Bm + p.Bm2; if (two) p.Bm2--; else p.Bm--; p.Dropped = true; p.Show(); var r = B.Rng(b.U.O + p.I, Use.Fire, 64 + left); float k = B.T - p.FkT < 1.6f ? 3 : 1, sd = left % 2 == 0 ? .5f : -.5f; bool bay = T.D.Big || T.D.Hv;
-        var v = p.Vel + p.Ax * (r.Tri() * 2.4f * k) + p.Az * (r.Tri() * 2.4f * k) - p.Ay * .6f; var q = p.World(new(bay ? 0 : sd * (T.D.Dive ? .1f : MathF.Min(3, T.Half * .5f)), -1.2f, 0));
+        var v = p.Vel + p.Ax * (r.Tri() * 2.4f * k) + p.Az * (r.Tri() * 2.4f * k) - p.Ay * .6f; var q = p.World(left <= T.External ? AirType.Store(left - 1) : new Vector3(bay ? 0 : sd * (T.D.Dive ? .1f : MathF.Min(3, T.Half * .5f)), -1.2f, 0));
         ushort track = T.BombCep > 0 ? MarkBomb(b, p, left) : (ushort)0;
         B.Phys.Fire(new Shot { P = q, V = v, Ammo = (short)am.Id, Man = -1, Un = b.U.Id, Track = track,
             Tgt = track == 0 ? b.A.Job.Target : -1, Fac = b.U.Fac, SkipVeh = -1, SkipBox = -1 });
@@ -149,6 +151,14 @@ public sealed partial class Aircraft
         if (a.Job.T == Ord.Bomb) p.Dog = -1; // 指定了对地区域时保持攻击航线，巡逻和点名攻击另算
         else if ((B.Tick + u.Id + p.I * 2) % 5 == 0) Hunt(b, p, cap);
         if (p.Dog >= 0 && (cap || p.DogT < 45)) { if (Chase(b, p)) return; } else if (p.Dog >= 0) p.Dog = -1; if (cap) { Patrol(b, p, F); return; }
+        // 制导挂载先平飞完成投放，再按余弹进行后续扫射。低空直扑会让末枚来不及横移到另一个目标。
+        if (T.BombCep > 0 && p.Bm > 0)
+        {
+            Level(b, p, F);
+            if (p.Ph_ == AirPh.Out && (p.Am > .05f || Agm(p, T)))
+            { p.Ph_ = AirPh.Ext; p.Pass++; p.Gt = p.GtMan = -1; }
+            return;
+        }
         float f = T.D.W2 || T.D.Cw ? 1.55f : 1, rg = T.D.W2 || T.D.Cw ? 1.4f : 1; bool w2 = f > 1; if (p.Ph_ is AirPh.App or AirPh.Cap)
         {
             p.Ph_ = AirPh.App; if (p.Gt == -1) { Aimed(b, p); if (p.Gt < 0 && a.Job.T != Ord.Bomb && p.Pass > 0) { p.Ph_ = AirPh.Out; return; } } Spot(b, p, out float gx, out float gy, out float gz); float dx = gx - p.X, dz = gz - p.Z, D = M0.Hyp(dx, dz), ip = p.Pass == 0 ? Lim(D - 330 * f, 0, 260) : 0; var (sd, cd) = MathF.SinCos(p.RunDir); float ox = gx - sd * ip + cd * p.Ofs * .5f, oz = gz - cd * ip - sd * p.Ofs * .5f; Steer(p, T, ox, gy + (D > 420 * f ? 125 : 95) * rg + p.Lift, oz, 1); float e = M0.Wrap(MathF.Atan2(dx, dz) - p.H);
@@ -162,7 +172,7 @@ public sealed partial class Aircraft
                 // 扫射沿航向展开。把瞄准点收在圈内，弹道和散布仍按武器本身计算。
                 float dx = to.X - a.Mx, dz = to.Z - a.Mz, d = M0.Hyp(dx, dz);
                 if (d > a.Job.R) { to.X = a.Mx + dx * (a.Job.R / d); to.Z = a.Mz + dz * (a.Job.R / d); }
-                to.X = Lim(to.X, -C.Half, C.Half); to.Z = Lim(to.Z, -C.Half, C.Half);
+                to.X = Lim(to.X, -B.Half, B.Half); to.Z = Lim(to.Z, -B.Half, B.Half);
                 to.Y = G(to.X, to.Z) + .6f;
             }
             float e = M0.Wrap(MathF.Atan2(gx - p.X, gz - p.Z) - p.H);
@@ -182,7 +192,7 @@ public sealed partial class Aircraft
             return;
         }
         // 拉起来往前飞一段再转回来
-        float ed = M0.Hyp(a.Mx - p.X, a.Mz - p.Z); Head(p, T, p.H, G(p.X, p.Z) + 120 * rg + p.Lift, .6f); if (p.Pass >= (w2 ? 4 : 5) || p.Am <= .05f && p.Bm + p.Bm2 + p.Rk == 0 && !Agm(p, T)) p.Ph_ = AirPh.Out; else if (ed > (w2 ? 620 : 390) || MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Z)) > 760) p.Ph_ = AirPh.App;
+        float ed = M0.Hyp(a.Mx - p.X, a.Mz - p.Z); Head(p, T, p.H, G(p.X, p.Z) + 120 * rg + p.Lift, .6f); if (p.Pass >= (w2 ? 4 : 5) || p.Am <= .05f && p.Bm + p.Bm2 + p.Rk == 0 && !Agm(p, T)) p.Ph_ = AirPh.Out; else if (ed > (w2 ? 620 : 390) || MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Z)) > B.Half + 160) p.Ph_ = AirPh.App;
     }
     bool Agm(AirRec.Plane p, AirType T) { var m = T.Fit.Miss; for (int i = 0; i < m.Length && i < 3; i++) if (m[i].M.Pk == null && p.Ms[i] > 0) return true; return false; }
     // 圈选时只在圈内搜寻。点名攻击沿用追踪目标的范围。
@@ -211,7 +221,7 @@ public sealed partial class Aircraft
     {
         var a = b.A; var T = b.T; float d = M0.Hyp(p.X - a.Mx, p.Z - a.Mz); if (p == F)
         {
-            float cx = Lim(a.Mx, -360, 360), cz = Lim(a.Mz, -390, 390); if (a.CapT > 0 && d < 300 && a.Gx == 0) { a.Gx = 1; Msg(b.U, b.U.Name + " 到达巡逻区", p.Pos); } float g = MathF.Atan2((p.Z - cz) / 180, (p.X - cx) / 235) + .6f; Steer(p, T, cx + 235 * MathF.Cos(g), G(p.X, p.Z) + 235 + p.Lift, cz + 180 * MathF.Sin(g), .85f); if (p.Am <= .05f && NoAam(p, T) || a.CapT > 200) { a.CapOn = false; foreach (var q in a.Planes) if (q.On) q.Ph_ = AirPh.Out; } return;
+            float cx = Lim(a.Mx, 240 - B.Half, B.Half - 240), cz = Lim(a.Mz, 210 - B.Half, B.Half - 210); if (a.CapT > 0 && d < 300 && a.Gx == 0) { a.Gx = 1; Msg(b.U, b.U.Name + " 到达巡逻区", p.Pos); } float g = MathF.Atan2((p.Z - cz) / 180, (p.X - cx) / 235) + .6f; Steer(p, T, cx + 235 * MathF.Cos(g), G(p.X, p.Z) + 235 + p.Lift, cz + 180 * MathF.Sin(g), .85f); if (p.Am <= .05f && NoAam(p, T) || a.CapT > 200) { a.CapOn = false; foreach (var q in a.Planes) if (q.On) q.Ph_ = AirPh.Out; } return;
         }
         var (sn, cs) = MathF.SinCos(F.H); int q2 = (p.I + 1) / 2; float sd = p.I % 2 == 1 ? 1 : -1, gx = sd * 1.9f * T.D.Span * q2, gb = -2.2f * T.D.Len * q2, dx = F.X + cs * gx + sn * gb - p.X, dz = F.Z - sn * gx + cs * gb - p.Z, o = dx * cs - dz * sn, al = dx * sn + dz * cs; if (M0.Hyp(dx, dz) > 260) { Steer(p, T, F.X + F.Vel.X, F.Y, F.Z + F.Vel.Z, 1.1f); return; } Head(p, T, F.H + Lim(o / 40, -.7f, .7f) + F.Yaw * .62f, F.Y + 2, 1.25f); float w = Lim(.2f * al, -7, 9); p.X += sn * w * C.DT; p.Z += cs * w * C.DT;
     }
@@ -224,7 +234,7 @@ public sealed partial class Aircraft
         {
             if (!B.Foe(o.U, b.U)) continue; foreach (var q in o.A.Planes)
             {
-                if (!q.On || q.Gear) continue; float d = Vector3.Distance(q.Pos, p.Pos); if (d > 460 && !(cap && M0.Hyp(q.X - a.Mx, q.Z - a.Mz) < 560)) continue; if (MathF.Abs(q.X) > 900 || MathF.Abs(q.Z) > 900) continue; float s = d + (q.Ph_ == AirPh.Out ? 260 : 0) + (o.U.Id == a.Job.Target ? -120 : 0) - (o.U.Id == cur && q.I == cp ? 60 : 0); foreach (var m in a.Planes) if (m != p && m.On && m.Dog == o.U.Id && m.DogP == q.I) s += 170; if (s < bs) { bs = s; p.Dog = o.U.Id; p.DogP = q.I; }
+                if (!q.On || q.Gear) continue; float d = Vector3.Distance(q.Pos, p.Pos); if (d > 460 && !(cap && M0.Hyp(q.X - a.Mx, q.Z - a.Mz) < 560)) continue; if (MathF.Abs(q.X) > B.Half + 300 || MathF.Abs(q.Z) > B.Half + 300) continue; float s = d + (q.Ph_ == AirPh.Out ? 260 : 0) + (o.U.Id == a.Job.Target ? -120 : 0) - (o.U.Id == cur && q.I == cp ? 60 : 0); foreach (var m in a.Planes) if (m != p && m.On && m.Dog == o.U.Id && m.DogP == q.I) s += 170; if (s < bs) { bs = s; p.Dog = o.U.Id; p.DogP = q.I; }
             }
         }
         if (p.Dog < 0) p.DogT = 0;

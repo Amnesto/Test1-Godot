@@ -29,7 +29,7 @@ public sealed partial class SquadBrain
         }
         if (s.Aside && Sidle(i, s, go)) return; if (go && Advance(i, s, rout, dp)) return; M.V[i] = 0; Stay(i, s, dp);
     }
-    bool Wired(float x, float z) { var w = L.Wire; if (w == null) return false; int i = (int)MathF.Floor((x + 600) / 2), j = (int)MathF.Floor((z + 600) / 2); return i >= 0 && j >= 0 && i < LandData.WN && j < LandData.WN && w[j * LandData.WN + i] != 0; }
+    bool Wired(float x, float z) { var w = L.Wire; if (w == null) return false; int i = (int)MathF.Floor((x + B.Half) / 2), j = (int)MathF.Floor((z + B.Half) / 2); return i >= 0 && j >= 0 && i < B.L.D.Radius && j < B.L.D.Radius && w[j * B.L.D.Radius + i] != 0; }
     // 位子在屋里、人还在外头：先去门口。返回那个口子
     RoomGate Bound(Sol s) => s.Slot >= 0 && _hin >= 0 && _gate != null && _gH == _hin && Cv.From(s.Slot) == Cover.Src.House && Cv.S[s.Slot].Ref == _hin && (Cv.S[s.Slot].K is CovK.Win or CovK.Post) ? _gate : null;
 

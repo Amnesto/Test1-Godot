@@ -154,7 +154,7 @@ public sealed partial class BatteryBrain : Brain, ISystem
             U.RoutT += C.DT;
             Travel(f.HomeX - 120 * MathF.Sin(f.HomeDir), f.HomeZ - 120 * MathF.Cos(f.HomeDir));
             March();
-            if (MathF.Max(MathF.Abs(U.X), MathF.Abs(U.Z)) >= 638)
+            if (MathF.Max(MathF.Abs(U.X), MathF.Abs(U.Z)) >= B.Half + 38)
             {
                 U.State = UState.Gone;
                 for (int i = U.O; i < U.O + U.N0; i++)

@@ -7,13 +7,13 @@ namespace Era.Sim;
 // 从一片目的地往回铺开的走法：溃兵往家跑、很多人去同一处时用，每人每步只查一格
 public sealed class NavFlow
 {
-    readonly int[] _to; public readonly float[] D; public readonly int Version; internal NavFlow(int[] to, float[] d, int v) { _to = to; D = d; Version = v; }  // D：到目的地还有多远（相当于平地几米），走不到是无穷大
-    public float Dist(float x, float z) => D[Nav.Idx(x, z)];
+    readonly Nav _nav; readonly int[] _to; public readonly float[] D; public readonly int Version; internal NavFlow(Nav nav, int[] to, float[] d, int v) { _nav = nav; _to = to; D = d; Version = v; }  // D：到目的地还有多远（相当于平地几米），走不到是无穷大
+    public float Dist(float x, float z) => D[_nav.Idx(x, z)];
     // 往前看 n 格，给出该朝哪儿跑；已经到了或者走不到返回 false
     public bool Ahead(float x, float z, out float tx, out float tz, int n = 3)
     {
-        int q = Nav.Idx(x, z), s = q; tx = x; tz = z; if (_to[q] < 0 && !(D[q] < Nav.Inf)) { float b = Nav.Inf; for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { int e = Nav.Idx(x + i * 4, z + j * 4); if (D[e] < b) { b = D[e]; s = e; } } if (!(b < Nav.Inf)) return false; tx = Nav.Cx(s); tz = Nav.Cz(s); return true; } // 挤在墙根的先回到能走的格子
-        for (int i = 0; i < n && _to[q] >= 0; i++) q = _to[q]; if (q == s) return false; tx = Nav.Cx(q); tz = Nav.Cz(q); return true;
+        int q = _nav.Idx(x, z), s = q; tx = x; tz = z; if (_to[q] < 0 && !(D[q] < Nav.Inf)) { float b = Nav.Inf; for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { int e = _nav.Idx(x + i * 4, z + j * 4); if (D[e] < b) { b = D[e]; s = e; } } if (!(b < Nav.Inf)) return false; tx = _nav.Cx(s); tz = _nav.Cz(s); return true; } // 挤在墙根的先回到能走的格子
+        for (int i = 0; i < n && _to[q] >= 0; i++) q = _to[q]; if (q == s) return false; tx = _nav.Cx(q); tz = _nav.Cz(q); return true;
     }
 }
 
@@ -22,19 +22,19 @@ public sealed partial class Nav
     // 往自家边缘跑：离 (hx,hz) 近的那段边最好，free 米以内一样好，再远就要多跑；danger 是每格的附加倍数（敌人占着的地方调高，就会绕去别的边）
     public NavFlow Flee(NavC c, float hx, float hz, Func<int, float> danger = null, float free = 400)
     {
-        float m = MathF.Max(MathF.Max(MathF.Abs(hx), MathF.Abs(hz)), 1), px = hx / m * 640, pz = hz / m * 640; var L = new List<(int q, float v)>(); for (int j = 1; j < N - 1; j++) for (int i = 1; i < N - 1; i++) { if (i > 2 && j > 2 && i < N - 3 && j < N - 3) { i = N - 4; continue; } int q = j * N + i; if (!(_c[(int)c][q] < Inf)) continue; float d = Rim(Cx(q), Cz(q), px, pz); L.Add((q, d <= free ? 0 : 200 + (d - free))); }
+        float m = MathF.Max(MathF.Max(MathF.Abs(hx), MathF.Abs(hz)), 1), px = hx / m * (-O - 8), pz = hz / m * (-O - 8); var L = new List<(int q, float v)>(); for (int j = 1; j < N - 1; j++) for (int i = 1; i < N - 1; i++) { if (i > 2 && j > 2 && i < N - 3 && j < N - 3) { i = N - 4; continue; } int q = j * N + i; if (!(_c[(int)c][q] < Inf)) continue; float d = Rim(Cx(q), Cz(q), px, pz); L.Add((q, d <= free ? 0 : 200 + (d - free))); }
         return Spread(c, L, danger);
     }
     // 沿着方形边框走，两点隔多远（米）
-    static float Rim(float x0, float z0, float x1, float z1) { static float At(float x, float z) => z >= MathF.Abs(x) ? x + 640 : x >= MathF.Abs(z) ? 1280 + 640 - z : -z >= MathF.Abs(x) ? 2560 + 640 - x : 3840 + 640 + z; float d = MathF.Abs(At(x0, z0) - At(x1, z1)); return MathF.Min(d, 5120 - d); }
+    float Rim(float x0, float z0, float x1, float z1) { float r = -O - 8; float At(float x, float z) => z >= MathF.Abs(x) ? x + r : x >= MathF.Abs(z) ? 3 * r - z : -z >= MathF.Abs(x) ? 5 * r - x : 7 * r + z; float d = MathF.Abs(At(x0, z0) - At(x1, z1)); return MathF.Min(d, 8 * r - d); }
     // 很多人去同一处
     public NavFlow To(NavC c, float x, float z, Func<int, float> danger = null) { Snap(c, ref x, ref z); return Spread(c, [(Idx(x, z), 0)], danger); }
     // 多个目的地，v 是到了以后还要再加的路程
     public NavFlow Spread(NavC c, List<(int q, float v)> seeds, Func<int, float> danger = null)
     {
-        var C = _c[(int)c]; var T = _desk ??= new Desk(); T.Lend(danger); var to = new int[NN]; var D = new float[NN]; Array.Fill(to, -1); Array.Fill(D, Inf); foreach (var (q, v) in seeds) if (C[q] < Inf && v < D[q]) { D[q] = v; T.Push(q, v); }
+        var C = _c[(int)c]; var T = Scratch(); T.Lend(danger); var to = new int[NN]; var D = new float[NN]; Array.Fill(to, -1); Array.Fill(D, Inf); foreach (var (q, v) in seeds) if (C[q] < Inf && v < D[q]) { D[q] = v; T.Push(q, v); }
         while (T.Count > 0) { int q = T.Pop(out float f); float g = D[q]; if (f > g + .001f) continue; float cq = C[q] * (danger != null ? Extra(T, null, 0, q) : 1); for (int d = 0; d < 8; d++) { int o = q + Step8[d]; float co = C[o]; if (!(co < Inf) || d > 3 && (!(C[q + Sx[d]] < Inf) || !(C[q + Sz[d]] < Inf))) continue; if (danger != null) co *= Extra(T, null, 0, o); float t = g + (cq + co) * .5f * Len8[d]; if (t < D[o] - .001f) { D[o] = t; to[o] = q; T.Push(o, t); } } }
-        T.D = null; return new NavFlow(to, D, Version);
+        T.D = null; return new NavFlow(this, to, D, Version);
     }
 
     // ---- 战壕网：接口之间沿着壕走，人不用露头 ----
@@ -48,8 +48,8 @@ public sealed partial class Nav
     // 离 (x,z) r 米以内的战壕：号、沿壕的位置、离中线多远
     public bool InTrench(float x, float z, float r, out int id, out float s, out float d)
     {
-        id = -1; s = 0; d = r; var T = L.D.TrenchId; if (T == null) return false; int i = (int)MathF.Floor((x + 600) / 4), j = (int)MathF.Floor((z + 600) / 4); if (i < 0 || j < 0 || i >= LandData.TN || j >= LandData.TN) return false; int e = Math.Max(1, (int)MathF.Ceiling(r / 4)), last = -1;
-        for (int q = -e; q <= e; q++) for (int p = -e; p <= e; p++) { if (j + q < 0 || i + p < 0 || j + q >= LandData.TN || i + p >= LandData.TN) continue; int t = T[(j + q) * LandData.TN + i + p]; if (t < 0 || t == last) continue; last = t; var o = L.D.Trenches[t].L.At(x, z); if (o.D < d) { d = o.D; id = t; s = o.S; } }
+        id = -1; s = 0; d = r; var T = L.D.TrenchId; if (T == null) return false; int i = (int)MathF.Floor((x + L.D.Radius) / 4), j = (int)MathF.Floor((z + L.D.Radius) / 4); if (i < 0 || j < 0 || i >= (L.D.Radius / 2) || j >= (L.D.Radius / 2)) return false; int e = Math.Max(1, (int)MathF.Ceiling(r / 4)), last = -1;
+        for (int q = -e; q <= e; q++) for (int p = -e; p <= e; p++) { if (j + q < 0 || i + p < 0 || j + q >= (L.D.Radius / 2) || i + p >= (L.D.Radius / 2)) continue; int t = T[(j + q) * (L.D.Radius / 2) + i + p]; if (t < 0 || t == last) continue; last = t; var o = L.D.Trenches[t].L.At(x, z); if (o.D < d) { d = o.D; id = t; s = o.S; } }
         return id >= 0;
     }
     // 从一处壕到另一处壕，沿壕走的折点（不含起点、含终点）。两头都要在壕边 r 米以内；不通返回 null。len 是沿壕的路程

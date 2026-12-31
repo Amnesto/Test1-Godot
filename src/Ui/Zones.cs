@@ -22,19 +22,20 @@ public sealed class Zone
 // 俯视图：底图、布阵区、据点、各方的旗子。配兵页、载入页用。换了设置就调 Show，布阵区在后台算，算好以前先画着旧的
 public partial class MapView : Control
 {
+    bool _wide; float Span => Plans.Span(_wide);
     public string File; public Plot Now; public Color[] Cols = []; public string[] Names = []; public int Me = -1; public Action Loaded; Task<Plot> _t; string _key; ImageTexture _tex; bool _stale;
     public MapView() { ClipContents = true; MouseFilter = MouseFilterEnum.Pass; }
     public void Show(Skirmish.Options o, Color[] cols, string[] names, int me)
     {
-        Cols = cols; Names = names; Me = me; if (File != o.Map.File) { File = o.Map.File; _tex = null; Now = null; } if (Skirmish.WrongSides(o.Sides) != null) { Now = null; _t = null; _key = null; QueueRedraw(); return; } var k = Plot.Key(o); if (k != _key) { _key = k; _t = Plot.Get(o); _stale = true; Take(); } QueueRedraw();
+        Cols = cols; Names = names; Me = me; if (File != o.Map.File || _wide != Skirmish.Wide(o)) { _wide = Skirmish.Wide(o); File = o.Map.File; _tex = null; Now = null; } if (Skirmish.WrongSides(o.Sides) != null) { Now = null; _t = null; _key = null; QueueRedraw(); return; } var k = Plot.Key(o); if (k != _key) { _key = k; _t = Plot.Get(o); _stale = true; Take(); } QueueRedraw();
     }
     void Take() { if (_t is not { IsCompleted: true }) return; var t = _t; _t = null; if (!t.IsCompletedSuccessfully) { GD.PushError(t.Exception!.GetBaseException().ToString()); return; } Now = t.Result; _stale = false; QueueRedraw(); }
-    public override void _Process(double dt) { if (File == null) return; if (_tex == null && !Plans.Failed(File)) { _tex = Plans.Big(File); if (_tex != null) QueueRedraw(); } if (_t is { IsCompleted: true }) { Take(); Loaded?.Invoke(); } }
+    public override void _Process(double dt) { if (File == null) return; if (_tex == null && !Plans.Failed(File)) { _tex = Plans.Big(File, _wide); if (_tex != null) QueueRedraw(); } if (_t is { IsCompleted: true }) { Take(); Loaded?.Invoke(); } }
     Rect2 Box { get { float s = MathF.Min(Size.X, Size.Y); return new Rect2((Size - new Vector2(s, s)) / 2, new Vector2(s, s)); } }
-    public Vector2 Px(float x, float z) { var b = Box; return b.Position + new Vector2(x + 620, z + 620) * (b.Size.X / Plans.M); }
+    public Vector2 Px(float x, float z) { var b = Box; return b.Position + new Vector2(x + Span / 2, z + Span / 2) * (b.Size.X / Span); }
     public override void _Draw()
     {
-        var b = Box; float k = b.Size.X / Plans.M; DrawRect(b, new Color(0, 0, 0, .35f)); if (_tex != null) DrawTextureRect(_tex, b, false); else DrawString(Look.Sans, b.GetCenter() + new Vector2(-40, 5), Plans.Failed(File ?? "") ? "没有这张图" : "正在读地图", HorizontalAlignment.Left, -1, 14, Look.Dim);
+        var b = Box; float k = b.Size.X / Span; DrawRect(b, new Color(0, 0, 0, .35f)); if (_tex != null) DrawTextureRect(_tex, b, false); else DrawString(Look.Sans, b.GetCenter() + new Vector2(-40, 5), Plans.Failed(File ?? "") ? "没有这张图" : "正在读地图", HorizontalAlignment.Left, -1, 14, Look.Dim);
         if (Now is { } Q && Q.Z.Length == Cols.Length)
         {
             float fa = _stale ? .16f : .34f; for (int i = 0; i < Q.Z.Length; i++) { var c = Cols[i]; var p = Q.Z[i].P.Select(v => Px(v.X, v.Y)).ToArray(); DrawColoredPolygon(p, new Color(c, fa)); DrawPolyline([.. p, p[0]], new Color(0, 0, 0, .45f), 3.5f, true); DrawPolyline([.. p, p[0]], new Color(c.Lerp(Colors.White, .35f), .95f), i == Me ? 2.5f : 1.5f, true); }

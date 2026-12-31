@@ -5,25 +5,29 @@ using Era.Sim;
 
 namespace Era.Bench;
 
-// moderntest 默认跑短局。传 full 让六个剧本都打到结算。
-public static class ModernTest
+// moderntest [m2] [full] [series] [swap] 或 moderntest maps。
+public static partial class ModernTest
 {
     static void Check(bool ok, string msg) { if (!ok) throw new InvalidOperationException(msg); }
     public static int Run(string[] a)
     {
         Registry.Init();
         var db = GameDb.Get;
-        var nations = new[] { "ua", "ub", "ur", "uc" };
-        var plays = Skirmish.Battles("m0");
-        Check(db.Era["m0"].Gen == Gen.Modern00 && db.SeaEras.All(e => e.Key != "m0"), "陆海年代");
-        Check(nations.SequenceEqual(db.Nations("m0").Select(n => n.Key)) && plays.Count == 6, "四国六场");
+        if (a.Contains("maps")) return WideMaps();
+        bool recent = a.Contains("m2");
+        string era = recent ? "m2" : "m0";
+        var gen = recent ? Gen.Modern20 : Gen.Modern00;
+        var nations = recent ? new[] { "ya", "yb", "yr", "yc", "yk", "yp" } : new[] { "ua", "ub", "ur", "uc" };
+        var plays = Skirmish.Battles(era);
+        Check(db.Era[era].Gen == gen && db.SeaEras.All(e => e.Key != era), "陆海年代");
+        Check(nations.SequenceEqual(db.Nations(era).Select(n => n.Key)) && plays.Count == (recent ? 8 : 6), "参战国与推演数量");
         Check(db.Msl["fgm148"].Top && db.Msl["fgm148"].G == "fnf" && db.Arm["jvl"].Aam == "jvl" &&
             db.Arm["drg"].Msl == "drg" && db.Kind["za_rif"].Arms.Contains("drg"), "两种标枪与龙Ⅱ不得混用");
         if (a.Contains("missiles")) { VehTest.ModernRounds(); return 0; }
         foreach (var nat in nations)
         {
-            var kinds = db.KindsOf(nat, "m0").ToArray();
-            Check(kinds.Length >= 18 && kinds.All(k => k.Gen == Gen.Modern00 && k.Nat == nat && k.Cost > 0), nat + " 编制");
+            var kinds = db.KindsOf(nat, era).ToArray();
+            Check(kinds.Length >= (recent ? 16 : 18) && kinds.All(k => k.Gen == gen && k.Nat == nat && k.Cost > 0), nat + " 编制");
             Check(kinds.Select(k => k.Cls).Distinct().Count() == 4, nat + " 四兵科");
             var ids = kinds.Select(k => k.Id).Append(nat + "_hq").ToArray();
             // 按兵科逐个实例化，避免只验证到自动采购喜欢的兵。
@@ -35,7 +39,7 @@ public static class ModernTest
         }
         VehTest.ModernRounds();
         var mix = new Skirmish.Options { Map = Skirmish.Map("北德平原"), Seed = 813, Rule = Rule.Brawl };
-        foreach (var n in nations.Concat(new[] { "za", "zb", "zr", "zc" }))
+        foreach (var n in nations.Concat(new[] { "za", "zb", "zr", "zc" }).Take(8))
             mix.Sides.Add(new Skirmish.Side { Nation = n, Era = db.Nat[n].Eras[0], Funds = 6000 });
         var m = new Battle(Skirmish.Build(mix)) { Serial = true };
         Check(m.Fac.Count == 8 && m.Units.Select(u => u.K.Nat).Distinct().Count() == 8, "同国跨年代混战");
@@ -47,7 +51,7 @@ public static class ModernTest
         Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = 5 }, item =>
         {
             var (seed, f) = item;
-            Check(f.Hyp && f.Year is >= 2001 and <= 2010 && f.Brief?.Length > 8 && f.Map != null, f.Name);
+            Check(f.Hyp && (recent ? f.Year is >= 2020 and <= 2026 : f.Year is >= 2001 and <= 2010) && f.Brief?.Length > 8 && f.Map != null, f.Name);
             foreach (var s in f.No) Check(db.Kind.ContainsKey(s) && f.Nat.Contains(db.Kind[s].Nat), "年代限选 " + s);
             for (int q = 0; q < 2; q++) foreach (var p in Skirmish.Presets(f.Nat[q]))
             {
@@ -58,6 +62,7 @@ public static class ModernTest
             Check(o.Sides.All(s => s.Army.Keys.Any(id => J.B(db.Kind[id].Raw, "mbt"))), f.Name + " 默认预算的装甲编组");
             if (a.Contains("swap")) o.Sides.Reverse();
             var b = new Battle(Skirmish.Build(o)) { Serial = true };
+            Check(b.Half == LandData.WideRadius && b.Setup.Factions.All(x => x.Zone.Any(v => Math.Abs(v.Y) > C.Half)), f.Name + " 扩展布阵区");
             Check(b.Units.All(u => !f.No.Contains(u.K.Id)) && b.Fac.All(x => x.Cmd != null), f.Name + " 选兵/指挥");
             var ms = Missiles.Of(b);
             int n = full ? (int)(b.Setup.TimeLimit + 5) * C.HZ : 45 * C.HZ;

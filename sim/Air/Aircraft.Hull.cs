@@ -28,12 +28,40 @@ public sealed partial class Aircraft
         return any;
     }
     static bool Box(in Bx6 x, in Vector3 o, in Vector3 v, ref float best, out Vector3 n) { n = default; if (!x.On || !x.Slab(o, v, out float t0, out _, out int ax, out int sg)) return false; t0 = MathF.Max(0, t0); if (t0 >= best) return false; best = t0; n = ax == 0 ? new(sg, 0, 0) : ax == 1 ? new(0, sg, 0) : new(0, 0, sg); return true; }
+    static bool Clip(float start, float delta, ref float lo, ref float hi)
+    {
+        if (MathF.Abs(delta) < 1e-7f) return start >= 0;
+        if (delta > 0) lo = MathF.Max(lo, -start / delta);
+        else hi = MathF.Min(hi, -start / delta);
+        return lo <= hi;
+    }
     static bool Trace(AirType T, AirRec.Plane p, in Vector3 o, in Vector3 v, ref float best, out int part, out Vector3 n)
     {
         part = -1; n = default; if (Box(T.Body, o, v, ref best, out var q)) { part = PBody; n = q; } if (Box(T.Boom, o, v, ref best, out q)) { part = PBoom; n = q; } if (p.Down) return part >= 0; if ((p.Cut & 4) == 0) { if (Box(T.Fin, o, v, ref best, out q)) { part = PTail; n = q; } if (Box(T.Tail, o, v, ref best, out q)) { part = PTail; n = q; } }
         if (T.Half > 0)
         {
-            if (T.Bi)
+            if (T.Wing != null)
+            {
+                // 飞翼按多段前后缘裁剪。远离机身的空隙和后缘锯齿不应挡弹。
+                for (int s = -1; s <= 1; s += 2)
+                for (int i = 1; i < T.Wing.Length; i++)
+                {
+                    if (i > 2 && (p.Cut & (s > 0 ? 1 : 2)) != 0) continue;
+                    var l = T.Wing[i - 1]; var r = T.Wing[i];
+                    float x = s * o.X, dx = s * v.X;
+                    float u = (x - l.x) / (r.x - l.x), du = dx / (r.x - l.x);
+                    float lo = 0, hi = best;
+                    if (!Clip(x - l.x, dx, ref lo, ref hi) || !Clip(r.x - x, -dx, ref lo, ref hi) ||
+                        !Clip(o.Z - l.rear - u * (r.rear - l.rear), v.Z - du * (r.rear - l.rear), ref lo, ref hi) ||
+                        !Clip(l.front + u * (r.front - l.front) - o.Z, du * (r.front - l.front) - v.Z, ref lo, ref hi) ||
+                        !Clip(l.h + u * (r.h - l.h) - o.Y, du * (r.h - l.h) - v.Y, ref lo, ref hi) ||
+                        !Clip(l.h + u * (r.h - l.h) + o.Y, du * (r.h - l.h) + v.Y, ref lo, ref hi) || lo >= best) continue;
+                    best = lo;
+                    part = x + dx * lo < T.Body.X1 ? PBody : s > 0 ? PLw : PRw;
+                    n = v.Y > 0 ? -Vector3.UnitY : Vector3.UnitY;
+                }
+            }
+            else if (T.Bi)
             {
                 // 双翼机断掉一侧时，上下两片翼面都不再挡弹。机体坐标的正 X 是左侧。
                 float x0 = (p.Cut & 2) == 0 ? -T.Half : 0, x1 = (p.Cut & 1) == 0 ? T.Half : 0;

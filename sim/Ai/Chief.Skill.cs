@@ -36,6 +36,6 @@ public sealed partial class Chief
     bool Save(Unit u)
     {
         var a = _a[u.Id]; if (!Hard || !X('s') || u.Engaged > 0 || Late > 0) return false; if (a.Rest > 0) { a.Rest--; if (u.Morale > MathF.Min(60, u.MoraleMax * .7f)) a.Rest = 0; return a.Rest > 0; } if (u.Morale > (u.K.Modern ? 32 : 30) && u.N > u.N0 * .3f || u.N < u.N0 * .15f || _role == Role.Def && _pt != null && D(u, _pt.X, _pt.Z) < _pt.R + 15) return false;
-        var e = Foe1(u, Q.Fight, out float d); if (e == null || d > 200 || d < 25 || e.Horse && d < 120) return false; float w = To(e, u), l = 100, x = u.X + MathF.Sin(w) * l, z = u.Z + MathF.Cos(w) * l; if (MathF.Abs(x) > 560 || MathF.Abs(z) > 560) return false; a.Rest = 40; if (u.K.Modern) { if (Next(u, x, z, 70, out float nx, out float nz, out int h)) Mv(u, nx, nz, h, true); } else Go(u, x, z, w + C.PI, true); return true;
+        var e = Foe1(u, Q.Fight, out float d); if (e == null || d > 200 || d < 25 || e.Horse && d < 120) return false; float w = To(e, u), l = 100, x = u.X + MathF.Sin(w) * l, z = u.Z + MathF.Cos(w) * l; if (MathF.Abs(x) > B.Half - 40 || MathF.Abs(z) > B.Half - 40) return false; a.Rest = 40; if (u.K.Modern) { if (Next(u, x, z, 70, out float nx, out float nz, out int h)) Mv(u, nx, nz, h, true); } else Go(u, x, z, w + C.PI, true); return true;
     }
 }

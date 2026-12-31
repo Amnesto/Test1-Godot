@@ -77,7 +77,7 @@ public sealed class Missiles : ISystem
     // 返回 false：飞完了，收掉
     bool Guide_(Round m, in Flying f)
     {
-        const float dt = C.DT; var M = m.M; float t = B.T - m.T0, run = M.R1 / M.V; m.Wx = f.P.X; m.Wy = f.P.Y; m.Wz = f.P.Z; if (t > run * 1.7f + 2.5f || MathF.Max(MathF.Abs(f.P.X), MathF.Abs(f.P.Z)) > 700) return false; m.V += t < run * 1.05f ? (M.V - m.V) * MathF.Min(1, dt * (m.Air ? 2.6f : 1.9f)) : -m.V * .22f * dt; if (!m.Ok && t > m.FailT) m.Wild = true;
+        const float dt = C.DT; var M = m.M; float t = B.T - m.T0, run = M.R1 / M.V; m.Wx = f.P.X; m.Wy = f.P.Y; m.Wz = f.P.Z; if (t > run * 1.7f + 2.5f || MathF.Max(MathF.Abs(f.P.X), MathF.Abs(f.P.Z)) > B.Half + 100) return false; m.V += t < run * 1.05f ? (M.V - m.V) * MathF.Min(1, dt * (m.Air ? 2.6f : 1.9f)) : -m.V * .22f * dt; if (!m.Ok && t > m.FailT) m.Wild = true;
         if (m.Air ? !Sky(m, f, t) : !Ground(m, f, t)) return false; float c = MathF.Cos(m.El); B.Phys.Steer(m.Id, new Vector3(MathF.Sin(m.H) * c, MathF.Sin(m.El), MathF.Cos(m.H) * c) * m.V); return true;
     }
     void Stray(Round m, float t, float k) { if (m.Wa == 0) { var r = B.Rng(m.Id, Use.Missile, 1); m.Wa = (r.F() - .5f) * 1.6f; m.Wb = -.25f - r.F() * .5f; } m.H = M0.Wrap(m.H + m.Wa * C.DT * k); m.El = MathF.Max(-1.1f, m.El + m.Wb * C.DT * k * (.6f + .6f * MathF.Sin(t * 5 + m.B))); }

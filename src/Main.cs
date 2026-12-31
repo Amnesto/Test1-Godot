@@ -134,7 +134,7 @@ public partial class Main : Node3D
     {
         var q = s.Split(','); float D(int i, float d) => q.Length > i ? float.Parse(q[i], CultureInfo.InvariantCulture) : d; var snap = Stage.B; if (snap == null) return; float x = 0, z = 0, dir = 0; bool hit = false;
         foreach (var g in snap.Guns) if (g.Model == q[0] && !g.Dead) { x = g.X; z = g.Z; dir = g.Dir; hit = true; break; }
-        if (!hit) for (int i = 0; i < snap.U.Length && !hit; i++) if (Stage.Units[i].Kind == q[0] && snap.U[i].N > 0) { x = snap.U[i].X; z = snap.U[i].Z; dir = snap.U[i].Dir; hit = true; }
+        if (!hit) for (int i = 0; i < snap.U.Length && i < Stage.Units.Length && !hit; i++) if (Stage.Units[i].Kind == q[0] && snap.U[i].N > 0) { x = snap.U[i].X; z = snap.U[i].Z; dir = snap.U[i].Dir; hit = true; }
         if (!hit) return; float r = D(1, 9), yaw = dir + D(2, .7f), el = D(3, 14) * MathF.PI / 180; var to = new Vector3(x, Stage.Ground.Y(x, z) + .9f, z); Cam.LookAtFromPosition(to + new Vector3(MathF.Sin(yaw) * MathF.Cos(el), MathF.Sin(el), MathF.Cos(yaw) * MathF.Cos(el)) * r, to);
     }
     void Aim(int i) { var q = _tour[i]; Cam.Fov = q.fov; Cam.LookAtFromPosition(q.cam, q.look); _due = _n + (int)Num("gap", 24); }

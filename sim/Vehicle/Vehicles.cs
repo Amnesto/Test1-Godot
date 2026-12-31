@@ -21,8 +21,8 @@ public sealed partial class Vehicles : ISystem, IHulls
     // 4 米格子里的大石头：车撞不动
     void Rocks()
     {
-        var D = B.L.D; RockHead = new int[LandData.NN * LandData.NN]; Array.Fill(RockHead, -1); var nx = new List<int>(); var id = new List<short>(); static int Cl(float v) => Math.Clamp((int)((v + 700) / 4), 0, LandData.NN - 1);
-        for (int k = 0; k < D.Rocks.Length; k++) { var q = D.Rocks[k]; if (q.R < .7f) continue; int i1 = Cl(q.X + q.R), j1 = Cl(q.Z + q.R); for (int j = Cl(q.Z - q.R); j <= j1; j++) for (int i = Cl(q.X - q.R); i <= i1; i++) { int c = j * LandData.NN + i; id.Add((short)k); nx.Add(RockHead[c]); RockHead[c] = nx.Count - 1; } } RockNext = nx.ToArray(); RockId = id.ToArray();
+        var D = B.L.D; RockHead = new int[D.Grid * D.Grid]; Array.Fill(RockHead, -1); var nx = new List<int>(); var id = new List<short>(); int Cl(float v) => Math.Clamp((int)((v + D.Border) / 4), 0, D.Grid - 1);
+        for (int k = 0; k < D.Rocks.Length; k++) { var q = D.Rocks[k]; if (q.R < .7f) continue; int i1 = Cl(q.X + q.R), j1 = Cl(q.Z + q.R); for (int j = Cl(q.Z - q.R); j <= j1; j++) for (int i = Cl(q.X - q.R); i <= i1; i++) { int c = j * D.Grid + i; id.Add((short)k); nx.Add(RockHead[c]); RockHead[c] = nx.Count - 1; } } RockNext = nx.ToArray(); RockId = id.ToArray();
     }
 
     public void Start() { foreach (var v in All) v.R.Frame(); Bin(); }
@@ -36,8 +36,8 @@ public sealed partial class Vehicles : ISystem, IHulls
     Missiles _ms; public bool Flying(int un, int arm) => (_ms ??= Missiles.Of(B)).Flying(un, arm);                         // 这件武器打出去的导弹还在飞吗
 
     // ---------- 64 米格子：弹丸只查附近的车 ----------
-    const int CN = 22; readonly int[] _cs = new int[CN * CN + 1], _cw = new int[CN * CN]; VehRec[] _cv = []; float _top = -1e9f; int _nv;
-    static int Cc(float v) => Math.Clamp((int)((v + 704) / 64), 0, CN - 1);
+    const int CN = 34; readonly int[] _cs = new int[CN * CN + 1], _cw = new int[CN * CN]; VehRec[] _cv = []; float _top = -1e9f; int _nv;
+    static int Cc(float v) => Math.Clamp((int)((v + 1088) / 64), 0, CN - 1);
     void Bin()
     {
         Array.Clear(_cs); _top = -1e9f; _nv = 0; int n = 0; foreach (var b in All) { var v = b.R; if (b.U.State == UState.Wait) continue; _nv++; float e = v.Ty.R; _top = MathF.Max(_top, v.Y + v.Ty.Top + 1); int i1 = Cc(v.X + e), j1 = Cc(v.Z + e); for (int j = Cc(v.Z - e); j <= j1; j++) for (int i = Cc(v.X - e); i <= i1; i++) { _cs[j * CN + i]++; n++; } }

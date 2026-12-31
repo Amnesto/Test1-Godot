@@ -10,22 +10,47 @@ public sealed partial class Aircraft
     readonly List<Vector3> _marks = [];
     readonly List<(int Id, Vector3 Point)> _guided = [];
 
+    // 逐枚分配，整个编队共用一张表。投放时重新看目标是否仍在圈内、可见且存活。
+    // 按分配数轮转，同数先取靠近当前预估弹着点的单位，尽量少让后续炸弹折返。
+    bool AreaMark(AirBrain b, AirRec.Plane p, out float x, out float z)
+    {
+        var a = b.A;
+        x = a.Mx; z = a.Mz;
+        int pick = -1, fewest = int.MaxValue;
+        float best = float.PositiveInfinity;
+        var predicted = Falls(b.T.Fit.Bomb, p.Pos - p.Ay * 1.2f, p.Vel, G(x, z));
+        foreach (var e in B.Units)
+        {
+            if (!e.Here || e.Cls == Cls.Air || e.RideIn >= 0 || e.Veh is { Dead: true } ||
+                !B.Foe(e, b.U) || (e.SeenBy >> b.U.Fac & 1) == 0) continue;
+            float tx = e.Veh?.X ?? e.X, tz = e.Veh?.Z ?? e.Z;
+            if (MathF.Abs(tx) > B.Half || MathF.Abs(tz) > B.Half ||
+                M0.Hyp(tx - a.Mx, tz - a.Mz) > a.Job.R) continue;
+            int n = 0;
+            foreach (int id in a.Assigned) if (id == e.Id) n++;
+            float d = M0.Hyp(tx - predicted.X, tz - predicted.Z);
+            if (n > fewest || n == fewest && d >= best) continue;
+            pick = e.Id; x = tx; z = tz; fewest = n; best = d;
+        }
+        if (pick < 0) return false;
+        a.Assigned.Add(pick);
+        return true;
+    }
+
     ushort MarkBomb(AirBrain b, AirRec.Plane p, int left)
     {
         var a = b.A;
         float x = a.Mx, z = a.Mz;
         var r = B.Rng(b.U.O + p.I, Use.Aim, 190 + left);
-        if (a.Job.T == Ord.Bomb && a.Job.R > 10)
+        if (a.Job.T == Ord.Bomb && a.Job.R > 9 && !AreaMark(b, p, out x, out z))
         {
-            // 圈选时优先分配已发现的目标。空地或后续弹在圈内分散，不把整批都压到圆心。
-            if (left == b.T.Fit.NBomb && p.Gt >= 0 && (B.Units[p.Gt].SeenBy >> b.U.Fac & 1) != 0)
-                Spot(b, p, out x, out _, out z);
-            else
-            {
-                float d = MathF.Sqrt(r.F()) * a.Job.R * .82f;
-                var (sn, cs) = MathF.SinCos(r.F() * C.TAU);
-                x = Lim(x + d * sn, -C.Half, C.Half); z = Lim(z + d * cs, -C.Half, C.Half);
-            }
+            // 没有可见敌军才覆盖空地。各机按同一条螺旋分散，避免随机扎堆。
+            int n = a.Assigned.Count;
+            int total = Math.Max(n + 1, b.T.Fit.NBomb * a.Left);
+            float d = MathF.Sqrt((n + .5f) / total) * a.Job.R * .86f;
+            var (sn, cs) = MathF.SinCos(a.DirIn + 2.3999632f * n);
+            x = Lim(x + d * sn, -B.Half, B.Half); z = Lim(z + d * cs, -B.Half, B.Half);
+            a.Assigned.Add(-1);
         }
         // CEP 是中位半径。每枚单独抽取二维散布，山坡、树木和房屋仍可能更早截住弹体。
         float radius = b.T.BombCep * MathF.Sqrt(-MathF.Log2(MathF.Max(1e-6f, 1 - r.F())));

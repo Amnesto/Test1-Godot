@@ -100,7 +100,7 @@ public sealed partial class SquadBrain : Brain
             case Ord.Attack:
                 if (o.Target < 0 || o.Target >= B.Units.Count) return false; var e = B.Units[o.Target]; if (e.N < 1 && e.Cls != Cls.Veh || !B.Foe(U, e) || e.Cls == Cls.Air && !K.Aam) return false; Quit(); U.Order = o; U.Order.Run |= o.Charge; if (Mine) { if (e.Cls == Cls.Air) return false; U.Order.Charge = false; _atT = 3; _area = -99; CloseGun(e, true); return true; } U.Charge = o.Charge && e.Cls != Cls.Air; _atT = 0; _area = -99; U.Tgt = e; U.TgtD = M0.Hyp(e.X - U.X, e.Z - U.Z); if (e.Cls != Cls.Air) Close(e, true); return true;
             case Ord.Move or Ord.Garrison:
-                float x = Math.Clamp(o.X, -C.Edge, C.Edge), z = Math.Clamp(o.Z, -C.Edge, C.Edge); int at = o.House >= 0 && Rooms.Livable(L, o.House) ? o.House : Rooms.At(L, x, z, .6f); if (at >= 0 && o.House >= 0) { x = L.D.Houses[at].X; z = L.D.Houses[at].Z; }
+                float x = Math.Clamp(o.X, -B.Edge, B.Edge), z = Math.Clamp(o.Z, -B.Edge, B.Edge); int at = o.House >= 0 && Rooms.Livable(L, o.House) ? o.House : Rooms.At(L, x, z, .6f); if (at >= 0 && o.House >= 0) { x = L.D.Houses[at].X; z = L.D.Houses[at].Z; }
                 Quit(); _area = -99; if (at >= 0 && !_hq && !Mine && FoesIn(at) > 0 && Storm(at, null)) return true;                                               // 点的房子里有敌人：直接去夺
                 U.Order = o; U.Order.T = Ord.Move; U.Order.X = x; U.Order.Z = z; U.Charge = false; U.Tgt = null; Go(x, z, o.HasDir ? o.Dir : float.NaN, o.Run, false, o.Face && o.HasDir); return true;
             case Ord.Bomb:                                                                       // 压住一块地方、一栋房子：走到打得着的地方，照着那儿打

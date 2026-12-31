@@ -80,7 +80,7 @@ public sealed partial class FormBrain
     }
 
     // ---- 站定以后：落在水里、墙里、树干上的位置挪到后排空地上 ----
-    float _fx = float.NaN, _fz, _fd; int _fs; bool Clean(float x, float z, float r) { if (MathF.Max(MathF.Abs(x), MathF.Abs(z)) > 640 || !B.Nav.Stand(x, z, r)) return false; if (Rooms.YardAt(B.L, x, z, r) >= 0) return false; return !Barred(U.X, U.Z, x, z); }
+    float _fx = float.NaN, _fz, _fd; int _fs; bool Clean(float x, float z, float r) { if (MathF.Max(MathF.Abs(x), MathF.Abs(z)) > B.Half + 40 || !B.Nav.Stand(x, z, r)) return false; if (Rooms.YardAt(B.L, x, z, r) >= 0) return false; return !Barred(U.X, U.Z, x, z); }
     void Fit()
     {
         int key = SN * 64 + (int)U.Form + U.Files * 4096; if (_fx == U.X && _fz == U.Z && _fd == U.Dir && _fs == key) return; _fx = U.X; _fz = U.Z; _fd = U.Dir; _fs = key; if (U.Form is Form.Garrison or Form.Square || SN == 0) return; float r = U.Horse ? .8f : .42f; var (s, c) = MathF.SinCos(U.Dir);
@@ -95,7 +95,7 @@ public sealed partial class FormBrain
                 _asg |= 1; _bent = true;
             }
         }
-        if (_gc is 1 or 14 || _wood) { var D = B.L.D; float R = U.Horse ? .75f : .56f; for (int q = 0; q < SN; q++) { float x = U.X + c * S[q].A + s * S[q].B, z = U.Z - s * S[q].A + c * S[q].B, x0 = x, z0 = z; int c0 = LandData.Cell(x, z); if (c0 < 0) continue; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { int cc = c0 + j * LandData.NN + i; if (cc < 0 || cc >= D.TrunkHead.Length) continue; for (int k = D.TrunkHead[cc]; k >= 0; k = D.TrunkNext[k]) { if (B.L.Down(k)) continue; float dx = x - D.Trunk[k * 3], dz = z - D.Trunk[k * 3 + 1], e = D.Trunk[k * 3 + 2] + R, d2 = dx * dx + dz * dz; if (d2 < e * e) { float l = MathF.Max(.01f, MathF.Sqrt(d2)); x += dx / l * (e - l); z += dz / l * (e - l); } } } float X = x - x0, Z = z - z0; if (X != 0 || Z != 0) { S[q].A += c * X - s * Z; S[q].B += s * X + c * Z; } } }
+        if (_gc is 1 or 14 || _wood) { var D = B.L.D; float R = U.Horse ? .75f : .56f; for (int q = 0; q < SN; q++) { float x = U.X + c * S[q].A + s * S[q].B, z = U.Z - s * S[q].A + c * S[q].B, x0 = x, z0 = z; int c0 = D.Index(x, z); if (c0 < 0) continue; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { int cc = c0 + j * D.Grid + i; if (cc < 0 || cc >= D.TrunkHead.Length) continue; for (int k = D.TrunkHead[cc]; k >= 0; k = D.TrunkNext[k]) { if (B.L.Down(k)) continue; float dx = x - D.Trunk[k * 3], dz = z - D.Trunk[k * 3 + 1], e = D.Trunk[k * 3 + 2] + R, d2 = dx * dx + dz * dz; if (d2 < e * e) { float l = MathF.Max(.01f, MathF.Sqrt(d2)); x += dx / l * (e - l); z += dz / l * (e - l); } } } float X = x - x0, Z = z - z0; if (X != 0 || Z != 0) { S[q].A += c * X - s * Z; S[q].B += s * X + c * Z; } } }
     }
 
     // ---- 过桥、过门、过渡口：先收成窄纵队，过完了再展开 ----

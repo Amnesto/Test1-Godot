@@ -100,7 +100,7 @@ public static class Txt
         var L = new List<(string, float)>(); if (K.Cls == Cls.Veh)
         {
             var V = Db.Veh[K.Vh]; var g = Array.Find(V.W, w => w.K == 'g'); bool w1 = !V.W2 && !V.Cw; float mg = V.W.Count(w => w.K == 'm' && w.R > 0 && w.Cn == 0); if (w1) { L.Add(("装甲", V.Arm[0] / 30)); L.Add(("火炮", g != null ? g.Cal > 70 ? .9f : g.Cal > 50 ? .72f : .4f : .02f)); L.Add(("机枪", mg / 6)); L.Add(("路上", V.V / 8.5f)); L.Add(("野地", V.Whl ? .12f : V.Vr / 2.3f)); L.Add(("车组", V.Crew / 18f)); }
-            else { bool modern = K.Gen == Gen.Modern00; L.Add(("装甲", V.Arm[0] / (modern ? 800 : V.Cw ? 420 : 170))); L.Add(("穿甲", g?.Gun != null ? g.Gun.P0 / (modern ? 800 : V.Cw ? 420 : 185) : .02f)); L.Add(("榴弹", g?.Gun != null ? MathF.Cbrt(MathF.Max(.05f, g.Gun.Kg)) / 2.95f : .02f)); var ac = Array.Find(V.W, w => w.K == 'm' && w.Cn > 0);
+            else { bool modern = K.Gen >= Gen.Modern00; L.Add(("装甲", V.Arm[0] / (modern ? 800 : V.Cw ? 420 : 170))); L.Add(("穿甲", g?.Gun != null ? g.Gun.P0 / (modern ? 800 : V.Cw ? 420 : 185) : .02f)); L.Add(("榴弹", g?.Gun != null ? MathF.Cbrt(MathF.Max(.05f, g.Gun.Kg)) / 2.95f : .02f)); var ac = Array.Find(V.W, w => w.K == 'm' && w.Cn > 0);
                 if (ac != null) L.Add(("机关炮", ac.Cn / 40f));
                 if (modern && PhysDb.Get.VehAa(K.Vh)?.Main is { } aa) L.Add(("防空", aa.Range / 2000f));
                 if (mg > 0 || !modern) L.Add(("机枪", mg / 4));

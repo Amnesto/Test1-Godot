@@ -16,17 +16,17 @@ public static partial class Registry
 public sealed partial class Battle { internal FormField FormF => _formF ??= new FormField(this); FormField _formF; }
 sealed class FormField
 {
-    const int N = 88; readonly Battle B; readonly byte[] _hz = new byte[N * N]; int _ver = -1, _tick = -1; float _t = -9; readonly NavFlow[] _flee; readonly float[] _fleeT; bool _busy; readonly float[] _dg = new float[N * N]; public readonly Unit[] FortU; public readonly bool[] Ele; public readonly short[] In;   // FortU 谁守着哪座院子；Ele 哪一方有大象（自家的马闻惯了，不怕）；In 这一刻开始时每人在哪座房子里（并行阶段只许看这一份）
+    const int N = 136; readonly Battle B; readonly byte[] _hz = new byte[N * N]; int _ver = -1, _tick = -1; float _t = -9; readonly NavFlow[] _flee; readonly float[] _fleeT; bool _busy; readonly float[] _dg = new float[N * N]; public readonly Unit[] FortU; public readonly bool[] Ele; public readonly short[] In;   // FortU 谁守着哪座院子；Ele 哪一方有大象（自家的马闻惯了，不怕）；In 这一刻开始时每人在哪座房子里（并行阶段只许看这一份）
     const int FlowKinds = 3; // 步兵、骑马、战车的可通行地面不同
     public FormField(Battle b) { B = b; _flee = new NavFlow[b.Fac.Count * FlowKinds]; _fleeT = new float[_flee.Length]; Array.Fill(_fleeT, -99); FortU = new Unit[b.L.D.Forts.Length]; In = new short[b.M.N]; Ele = new bool[b.Fac.Count]; foreach (var f in b.Fac) foreach (var u in f.Units) if (u.Big == BigK.Elephant) Ele[f.I] = true; Mark(); }
-    static int C(float v) => Math.Clamp((int)((v + 704) * .0625f), 0, N - 1);
+    static int C(float v) => Math.Clamp((int)((v + 1088) * .0625f), 0, N - 1);
     void Disc(float x, float z, float r) { for (int j = C(z - r); j <= C(z + r); j++) for (int i = C(x - r); i <= C(x + r); i++) _hz[j * N + i] = 1; }
     // 20 米以内有没有挡路的东西。没有就不用查
     public bool Hz(float x, float z) => _hz[C(z) * N + C(x)] != 0;
     void Mark()
     {
         Array.Clear(_hz); var L = B.L; _ver = B.Nav.Version; _t = B.T; foreach (var q in L.Boxes) if (!q.Gone && q.Lo <= 0) Disc(q.X, q.Z, q.R + 20); foreach (var f in L.D.Forts) for (int j = C(f.Z0 - 24); j <= C(f.Z1 + 24); j++) for (int i = C(f.X0 - 24); i <= C(f.X1 + 24); i++) _hz[j * N + i] = 1;
-        for (float z = -698; z < 700; z += 8) for (float x = -698; x < 700; x += 8) if (L.Wet(x, z)) Disc(x, z, 26); foreach (var u in B.Units) if (u.Cls == Cls.Veh && u.Here) Disc(u.X, u.Z, 24);
+        for (float z = 2 - L.D.Border; z < L.D.Border; z += 8) for (float x = 2 - L.D.Border; x < L.D.Border; x += 8) if (L.Wet(x, z)) Disc(x, z, 26); foreach (var u in B.Units) if (u.Cls == Cls.Veh && u.Here) Disc(u.X, u.Z, 24);
     }
     // 每刻一次，串行：第一支想事情的队伍来叫
     public void Step() { if (_tick == B.Tick) return; _tick = B.Tick; _busy = false; Array.Copy(B.M.In, In, In.Length); if (_ver != B.Nav.Version && B.T - _t > 2 || B.T - _t > 20) Mark(); }
@@ -36,7 +36,7 @@ sealed class FormField
         int kind = u.Big == BigK.Chariot ? 2 : u.Horse ? 1 : 0;
         int k = u.Fac * FlowKinds + kind; if (_flee[k] != null && B.T - _fleeT[k] < 20 || _busy) return _flee[k]; _busy = true; _fleeT[k] = B.T; Array.Clear(_dg);
         foreach (var e in B.Units) { if (!B.Foe(u, e) || e.State != UState.Ok || !e.Here || e.Cls is Cls.Air or Cls.Gen) continue; float w = MathF.Min(1, e.N / 50f + (e.Veh != null || e.Big != BigK.No ? 1 : 0)); for (int j = C(e.Z - 90); j <= C(e.Z + 90); j++) for (int i = C(e.X - 90); i <= C(e.X + 90); i++) { float d = M0.Hyp(i * 16 - 696 - e.X, j * 16 - 696 - e.Z); if (d < 90) _dg[j * N + i] = MathF.Min(6, _dg[j * N + i] + w * 4 * (1 - d / 90)); } }
-        var f = B.Fac[u.Fac]; return _flee[k] = B.Nav.Flee(kind == 2 ? NavC.Chariot : kind == 1 ? NavC.Horse : NavC.Foot, f.HomeX, f.HomeZ, q => 1 + _dg[C(Nav.Cz(q)) * N + C(Nav.Cx(q))]);
+        var f = B.Fac[u.Fac]; return _flee[k] = B.Nav.Flee(kind == 2 ? NavC.Chariot : kind == 1 ? NavC.Horse : NavC.Foot, f.HomeX, f.HomeZ, q => 1 + _dg[C(B.Nav.Cz(q)) * N + C(B.Nav.Cx(q))]);
     }
 }
 
@@ -84,7 +84,7 @@ public sealed partial class FormBrain : Brain
         {
             case Ord.Move:
                 {
-                    Leave(); var q = Order.Of(Ord.Move); q.X = Math.Clamp(o.X, -590, 590); q.Z = Math.Clamp(o.Z, -600, 600); q.Dir = o.HasDir ? M0.Wrap(o.Dir) : M0.Hyp(o.X - U.X, o.Z - U.Z) > 1 ? MathF.Atan2(o.X - U.X, o.Z - U.Z) : U.Dir; q.HasDir = true; q.Run = o.Run; q.Files = o.Files; U.Order = q; U.Run = o.Run; U.Charge = false; U.Tgt = null; Kite = 0;
+                    Leave(); var q = Order.Of(Ord.Move); q.X = Math.Clamp(o.X, 10 - B.Half, B.Half - 10); q.Z = Math.Clamp(o.Z, -B.Half, B.Half); q.Dir = o.HasDir ? M0.Wrap(o.Dir) : M0.Hyp(o.X - U.X, o.Z - U.Z) > 1 ? MathF.Atan2(o.X - U.X, o.Z - U.Z) : U.Dir; q.HasDir = true; q.Run = o.Run; q.Files = o.Files; U.Order = q; U.Run = o.Run; U.Charge = false; U.Tgt = null; Kite = 0;
                     if (o.Files > 0 && U.Cls != Cls.Gen && U.Form is Form.Line or Form.Skirm or Form.Column) Reform(U.Form, Math.Clamp(o.Files, Math.Min(U.N, U.Cls == Cls.Inf ? 6 : 4), Math.Max(4, (int)MathF.Ceiling(U.N / (U.Form == Form.Column ? 3f : 1))))); if (U.Form == Form.Square) Reform(Form.Column); Plan(); return true;
                 }
             case Ord.Attack:

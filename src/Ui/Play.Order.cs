@@ -58,9 +58,9 @@ public sealed partial class Play
     {
         var o = Order.Of(Ord.Bomb); o.X = x; o.Z = z; o.R = r; o.House = house; o.Fort = fort;
         int n = 0; foreach (var i in Ground_()) if (Gunner(i)) { Send(i, o); n++; }
-        var air = Aircraft.FlightOrder(x, z, r); bool planes = false;
+        var air = Aircraft.FlightOrder(x, z, house >= 0 || fort >= 0 ? 9 : r); bool planes = false;
         foreach (var i in Sel) if (SelectedPlane(i)) { Send(i, air); planes = true; }
-        if (planes) { Did("air"); Ping(air.X, air.Z, true); }
+        if (planes) { Did("air"); Ping(Math.Clamp(air.X, -S.Land.Radius, S.Land.Radius), Math.Clamp(air.Z, -S.Land.Radius, S.Land.Radius), true); }
         else if (n > 0) Ping(x, z, true);
         Flush(planes && n == 0 ? "飞机还在补弹，或者正在执行任务" : "打不到那儿：太远、太近，或者自己人挡在炮口前面");
     }
@@ -75,7 +75,7 @@ public sealed partial class Play
             var o = Aircraft.FlightOrder(x + MathF.Cos(d) * s, z - MathF.Sin(d) * s, 9, d, drag, foe, cap);
             Send(i, o); k++;
         }
-        Did("air"); Ping(Math.Clamp(x, -C.Half, C.Half), Math.Clamp(z, -C.Half, C.Half), true);
+        Did("air"); Ping(Math.Clamp(x, -S.Land.Radius, S.Land.Radius), Math.Clamp(z, -S.Land.Radius, S.Land.Radius), true);
         Flush("飞机还在补弹，或者已经在天上了"); Mode = Md.No;
     }
     // 上车：点自己的车，选中的班上去，坐满了换旁边的；点自己的班，选中的车去接

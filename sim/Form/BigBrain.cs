@@ -90,7 +90,7 @@ public sealed partial class BigBrain : Brain, ISystem
                 if (o.HasDir) U.Want = M0.Wrap(o.Dir); return true;
             case Ord.Move:
                 Stop(); U.Order = o; U.Run = o.Run;
-                U.Order.X = Math.Clamp(o.X, -590, 590); U.Order.Z = Math.Clamp(o.Z, -600, 600);
+                U.Order.X = Math.Clamp(o.X, 10 - B.Half, B.Half - 10); U.Order.Z = Math.Clamp(o.Z, -B.Half, B.Half);
                 if (o.Files > 0) Layout(_files = o.Files); return true;
             case Ord.Attack:
                 if ((uint)o.Target >= B.Units.Count) return false;
@@ -147,8 +147,8 @@ public sealed partial class BigBrain : Brain, ISystem
             if (wall && gap < 9)
             {
                 float away = face + C.PI + B.Rng(u.Id, Use.Think, 4).R(-.45f, .45f);
-                x = Math.Clamp(u.X + MathF.Sin(away) * 130, -590, 590);
-                z = Math.Clamp(u.Z + MathF.Cos(away) * 130, -600, 600);
+                x = Math.Clamp(u.X + MathF.Sin(away) * 130, 10 - B.Half, B.Half - 10);
+                z = Math.Clamp(u.Z + MathF.Cos(away) * 130, -B.Half, B.Half);
                 var move = Order.Move(x, z, true); move.Dir = M0.Wrap(away + C.PI); move.HasDir = true;
                 u.Dm(Why.Square, 9); Cmd(move);
                 B.Say(new Ev { T = EvT.Msg, A = u.Id, Fac = u.Fac, S = $"{u.Name} 冲不动敌阵，被迫折返" });
@@ -162,8 +162,8 @@ public sealed partial class BigBrain : Brain, ISystem
             if (!_ele && (gap < 2 || d < e.Hd + 7))
             {
                 float l = e.Hd + (K.Scy ? 52 : 66);
-                x = _tx = Math.Clamp(x + MathF.Sin(u.Dir) * l, -585, 585);
-                z = _tz = Math.Clamp(z + MathF.Cos(u.Dir) * l, -595, 595);
+                x = _tx = Math.Clamp(x + MathF.Sin(u.Dir) * l, 15 - B.Half, B.Half - 15);
+                z = _tz = Math.Clamp(z + MathF.Cos(u.Dir) * l, 5 - B.Half, B.Half - 5);
                 _through = B.T + 11; _path = null;
             }
             return;
@@ -179,8 +179,8 @@ public sealed partial class BigBrain : Brain, ISystem
             }
             if (B.T < _kite)
             {
-                u.Run = true; x = Math.Clamp(u.X + MathF.Sin(_away) * 40, -585, 585);
-                z = Math.Clamp(u.Z + MathF.Cos(_away) * 40, -595, 595); return;
+                u.Run = true; x = Math.Clamp(u.X + MathF.Sin(_away) * 40, 15 - B.Half, B.Half - 15);
+                z = Math.Clamp(u.Z + MathF.Cos(_away) * 40, 5 - B.Half, B.Half - 5); return;
             }
         }
         u.Run = u.Order.Run || u.HorseArcher;
