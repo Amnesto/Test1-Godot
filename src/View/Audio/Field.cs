@@ -50,7 +50,7 @@ public sealed partial class AudioPart
             case EvT.WireCut: Play("steel", P, .2f, 9, 1.7f); Play("steel", P, .16f, 9, 2.1f, t: .12f); break;
             case EvT.HullHit: Hull(e, P, false); break;
             case EvT.HullPen: Hull(e, P, true); break;
-            case EvT.HullDead: Play("heb", P, .8f, 46, 1.1f, pri: true, wet: .55f, loud: 100); Play("clang", P, .8f, 34, .75f, t: .05f); Play("debr", P, .7f, 26, t: .3f); break;
+            case EvT.HullDead when e.G >= 0: Play("heb", P, .8f, 46, 1.1f, pri: true, wet: .55f, loud: 100); Play("clang", P, .8f, 34, .75f, t: .05f); Play("debr", P, .7f, 26, t: .3f); break;
             case EvT.TrackOff: Play("clang", P, .6f, 26, 1.35f); Play("debr", P, .4f, 18, 1.3f, t: .1f); break;
             case EvT.Cookoff: Play("heb", P, 1.4f, 70, .8f, pri: true, wet: .7f, loud: 150); Play("flam", P, 1.3f, 40, .8f, pri: true); Play("clang", P, 1, 36, .55f, t: 1.5f); Play("debr", P, 1, 34, t: 1.6f); break;   // 弹药殉爆：炮塔飞起来，过一秒半砸回地上
             case EvT.Bail: Play("clang", P, .16f, 10, 1.8f, un: u); Play("yell", P, .3f, 12, 1, .2f, .25f, bus: Bus.Vox, un: u); break;

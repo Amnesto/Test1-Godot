@@ -10,7 +10,7 @@ namespace Era.Bench;
 
 // 车辆模块的测试：开车、穿深、单车对打、机枪打班、压人、上下车、斧子砍坦克、残骸、速度、串行并行一致。
 // 用法：vehtest [只跑名字含这个字的项，逗号分开]；vehtest list 列出每种车的炮、穿深、装甲
-public static class VehTest
+public static partial class VehTest
 {
     static int _bad; static void Ok(bool ok, string s) { Console.WriteLine((ok ? "  通过 " : "  失败 ") + s); if (!ok) _bad++; }
     const string Desert = "阿拉曼"; const float OX = 450, OZ = 150;                          // 和 calib duel 同一块平地
@@ -28,7 +28,7 @@ public static class VehTest
 
     public static int Run(string[] a)
     {
-        _bad = 0; if (a.Length > 2 && a[0] == "one") return One(a[1], a[2], a.Length > 3 ? float.Parse(a[3]) : 160, a.Length > 4 ? int.Parse(a[4]) : 1020, a.Length > 5 ? float.Parse(a[5]) : 60); if (a.Length > 0 && a[0] == "list") return List(a.Length > 1 ? a[1] : null); var all = new (string, Action)[] { ("drive", Drive), ("turn", Turns), ("ground", Ground), ("path", Paths_), ("pen", Pens), ("duel", Duels), ("mg", Mgs), ("cadence", Cadence), ("foes", Foes), ("msl", Birds), ("night", Nights), ("hide", Hide), ("crush", Crush), ("crowd", Crowd), ("cargo", Cargo), ("mine", Mines), ("wreck", Wrecks), ("time", Times), ("same", Same) };
+        _bad = 0; if (a.Length > 2 && a[0] == "one") return One(a[1], a[2], a.Length > 3 ? float.Parse(a[3]) : 160, a.Length > 4 ? int.Parse(a[4]) : 1020, a.Length > 5 ? float.Parse(a[5]) : 60); if (a.Length > 0 && a[0] == "list") return List(a.Length > 1 ? a[1] : null); var all = new (string, Action)[] { ("drive", Drive), ("turn", Turns), ("ground", Ground), ("path", Paths_), ("pen", Pens), ("duel", Duels), ("mg", Mgs), ("cadence", Cadence), ("foes", Foes), ("msl", Birds), ("armor", Armor), ("night", Nights), ("hide", Hide), ("crush", Crush), ("crowd", Crowd), ("cargo", Cargo), ("mine", Mines), ("wreck", Wrecks), ("time", Times), ("same", Same) };
         var want = a.Length > 0 ? a[0].Split(',') : null; foreach (var (n, f) in all) if (want == null || want.Any(q => n.Contains(q))) { var sw = Stopwatch.StartNew(); Console.WriteLine($"{n}"); f(); Console.WriteLine($"  用时 {sw.Elapsed.TotalSeconds:f1} 秒"); } Console.WriteLine(_bad == 0 ? "全部通过" : $"{_bad} 项失败"); return _bad == 0 ? 0 : 1;
     }
 
@@ -326,6 +326,9 @@ public static class VehTest
     // ---------- 残骸、弃车的人 ----------
     static void Wrecks()
     {
+        WreckFromAir();
+        WreckLifetime();
+        WreckCount();
         var l = new List<Who>(); for (int i = 0; i < 16; i++) l.Add(new Who(Of("t34"), 1, OX - 100 + i * 14, OZ, 0)); l.Add(new Who(Of("tig"), 0, OX, OZ - 400, 0)); l.Add(new Who("fr_line", 0, OX, OZ - 60, 0, 40)); var b = Mk(Desert, 12, [.. l]); var S = Vehicles.Of(b); int hull = 0, bail = 0, cook = 0, boom = 0; var T = b.Units.Where(u => u.Veh != null && u.Fac == 1).ToArray(); var U = b.Units[0]; var A = U.Veh.Ty.Fits[0][Rd.Ap].Ammo; int wr0 = b.Cover.N; for (int q = 0; q < 12; q++) { for (int i = 0; i < 16; i++) { var v = T[i].Veh; if (v.Dead) continue; var p = new Vector3(v.X, 0, v.Z - 200); p.Y = b.L.Y(p.X, p.Z) + 2.5f; if (b.Phys.Aim(A, p, v.Pos + new Vector3(0, v.Hh, 0), default, false, out var o, out _)) b.Phys.Fire(new Shot { P = p, V = o, Ammo = (short)A.Id, Man = -1, Un = 0, Tgt = T[i].Id, Fac = 0, SkipVeh = -1, SkipBox = -1 }); } Steps(b, 5, () => { foreach (var e in b.Events) { if (e.T == EvT.HullDead) hull++; else if (e.T == EvT.Bail) bail += e.B; else if (e.T == EvT.Cookoff) cook++; else if (e.T == EvT.Boom && e.A < 0) boom++; } }); }
         int burn = b.Units.Count(u => u.Veh?.Burning == true), toss = b.Units.Count(u => u.Veh?.TossT >= 0); Steps(b, 60, () => { foreach (var e in b.Events) if (e.T == EvT.Cookoff) cook++; }); int run = S.Bail.Count(o => o.St == 1), down = S.Bail.Count(o => o.St > 1); float back = S.Bail.Where(o => o.St is 0 or 1).Select(o => M0.Hyp(o.X - OX, o.Z - OZ)).DefaultIfEmpty().Average(); var why = T.GroupBy(u => u.Veh.Why).OrderBy(g => g.Key).Select(g => $"{(g.Key switch { 0 => "活着", 1 => "车组全没", 2 => "烧毁", 3 => "殉爆", _ => "弃车" })} {g.Count()}");
         Ok(hull == T.Count(u => u.Veh.Dead) && hull >= 14 && T.All(u => !u.Veh.Dead || u.State == UState.Gone && u.N == 0 && u.Veh.WreckId >= 0) && b.Cover.N > wr0, $"16 辆 Т-34 挨到毁：{hull} 辆毁（{string.Join("，", why)}），烧着 {burn}，炮塔掀飞 {toss}，殉爆 {cook} 次"); Ok(bail > 0 && S.Bail.Count == bail, $"弃车 {bail} 人：跑到地方蹲下 {run}，被打死 {down}，平均跑出去 {back:0} 米"); Steps(b, 200); Ok(!b.Units.Any(u => u.Veh?.Burning == true), "火都烧完了");

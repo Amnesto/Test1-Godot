@@ -88,7 +88,7 @@ public sealed partial class FxPart : IPart
             case EvT.WireCut: for (int i = 0; i < 3; i++) Dust(P + new Vector3(C() * 3, .2f, C() * 3), 1, .25f); break;
             case EvT.HullHit: Sparks(P, -d, e.F > 30 ? 26 : e.F > 13 ? 9 : 4, e.F > 30 ? 2.2f : 1); if (e.F > 30) { Lamps.Flash(P, -d, 1.1f, 16, _t); for (int i = 0; i < 5; i++) Smoke.Add(P, -d * (1 + 2 * R()) + Rv(2), 2 + R() * 2, .2f, 1.3f, Puffs.Grey, .35f, _t); } break;
             case EvT.HullPen: Sparks(P, -d, 40, 2.6f); Lamps.Flash(P, -d, 1.6f, 22, _t); for (int i = 0; i < 9; i++) Smoke.Add(P + Rv(.8f), new Vector3(C() * 3, 1 + R() * 2, C() * 3), 2.5f + R() * 3, .3f, 1.7f, i % 3 == 0 ? Puffs.White : Puffs.Grey, .45f, _t); break;
-            case EvT.HullDead: HullDead(P, e.F); break;
+            case EvT.HullDead when e.G >= 0: HullDead(P, e.F); break;
             case EvT.Cookoff: Cookoff(P); break;
             case EvT.TrackOff: Sparks(P, d, 10, 1.2f); for (int i = 0; i < 4; i++) Dust(P, 1.6f, .5f); break;
             case EvT.Bail: if (R() < .5f) Smoke.Add(P, new Vector3(C(), 1.2f, C()), 3, .3f, 1.4f, Puffs.Grey, .25f, _t); break;

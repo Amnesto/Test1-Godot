@@ -77,7 +77,10 @@ public sealed partial class Vehicles
         if (!jet && h.Cos <= .14f) { A = MathF.Max(A, pen); }                                 // 擦着顶板过去的实心弹、长杆弹：弹开
         // 先碰上履带、轮子：打断，剩下的劲再碰车身
         if (h.Part is 1 or 2) { bool wheel = v.Ty.V.Whl || v.Ty.V.Ht && E.Z > 0; if (r.P(big ? .30f + ca * .004f : ca >= 20 ? .10f : .02f)) Track(v, h.Part == 1, big && r.P(.8f) || wheel && r.P(.35f) ? 2 : 1, ref H); A += big ? 6 : 4; }
-        ok = pen > A && (jet || h.Cos > .14f); v.Holes.Add((E, v.Localv(h.N), ca * .0005f)); if (v.Holes.Count > 14) v.Holes.RemoveAt(0); if (big || ok) B.Say(new Ev { T = ok ? EvT.HullPen : EvT.HullHit, P = h.P, V = s.V, A = h.Un, B = s.Un, C = h.Part, F = ca, G = h.Plane, Fac = s.Fac }); v.Stun = big ? MathF.Min(3, v.Stun + ca * .012f) : MathF.Min(1.2f, v.Stun + (ca >= 12 ? .15f : .04f));
+        if (jet && big) A = v.JetWall(h.Part, h.Plane, E, D, t.Dc * .5f, A, pen);
+        ok = pen > A && (jet || h.Cos > .14f); v.Holes.Add((E, v.Localv(h.N), ca * .0005f)); if (v.Holes.Count > 14) v.Holes.RemoveAt(0);
+        if (big) { v.ImpactT = B.T; v.Pierced = ok; }
+        if (big || ok) B.Say(new Ev { T = ok ? EvT.HullPen : EvT.HullHit, P = h.P, V = s.V, A = h.Un, B = s.Un, C = h.Part, HullKind = t.Kind, F = ca, G = h.Plane, Fac = s.Fac }); v.Stun = big ? MathF.Min(3, v.Stun + ca * .012f) : MathF.Min(1.2f, v.Stun + (ca >= 12 ? .15f : .04f));
         if (ok)
         {
             v.Pen += big ? 1 : ca >= 12 ? .2f : .1f; if (big) v.Soot = MathF.Min(.5f, v.Soot + .1f); float ov = jet && ca >= 100 ? Math.Clamp(1.15f - A / 80, 0, 1) : 0, en = Math.Clamp((pen - A) / pen, .03f, 1); int bu = !jet && ca >= 45 && a.Burst >= 0 ? (int)MathF.Round(3 + ca / 14) : 0;
@@ -87,7 +90,17 @@ public sealed partial class Vehicles
         }
         else
         {
-            if (big && h.Part >= 3 && v.Ty.Ring.On && v.Ring == 0 && r.P(.03f + ca * .0005f)) { v.Ring = 2; H.Parts |= PRing; } if (big && h.Plane == 0 && r.P(.035f)) GunOut(v, ref H); if (big && v.Opt == 0 && h.Plane < 2 && r.P(.06f)) { v.Opt = 1; H.Parts |= POpt; }
+            // 直接命中由 DirTick 阻止旁爆再结算。射流被挡住时，弹头爆炸仍会波及外部件。
+            if (jet && a.Burst >= 0 && !s.Dud && B.Ph.Bursts[a.Burst].W > 0)
+            {
+                float kg = HeKg(a);
+                v.Soot = MathF.Min(.6f, v.Soot + .06f + kg * .006f);
+                BlastGear(v, h, E, kg, true, ref H, ref r);
+            }
+            else
+            {
+                if (big && h.Part >= 3 && v.Ty.Ring.On && v.Ring == 0 && r.P(.03f + ca * .0005f)) { v.Ring = 2; H.Parts |= PRing; } if (big && h.Plane == 0 && r.P(.035f)) GunOut(v, ref H); if (big && v.Opt == 0 && h.Plane < 2 && r.P(.06f)) { v.Opt = 1; H.Parts |= POpt; }
+            }
             // 没穿：撞上来的动能让人发懵；重家伙砸薄皮车，砸到哪儿坏哪儿（十二磅弹对卡车）
             v.Stun = MathF.Min(3, v.Stun + Math.Clamp(t.E / 1e6f / v.Ty.V.Wt * 8, 0, 1.5f)); if (thin && !jet && ca >= 40 && r.P(Math.Clamp(t.E / 250000, 0, .6f))) Knock(v, h, E, ref H, ref r); t.E = 0;
         }
@@ -162,13 +175,30 @@ public sealed partial class Vehicles
     void Halt(VehRec v, string why) { v.Immobile = true; v.Halt = why; v.Rep = 0; v.BackT = 0; ((VehBrain)v.U.Brain).Stop(); }
     void GunOut(VehRec v, ref Harm H) { int k = -1; for (int i = 0; i < v.Wp.Length; i++) if (!v.Wp[i].Ko && v.Ty.V.W[i].K == 'g') { k = i; break; } if (k < 0) for (int i = 0; i < v.Wp.Length; i++) if (!v.Wp[i].Ko) { k = i; break; } if (k < 0) return; v.Wp[k].Ko = true; v.Wp[k].Left = 0; H.Parts |= PGun; }
 
+    // 只算外露部件，不再判一次穿甲。直接打中履带的破甲弹已在接触时算过该侧履带。
+    void BlastGear(VehRec v, in HullHit h, Vector3 E, float kg, bool jet, ref Harm H, ref Rand r)
+    {
+        var T = v.Ty;
+        bool low = h.Part is 1 or 2 || E.Y < T.Up.Y0 + .2f;
+        for (int s = 0; s < 2; s++)
+        {
+            if (jet && h.Part == s + 1) continue;
+            bool near = h.Part is 1 or 2 ? h.Part == s + 1 : h.Plane == 1 ? E.X > 0 == (s == 0) : true;
+            if (r.P((near ? low ? .16f + kg * .03f : .03f + kg * .01f : .02f + kg * .006f) * (T.V.Whl ? 1.2f : 1)))
+                Track(v, s == 0, kg > 5 || r.P(.5f) ? 2 : 1, ref H);
+        }
+        if (v.Opt == 0 && r.P(.05f + kg * .012f)) { v.Opt = 1; H.Parts |= POpt; }
+        if (h.Part >= 3 && T.Ring.On && v.Ring == 0 && r.P(kg * .011f)) { v.Ring = 2; H.Parts |= PRing; }
+        if (h.Plane == 0 && r.P(kg * .009f)) GunOut(v, ref H);
+    }
+
     // 高爆弹直接砸在车上：薄的炸穿，厚的断履带、碎镜子、震伤人
     void HitHE(VehRec v, in HullHit h, Vector3 E, Vector3 D, float kg, ref Rand r)
     {
-        var T = v.Ty; var H = new Harm(); float A = Wall(v, h.Part, h.Plane, h.Cos, false, ref r) * (h.Part is 1 or 2 ? 1.2f : 1); bool ok = 9 + 2.6f * kg > A; v.Stun = MathF.Min(5, v.Stun + .4f + kg * .1f); v.Holes.Add((E, v.Localv(h.N), ok ? .06f : .03f)); if (v.Holes.Count > 14) v.Holes.RemoveAt(0); v.Soot = MathF.Min(.6f, v.Soot + .06f + kg * .006f); B.Say(new Ev { T = ok ? EvT.HullPen : EvT.HullHit, P = h.P, V = v.Dirw(D), A = v.U.Id, B = _bu, C = h.Part, F = 30 + kg * 4, G = h.Plane, Fac = _bf });
+        var T = v.Ty; var H = new Harm(); float A = Wall(v, h.Part, h.Plane, h.Cos, false, ref r) * (h.Part is 1 or 2 ? 1.2f : 1); bool ok = 9 + 2.6f * kg > A; v.Stun = MathF.Min(5, v.Stun + .4f + kg * .1f); v.Holes.Add((E, v.Localv(h.N), ok ? .06f : .03f)); if (v.Holes.Count > 14) v.Holes.RemoveAt(0); v.Soot = MathF.Min(.6f, v.Soot + .06f + kg * .006f); v.ImpactT = B.T; v.Pierced = ok; B.Say(new Ev { T = ok ? EvT.HullPen : EvT.HullHit, P = h.P, V = v.Dirw(D), A = v.U.Id, B = _bu, C = h.Part, HullKind = Contact2.Fragment, F = 30 + kg * 4, G = h.Plane, Fac = _bf });
         if (ok) { v.Pen++; Punch(v, E, D, h.Part, h.Plane, .5f, 40 + kg * 2, false, (int)MathF.Round(Math.Clamp(7 + kg * 1.1f, 8, 34)), 0, ref H, ref r); Riders(v, 40 + kg * 3, false, ref r); } else if (kg > 12) for (int i = 0; i < v.Cs.Length; i++) if (v.Cs[i] > 0 && r.P((kg - 8) * .0045f)) Man(v, i, r.P(.25f), ref H, ref r);
-        bool low = h.Part is 1 or 2 || E.Y < T.Up.Y0 + .2f; for (int s = 0; s < 2; s++) { bool near = h.Part is 1 or 2 ? h.Part == s + 1 : h.Plane == 1 ? E.X > 0 == (s == 0) : true; if (r.P((near ? low ? .16f + kg * .03f : .03f + kg * .01f : .02f + kg * .006f) * (T.V.Whl ? 1.2f : 1))) Track(v, s == 0, kg > 5 || r.P(.5f) ? 2 : 1, ref H); }
-        if (v.Opt == 0 && r.P(.05f + kg * .012f)) { v.Opt = 1; H.Parts |= POpt; } if (h.Part >= 3 && T.Ring.On && v.Ring == 0 && r.P(kg * .011f)) { v.Ring = 2; H.Parts |= PRing; } if (h.Plane == 0 && r.P(kg * .009f)) GunOut(v, ref H); if (T.En != 'M' && h.Plane == (T.En == 'R' ? 2 : 0) && v.Eng == 0 && r.P(kg * .02f)) { v.Eng = 1; H.Parts |= PEng; if (r.P(.2f)) H.Fire = 2; }
+        BlastGear(v, h, E, kg, false, ref H, ref r);
+        if (T.En != 'M' && h.Plane == (T.En == 'R' ? 2 : 0) && v.Eng == 0 && r.P(kg * .02f)) { v.Eng = 1; H.Parts |= PEng; if (r.P(.2f)) H.Fire = 2; }
         if (T.Op > 0) for (int i = 0; i < v.Cs.Length; i++) if (v.Cs[i] > 0 && (T.Op >= 1 || !T.S[v.At[i]].Drv) && r.P(T.Op * .5f * MathF.Min(1, .25f + kg * .05f))) Man(v, i, r.P(.5f), ref H, ref r); After(v, ref H, ok, true, 40 + kg * 3, false, ref r);
     }
 

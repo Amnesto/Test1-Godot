@@ -78,17 +78,16 @@ public sealed partial class RigPart : IPart
         switch (e.T)
         {
             case EvT.HullHit or EvT.HullPen: if (e.A >= 0 && e.A < _veh.Length && _veh[e.A] is { } v) Hit(v, e); break;
-            case EvT.Cookoff: if (e.A >= 0 && e.A < _veh.Length && _veh[e.A] is { } w && w.TossT < 0) w.TossT = e.Time; break;
             case EvT.Bail: if (e.A >= 0 && e.A < _veh.Length && _veh[e.A] is { } b) b.Left = true; break;
         }
     }
 
     // 放一台机器：挑档位、影子，领骨头。看不见也没影子就返回 false
-    bool Put(RigView v, in M34 m, float burn, float mud, float seed, float rl, float rr, float shake, out Span<M34> bones, bool shadow = true)
+    bool Put(RigView v, in M34 m, float burn, float mud, float seed, float rl, float rr, float shake, out Span<M34> bones, bool shadow = true, float pad = 0)
     {
-        bones = default; var c = m.O; float r = v.M.R, d = c.DistanceTo(_s.Eye), k = Math.Clamp(r / 4.2f, .45f, 4); bool see = _s.Sees(c + new Vector3(0, r * .25f, 0), r); int l = -1, sh = -1;
+        bones = default; var c = m.O; float r = v.M.R + pad, d = c.DistanceTo(_s.Eye), k = Math.Clamp(v.M.R / 4.2f, .45f, 4); bool see = _s.Sees(c + new Vector3(0, v.M.R * .25f, 0), r); int l = -1, sh = -1;
         if (see) l = d < _l0 * k ? 0 : d < _l1 * k ? 1 : d < _l2 * k ? 2 : d < _l3 * k ? 3 : 4; if (shadow && d < _s.Q.ShadowFar + r && (see || d < 40 + r * 3 || _s.Sees(c, r + 30))) sh = d < 45 * k ? 2 : d < 170 * k ? 3 : 4; if (l < 0 && sh < 0) return false;
-        int n = v.M.Bones.Length, o = _bp.Take(n); v.Add(l, sh, new RInst { M = m, C0 = rl, C1 = rr, C2 = shake, C3 = _now * 31, X = o, Y = burn, Z = mud, W = seed }); bones = _bp.At(o, n); return true;
+        int n = v.M.Bones.Length, o = _bp.Take(n); v.Add(l, sh, new RInst { M = m, C0 = rl, C1 = rr, C2 = shake, C3 = _now * 31, X = o, Y = burn, Z = mud, W = seed }, pad); bones = _bp.At(o, n); return true;
     }
     // 只有一根骨头的小东西：弹、箱子、舱盖。用公共的单位矩阵
     void One(string key, in M34 m, float seed, float burn = 0, float mud = .3f, float far = 700)

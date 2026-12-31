@@ -64,8 +64,8 @@ public sealed partial class FxPart
         for (int i = 0; i < s.Ground.Forts.Length; i++) { var f = s.Ground.Forts[i]; if (f is { Fire: > 0 and < 1.9f } && Mine(290000 + i)) FireAt(290000 + i, new Vector3(f.F.X, f.F.Y + .5f, f.F.Z), 4, MathF.Min(1, f.Fire), default); }
         var V = s.B.Vehs; for (int i = 0; i < V.Count; i++)
         {
-            var v = V[i]; if (!v.Burning && !(v.Dead && t - v.DeadT < 90) || !s.Shown(v.Un) && !v.Dead) continue; int key = 100000 + v.Un; if (!Mine(key)) continue; float hg = s.Db.Veh.TryGetValue(v.Key ?? "", out var d) ? d.Hgt : 2.3f, L = d?.Len ?? 6; var p = new Vector3(v.X, v.Y + hg * .72f, v.Z); float age = v.Dead ? t - v.DeadT : t - v.FireT; if (age < 0) continue;
-            if (v.Burning) FireAt(key, p, MathF.Min(2.6f, L * .33f), Math.Clamp(age / 2.2f + .2f, 0, 1) * (v.Dead ? Math.Clamp(1.4f - age / 90, .25f, 1) : .8f), new Vector3(1.6f, .5f, L * .5f)); else if (R() < _g * 2.2f * (1 - age / 90)) Smoke.Add(p + Rv(.8f), new Vector3(C() * .6f, 1.6f + R(), C() * .6f), 6 + R() * 5, .4f, 2.4f, Puffs.Grey, .34f, t);
+            var v = V[i]; if (!v.Burning || !s.Shown(v.Un)) continue; int key = 100000 + v.Un; if (!Mine(key)) continue; float hg = s.Db.Veh.TryGetValue(v.Key ?? "", out var d) ? d.Hgt : 2.3f, L = d?.Len ?? 6; var p = new Vector3(v.X, v.Y + hg * .72f, v.Z); float age = v.Dead ? t - v.DeadT : t - v.FireT; if (age < 0) continue;
+            FireAt(key, p, MathF.Min(2.6f, L * .33f), Math.Clamp(age / 2.2f + .2f, 0, 1) * (v.Dead ? Math.Clamp(1.4f - age / 90, .25f, 1) : .8f), new Vector3(1.6f, .5f, L * .5f));
         }
         for (int i = 0; i < _ng; i++) { ref var g = ref _gf[i]; if (t > g.End) { _gf[i--] = _gf[--_ng]; continue; } FireAt(310000 + i, g.P, g.R, Math.Clamp((g.End - t) / 2, 0, 1) * Math.Clamp((t - g.T0) * 2 + .3f, 0, 1), default); }
         for (int i = 0; i < _nf; i++) { ref var f = ref _fla[i]; float a = t - f.T0; if (a < 0) continue; if (a > f.Life) { _fla[i--] = _fla[--_nf]; continue; } FlareStep(ref f, a); }

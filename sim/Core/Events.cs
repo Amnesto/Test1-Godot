@@ -24,6 +24,9 @@ public struct Ev
     public string S;
     public byte Fac;
     // Planks：F、G 是整片裂损的长、高（米），C 是断肋数。敞口面积只算掉板的部分，弹束按一发报；0 沿用旧画法。
+    // HullDead：C 是损失原因，G 为 1 起火、-1 未起火、0 未指定。
+    // HullHit、HullPen：C 是车辆部位，G 是命中面。此处记录有效弹种，哑弹没有射流。
+    public Contact2 HullKind;
     public PlankKind PlankKind;
     public float PlankArea;
 }

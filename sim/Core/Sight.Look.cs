@@ -40,7 +40,8 @@ public sealed partial class Sight
         float t = B.T; for (int e = 0; e < _n; e++)
         {
             var U = B.Units[e]; float best = 999; uint bits = 0; for (int f = 0; f < _f; f++) { if (B.Fac[f].Team == B.Fac[U.Fac].Team) { bits |= 1u << f; continue; } float m = _ls[e * _f + f]; foreach (var u in B.Fac[f].Units) { float l = _lt[u.Id * _n + e]; if (l > m) m = l; } _ls[e * _f + f] = m; }
-            for (int f = 0; f < _f; f++) if ((bits >> f & 1) == 0) { float m = _ls[e * _f + f]; for (int g = 0; g < _f; g++) if (B.Fac[g].Team == B.Fac[f].Team) m = MathF.Max(m, _ls[e * _f + g]); _ls[e * _f + f] = m; if (t - m < 4) bits |= 1u << f; best = MathF.Min(best, t - m); }
+            // 残骸不会再挪。目击过残骸的阵营一直能看见它，只有生前的旧情报仍按四秒过期。
+            for (int f = 0; f < _f; f++) if ((bits >> f & 1) == 0) { float m = _ls[e * _f + f]; for (int g = 0; g < _f; g++) if (B.Fac[g].Team == B.Fac[f].Team) m = MathF.Max(m, _ls[e * _f + g]); _ls[e * _f + f] = m; if (t - m < 4 || U.Veh is { Dead: true } v && m >= v.DeadT) bits |= 1u << f; best = MathF.Min(best, t - m); }
             U.SeenBy = bits; U.Seen = best;
         }
         Each(_list); foreach (var u in B.Units) if (u.RideIn >= 0 && u.RideIn < _n) { var c = B.Units[u.RideIn]; u.SeenBy = c.SeenBy; u.Seen = c.Seen; u.Near.Clear(); foreach (var k in c.Near) if (k.E.Cls != Cls.Air || u.Cls == Cls.Air) u.Near.Add(k); } // 坐在车里的：车长看见什么就知道什么
@@ -50,7 +51,7 @@ public sealed partial class Sight
     // ---- 有多扎眼 ----
     void Mark(int id)
     {
-        var u = B.Units[id]; u.Hid = 0; if (!u.Here || u.Cls == Cls.Air) return; var M = B.M; var L = B.L; var cv = L.Cover; float t = B.T, since = t - u.ShotT; bool loud = u.K.Proj == null;                    // 弓弩投枪没有火光、没有响声
+        var u = B.Units[id]; u.Hid = 0; if (!u.Here && u.Veh?.Dead != true || u.Cls == Cls.Air) return; var M = B.M; var L = B.L; var cv = L.Cover; float t = B.T, since = t - u.ShotT; bool loud = u.K.Proj == null;                    // 弓弩投枪没有火光、没有响声
         if (u.Cls == Cls.Veh) { u.Cn = since < 6 ? 1 : (u.Still > 20 ? .75f : 1) * (L.At(u.X, u.Z) == 1 ? .6f : 1); u.SeeR = Hull * u.Cn; return; }
         int st = Math.Max(1, u.N0 / 40), n = 0, wood = 0, crop = 0; float s = 0; for (int i = u.O + id % st; i < u.O + u.N0; i += st) // 大队伍抽 40 个人
         {
@@ -127,12 +128,14 @@ public sealed partial class Sight
     }
 
     // ---- 每支队伍看一遍所有敌人 ----
+    // 首次发现残骸仍要通过距离和遮挡检查。List 只收活目标，残骸不进接敌名单。
+    bool NeedLook(Unit e, byte fac) => e.Here || e.Veh is { Dead: true } v && _ls[e.Id * _f + fac] < v.DeadT;
     void Look(int id)
     {
         var u = B.Units[id]; if (!u.Here || u.RideIn >= 0) return; if (u.Cls == Cls.Air) { Fly(u); return; } if (u.N < 1 && u.Cls != Cls.Veh) return; float t = B.T, nv = Nv(u), s0 = _r0, gl = Glass(u); bool night = B.Setup.Night, dim = s0 < 500; int step = B.Tick / 10; bool veh = u.Cls == Cls.Veh;
         for (int e = 0; e < _n; e++)
         {
-            var E = B.Units[e]; if (!E.Here || E.RideIn >= 0 || !B.Foe(u.Fac, E.Fac)) continue; float dx = E.X - u.X, dz = E.Z - u.Z, d = MathF.Sqrt(dx * dx + dz * dz); if (E.Cls == Cls.Air) { if (Sky1(u, E, night, nv)) _lt[id * _n + e] = t; continue; }
+            var E = B.Units[e]; if (!NeedLook(E, u.Fac) || E.RideIn >= 0 || !B.Foe(u.Fac, E.Fac)) continue; float dx = E.X - u.X, dz = E.Z - u.Z, d = MathF.Sqrt(dx * dx + dz * dz); if (E.Cls == Cls.Air) { if (Sky1(u, E, night, nv)) _lt[id * _n + e] = t; continue; }
             if (d > 1600) continue; bool lit = night && (E.K.Proj == null && t - E.ShotT < 3 || Flares.Count > 0 && InFlare(E.X, E.Z)); if (d > (lit ? Flash : s0 * nv)) continue; float ago = t - _lt[id * _n + e];
             float see = lit ? Flash * 1.15f * MathF.Max(.5f, E.Cn) : dim ? MathF.Max(Least, MathF.Min(E.Hid > 0 ? E.Hid : 9999, s0 * nv * MathF.Min(1, E.Cn * Size(E.N)))) : E.SeeR; see = MathF.Max(Least, see * gl) * (u.K.Skirm > 0 ? 1.1f : 1); if (d > (ago < 6 ? see * 1.5f : see)) continue; // 盯住了的，再退远一点也跟得住
             if (d > 260 && (id + e + step) % (d > 520 && ago < 1.1f ? 3 : 2) != 0 && !(ago > 2 && t - E.ShotT < .6f)) continue;   // 远处的隔一次再看，已经看见的隔两次；刚开火的马上看
@@ -154,7 +157,7 @@ public sealed partial class Sight
         {
             if (p.Dead || p.Gone || p.Gear && p.Y < Gy(p.X, p.Z) + 3) continue; if (++k > 3) break; for (int e = 0; e < _n; e++) // 三架长机看就够了
             {
-                var E = B.Units[e]; if (!E.Here || E.RideIn >= 0 || !B.Foe(u.Fac, E.Fac) || _lt[u.Id * _n + e] == t) continue; float d = M0.Hyp(E.X - p.X, E.Z - p.Z); if (E.Cls == Cls.Air) { if (E.Air == null) continue; foreach (var q in E.Air.Planes) if (!q.Dead && !q.Gone && M0.Hyp(q.X - p.X, q.Z - p.Z) < (night ? 700 * nv : 3500)) { _lt[u.Id * _n + e] = t; break; } continue; }
+                var E = B.Units[e]; if (!NeedLook(E, u.Fac) || E.RideIn >= 0 || !B.Foe(u.Fac, E.Fac) || _lt[u.Id * _n + e] == t) continue; float d = M0.Hyp(E.X - p.X, E.Z - p.Z); if (E.Cls == Cls.Air) { if (E.Air == null) continue; foreach (var q in E.Air.Planes) if (!q.Dead && !q.Gone && M0.Hyp(q.X - p.X, q.Z - p.Z) < (night ? 700 * nv : 3500)) { _lt[u.Id * _n + e] = t; break; } continue; }
                 bool lit = night && (E.K.Proj == null && t - E.ShotT < 3 || InFlare(E.X, E.Z)); float see = MathF.Min(lit ? MathF.Max(far, 900) : far, E.Cls == Cls.Veh ? 1450 * E.Cn : 900 * MathF.Max(.25f, E.Cn) * MathF.Min(1.6f, Size(E.N))) * (hel ? 1 : .75f); if (E.Hid > 0) see = MathF.Min(see, E.Hid * 3); if (d > see) continue; // 从上头看，树冠、庄稼缝里漏得多一些
                 var r = B.Rng(u.Id * 4096 + e, Use.View, k); int j = E.Cls == Cls.Veh ? -1 : Any(E, ref r); if (j < 0 && E.Cls != Cls.Veh) continue; if (j < 0 ? B.L.LosY(p.X, p.Z, p.Y, E.X, E.Z, Gy(E.X, E.Z) + 1.6f) : B.M.In[j] >= 0 ? t - E.ShotT < 4 && B.L.LosY(p.X, p.Z, p.Y, B.M.X[j], B.M.Z[j], EyeY(j)) : From(p.X, p.Z, p.Y, j)) _lt[u.Id * _n + e] = t;
             }

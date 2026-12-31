@@ -93,8 +93,11 @@ void fragment() {
 	int m = vT.x; vec3 N = normalize(NORMAL), ml = normalize(vM); float D = length(VERTEX);
 #ifdef BLEND
 	if (m == 21) { // 能看穿的玻璃：正看透，斜看映天光；烧过的发黑
-		float f = pow(1. - abs(dot(N, normalize(VIEW))), 3.), n = texture(nz, vL.xy * .7 + vL.zx * .5 + vS.x).g; ALBEDO = vec3(.022, .028, .028); ROUGHNESS = .07; SPECULAR = .6; ALPHA = clamp(.17 + .62 * f + .10 * smoothstep(.55, .75, n) + vS.y * .5, 0., .92);
-	} else { vec4 b = badge(vD.xy, vD.z, vT.y, vS.x); float mid = tri(vL * .9 + vS.x * 3., ml), z = vS.y > 0. ? smoothstep(.75 - vS.y, 1.05 - vS.y * .9, mid + .15) * min(1., vS.y * 1.3) : 0.; ALBEDO = mix(b.rgb * (.72 + .5 * mid), vec3(.02), z); ROUGHNESS = .6; ALPHA = b.a * (1. - .85 * z); }
+		float f = pow(1. - abs(dot(N, normalize(VIEW))), 3.), n = texture(nz, vL.xy * .7 + vL.zx * .5 + vS.x).g, soot = smoothstep(.5, .9, vS.y);
+		ALBEDO = mix(vec3(.022, .028, .028), vec3(.008, .009, .010), soot);
+		ROUGHNESS = mix(.07, .92, soot); SPECULAR = mix(.6, .16, soot);
+		ALPHA = mix(clamp(.17 + .62 * f + .10 * smoothstep(.55, .75, n) + vS.y * .5, 0., .92), .95, soot);
+	} else { vec4 b = badge(vD.xy, vD.z, vT.y, vS.x); float mid = tri(vL * .9 + vS.x * 3., ml), z = vS.y > 0. ? smoothstep(.75 - vS.y, 1.05 - vS.y * .9, mid + .15) * min(1., vS.y * 1.3) : 0.; ALBEDO = mix(b.rgb * (.72 + .5 * mid), vec3(.02), z); ROUGHNESS = .6; ALPHA = b.a * (1. - .97 * z); }
 	NORMAL = N;
 #else
 	vec3 c = vC; float ro = .7, me = 0., h = 0., mud = 0., big = tri(vL * .17 + vS.x, ml), mid = tri(vL * .9 + vS.x * 3., ml), sp = .5;
@@ -148,7 +151,22 @@ void fragment() {
 	{ float lo = smoothstep(1.5, .1, vH) * .55 + smoothstep(.55, 0., vH) * .5, z = clamp((lo + (big - .5) * 1.2 + (fin - .5) * .6) * mud * vS.z, 0., .93); c = mix(c, mix(g_soil.rgb * .42, g_dust.rgb * .42, .35) * (.7 + .6 * fin), z); ro = mix(ro, .95, z); me *= 1. - z; } // 泥和土：越低越多
 	if (vE.x > 0.) { float z = vE.x * (1. - .5 * step(.9, ro)); c *= 1. - .30 * z; ro = mix(ro, ro * .45, z * (.5 + .5 * max(vUp, 0.))); }
 	if (vE.y > 0. && m != 2) { float z = vE.y * smoothstep(.55, .85, vUp + (fin - .5) * .5 + (mid - .5) * .4) * (1. - min(1., vS.y * 1.5)); c = mix(c, vec3(.72, .75, .80), z); ro = mix(ro, .9, z); me *= 1. - z; } // 朝上的面积雪
-	if (vS.y > 0.) { float z = smoothstep(.75 - vS.y, 1.05 - vS.y * .9, big * .4 + mid * .6 + .25) * min(1., vS.y * 1.3); vec3 b = mix(vec3(.014, .013, .012), vec3(.062, .034, .021), smoothstep(.46, .78, fin * .5 + mid * .2 + big * .3) * .8); b = mix(b, vec3(.12, .115, .105), smoothstep(.52, .70, mid * .6 + fin * .4) * smoothstep(.2, .8, vUp) * .7); c = mix(c, b * (.7 + .6 * fin), z); ro = mix(ro, .95, z); me *= 1. - z; } // 烧黑、返锈
+	if (vS.y > 0.) {
+		// 用零件本地坐标的同一组噪声，炮塔抛出后烧痕仍贴着表面。下部保留些泥土和旧漆。
+		float z = smoothstep(.75 - vS.y, 1.05 - vS.y * .9, big * .4 + mid * .6 + .25) * min(1., vS.y * 1.3);
+		float heat = smoothstep(.55, 1., vS.y), low = (m == 2 || m == 5) ? 1. - smoothstep(.25, 1.35, vH) : 0.;
+		z *= 1. - (.10 + .16 * low) * (1. - heat) - .12 * low * heat;
+		vec3 soot = mix(vec3(.008, .009, .010), vec3(.037, .036, .034), smoothstep(.32, .69, big * .67 + mid * .33));
+		// 裸露棱角轻微反光，金属氧化斑和哑光积炭分开。橡胶、木头和织物只炭化。
+		float steel = (m == 0 || m == 1 || m == 2 || m == 7 || m == 11) ? 1. : 0.;
+		float chip = steel * k1 * smoothstep(.56, .75, mid * .46 + fin * .54 + (vU.w < -6.5 ? .13 : 0.));
+		float oxide = steel * smoothstep(.53, .69, big * .52 + mid * .25 + fin * .23);
+		soot = mix(soot, vec3(.093, .038, .015), oxide * .78);
+		soot = mix(soot, vec3(.11, .104, .094), smoothstep(.51, .69, mid * .68 + fin * .32) * smoothstep(.3, .85, vUp) * .72);
+		soot = mix(soot, vec3(.098, .096, .092), chip * .58);
+		c = mix(c, soot * (.68 + .64 * fin), z);
+		ro = mix(ro, .96 - .29 * chip, z); me = mix(me, chip * .5, z); sp = mix(sp, .19 + .14 * chip, z);
+	}
 #ifndef FAR
 	if (k1 > .01 && h > 0.) N = normalize(mix(N, grain(N, VERTEX, h), k1 * .9));
 #endif

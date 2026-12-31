@@ -12,7 +12,7 @@ namespace Era.Dev;
 // 让车跑、炮打、飞机飞，走的是真正的 RigPart，快照由这里按时间算出来：
 // dev=RigDrive act=tig/de2:go,she/us2:toss,fr_foot:cyc,b52g:fly,s/tow:fly map=m000 px=0 pz=0 gap=14 cols=4 at=5 step=.0333 follow=0 off=6,3,8 aim=0,1,0
 // 前半是兵种号、车型/国别、飞机型号或 s/弹名，后半是演什么：
-//   车 go 绕圈 run 走走停停 fire 停着开炮 hit 挨打 brk 断左履带 brr 断右履带 dead 打死 burn 着火 toss 炮塔飞掉 stop 停着
+//   车 go 绕圈 run 走走停停 fire 停着开炮 hit 挨打 brk 断左履带 brr 断右履带 dead 未起火的残骸 burn 着火 cool 烧毁后熄火 toss 炮塔飞掉 stop 停着
 //   炮 fire 开火 limb 拉着走 cyc 走、卸下、打、再挂上 push 推着走 aa 对空转着打 dead
 //   飞机 fly 盘旋 pass 直飞 hover 悬停 land 落地 cut1 cut2 cut4 cut8 cut16 掉零件 crash 躺在地上
 // 不写 act：scene=tanks|cold|ww1|guns|teams|air|heli|bench（n=200）|all（数据里的每一种机器各一台，演法轮着来，skip=1 2 3… 换一轮；查有没有哪种的数据不全）；stat=1 每秒打印各档数目；snow=1 rain=1 车上的雪和水
@@ -113,7 +113,10 @@ public sealed class RigDrive : IDev, IPart
                     {
                         float v = a.V, sL = 0, sR = 0; if (a.Mode == "go") { float w = v / a.R; h = a.H + w * t; x += a.R * (MathF.Cos(a.H) - MathF.Cos(h)); z += a.R * (MathF.Sin(h) - MathF.Sin(a.H)); sL = v * t * (1 - a.D.Wid / 2 / a.R); sR = v * t * (1 + a.D.Wid / 2 / a.R); }
                         else if (a.Mode == "run") { (float s, v) = Prof(t + a.Ph, v); x += MathF.Sin(h) * s; z += MathF.Cos(h) * s; sL = sR = s; } else v = 0;
-                        bool dead = a.Mode is "dead" or "burn" or "toss" && t >= 1; var g = new VSnap { Un = a.Un, Key = a.Key, X = x, Z = z, Y = _s.Ground.Y(x, z), Dir = h, Sp = v, OdoL = sL, OdoR = sR, Hp = dead ? 0 : a.Mode is "hit" ? .5f : 1, Dead = dead, DeadT = dead ? 1 : -1, FireT = -1, Burning = dead && a.Mode != "dead", Immobile = a.Mode is "brk" or "brr", TrackL = (byte)(a.Mode == "brk" ? 2 : 0), TrackR = (byte)(a.Mode == "brr" ? 2 : 0) };
+                        bool dead = a.Mode is "dead" or "burn" or "cool" or "toss" && t >= 1, fire = dead && a.Mode != "dead";
+                        bool toss = a.Mode == "toss" && t >= 1.2f;
+                        float soot = toss || dead && a.Mode == "cool" ? 1 : fire ? MathF.Min(1, .4f + (t - 1) * .02f) : 0;
+                        var g = new VSnap { Un = a.Un, Key = a.Key, X = x, Z = z, Y = _s.Ground.Y(x, z), Dir = h, Sp = v, OdoL = sL, OdoR = sR, Hp = dead ? 0 : a.Mode is "hit" ? .5f : 1, Dead = dead, DeadT = dead ? 1 : -1, FireT = fire ? 1 : -1, Burning = fire && a.Mode != "cool" && t < 120, Soot = soot, TossT = toss ? 1.2f : -1, Immobile = a.Mode is "brk" or "brr", TrackL = (byte)(a.Mode == "brk" ? 2 : 0), TrackR = (byte)(a.Mode == "brr" ? 2 : 0) };
                         for (int i = 0; i < 8; i++) { g.Tur[i] = a.Mode is "go" or "fire" or "run" ? .5f * MathF.Sin(t * .35f + a.Ph + i) : _m.Num("tur", 0); g.El[i] = _m.Num("gun", .04f); g.ShotT[i] = a.Mode == "fire" ? Shot(t, i < a.D.W.Length && a.D.W[i].K == 'm' ? .12f : 4, a.Ph % 2 + i * .7f) : -99; }
                         u.Veh = q.Vehs.Count; q.Vehs.Add(g); u.Danger = a.Mode is "hit"; break;
                     }
@@ -141,7 +144,7 @@ public sealed class RigDrive : IDev, IPart
     // 挨打和殉爆是事件，不在快照里
     void Events(Stage s, Act a, float t0, float t1)
     {
-        if (a.T != 'v') return; bool At(float t) => t0 < t && t1 >= t; if (a.Mode == "toss" && At(1.2f)) s.Events.Add(new Ev { T = EvT.Cookoff, A = a.Un, Time = 1.2f }); if (a.Mode is not ("hit" or "dead")) return;
+        if (a.T != 'v') return; bool At(float t) => t0 < t && t1 >= t; if (a.Mode == "toss" && At(1.2f)) s.Events.Add(new Ev { T = EvT.Cookoff, A = a.Un, G = 1, Time = 1.2f }); if (a.Mode is not ("hit" or "dead")) return;
         for (int i = 0; i < 40; i++) if (At(1 + i * .1f))
             {
                 var rn = new Random(i * 7 + a.Un); float f = rn.NextSingle(), g = rn.NextSingle(), side = i % 4 == 3 ? 0 : i % 2 == 0 ? 1 : -1; var m = M34.Pose(a.X, s.Ground.Y(a.X, a.Z), a.Z, a.H); var p = side != 0 ? m.Pt(side * a.D.Wid / 2, .5f + f * (a.D.Hgt - .6f), (g - .5f) * a.D.Len * .8f) : m.Pt((g - .5f) * a.D.Wid * .8f, .5f + f * (a.D.Hgt - .6f), a.D.Len / 2); var d = m.Vec(side != 0 ? new Vector3(-side, -.05f, .3f * (f - .5f)) : new Vector3(0, -.05f, -1)); int kind = i % 5; var ck = kind == 1 ? Contact2.Jet : kind == 2 ? Contact2.Fragment : Contact2.Shot; var am = Ammo(q => q.Kind == ck && q.Id > 0, new AmmoDef { Kind = ck });

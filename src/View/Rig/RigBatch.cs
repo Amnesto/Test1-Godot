@@ -12,19 +12,21 @@ public struct RInst { public M34 M; public float C0, C1, C2, C3, X, Y, Z, W; }
 // 一种网格的一批实例，只在主线程填
 public sealed class RBatch
 {
-    readonly Rid _mm, _in; RInst[] _d = new RInst[8]; public int N; int _cap; Rid _rd; readonly RenderingDevice _dev = RenderingServer.GetRenderingDevice(); bool _vis; readonly float _r;
+    readonly Rid _mm, _in; RInst[] _d = new RInst[8]; public int N; int _cap; Rid _rd; readonly RenderingDevice _dev = RenderingServer.GetRenderingDevice(); bool _vis; readonly float _r; float _pad;
     public RBatch(Rid mesh, Rid mat, Rid sc, bool shadow, float r)
     {
         _r = r; _mm = RenderingServer.MultimeshCreate(); RenderingServer.MultimeshSetMesh(_mm, mesh); _in = RenderingServer.InstanceCreate2(_mm, sc); if (mat.IsValid) RenderingServer.InstanceGeometrySetMaterialOverride(_in, mat);
         RenderingServer.InstanceGeometrySetCastShadowsSetting(_in, shadow ? RenderingServer.ShadowCastingSetting.ShadowsOnly : RenderingServer.ShadowCastingSetting.Off); RenderingServer.InstanceSetVisible(_in, false);
     }
-    public ref RInst Add() { if (N == _d.Length) Array.Resize(ref _d, N * 2); return ref _d[N++]; }
+    public ref RInst Add(float pad = 0) { _pad = MathF.Max(_pad, pad); if (N == _d.Length) Array.Resize(ref _d, N * 2); return ref _d[N++]; }
     public void Flush()
     {
         if (N == 0) { if (_vis) { _vis = false; RenderingServer.InstanceSetVisible(_in, false); } return; }
         if (N > _cap) { _cap = Math.Max(8, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)N)); RenderingServer.MultimeshAllocateData(_mm, _cap, RenderingServer.MultimeshTransformFormat.Transform3D, true, true); _rd = RenderingServer.MultimeshGetBufferRdRid(_mm); }
         var lo = Vector3.One * 1e9f; var hi = -lo; for (int i = 0; i < N; i++) { var o = _d[i].M.O; lo = lo.Min(o); hi = hi.Max(o); }
-        RenderingServer.InstanceSetCustomAabb(_in, new Aabb(lo - Vector3.One * _r, hi - lo + Vector3.One * (2 * _r))); _dev.BufferUpdate(_rd, 0, (uint)(N * 80), MemoryMarshal.AsBytes(_d.AsSpan(0, N))); RenderingServer.MultimeshSetVisibleInstances(_mm, N); if (!_vis) { _vis = true; RenderingServer.InstanceSetVisible(_in, true); }
+        // 炮塔与车体共用一个网格，着地后可能相距数米；包围盒需覆盖顶点着色器挪出的部分。
+        float r = _r + _pad; _pad = 0;
+        RenderingServer.InstanceSetCustomAabb(_in, new Aabb(lo - Vector3.One * r, hi - lo + Vector3.One * (2 * r))); _dev.BufferUpdate(_rd, 0, (uint)(N * 80), MemoryMarshal.AsBytes(_d.AsSpan(0, N))); RenderingServer.MultimeshSetVisibleInstances(_mm, N); if (!_vis) { _vis = true; RenderingServer.InstanceSetVisible(_in, true); }
     }
     public void Free() { RenderingServer.FreeRid(_in); RenderingServer.FreeRid(_mm); }
 }
@@ -55,7 +57,7 @@ public sealed class RigView
         M = m; for (int l = 0; l < RigModel.NL; l++) { if (m.Mesh[l].IsValid) { _v[l] = new RBatch(m.Mesh[l], l < 3 ? m.MatNear : m.MatFar, sc, false, m.R); if (l >= 1) _s[l] = new RBatch(m.Mesh[l], m.MatFar, sc, true, m.R); } if (m.Blend[l].IsValid) _g[l] = new RBatch(m.Blend[l], m.MatBlend, sc, false, m.R); }
     }
     // l 看得见的档，−1 不画；s 影子用哪档，−1 没有影子
-    public void Add(int l, int s, in RInst q) { if (l >= 0) { if (_v[l] != null) _v[l].Add() = q; if (_g[l] != null) _g[l].Add() = q; } if (s > 0 && _s[s] != null) _s[s].Add() = q; Used++; }
+    public void Add(int l, int s, in RInst q, float pad = 0) { if (l >= 0) { if (_v[l] != null) _v[l].Add(pad) = q; if (_g[l] != null) _g[l].Add(pad) = q; } if (s > 0 && _s[s] != null) _s[s].Add(pad) = q; Used++; }
     public void Begin() { Used = 0; for (int l = 0; l < RigModel.NL; l++) { if (_v[l] != null) _v[l].N = 0; if (_g[l] != null) _g[l].N = 0; if (_s[l] != null) _s[l].N = 0; } }
     public void Flush() { for (int l = 0; l < RigModel.NL; l++) { _v[l]?.Flush(); _g[l]?.Flush(); _s[l]?.Flush(); } }
     public long Tris() { long t = 0; for (int l = 0; l < RigModel.NL; l++) if (_v[l] != null) t += (long)_v[l].N * M.Tris[l]; return t; }

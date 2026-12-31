@@ -13,7 +13,7 @@ public sealed partial class RigPart
 {
     sealed class VehState
     {
-        public RigView V; public VehDef D; public string Nat, Crew; public float Seed, Y, P, R, X, Z, A, St, V0, Sp, Sr, Vp, Vr, Burn, Mud = .5f, Hatch = 1, Look, TossT = -1, Rec0 = -99; public bool Init, Left, Tossed; public M34 M, T0, T1; public float TossH, TossD; public JsonElement Sv; public (float x, float y, float z, float r, int k)? Hat; public bool HatTur; public readonly List<Scar> Marks = []; public (bool big, float rec)[] Gun; public float[] Seen = new float[8];
+        public RigView V; public VehDef D; public string Nat, Crew; public float Seed, Y, P, R, X, Z, A, St, V0, Sp, Sr, Vp, Vr, Burn, Mud = .5f, Hatch = 1, Look, Rec0 = -99; public bool Init, Left, Tossed; public M34 M, T0, T1; public float TossH, TossD; public JsonElement Sv; public (float x, float y, float z, float r, int k)? Hat; public bool HatTur; public readonly List<Scar> Marks = []; public (bool big, float rec)[] Gun; public float[] Seen = new float[8];
     }
 
     VehState MakeVeh(int un, string key)
@@ -59,7 +59,7 @@ public sealed partial class RigPart
             float acc = Math.Clamp((speed - st.V0) / dt, -5, 5); st.V0 = speed; float soft = D.W2 || D.Cw ? 1 : .35f; for (int w = 0; w < st.Gun.Length && w < 8; w++) { float t = _now >= b.ShotT[w] ? b.ShotT[w] : a.ShotT[w]; if (t > st.Seen[w] && _now - t < .3f && st.Gun[w].big) { float g = Wrap(a.Tur[w]), q = st.Gun[w].rec * soft * Math.Clamp(26 / MathF.Max(6, D.Wt), .5f, 1.6f); st.Vp += MathF.Cos(g) * q * 2.1f; st.Vr += -MathF.Sin(g) * q * 2.6f; } st.Seen[w] = MathF.Max(st.Seen[w], t); }
             for (float r = dt; r > 0; r -= .01f) { float e = MathF.Min(r, .01f); st.Vp += (-60 * (st.Sp - acc * .0055f * soft) - 7 * st.Vp) * e; st.Vr += (-60 * st.Sr - 7 * st.Vr) * e; st.Sp += st.Vp * e; st.Sr += st.Vr * e; } st.Sp = Math.Clamp(st.Sp, -.06f, .06f); st.Sr = Math.Clamp(st.Sr, -.06f, .06f);
         }
-        float jl = b.Immobile && MathF.Abs(speed) < .05f && b.Hp < .5f ? 0 : (.0025f + .004f * MathF.Min(1, MathF.Abs(speed) * .3f)) * MathF.Sin(_now * 41 + b.Un), soot = Math.Clamp((1 - b.Hp) * .22f, 0, .25f) + (b.Burning ? .3f : 0); st.Burn += (soot - st.Burn) * MathF.Min(1, dt * .8f);
+        float jl = b.Immobile && MathF.Abs(speed) < .05f && b.Hp < .5f ? 0 : (.0025f + .004f * MathF.Min(1, MathF.Abs(speed) * .3f)) * MathF.Sin(_now * 41 + b.Un), soot = Math.Clamp(MathF.Max((1 - b.Hp) * .22f, b.Soot * .4f), 0, .25f) + (b.Burning ? .3f : 0); st.Burn += (soot - st.Burn) * MathF.Min(1, dt * .8f);
         var m = M34.Pose(X, st.Y - M.Foot - .025f - sink * .05f, Z, A, st.P - sink * .025f, st.R + sink * ((bl ? -1 : 0) + (br ? 1 : 0)) * .075f); st.M = m; var H = M34.At(0, .7f, 0) * M34.Pose(0, jl, 0, 0, st.Sp, st.Sr) * M34.At(0, -.7f, 0); float ang0 = Wrap(a.Tur[0]) + Wrap(b.Tur[0] - a.Tur[0]) * _s.Al; var tm = H; int ti = M.Find(Bone.Tur); if (ti >= 0) tm = H * M.Bones[ti].Rest * M34.Pose(0, 0, 0, ang0);
         float ol = Lerp(a.OdoL, b.OdoL), or = Lerp(a.OdoR, b.OdoR), ps = M.PlateSign; if (Put(st.V, m, st.Burn, st.Mud + (_s.Rain > 0 ? .25f : 0), st.Seed, ps * ol / M.Step, ps * or / M.Step, ps * MathF.Min(.012f, MathF.Abs(speed) * .003f), out var bo))
         {
@@ -97,11 +97,20 @@ public sealed partial class RigPart
     // ---------- 残骸：烧黑、下沉、掀掉的炮塔 ----------
     void Wreck(VehState st, in VSnap b)
     {
-        float age = _now - b.DeadT; var D = st.D; var M = st.V.M; bool blown = st.TossT >= 0; if (!st.Init) { st.Init = true; (st.Y, st.P, st.R) = Ride(b.X, b.Z, b.Dir, D.Len, D.Wid); }
+        float age = _now - b.DeadT; var D = st.D; var M = st.V.M;
+        // 抛塔只认模拟记录的时刻。换画质、晚看到和刚掀飞时都能复原，泄爆板单独喷火不会抛塔。
+        bool blown = b.TossT >= 0 && _now >= b.TossT;
+        if (!st.Init)
+        {
+            st.Init = true; var h = Ride(b.X, b.Z, b.Dir, D.Len, D.Wid);
+            (st.Y, st.P, st.R) = b.Y - h.y > 1.2f || h.y - b.Y > 2.5f ? (b.Y, b.Pitch, b.Roll) : h;
+        }
         float set = Sm(age / 1.2f), sg = (b.Un & 1) == 0 ? .05f : -.05f; var m = M34.Pose(b.X, st.Y - M.Foot - .025f - .08f * set, b.Z, b.Dir, st.P + .03f * set, st.R + sg * set); st.M = m; st.X = b.X; st.Z = b.Z;
-        float want = b.Burning || blown ? MathF.Min(1, .30f + age * .016f + (blown ? .35f : 0)) : .16f + (1 - b.Hp) * .10f; st.Burn += (want - st.Burn) * (age > 4 && st.Burn < .1f ? 1 : MathF.Min(1, _dt * 1.5f)); int ti = M.Find(Bone.Tur); M34 tw = default; bool own = false;
+        // 烧毁后熄火仍保留 FireT 和积炭。普通弃车、车组阵亡仅保留命中留下的轻度污痕。
+        st.Burn = blown ? 1 : b.Burning || b.FireT >= 0 ? .70f + b.Soot * .30f : b.Soot * .4f;
+        int ti = M.Find(Bone.Tur); M34 tw = default; bool own = false;
         if (blown && ti >= 0) { tw = Toss(st, b, m, ti); own = true; }
-        if (!Put(st.V, m, st.Burn, st.Mud, st.Seed, M.PlateSign * b.OdoL / M.Step, M.PlateSign * b.OdoR / M.Step, 0, out var bo)) return; var inv = m.Inv();
+        if (!Put(st.V, m, st.Burn, st.Mud, st.Seed, M.PlateSign * b.OdoL / M.Step, M.PlateSign * b.OdoR / M.Step, 0, out var bo, pad: own ? tw.O.DistanceTo(m.O) : 0)) return; var inv = m.Inv();
         for (int q = 0; q < bo.Length; q++)
         {
             ref var B = ref M.Bones[q]; bool bl = Broken(b.TrackL), br = Broken(b.TrackR); switch (B.K)
@@ -117,7 +126,7 @@ public sealed partial class RigPart
                 case Bone.Gun: { float el = blown ? 0 : -.05f - .06f * Sm(age); var par = B.On >= 0 ? own && B.On == 0 ? inv * tw : M.Bones[M.Find(Bone.Tur, 0, B.On)].Rest * M34.Pose(0, 0, 0, b.Tur[B.I]) : M34.Id; bo[q] = par * B.Loc * M34.Pose(0, 0, 0, B.On >= 0 ? 0 : b.Tur[B.I], el); break; }
             }
         }
-        if (own) { var r = M.Bones[ti].Rest; One("p/rng/", m * M34.At(r.Ox, r.Oy + .012f, r.Oz).Scaled(MathF.Max(.4f, M.TurR * .78f)), .2f, .7f, 0); } DrawMarks(st, m, M, bo);
+        if (own) { var r = M.Bones[ti].Rest; One("p/rng/", m * M34.At(r.Ox, r.Oy + .012f, r.Oz).Scaled(MathF.Max(.4f, M.TurR * .78f)), .2f, st.Burn, 0); } DrawMarks(st, m, M, bo);
     }
     // 弹药殉爆：炮塔翻着跟头飞出去，多半底朝天落在车旁
     M34 Toss(VehState st, in VSnap b, in M34 m, int ti)
@@ -125,9 +134,21 @@ public sealed partial class RigPart
         var M = st.V.M; float rn = Fr(b.Un * .731f + .13f), r2 = Fr(b.Un * .417f + .6f); if (!st.Tossed)
         {
             st.Tossed = true; st.T0 = m * M.Bones[ti].Rest * M34.Pose(0, 0, 0, b.Tur[0]); float o = (r2 < .5f ? 1 : -1) * (1.1f + rn * 1.6f), q = b.Dir + o, tr = M.TurR, d = MathF.Min((st.D.Wid / 2 + tr) / MathF.Max(.01f, MathF.Abs(MathF.Sin(o))), (st.D.Len / 2 + tr) / MathF.Max(.01f, MathF.Abs(MathF.Cos(o)))) + .15f + rn * 1.6f, x = b.X + MathF.Sin(q) * d, z = b.Z + MathF.Cos(q) * d; bool up = r2 > .35f;
-            st.T1 = new M34 { Ox = x, Oz = z, Oy = Y(x, z) + (up ? M.TurH * .96f : .12f), Xx = q + (Fr(rn * 7.3f + .2f) - .5f) * 2.6f, Yx = up ? .10f * (rn - .5f) : .16f, Zx = up ? MathF.PI * (.97f + .05f * rn) : .22f * (rn < .5f ? 1 : -1) }; st.TossH = 3.2f + rn * 4.2f; st.TossD = 1.5f + rn * .6f; // T1 里 Xx Yx Zx 存的是落地时的航向、俯仰、侧倾
+            // 倒扣时由炮塔装甲顶支撑，不能让天线、舱顶机枪的最高点把整个炮塔撑在空中。
+            var towers = VehType.Of(st.D.Key).U;
+            float roof = towers.Length > 0 ? MathF.Min(M.TurH, towers[0].Box.Y1) : M.TurH;
+            float yaw = q + (Fr(rn * 7.3f + .2f) - .5f) * 2.6f, pitch = up ? .10f * (rn - .5f) : .16f;
+            float roll = up ? MathF.PI * (.97f + .05f * rn) : .22f * (rn < .5f ? 1 : -1);
+            var rot = M34.Pose(x, 0, z, yaw, pitch, roll);
+            float height = -1e9f, radius = (towers.Length > 0 ? towers[0].Hw : tr) * .55f;
+            for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+            {
+                var p = rot.Pt(i * radius, up ? roof : 0, j * radius);
+                height = MathF.Max(height, Y(p.X, p.Z) - p.Y);
+            }
+            st.T1 = new M34 { Ox = x, Oz = z, Oy = height - .03f, Xx = yaw, Yx = pitch, Zx = roll }; st.TossH = 3.2f + rn * 4.2f; st.TossD = 1.5f + rn * .6f; // T1 里 Xx Yx Zx 存的是落地时的航向、俯仰、侧倾
         }
-        float f = Math.Clamp((_now - st.TossT) / st.TossD, 0, 1), h0 = st.T0.Yaw, s = MathF.Sin(f * MathF.PI); return M34.Pose(st.T0.Ox + (st.T1.Ox - st.T0.Ox) * f, st.T0.Oy + (st.T1.Oy - st.T0.Oy) * f + st.TossH * 4 * f * (1 - f), st.T0.Oz + (st.T1.Oz - st.T0.Oz) * f, h0 + (st.T1.Xx - h0) * f, st.T1.Yx * f + s * .7f, st.T1.Zx * f);
+        float f = Math.Clamp((_now - b.TossT) / st.TossD, 0, 1), h0 = st.T0.Yaw, s = MathF.Sin(f * MathF.PI); return M34.Pose(st.T0.Ox + (st.T1.Ox - st.T0.Ox) * f, st.T0.Oy + (st.T1.Oy - st.T0.Oy) * f + st.TossH * 4 * f * (1 - f), st.T0.Oz + (st.T1.Oz - st.T0.Oz) * f, h0 + (st.T1.Xx - h0) * f, st.T1.Yx * f + s * .7f, st.T1.Zx * f);
     }
 
     // ---------- 车上的人 ----------
