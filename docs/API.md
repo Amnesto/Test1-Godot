@@ -286,5 +286,5 @@ HOW IT WORKS: Nav = 4 m grid, 324 x 324, one cost layer per NavC, A* plus string
 
 - 现在全是替身：没有沉船、接舷、鱼雷、飞机的真规则，两边常常打到时限平局。数字不能拿来和 `baseline.md` 比。
 - 没有海岸、尾迹、残骸、船员、海战声音的部件，对应的格子是空的。
-- `SeaPage` 只有“开战”一个按钮，主菜单和大乱斗页还没有进海战的入口。
+- 海战从遭遇战页、大乱斗页标题旁的“陆战 / 海战”两格进（`Shell.LandSeaMeet`、`Shell.LandSea`），主菜单没有单独的按钮。
 - `physdbtest` 从 77107 项变成 83419 项：`AmmoDef` 多了六个字段，每个字段对每种弹各查两遍。
