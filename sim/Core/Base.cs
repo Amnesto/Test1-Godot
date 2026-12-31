@@ -22,7 +22,10 @@ public static class M0 // 小工具
 }
 
 // 抽签用途。同一刻同一个人的不同用途互不相关
-public enum Use : ushort { Misc, Aim, Fire, Reload, Hit, Wound, Blast, Frag, Melee, Block, Move, Morale, Rout, Cover, Think, Ruin, Burn, Crew, Drive, Fly, Missile, Spawn, Ai, Fall, Jam, Stun, Trample, House, Setup, View }
+public enum Use : ushort { Misc, Aim, Fire, Reload, Hit, Wound, Blast, Frag, Melee, Block, Move, Morale, Rout, Cover, Think, Ruin, Burn, Crew, Drive, Fly, Missile, Spawn, Ai, Fall, Jam, Stun, Trample, House, Setup, View,
+    // 海战。只许在末尾加：数值进了种子
+    SeaAim, SeaShot, SeaHit, SeaHarm, SeaFlood, SeaBurn, SeaMag, SeaCrew, SeaBoard, SeaMorale, SeaLook, SeaSonar, SeaTorp, SeaMine, SeaCharge, SeaSmoke, SeaWind, SeaMove, SeaRam, SeaMast, SeaPlane, SeaDeck, SeaFlak, SeaMsl, SeaJam, SeaMind, SeaChief, SeaSetup, SeaFuse, SeaMisc
+}
 
 // 按 (种子, 刻, 编号, 用途) 算出来的随机数流：和线程、先后顺序都无关，同一个种子必然重演同一场仗
 public struct Rand

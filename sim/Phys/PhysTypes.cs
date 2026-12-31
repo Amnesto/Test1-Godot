@@ -15,6 +15,9 @@ public sealed class AmmoDef
     public short Burst = -1; public byte Fuze; public float Thrust, BurnT; public Guide Guide;       // Fuze：0 没有 1 碰炸 2 延期 3 定时 4 近炸
     public bool Sticks, Smoke, Tracer; public float Sup; public string Look;                          // 扎在身上和地上；黑火药；曳光；一发给附近敌人多少压制；画面用什么模型
 
+    // 以下只有舰炮填，0 是“照旧”：Nx 斜角指数（缺省按 Kind）；CosMin 斜角封底（缺省 .17）；Graze 掠角小于几度时会从薄甲板上擦开；FuzeT 延期秒；FuzeMm 多厚的板才触发引信；Dive 入水以后还能直着走的成色（0 一碰水就翻）
+    public float Nx, CosMin, Graze, FuzeT, FuzeMm, Dive;
+
     // 哑弹保留原来的质量和弹道。车、飞机也会读弹药的装药量，所以给它们同一份无装药的副本。
     internal AmmoDef Inert()
     {
@@ -23,7 +26,7 @@ public sealed class AmmoDef
         return a;
     }
 }
-public sealed class BurstDef { public string Key; public int Id; public float W, NFrag, FragEff, BallN, BallM, Cone, Fire; public byte Set; }   // W 是 TNT 当量千克；Set 0 钢 1 铸铁
+public sealed class BurstDef { public string Key; public int Id; public float W, NFrag, FragEff, BallN, BallM, Cone, Fire; public byte Set; }   // W 是 TNT 当量千克；Set 0 钢 1 铸铁 2 大口径炮弹的大块钢片
 public sealed class MeleeDef { public string Key; public int Id; public Contact2 Kind; public float Reach, ReachMin, E, EMax, FMax, Dc, Q, Cut, Cycle; public bool Charge; }
 public sealed class ArmourSet { public string Key; public int Id; public readonly float[] P = new float[6], E = new float[6], B = new float[6], F = new float[6], Cover = new float[6], CoverRear = new float[6], DE = new float[6]; public float Pad, Kg; } // 每个部位的等效软钢毫米：对尖、刃、丸、破片
 public sealed class ShieldDef { public string Key; public int Id; public float W, H, P, E, B, Kg, Cover; }

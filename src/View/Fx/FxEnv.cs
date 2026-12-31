@@ -23,10 +23,12 @@ public sealed class FxEnv
         // 开发小场景可能没有天空部件：自己把全局参数填上
         var sky = s.Part<SkyPart>(); var m = sky?.Mood ?? new Mood(s.Setup.Sky, s.Setup.Hour, SkyPart.Palette(s.Land)); _own = sky == null; if (_own) { Globals.Init(); Globals.Light(m, s.Wind); s.Sun = m.Sun; } Sun = m.Sun; SunC = m.SunC;
     }
+    // 不从陆地图来的场面（海战）：天光和两种颜色直接给
+    public void Open(in Mood m, Vector3 soil, Vector3 dust, float dry = 0) { Sun = m.Sun; SunC = m.SunC; Soi = soil; Dst = dust; Dry = dry; _own = false; }
     static float[] Arr(System.Text.Json.JsonElement e, string k) => e.ValueKind == System.Text.Json.JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Array && v.GetArrayLength() >= 3 ? [v[0].GetSingle(), v[1].GetSingle(), v[2].GetSingle()] : null;
     static string Str(System.Text.Json.JsonElement e, string k) => e.ValueKind == System.Text.Json.JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
 
-    public void Frame(Stage s, float time) { Wind = s.Wind * .62f + new Vector3(0, .08f, 0); if (_own) Globals.Tick(time); }
+    public void Frame(IScene s, float time) { Wind = s.Wind * .62f + new Vector3(0, .08f, 0); if (_own) Globals.Tick(time); }
 }
 
 // 小而快的随机数，只给画面和声音用

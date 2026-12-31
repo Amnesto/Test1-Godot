@@ -105,7 +105,7 @@ public sealed class SndTest : IDev
             else s.Frame(1e-6);
             float m = 0; for (int i = 0; i < blocks; i++) { a.Mix.Block(L, R); m = MathF.Max(m, MathF.Max(Top(L), Top(R))); } return (a.Mix.Started - c0, m);
         }
-        Fire(); Fire(); var idle = Fire(); foreach (EvT t in Enum.GetValues<EvT>())
+        Fire(); Fire(); var idle = Fire(); foreach (EvT t in Enum.GetValues<EvT>()) if (t < EvT.Broadside)
         {
             var e = new Ev { T = t, P = p, V = new System.Numerics.Vector3(0, -30, -300), A = 0, B = s.Units[0].O, C = Am("r98"), F = 1, G = 0 }; switch (t) { case EvT.Gun: e.B = 0; e.C = Am("g75"); break; case EvT.Launch: e.C = Am("rpg7"); break; case EvT.Arrow: e.C = Am("arrow"); break; case EvT.Throw: e.C = Am("gren"); break; case EvT.Boom: e.A = Am("h155"); e.B = -1; e.F = 7; e.C = 0; break; case EvT.Impact: e.A = 1; e.C = Am("g6"); break; case EvT.Splash: e.A = 2; e.C = Am("g6"); break; case EvT.Airburst: e.C = Am("shr75"); break; case EvT.HullHit: case EvT.HullPen: case EvT.HullDead: e.F = 88; break; case EvT.Capture: e.Fac = 0; break; case EvT.Ricochet: e.C = Am("g6"); break; case EvT.Clash: e.C = -1; break; }
             Bare(20); var (n, top) = Fire(e); sb.Add($"{t} {n - idle.st}/{top:F2}"); if (!quiet.Contains(t)) Ok(n > idle.st, "事件没有声音：" + t); if (t == EvT.Break) Ok(n == 4, $"溃退应喊四声，实放 {n} 声");

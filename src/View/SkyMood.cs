@@ -22,8 +22,11 @@ public readonly struct Mood
     static float Key(float[] v, float h) { int i = 1; while (i < Hour.Length - 1 && Hour[i] < h) i++; float t = Math.Clamp((h - Hour[i - 1]) / (Hour[i] - Hour[i - 1]), 0, 1); return Mathf.Lerp(v[i - 1], v[i], t); }
     static Tone Mix(in Tone a, in Tone b, float t) => new(a.C.Lerp(b.C, t), a.Z.Lerp(b.Z, t), a.H.Lerp(b.H, t), a.F.Lerp(b.F, t), a.G.Lerp(b.G, t), a.Gl.Lerp(b.Gl, t), a.Di.Lerp(b.Di, t), t > 0 ? b.A : a.A, t > 0 ? b.B : a.B, Mathf.Lerp(a.Fog, b.Fog, t));
 
-    // pal 是地貌配色（common.json 的 PAL），里面的 l 是当地晴天的天光
-    public Mood(Sky sky, float hour, JsonElement pal)
+    // 一种天气的底子：雾（近处浓度、远处浓度、天幕遮蔽、日晕与云影）、太阳、天顶、天边、雾色、地面或水面反上来的光。海上的由 SeaLight 给
+    public readonly record struct Base(Vector4 Fg, Vector3 Sun, Vector3 Zen, Vector3 Hor, Vector3 Haze, Vector3 Gnd);
+
+    // pal 是地貌配色（common.json 的 PAL），里面的 l 是当地晴天的天光；给了 sea 就全用它的，不看 pal
+    public Mood(Sky sky, float hour, JsonElement pal, Base? sea = null)
     {
         (Fg, SunC, Zen, Hor, FgC) = sky switch
         {
@@ -35,13 +38,13 @@ public readonly struct Mood
             _ => (new Vector4(2.2f, 1.4f, .82f, 0), V(1.02f, 1.02f, 1.0f), V(.56f, .60f, .66f), V(.56f, .58f, .60f), V(.54f, .57f, .60f))
         };
         bool fine = sky is Sky.Sun or Sky.Clear; Clear = sky == Sky.Sun ? 1 : 0; Photo = sky == Sky.Sun ? "sunny" : sky == Sky.Clear ? "broken" : "over";
-        if (fine && pal.TryGetProperty("l", out var l)) { SunC = Vec(l[0]); Zen = Vec(l[1]); Hor = Vec(l[2]); FgC = Vec(l[3]); }
+        if (sea is { } B) { Fg = B.Fg; SunC = B.Sun; Zen = B.Zen; Hor = B.Hor; FgC = B.Haze; } else if (fine && pal.TryGetProperty("l", out var l)) { SunC = Vec(l[0]); Zen = Vec(l[1]); Hor = Vec(l[2]); FgC = Vec(l[3]); }
         hour = ((hour % 24) + 24) % 24; float el = Key(Elev, hour), az = Mathf.DegToRad(Key(Azim, hour)); Twi = Mathf.SmoothStep(0, 1, Math.Clamp((24 - el) / 14, 0, 1)); Night = Mathf.SmoothStep(0, 1, Math.Clamp((3.5f - el) / 8, 0, 1));
         var tw = hour < 12 ? Dawn : Dusk; var q = Mix(Mix(Day, tw, Twi), Dark, Night); float ov = fine ? 1 : Mathf.Lerp(Mathf.Lerp(1, .75f, Twi), .55f, Night);
         bool moon = Night > .5f; El = moon ? 39 : Math.Max(el, 1.5f); if (moon) Sun = Noon; else { float e = Mathf.DegToRad(El); Sun = new Vector3(MathF.Sin(az) * MathF.Cos(e), MathF.Sin(e), -MathF.Cos(az) * MathF.Cos(e)); } Turn = (MathF.Atan2(Noon.X, -Noon.Z) - MathF.Atan2(Sun.X, -Sun.Z)) / MathF.Tau;
         // 太阳落下去的时候变暗，月亮再亮起来。月光在各种天气底子上统一成一个冷色
         if (moon) { float b = SunC.Z * Dark.C.Z * ov * Mathf.SmoothStep(.5f, 1, Night); SunC = new Vector3(b * .72f, b * .84f, b); } else SunC = SunC * q.C * ov * Mathf.SmoothStep(-2, 5, el);
-        Zen *= q.Z; Hor *= q.H; FgC *= q.F; Gnd = V(.17f, .155f, .115f) * q.G; Glo = q.Gl; Disc = q.Di; TwA = tw.A; TwB = tw.B; Twi *= 1 - Night; Fg = new Vector4(Fg.X * q.Fog, Fg.Y * q.Fog, Fg.Z, Fg.W);
+        Zen *= q.Z; Hor *= q.H; FgC *= q.F; Gnd = (sea?.Gnd ?? V(.17f, .155f, .115f)) * q.G; Glo = q.Gl; Disc = q.Di; TwA = tw.A; TwB = tw.B; Twi *= 1 - Night; Fg = new Vector4(Fg.X * q.Fog, Fg.Y * q.Fog, Fg.Z, Fg.W);
     }
     static Vector3 Vec(JsonElement e) => new(e[0].GetSingle(), e[1].GetSingle(), e[2].GetSingle());
 

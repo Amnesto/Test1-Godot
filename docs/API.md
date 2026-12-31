@@ -249,3 +249,42 @@ HOW IT WORKS: Nav = 4 m grid, 324 x 324, one cost layer per NavC, A* plus string
 - Men on top of city walls are not modelled, buildings inside forts have no collision boxes, palisades give cover to hide behind but not to fire from.
 - Battle.SightMax is lowered for night and weather only at the first Sight.Step; modules that read it earlier get the daytime value.
 - I did not repeat the line-by-line comparison with the web source; it was done by the interrupted reviewer, whose record shows he read all module files, the specs and w1_nav, w1_cov, w1_house, tac and parts of w1_sim. I re-read Nav.Path, Nav.Grid, Nav.Flow, Cover.Build, Cover.Pick and Sight.Look and found nothing further; I did not re-read Rooms.cs, only re-ran its tests.
+
+## 海战合同 sea
+
+合同和替身，类型在 `sim/Sea/Core/`，注释写在字段旁边。谁写什么、什么时候能读，见 `docs/spec/naval/teams.md`。
+
+### 接口：模拟
+
+- `SeaSkirmish.Parse("国家:年代[:资金][/队号][=船型*几条+…],…")` → 各方；写错就报错。`seatest`、`searun`、`sea=1 side=…` 都用它
+- `SeaSkirmish.Options`（`Map Seed Minutes Sep Sky Hour WindKt Scenario Sides`）→ `SeaSkirmish.Build(o)` → `SeaSetup` → `new SeaBattle(setup, serial)`。`Side` 里 `Fleet` 空就自动配兵，`Exact` 手排，`Form` 队形，`Preset` 配兵口味（`bal big lite`）。另有 `Fill`、`Span`、`Unfit`（返回“太浅”的理由或空）、`Funds(几方)`
+- `SeaBattle`：`Step()`、`Order(o)`、`Obey()`（暂停时马上执行命令，和重放时一样）、`Foe`、`TeamOf`、`Of(队, 船)` 全队的接触、`Fresh`、`Eyed`（这会儿亲眼看得见）、`Near`、`WaterY`、`Rng`、`Par`、`Hash()`；池子 `Shots Torps Msls Planes Mines Charges Clouds Rafts`；`Over Winner Why`；`Log` 执行过的命令，放进 `SeaSetup.Replay` 能原样重演
+- `SeaShip`：不变的 `T`（船型）、`H`（几何）、`K`（年代参数）；会变的 `P Q A A0 Vel Plan Helm Way F W Men Deck Sub Eye Air Tally`、`Mounts`、`Comps`、`Masts`、`Parts`（上层零件坏没坏）；`Hands` 现在能干活的人。人账 `Men.Away` 和 `Deck.Men[方]` 见 teams.md 第 4 节
+- `SeaSense.Sees(船, 敌船)`、`Knows(船, 敌船, out 接触)`：这条船自己看见没有、知不知道它在哪（队友报来的有延迟）
+- `SeaShots.Aim(弹, 初速, 从, 到, 目标速度, 自己船速, 高弹道, out v, out 飞几秒)`：`v` 是对自己船的，放出去的弹 `V = v + s.Vel`
+- `SeaOut.Go(事件, 池子, …)`：紧跟在往 `o` 里加东西后面，收拢时把事件的 `B` 填成真编号
+- 系统：`ShipHulls`、`SeaSense`、`SeaMind`、`SeaAir`、`SeaUnder`、`SeaGuns`、`SeaMotion`、`SeaShots`、`SeaHarm`，都在 `SeaBattle.Sys`。登记：`SeaParts` 的 `HullReg HarmReg MoveReg GunsReg UnderReg AirReg MindReg`
+- `SeaHost(battle)`：后台推进。`Frame(dt)`、`A B Alpha`（前后两份快照和插值比例）、`NewEvents Past`、`Speed Actual Slow Paused`、`Order`、`Post`、`Ask(问, 答案回主线程)`、`Quiet`（停稳了）、`Stop`、`Fault`
+- `SeaOrders.Split(快照, 船, 海图, 方, 选中的, 命令, 结果)`：一条命令拆给几条船，主线程用
+- `Waves`：`Y(x, z, ph)`、`At`（高、法线、水速）、`Move`（网格点挪到哪）、`Ride`（按船长宽抹平以后的升沉、纵摇、横摇）、`Phase(t, ph)`、`Omega(波长)`、`Shoal(水深)`
+- `SeaMap`：`Get(海图, 半径)`（用过的留着）、`DepthAt`（只问一点，不建图）、`Y`、`Depth`、`Deeper`、`Hit(a, b, out t)`；`SeaM`：`Horizon`、`Dist`、`Head`、`Compass`、`ToCompass`
+- `SeaDb.Get`：各张表和按键查的字典、`AmmoOf BurstOf`（两套弹药编号合一）、`NavyOf`、`ShipsOf`、`KitOf`、`WoodOf(钢种)`、`Word(键)`。载入以后再盖 `phys/sea/people.json`、`phys/sea/fit.json`、`data/sea/text.json`、`text_ui.json`。没有 `data/sea` 时是十一条样船（七条 `s_` 开头，四条真键 `b100 xj_yam za_nim my_tri`），`Real` 为假；发布版 `NeedReal` 为真，这时直接报错
+- `ShipPack.Open(船型)`：船的网格包，格式写在那个文件开头；没有文件返回空
+- 共用物理新加的：`Drag.Air(y, out 密度比, out 音速比)`、`Drag.Step(…, ro, sn)`；`AmmoDef.Nx CosMin Graze FuzeT FuzeMm Dive`；`Terminal.Oak`。默认值和以前逐位相同
+
+### 接口：画面和界面
+
+- `IScene`：天空、粒子、灯共用的那一面，`Stage` 和 `SeaStage` 都实现
+- `SeaStage`：`Open(host, old)` → 各部件 `Prepare`（后台）→ `Load`（主线程，分几帧）→ `Lens()` → 每帧 `Frame(dt)` → `Close()`。每帧给出 `At[船]`（位姿）、`Vel`、`Seen`、`Mount(全场炮座号, out yaw, out el)`、`Events`、`Show(事件)`（我方看不看得见）、`Where(事件)`（世界坐标）、`T`（战场时间）、`Clock`（画面时间）、`WaterY`、`Ph PhEye Mid`
+- `ISeaPart`（`Prepare Load Frame Unload`），登记：`SeaViewParts` 的 `ViewReg`、`UiReg`
+- `SeaSnap`：每条船 `S[i]` 带整份 `Plan`、`Deck`、`Grp`、余弹 `Torps Ssm Sam Charges`；`Parts PartAt`、`Auto Form`
+- `SeaCam`：`Jump Go Focus Wheel Orbit Turn Pan`、`Dive Rise Under`（水下）、`FollowPlane Plane`、`Pick`（鼠标下的水面）、`Hit`（鼠标下的船）
+- `Ear`：不认识部队的定位声音，`Begin` → `Play / Loop` → `End`，和陆战用同一个混音器
+- `Shell.SeaSetup(大乱斗吗)`、`BeginSea(SeaMatch)`、`Now`、`OnSea`；`SeaPlay`（`Open Frame After Input Give Pause SetSpeed Requality Close`）；`SeaLoader`（和陆战 `Loader` 一样的用法）；`IPlay`、`ILoad`
+
+### 已知的问题和要后面模块做的事
+
+- 现在全是替身：没有沉船、接舷、鱼雷、飞机的真规则，两边常常打到时限平局。数字不能拿来和 `baseline.md` 比。
+- 没有海岸、尾迹、残骸、船员、海战声音的部件，对应的格子是空的。
+- `SeaPage` 只有“开战”一个按钮，主菜单和大乱斗页还没有进海战的入口。
+- `physdbtest` 从 77107 项变成 83419 项：`AmmoDef` 多了六个字段，每个字段对每种弹各查两遍。

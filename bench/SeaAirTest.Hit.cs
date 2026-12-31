@@ -1,0 +1,86 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Era.Sim;
+using Era.Sim.Sea;
+
+namespace Era.Bench;
+
+// 打得准不准：俯冲、投雷、空战、着舰，一项一项单独量
+public static partial class SeaAirTest
+{
+    // 一队飞机去打一条船，打很多盘：扔了几颗、中了几颗、掉了几架。aa=false 不许还手
+    static (float hit, float lost, int drop) Raid(string cv, int grp, int n, string tgt, float y, bool aa, int games, string era = "w2", float v = 14, bool turn = false)
+    {
+        int drop = 0, hit = 0, lost = 0, all = 0, wet = 0; bool any = false; var cnt = new SortedDictionary<EvT, int>(); for (uint k = 1; k <= games; k++)
+        {
+            SeaParts.Stubs = ""; var b = Lay(era, s => s.Seed = k * 77, new At(0, cv, -30000, -30000, 0, 10), new At(1, tgt, 0, 0, 0, v)); Clean(b); foreach (var s in b.Ships) { s.Plan.Act = Act.Launch; s.Plan.Dir = s.P.Dir; s.Plan.Speed = v; }
+            Only(b, b.Sys.Sense, b.Sys.Air, b.Sys.Under, b.Sys.Motion, b.Sys.Shots, b.Sys.Harm); var sk = Sk(b); if (!aa) sk.Quiet(1); float a = k * 1.7f; var w = sk.Fling(sk._dk[0], grp, n, SeaSky.Job.Hit, new Vector3(-MathF.Sin(a) * 15000, y, -MathF.Cos(a) * 15000), a); w.Tgt = 1; w.Own = true; all += n; bool torp = false;
+            for (int i = 0; i < 7000 && !b.Over; i++) { if (turn) b.Ships[1].Plan.Dir = b.Ships[1].P.Dir + .8f; b.Step(); foreach (var e in b.Events) { cnt[e.T] = cnt.GetValueOrDefault(e.T) + 1; if (e.T == EvT.Bomb && e.A == 1) drop++; if (e.T == EvT.TorpGo) { drop++; any = torp = true; } if (e.T == EvT.Splash && (e.A >= 0 || e.B >= 0 || e.C >= 0)) wet++; if (torp && e.T is EvT.TorpHit or EvT.TorpDud && e.A == 1) hit++; if (e.T is EvT.PlaneLost or EvT.Ditch) lost++; } b.Events.Clear(); if (i > 1500 && b.Shots.N == 0 && b.Torps.N == 0 && w.Load == 0) break; }
+        }
+        if (_loud) Say(tgt + " " + string.Join(" ", cnt.Select(q => $"{q.Key}:{q.Value}"))); if (!any) hit = Math.Max(0, drop - wet); return (drop == 0 ? 0 : (float)hit / drop, (float)lost / all, drop);
+    }
+    // 不带手抖，看炸弹落点离船中心偏多少（顺着飞、横着飞）
+    static void FallT()
+    {
+        foreach (var (cv, g, y, tgt, era) in new[] { ("xu_yor", 1, 3900f, "xj_kag", "w2"), ("xj_sho", 1, 3900f, "xu_yor", "w2"), ("va_kit", 1, 800f, "vb_cou", "c6") })
+        {
+            float ax = 0, az = 0, sx = 0, sz = 0, rh = 0, rv = 0, rd = 0; int n = 0; for (uint k = 1; k <= 6; k++)
+            {
+                SeaParts.Stubs = ""; var b = Clean(Lay(era, s => { s.Seed = k; s.Wind = default; }, new At(0, cv, -30000, -30000, 0, 10), new At(1, tgt, 0, 0, 0, 14))); foreach (var s in b.Ships) { s.Plan.Act = Act.Launch; s.Plan.Dir = 0; s.Plan.Speed = 14; } b.Ships[0].K.N.BombErr = 0; var sk = Sk(b); sk.Quiet(1); Only(b, b.Sys.Sense, b.Sys.Air, b.Sys.Under, b.Sys.Motion); float a = k; var w = sk.Fling(sk._dk[0], g, 4, SeaSky.Job.Hit, new Vector3(-MathF.Sin(a) * 15000, y, -MathF.Cos(a) * 15000), a); w.Tgt = 1; int seen = 0;
+                for (int i = 0; i < 4000; i++) { b.Step(); b.Events.Clear(); foreach (ref var q in b.Shots.Span) { if (q.Id <= seen) continue; seen = q.Id; if (q.Arm != Weap.Bomb) continue; float t = (-(-q.V.Y) + MathF.Sqrt(q.V.Y * q.V.Y + 2 * 9.81f * q.P.Y)) / 9.81f; var hit = q.P + q.V * t; var s = b.Ships[1]; float ex = hit.X - s.P.X - s.Vel.X * t, ez = hit.Z - s.P.Z - s.Vel.Z * t; float l = MathF.Sqrt(q.V.X * q.V.X + q.V.Z * q.V.Z), al = (ex * q.V.X + ez * q.V.Z) / l, la = (ex * q.V.Z - ez * q.V.X) / l; ax += al; az += la; sx += al * al; sz += la * la; rh += q.P.Y; rv += q.V.Length(); rd += MathF.Asin(-q.V.Y / q.V.Length()); n++; } }
+            }
+            n = Math.Max(1, n); Say($"{cv}/{g} 打 {tgt}：{n} 颗，松手高 {rh / n:0} 速 {rv / n:0} 俯角 {rd / n:0.00}；顺着偏 {ax / n:0.0}±{MathF.Sqrt(MathF.Max(0, sx / n - ax * ax / n / n)):0.0} 横着偏 {az / n:0.0}±{MathF.Sqrt(MathF.Max(0, sz / n - az * az / n / n)):0.0}"); bool jet = era != "w2"; Ok(n >= 15, $"{cv}/{g} 只扔了 {n} 颗"); Ok(MathF.Abs(ax / n) < (jet ? 12 : 6) && MathF.Abs(az / n) < 3, $"{cv}/{g} 手一点不抖，炸弹还是老往一边偏"); Ok(MathF.Sqrt(MathF.Max(0, sx / n - ax * ax / n / n)) < (jet ? 14 : 6), $"{cv}/{g} 手不抖还散这么开");
+        }
+    }
+    static void BombT()
+    {
+        var a = Raid("xu_yor", 1, 12, "xj_sho", 3900, false, 12); var a2 = Raid("xu_yor", 1, 12, "xj_sho", 3900, false, 8, turn: true); var d = Raid("xu_yor", 1, 12, "xj_kag", 3900, false, 12, v: 16); var f = Raid("xu_yor", 1, 12, "xj_sho", 3900, true, 24); Say($"无畏俯冲：航母直走中 {a.hit:0.00}（扔 {a.drop}），急转 {a2.hit:0.00}，驱逐舰 {d.hit:0.00}（扔 {d.drop}）；挨着高炮扔 {f.drop} 中 {f.hit:0.00} 掉 {f.lost:0.00}");
+        Ok(a.hit is > .18f and < .34f, $"俯冲打航母中 {a.hit:0.00}，史实两成到三成"); Ok(a2.hit < a.hit, "打着满舵的该难中一点"); Ok(d.hit < a.hit * .7f, "打驱逐舰该难得多"); Ok(a.drop >= 12 * 12 * .95f, "有人没扔弹"); Ok(f.lost is > .003f and < .4f, $"没有战斗机拦，光挨高炮掉 {f.lost:0.00}");
+        var j = Raid("va_kit", 1, 8, "vb_cou", 800, false, 10, "c6", 14); Say($"天鹰低空拉起投弹：扔 {j.drop} 中 {j.hit:0.00}"); Ok(j.hit is > .05f and < .45f, $"喷气攻击机中 {j.hit:0.00}");
+    }
+    // 高炮打掉几架、多少发一架：几种船挨一队低空鱼雷机、一队俯冲
+    static void FlakT()
+    {
+        foreach (var (cv, g, y, tgt, era, lo, hi) in new[] { ("xj_sho", 2, 900f, "xu_yor", "w2", .05f, .4f), ("xj_sho", 2, 900, "xb_kgv", "w2", .08f, .5f), ("xj_sho", 2, 900, "xu_fle", "w2", .08f, .5f), ("xj_sho", 1, 3900, "xu_ess", "w2", .12f, .6f), ("xu_yor", 1, 3900, "xj_sho", "w2", .02f, .25f), ("xu_yor", 1, 3900, "xj_kag", "w2", 0, .1f), ("xb_ark", 1, 900, "xd_z", "w2", 0, .35f) })
+        {
+            int lost = 0, n = 0; var shots = new long[3]; var hits = new long[3]; var kills = new long[3]; for (uint k = 1; k <= 12; k++) { SeaParts.Stubs = ""; var b = Clean(Lay(era, s => s.Seed = k * 31, new At(0, cv, -30000, -30000, 0, 10), new At(1, tgt, 0, 0, 0, 14))); foreach (var s in b.Ships) { s.Plan.Act = Act.Launch; s.Plan.Dir = s.P.Dir; s.Plan.Speed = 14; } Only(b, b.Sys.Sense, b.Sys.Air, b.Sys.Motion); var sk = Sk(b); sk.Count = true; float a = k * 1.7f; var w = sk.Fling(sk._dk[0], g, 12, SeaSky.Job.Hit, new Vector3(-MathF.Sin(a) * 15000, y, -MathF.Cos(a) * 15000), a); w.Tgt = 1; w.Own = true; Step(b, 480); n += 12; lost += sk._dk[0].G[g].Lost; for (int i = 0; i < sk.Guns.Length; i++) { if (sk.Guns[i] == null) continue; int c = sk.Guns[i].Heavy ? 0 : sk.Guns[i].G.Cal > 30 ? 1 : 2; shots[c] += sk.GunShots[i]; hits[c] += sk.GunHits[i]; kills[c] += sk.GunKills[i]; } }
+            string One(string s, int c) => shots[c] == 0 ? "" : $"  {s} {shots[c]} 发碰上 {hits[c]} 打掉 {kills[c]}（{(kills[c] == 0 ? "-" : (shots[c] / kills[c]).ToString())} 发一架）"; Say($"{SeaDb.Get.Ship[tgt].Name} 挨 12 架{SeaDb.Get.Planes[SeaDb.Get.Plane[SeaDb.Get.Ship[cv].Air[g].Plane].Id].Name}：掉 {(float)lost / n:0.00}{One("大口径", 0)}{One("40 毫米级", 1)}{One("20 毫米级", 2)}"); Ok((float)lost / n >= lo && (float)lost / n <= hi, $"{tgt} 打掉 {(float)lost / n:0.00}，该在 {lo} 到 {hi}");
+            // 美国海军的账（HyperWar，AAA Summary）：5 寸 252 到 1157 发一架，40 毫米 1320 到 2788，20 毫米 1809 到 9348。只记真打掉的，近失的不记，所以下限放宽一半
+            if (tgt[..2] is "xu" or "xb") { void Per(string s, int c, float a, float z) { if (kills[c] >= 4) Ok((float)shots[c] / kills[c] is var r && r >= a && r <= z, $"{tgt} {s} {r:0} 发一架，账上 {a * 2:0} 到 {z:0}"); } Per("大口径", 0, 126, 1157); Per("40 毫米级", 1, 660, 2788); Per("20 毫米级", 2, 900, 9348); }
+        }
+    }
+    static void TorpT()
+    {
+        var a = Raid("xj_sho", 2, 12, "xu_yor", 900, false, 12); var a2 = Raid("xj_sho", 2, 12, "xu_yor", 900, false, 8, turn: true); var f = Raid("xj_sho", 2, 12, "xu_yor", 900, true, 10); Say($"九七舰攻投雷：航母直走中 {a.hit:0.00}（放 {a.drop}），急转 {a2.hit:0.00}；挨着高炮放 {f.drop} 中 {f.hit:0.00} 掉 {f.lost:0.00}"); Ok(a.hit is > .15f and < .7f, $"投雷中 {a.hit:0.00}"); Ok(a.drop >= 12 * 12 * .95f, "有人没放雷"); Ok(f.lost is > .03f and < .55f, $"掉 {f.lost:0.00}");
+    }
+    static (int a, int b, float t) Air(string c0, string c1, int n0, int n1, string era, int games = 10, int flip = 1, bool second = false, bool shift = true, int gap = 0, uint salt = 0, float half = 4000, bool real = false) { int l0 = 0, l1 = 0; float t = 0; var each = new List<float>(); for (uint k = 1; k <= games; k++) { SeaParts.Stubs = ""; var b = NoGuns(Lay(era, s => s.Seed = k * 91 + salt, new At(0, c0, -30000 * flip, -4000 * flip, 0, 10), new At(1, c1, 30000 * flip, 4000 * flip, 0, 10))); Clean(b); var sk = Sk(b); sk.Quiet(0); sk.Quiet(1); if (shift) for (uint i = 0; i < k * 7 % 20; i++) b.Step(); SeaSky.SkyWing F0() => sk.Fling(sk._dk[0], 0, n0, SeaSky.Job.Patrol, new Vector3(-half * flip, 4000, 0), flip * C.PI / 2); SeaSky.SkyWing F1() => sk.Fling(sk._dk[1], 0, n1, SeaSky.Job.Patrol, new Vector3(half * flip, 4000, 0), -flip * C.PI / 2); SeaSky.SkyWing w0, w1; if (second) { w1 = F1(); w0 = F0(); } else { w0 = F0(); if (gap > 0) { var wx = sk.Fling(sk._dk[0], 0, gap, SeaSky.Job.Home, new Vector3(-30000, 3000, 0), 0); foreach (ref var c in b.Planes.Span) if (c.Wing == wx.Id) c.Dead = true; } w1 = F1(); } if (!real) foreach (var q in b.Ships) { q.K.N.Pilot = 1; q.K.N.Dog = 1; } foreach (var w in new[] { w0, w1 }) { w.Fixed = true; w.X = w.Z = 0; } Step(b, 420, q => { if (_arg == "see") foreach (ref var c in q.Planes.Span) c.Seen = 255; if (_arg == "rev") foreach (ref var c in q.Planes.Span) c.Seen = 0; if (sk._dk[0].G[0].Lost + sk._dk[1].G[0].Lost > 0 && t < k) t = k; }); l0 += sk._dk[0].G[0].Lost; l1 += sk._dk[1].G[0].Lost; each.Add(sk._dk[0].G[0].Lost - sk._dk[1].G[0].Lost); } float m = each.Average(); return (l0, l1, MathF.Sqrt(each.Sum(x => (x - m) * (x - m)) / MathF.Max(1, games - 1) / games)); }
+    // 开发用：一样的飞机自己打自己，哪一边因为编号、方位多掉几架（seaairtest bias，一分多钟）
+    static void Bias()
+    {
+        // bias kind=xj_sho/xu_ess：两种母舰的战斗机按真的飞行员对打，正反各 160 盘
+        if (_arg.Contains('/')) foreach (var pair in _arg.Split(',')) { var q = pair.Split('/'); string era = SeaDb.Get.Ship[q[0]].Eras[0]; var u = Air(q[0], q[1], 8, 8, era, 160, real: true); var v = Air(q[1], q[0], 8, 8, era, 160, real: true); Say($"{pair}：每盘 {(u.a + v.b) / 320f:0.00}:{(u.b + v.a) / 320f:0.00} ±{u.t * .7f:0.00}"); }
+        if (_arg.Contains('/')) return; const int M = 480; float side = 0, num = 0, west = 0, var = 0; foreach (bool se in new[] { false, true }) foreach (int fl in new[] { 1, -1 }) foreach (var cv in new[] { "xj_sho", "xu_ess" }) { var y = Air(cv, cv, 8, 8, "w2", M, fl, se, true, 0, 1700003); float df = (y.a - y.b) / (float)M; side += df / 8; num += (se ? -df : df) / 8; west += (fl > 0 ? df : -df) / 8; var += y.t * y.t / 64; Say($"{cv} 自己打自己，{(se ? "第二方" : "第一方")}编号在前，第一方从{(fl > 0 ? "西" : "东")}边来：每盘 {y.a / (float)M:0.00}:{y.b / (float)M:0.00} ±{y.t:0.00}"); } Say($"多掉几架（自己打自己，3840 盘）：第一方 {side:0.000}，编号在前的 {num:0.000}，从西边来的 {west:0.000}，误差都是 ±{MathF.Sqrt(var):0.000}");
+    }
+    static void DogT()
+    {
+        { var b = Lay("w2", null, new At(0, "xu_yor", 0, 0), new At(1, "xj_sho", 9000, 0), new At(2, "xb_ill", 0, 9000)); Say(string.Join(" ", b.Ships.Select(q => $"{q.K.N.Name} 飞行员 {q.K.N.Pilot:0.00} 高炮 {q.K.N.Flak:0.00}/{q.K.AaK:0.00} 熟练 {q.K.Skill:0.00} 甲板 {q.K.N.Deck:0.00}"))); } foreach (var kv in new[] { ("xj_sho", 0), ("xu_yor", 0), ("xu_ess", 0), ("xb_ill", 0) }) { var d0 = SeaDb.Get.Planes[SeaDb.Get.Plane[SeaDb.Get.Ship[kv.Item1].Air[kv.Item2].Plane].Id]; Say($"{d0.Name} 血 {d0.Hp:0.0} 转 {d0.Turn:0.00} 最快 {d0.VMax:0} 炮 {d0.Gun}"); } if (_loud) { var pr = new System.Text.StringBuilder(); foreach (int id0 in new[] { 1, 9, 23, 31, 45, 53 }) { int yes = 0, all = 0; double m1 = 0; int m = 0; for (uint k = 1; k <= 160; k++) for (int t = 0; t < 4200; t += 30) for (int id = id0; id < id0 + 8; id++) { all++; if (new Rand(k * 91, t / 30, id, Use.SeaPlane, 31).P(.72f)) yes++; var rq = new Rand(k * 91, t, id, Use.SeaFuse, 9); m1 += rq.F(); m++; } pr.Append($"编号{id0}起 {yes / (double)all:0.0000}/{m1 / m:0.0000}  "); } int fr = 0; for (uint k = 1; k <= 160; k++) for (int t = 0; t < 4200; t++) if (new Rand(k * 91, t, 0, Use.SeaPlane, 77).P(.5f)) fr++; Say(pr + $" 倒排 {fr / (160.0 * 4200):0.0000}"); } const int G = 40; var z = Air("xj_sho", "xj_sho", 8, 8, "w2", G); var z2 = Air("xu_yor", "xu_yor", 8, 8, "w2", G); var z3 = Air("xu_yor", "xj_sho", 8, 8, "w2", G); var p = Air("xj_sho", "xu_yor", 8, 8, "w2", G); string Per((int a, int b, float t) q) => $"{q.a / (float)G:0.00}:{q.b / (float)G:0.00}（差的误差 ±{q.t:0.00}）"; Say($"八架对八架各 {G} 盘七分钟，每盘掉几架：零战对零战 {Per(z)}，野猫对野猫 {Per(z2)}"); Say($"零战先手 零战:野猫 {Per(p)}；野猫先手 野猫:零战 {Per(z3)}；合起来零战掉 {(p.a + z3.b) / (2f * G):0.00}，野猫掉 {(p.b + z3.a) / (2f * G):0.00}"); Ok(p.a + p.b > 2 * G && p.a + p.b < 15 * G, "空战掉得不像话"); Ok(p.b > 0 && p.a > 0, "一边倒"); Ok(MathF.Abs(z.a - z.b) / (float)G < 3 * z.t + .3f && MathF.Abs(z2.a - z2.b) / (float)G < 3 * z2.t + .3f, "一样的飞机，先手后手不一样"); var q = Air("va_kit", "vb_ark", 4, 4, "c6"); Say($"鬼怪四架打海雌狐四架：鬼怪掉 {q.a}，海雌狐掉 {q.b}"); Ok(q.a + q.b > 5, "喷气机打不起来"); var h = Air("za_nim", "zb_inv", 4, 4, "c8"); var h2 = Air("za_nim", "zb_inv", 4, 4, "c8", half: 25000); Say($"雄猫四架打海鹞四架：八公里开打雄猫掉 {h.a}，海鹞掉 {h.b}；五十公里开打 {h2.a}、{h2.b}"); Ok(h.a + h.b > 5, "八十年代打不起来"); Ok(h2.b > h2.a, "雄猫看得远、弹打得远，隔着五十公里不该输"); const int G4 = 4 * G; var r1 = Air("xj_sho", "xu_yor", 8, 8, "w2", G4, real: true); var r2 = Air("xj_sho", "xu_ess", 8, 8, "w2", G4, real: true); var r3 = Air("xu_yor", "xj_sho", 8, 8, "w2", G4, real: true); var r4 = Air("xu_ess", "xj_sho", 8, 8, "w2", G4, real: true); Say($"按两国飞行员真的本事各 {2 * G4} 盘，八架里每盘掉几架：零战 {(r1.a + r3.b) / (2f * G4):0.00}:野猫 {(r1.b + r3.a) / (2f * G4):0.00}，零战 {(r2.a + r4.b) / (2f * G4):0.00}:地狱猫 {(r2.b + r4.a) / (2f * G4):0.00}（误差 ±{r2.t * .7f:0.00}）"); r2 = (r2.a + r4.b, r2.b + r4.a, 0); Ok(r2.b < r2.a, "地狱猫打零战该占便宜");
+    }
+    // 一场喷气机空战逐事看：谁在多远放了什么弹、中没中
+    static void Bvr()
+    {
+        string[] sh = _arg == "" ? ["za_nim", "zb_inv"] : _arg.Split(','); SeaParts.Stubs = ""; var b = NoGuns(Lay(sh[0][0] == 'v' ? "c6" : "c8", s => s.Seed = 5, new At(0, sh[0], -60000, -4000, 0, 10), new At(1, sh[1], 60000, 4000, 0, 10))); Clean(b); var sk = Sk(b); sk.Quiet(0); sk.Quiet(1); float half = _sep / 2; var w0 = sk.Fling(sk._dk[0], 0, 4, SeaSky.Job.Patrol, new Vector3(-half, 4000, 0), C.PI / 2); var w1 = sk.Fling(sk._dk[1], 0, 4, SeaSky.Job.Patrol, new Vector3(half, 4000, 0), -C.PI / 2); foreach (var w in new[] { w0, w1 }) { w.Fixed = true; w.X = w.Z = 0; }
+        for (int i = 0; i < 6000; i++) { b.Step(); foreach (var e in b.Events) { if (e.T == EvT.MslGo) { int m = b.Msls.Find(e.B); if (m < 0) continue; ref var q = ref b.Msls.A[m]; int t = b.Planes.Find(q.TgtPlane), p = b.Planes.Find(q.Plane); Say($"{b.T:0.0} 方{e.Fac} 机{q.Plane} 放 {b.Db.Msls[q.Def].Name} 打 {q.TgtPlane}，{(t < 0 ? 0 : Vector3.Distance(b.Planes.A[t].P, q.P)) / 1000:0.0} 公里{(q.Dud ? " 哑" : "")}"); } if (e.T is EvT.MslHit or EvT.PlaneLost) Say($"{b.T:0.0} {e.T} 方{e.Fac} A{e.A} B{e.B} C{e.C}"); } b.Events.Clear(); if (i % 100 == 0) { string One(int f) { string r = ""; foreach (ref var c in b.Planes.Span) if (c.Fac == f && !c.Dead) r += $" {c.Id}:{c.S}/{c.P.X / 1000:0},{c.P.Z / 1000:0}/{c.P.Y:0}/{c.V.Length():0}/敌{c.Foe}/弹{c.A1},{c.A2}"; return r; } Say($"{b.T:0} |{One(0)} |{One(1)}"); } if (sk._dk[0].G[0].Lost == 4 || sk._dk[1].G[0].Lost == 4) break; }
+    }
+    static void LandT()
+    {
+        int trap = 0, gone = 0; for (uint k = 1; k <= 30; k++) { SeaParts.Stubs = ""; var b = NoGuns(Lay("w2", s => s.Seed = k * 7, new At(0, "xj_sho", 0, 0, 0, 13), new At(1, "xj_kag", 50000, 50000))); Clean(b); foreach (var s in b.Ships) { s.Plan.Act = Act.Launch; s.Plan.Dir = 0; s.Plan.Speed = 13; } var sk = Sk(b); sk.Fling(sk._dk[0], 0, 8, SeaSky.Job.Home, new Vector3(3000, 1500, -6000), 0); Step(b, 700); trap += b.Ships[0].Air.Land; gone += b.Ships[0].Air.Lost; } Say($"翔鹤收零战三十盘：落下 {trap}，摔掉 {gone}，{100f * gone / MathF.Max(1, trap + gone):0.0}%"); Ok(gone <= .05f * (trap + gone) && trap + gone >= 235, "着舰摔得太多或者没收完");
+        foreach (var (cv, g, n, era, y) in new[] { ("xj_sho", 0, 8, "w2", 1500f), ("xu_yor", 1, 8, "w2", 1500), ("xu_cas", 0, 6, "w2", 1000), ("va_kit", 1, 6, "c6", 1500), ("vb_vic", 0, 4, "c6", 1500), ("za_nim", 1, 6, "c8", 1500), ("zb_her", 0, 5, "c8", 500), ("zr_kie", 0, 4, "c8", 500), ("za_tic", 0, 1, "c8", 100), ("vr_mos", 0, 3, "c6", 100) })
+        {
+            SeaParts.Stubs = ""; var b = NoGuns(Lay(era, null, new At(0, cv, 0, 0, 0, 13), new At(1, era == "w2" ? "xj_kag" : "zb_shf", 50000, 50000))); Clean(b); foreach (var s in b.Ships) { s.Plan.Act = Act.Launch; s.Plan.Dir = 0; s.Plan.Speed = 13; } var sk = Sk(b); var w = sk.Fling(sk._dk[0], g, n, SeaSky.Job.Home, new Vector3(3000, y, -6000), 0); string bad = null; float t1 = 0, tn = 0; int crash = 0, lost = 0; for (int i = 0; i < 12000; i++) { b.Step(); foreach (var e in b.Events) { if (e.T == EvT.Trap) { if (e.F == 1) crash++; if (t1 == 0) t1 = b.T; tn = b.T; } if (e.T is EvT.PlaneLost or EvT.Ditch) lost++; } b.Events.Clear(); bad ??= DeckBad(b); if (sk._dk[0].G[g].Ready + sk._dk[0].G[g].RestN + sk._dk[0].G[g].Lost == sk._dk[0].G[g].All) break; } ref var q = ref sk._dk[0].G[g]; int up = q.All - q.Ready - q.RestN - q.Lost;
+            Say($"{b.Ships[0].Name} {b.Db.Planes[q.Def].Name} {n} 架：第一架 {t1:0} 秒落下，最后 {tn:0} 秒，摔 {crash} 掉 {lost}，{b.T:0} 秒全进机库，还剩 {up}  复飞 {string.Join(',', sk.Waves)}"); Ok(bad == null, bad); Ok(up == 0, $"{cv} 还有 {up} 架没收完"); Ok(lost <= 1, $"{cv} 摔得太多");                                              // 摔了的也报一次“飞机没了”，不能数两遍
+            Ok(n < 2 || (tn - t1) / (n - 1) is > 8 and < 80, $"{cv} 着舰间隔 {(tn - t1) / MathF.Max(1, n - 1):0} 秒");
+        }
+    }
+}

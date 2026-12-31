@@ -18,7 +18,7 @@ public partial class BrawlPage : Control
 
     public BrawlPage(Shell sh)
     {
-        _sh = sh; MouseFilter = MouseFilterEnum.Stop; C0 = Prefs.LoadLast<BrawlCfg>("brawl"); Check(); var v = this.Add(Look.Margin(14, Prefs.Fps ? 28 : 12, 14, 12)).Full().Add(Look.Col(10)); var h = v.Add(Look.Row(10)); h.AddChild(Look.Push("返回", () => _sh.Rebuild2Menu(), "Pane", "回主菜单（Esc）")); h.AddChild(Look.Text("大乱斗", 30, null, Look.Black)); h.AddChild(Look.Gap(6, 0));
+        _sh = sh; MouseFilter = MouseFilterEnum.Stop; C0 = Prefs.LoadLast<BrawlCfg>("brawl"); Check(); if (sh.TakeSeats() is { } q) Take(q); var v = this.Add(Look.Margin(14, Prefs.Fps ? 28 : 12, 14, 12)).Full().Add(Look.Col(10)); var h = v.Add(Look.Row(10)); h.AddChild(Look.Push("返回", () => _sh.Rebuild2Menu(), "Pane", "回主菜单（Esc）")); h.AddChild(Look.Text("大乱斗", 30, null, Look.Black)); h.AddChild(sh.LandSea(false, () => L.Select(s => new Era.Sim.Sea.SeaMelee.Seat(s.Team, s.Human, s.Skill, s.Color)).ToList())); h.AddChild(Look.Gap(6, 0));
         // 几方、怎么分队
         var sc = h.Add(Look.Scroll(true)); sc.Fill(); sc.CustomMinimumSize = new Vector2(0, 46); var r = sc.Add(Look.Row(3)); void T(string s) { var l = r.Add(Look.Text(s, 13, Look.Dim)); l.VerticalAlignment = VerticalAlignment.Center; l.SizeFlagsVertical = SizeFlags.Fill; r.AddChild(Look.Gap(3, 0)); } void B(string s, int n, bool two, string tip) { var b = r.Add(Look.Push(s, () => Split(n, two), "Pane", tip)); b.ToggleMode = true; b.CustomMinimumSize = new Vector2(58, 42); b.AddThemeFontSizeOverride("font_size", 16); _split.Add((b, n, two)); }
         T("两队对打"); foreach (var k in new[] { 1, 2, 3, 4 }) B($"{k}v{k}", 2 * k, true, k == 1 ? "你和一个对手" : $"两队，每队 {k} 方"); r.AddChild(Look.Gap(16, 0)); T("各打各的"); for (int n = 3; n < 9; n++) B(n + " 方", n, false, $"{n} 方混战，谁也不帮谁");
@@ -34,6 +34,8 @@ public partial class BrawlPage : Control
     }
 
     // ---- 加减各方 ----
+    // 从海战那一格换过来：几方、分队、谁指挥、多难、颜色照那边的
+    void Take(List<Era.Sim.Sea.SeaMelee.Seat> a) { int was = L.Count; while (L.Count > a.Count) L.RemoveAt(L.Count - 1); if (L.Count < was) Refund(was); while (L.Count < a.Count) AddSide(); for (int i = 0; i < a.Count; i++) { var s = L[i]; s.Team = a[i].Team; s.Human = a[i].Human; s.Skill = a[i].Skill; s.Color = a[i].Color; } }
     void Redraw(SideCfg s) { int t = 0; do { var e = Db.Eras[Rnd.Next(Db.Eras.Length)]; var N = Db.Nations(e.Key).ToArray(); s.Nat = N[Rnd.Next(N.Length)].Key; s.Era = e.Key; } while (L.Any(o => o != s && o.Nat == s.Nat && o.Era == s.Era) && ++t < 30); s.Army = null; s.Pre = "bal"; }
     void AddSide() { if (L.Count >= 8) return; int was = L.Count; var s = new SideCfg { Color = Enumerable.Range(0, 8).First(i => L.All(q => q.Color != i)), Human = L.Count == 0 }; Redraw(s); s.Funds = Skirmish.DefaultFunds(was + 1); L.Add(s); Refund(was); }
     // 方数变了，默认资金跟着变；自己改过的不动

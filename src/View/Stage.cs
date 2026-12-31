@@ -20,8 +20,13 @@ public sealed class Quality
 public interface IPart { void Prepare(Stage s); void Load(Stage s); void Frame(Stage s); void Unload(Stage s); }
 
 // 所有部件共用的场面：镜头、快照、时间、地形、可见性。部件之间只通过它和事件交流
-public sealed class Stage
+public sealed class Stage : IScene
 {
+    // 给两边共用的部件看的那一面（IScene）。陆战自己的部件照旧直接用字段
+    Node3D IScene.Root => Root; Rid IScene.Scenario => Scenario; Camera3D IScene.Cam => Cam; Quality IScene.Q => Q; bool IScene.Shot => Shot; bool IScene.Paused => Host.Paused; Vector3 IScene.Eye => Eye; float IScene.Fovk => Fovk; float IScene.Dt => Dt; double IScene.Real => Real; float IScene.Clock => T; Vector3 IScene.Wind => Wind;
+    Sim.Sky IScene.Sky => Setup.Sky; float IScene.Hour => Setup.Hour; System.Text.Json.JsonElement IScene.Desc => Land.Desc; Mood IScene.Light(System.Text.Json.JsonElement pal) => new(Setup.Sky, Setup.Hour, pal); float IScene.Floor(float x, float z) => Land.Bare(Math.Clamp(x, -5000, 5000), Math.Clamp(z, -5000, 5000)); float IScene.ShadowFar => Q.ShadowFar;
+    Vector3 IScene.Sun { get => Sun; set => Sun = value; } float IScene.Night { get => Night; set => Night = value; } float IScene.Rain { get => Rain; set => Rain = value; } float IScene.Snow { get => Snow; set => Snow = value; } float IScene.Haze { get => Haze; set => Haze = value; } Color IScene.SunCol { get => SunCol; set => SunCol = value; }
+
     public Node3D Root; public Rid Scenario; public Camera3D Cam; public readonly Quality Q = new(); public SimHost Host; public BattleSetup Setup; public GameDb Db = GameDb.Get;
     public LandData Land; public LandState Ground;                                  // Ground 是画面自己的一份，靠事件和模拟保持一致（LandState.Apply），主线程随便读写
     public Snap A, B; public float Al, T, Dt; public double Real; public bool Shot;  // 前后两份快照、插值比例、插值后的战场时间（和 Snap 里各种时间同一个钟）、这一帧的真实秒数

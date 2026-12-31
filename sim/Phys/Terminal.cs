@@ -16,7 +16,7 @@ public static class Terminal
 
     public static float Nx(Contact2 k) => k switch { Contact2.Ball => 1.6f, Contact2.Shot => 2.1f, _ => 1.3f }; // 斜着打的指数
     // 打穿 mm 毫米需要多少焦。s 是材料系数（轧制装甲 1），cos 是和法线夹角
-    public static float EReq(float q, float dc, float mm, float s, float cos = 1, float n = 1.3f) => mm <= 0 ? 0 : S0 * s * q * MathF.Pow(dc, 1.55f) * MathF.Pow(mm * .001f, 1.45f) * (cos > .999f ? 1 : MathF.Pow(1 / MathF.Max(.17f, cos), n));
+    public static float EReq(float q, float dc, float mm, float s, float cos = 1, float n = 1.3f, float lo = .17f) => mm <= 0 ? 0 : S0 * s * q * MathF.Pow(dc, 1.55f) * MathF.Pow(mm * .001f, 1.45f) * (cos > .999f ? 1 : MathF.Pow(1 / MathF.Max(lo, cos), n));
     public static float Thick(float e, float q, float dc, float s) => e <= 0 ? 0 : 1000 * MathF.Pow(e / (S0 * s * q * MathF.Pow(dc, 1.55f)), 1 / 1.45f); // 反过来：能打穿几毫米
     // 有穿深表的炮弹从出膛穿深倒推形状系数，保证贴脸时正好等于表里的数
     public static float QOf(AmmoDef a) => a.Kind == Contact2.Shot && a.P0 > 0 ? .5f * a.M * a.V0 * a.V0 / (S0 * MathF.Pow(a.Dc, 1.55f) * MathF.Pow(a.P0 * .001f, 1.45f)) : a.Q > 0 ? a.Q : a.Kind switch { Contact2.Point => 1.35f, Contact2.Edge => 2.2f, Contact2.Ball => 2.6f, Contact2.Shot => 2.2f, Contact2.Fragment => 3, _ => 5 };
@@ -33,8 +33,9 @@ public static class Terminal
             float d = los ? mm : mm / MathF.Max(.1f, cos); if (t.P < d) { t.E = 0; return Layer.Stopped; } float k = (t.P - d) / t.P; t.P -= d; if (t.Kind == Contact2.Rod) { t.E *= k; t.V *= MathF.Sqrt(k); } return Layer.Through;
         }
         if (t.Kind == Contact2.Shot && mm * .001f > .5f * t.Dc) { float a = MathF.Acos(Math.Clamp(cos, 0, 1)) * 57.29578f; if (r.F() < (a - 65) * .1f) { t.E *= .4f; return Layer.Ricochet; } }
+        else if (t.Kind == Contact2.Shot && t.Ammo is { Graze: > 0 } g) { float el = MathF.Asin(Math.Clamp(cos, 0, 1)) * 57.29578f; if (el < g.Graze && r.F() < 1 - el / g.Graze) { t.E *= .6f; return Layer.Ricochet; } } // 擦着薄甲板划开一道口子又弹走
         if (mm * .001f > t.TBreak * t.Dc) { t.E = 0; return Layer.Stopped; }                                      // 弹体自己碎了
-        float q = EReq(t.Q, t.Dc, mm, s, los ? 1 : cos, Nx(t.Kind)) * (1 + .08f * r.Gauss()); if (t.E <= q) { t.E = 0; return Layer.Stopped; }
+        float q = EReq(t.Q, t.Dc, mm, s, los ? 1 : cos, t.Ammo is { Nx: > 0 } x ? x.Nx : Nx(t.Kind), t.Ammo is { CosMin: > 0 } y ? y.CosMin : .17f) * (1 + .08f * r.Gauss()); if (t.E <= q) { t.E = 0; return Layer.Stopped; }
         Cut(ref t, t.E - q); return Layer.Through;
     }
     static void Cut(ref Threat t, float e) { if (t.E > 0) t.V *= MathF.Sqrt(e / t.E); t.E = e; }
@@ -43,7 +44,7 @@ public static class Terminal
     public static float Depth(float m, float dc, float v, float a, float b) { float k = dc < .06f ? MathF.Pow(.06f / dc, .6f) : 1; return m / (2 * (C.PI * .25f * dc * dc) * a * b) * MathF.Log(1 + b / k * v * v); }
     // 穿过 t 米厚的墙。返回剩几成速度，0 是没穿过去
     public static float Pass(float m, float dc, float v, float a, float b, float t) { float d = Depth(m, dc, v, a, b); return d <= t ? 0 : MathF.Sqrt(MathF.Max(.02f, 1 - t / d)); }
-    public static readonly (float a, float b) Earth = (3e6f, 1.2e-4f), Wood = (1.15e7f, 2e-5f), Stone = (4.4e7f, 1.5e-5f), Concrete = (9e7f, 1.2e-5f);
+    public static readonly (float a, float b) Earth = (3e6f, 1.2e-4f), Wood = (1.15e7f, 2e-5f), Stone = (4.4e7f, 1.5e-5f), Concrete = (9e7f, 1.2e-5f), Oak = (1.8e7f, 2e-5f); // Oak 是船壳：肋骨密排的橡木，比陆上的木墙硬。数是起步值，由海战损伤那一组按试验数据定
 
     // 穿过 L 米的肉。返回留下的焦耳，v 变成出来的速度，depth 是最深能到哪
     public static float Deposit(float m, float af, float dc, float L, ref float v, out float depth)
@@ -106,11 +107,11 @@ public static class Terminal
     // 冲击波峰值千帕。r 米，w 是 TNT 千克（在地面炸先乘 1.6）
     public static float Kpa(float w, float r) { float z = MathF.Max(.5f, r / MathF.Cbrt(w)); return 84 / z + 270 / (z * z) + 700 / (z * z * z); }
     public static float Ramp(float x, float a, float b) => M0.Clamp01((x - a) / (b - a));
-    // 破片：0 钢 1 铸铁。每档的比例、克、初速
-    static readonly (float n, float g, float v)[][] Sets = [[(.60f, .5f, 1100), (.32f, 3, 1000), (.08f, 15, 850)], [(.30f, 4, 330), (.45f, 20, 300), (.25f, 90, 260)]];
+    // 破片：0 钢 1 铸铁 2 大口径炮弹（多百克以上的大块，估）。每档的比例、克、初速
+    static readonly (float n, float g, float v)[][] Sets = [[(.60f, .5f, 1100), (.32f, 3, 1000), (.08f, 15, 850)], [(.30f, 4, 330), (.45f, 20, 300), (.25f, 90, 260)], [(.60f, 6, 1000), (.32f, 60, 900), (.08f, 500, 750)]];
     public static Threat Frag(byte set, bool small, float r, float x) // 抽一块飞了 r 米的破片，x 是 0..1 的随机数
     {
-        var s = Sets[set == 0 ? 0 : 1]; int k = small || x < s[0].n ? 0 : x < s[0].n + s[1].n ? 1 : 2; float c = MathF.Cbrt(s[k].g), v = s[k].v * MathF.Exp(-r / (42 * c)), m = s[k].g * .001f, d = .0051f * c;
+        var s = Sets[set == 0 ? 0 : set == 2 ? 2 : 1]; int k = small || x < s[0].n ? 0 : x < s[0].n + s[1].n ? 1 : 2; float c = MathF.Cbrt(s[k].g), v = s[k].v * MathF.Exp(-r / (42 * c)), m = s[k].g * .001f, d = .0051f * c;
         return new Threat { Kind = Contact2.Fragment, M = m, V = v, E = .5f * m * v * v, Dc = d, Q = 3, CosT = 1, TBreak = 99, AFlesh = 1.5f * C.PI * .25f * d * d, Cut = 1 };
     }
 

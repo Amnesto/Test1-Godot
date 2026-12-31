@@ -1,6 +1,6 @@
 # 千年战阵 Godot 版：架构和约定
 
-目标：把网页版（three.js，18 个年代的陆战和海战）用 Godot 4.8 + C# 重做。全年代共用一套物理；同年代打起来和网页版差不多；另有大乱斗：2 到 8 方，默认 1v1，能分队，每方来自任何年代的任何国家，跨年代不管平衡。先做陆战，海战以后再做。
+目标：把网页版（three.js，18 个年代的陆战和海战）用 Godot 4.8 + C# 重做。全年代共用一套物理；同年代打起来和网页版差不多；另有大乱斗：2 到 8 方，默认 1v1，能分队，每方来自任何年代的任何国家，跨年代不管平衡。陆战已做完，正在做海战（第 9 节）。
 
 规格在 `docs/spec/`（从网页版源码读出来的，英文）。**先看 `review.md`**：它列出了各规格写错的 17 处（W1–W17）和互相矛盾处的裁定（C1–C21），以它为准。网页版源码在 `D:\Claude\Test1-main\game\js`，只读，拿不准就去查源码。
 
@@ -13,6 +13,7 @@
 | `shaders/` | 着色器 |
 | `bench/` | 命令行工具和测试。`Bench.dll 名字 参数…` 会调用 `Era.Bench.名字.Run(string[])` |
 | `data/` | 打好包的数据，代码里用 `Paths.Data` 找，用 System.IO 读。不经过 Godot 导入 |
+| `sim/Sea` `src/View/Sea` `src/Ui/Sea` | 海战的模拟、画面、界面；数据在 `data/sea`、`phys/sea`，烘焙和导出脚本在 `tools/sea` |
 
 接口文件（契约）：`sim/Core/*.cs`、`sim/Phys/PhysTypes.cs`、`sim/Phys/Phys.cs`、`sim/Data/GameDb.cs`、`sim/Data/PhysDb.cs`、`sim/Setup/Skirmish.cs`、`src/View/Stage.cs`、`src/View/Parts.cs`、`src/Main.cs`。各模块在自己的新文件里用 `partial` 补上实现，**不要改契约文件**；实在要加字段，只加不改，而且在交活时说明。
 
@@ -146,6 +147,9 @@ dotnet <工程>\bench\bin\Release\net10.0\Bench.dll landtest <工程>\data
 | `t=秒` | 先在后台把战斗推进这么多秒 |
 | `parts=Sky,Terrain` | 只要这几个部件 |
 | `q=0..3` `hour=0..24` `sky=Sun/Clear/Dull/Mist/Rain/Snow` `seed=` `pause` `fog` `speed=` | 画质、时间、天气、种子、暂停、开战争迷雾、倍速 |
+| `sea=海图键`（`sea=1` 是第一张） | 直接开一场海战。`side=国家:年代[:资金][/队号][=船型*几条+…],…`，例：`side=xj:w2=xj_yam*2+s_dd*4,xb:w2/2`，写错就报错退出；另有 `min=` 时限分钟、`sep=` 开场距离米、`wind=` 风速节 |
+| `ship=第几条,距离,方位,俯角` | 海战镜头对着一条船（方位弧度，俯角度） |
+| `stub=名字,…` `vstub=1` `parts=` `viewport=2560x1440` | 海战的哪几个系统用替身；画面用替身；只要这几个部件；量帧数（`bench=`）时按这个大小画 |
 
 ## 7. 大乱斗规则
 
@@ -163,3 +167,17 @@ dotnet <工程>\bench\bin\Release\net10.0\Bench.dll landtest <工程>\data
 - 不许悄悄吞掉错误：数据缺了就抛异常或者在加载时打印清楚。
 - 测试写成 `bench` 命令：失败时返回非 0，一分钟内跑完，输出能看懂的数字。
 - 界面文字用中文，平实。
+
+## 9. 海战
+
+规则、分工、线程规则、事件和命令表都在 `docs/spec/naval/teams.md`；有矛盾时以 `docs/spec/naval/decisions.md` 为准。这里只说和陆战怎么分。
+
+- **两套模拟，一套物理。** `SeaBattle`（`sim/Sea/Core/SeaBattle.cs`）和 `Battle` 互不引用。共用的是 `Drag`、`Terminal`、弹药表、`Rand`、事件和天气的类型；这些文件只许加，陆战的结果不许变（`phystest same` 的三个哈希）。
+- **步长不同。** 海战 `SeaC.DT = .1` 秒，陆战 `C.DT = .05` 秒。海战倍速 1、5、10、20、30，默认 10；算不过来时 `SeaHost` 自己降速，`Actual` 是真正跑到的倍速。
+- **和陆战同样的规矩**：串行并行结果一样、每步不分配内存、随机数只从 `Rng` 来、伤害只有一个入口（`SeaOut.Hurt`）。多一条：同一步的伤害先收集、步末按船一次结算，船号小的不占便宜。
+- **九个系统可以单独换**：`SeaParts` 里先装替身，各组在自己目录里实现对应的 `partial … Reg` 换成正式的。`stub=guns` 能把某一样换回替身，用来分清是谁的错。
+- **浪是纯函数**（`sim/Sea/Waves.cs`），模拟、画面、着色器（`shaders/sea_wave.gdshaderinc`）用同一条式子，跟战场时间走。船的升沉和摇摆由模拟算好，画面只插值。
+- **画面两个 Stage**：`Stage`（陆战）和 `SeaStage`（海战）都实现 `IScene`。天空、粒子、灯只认 `IScene`，声音用 `Ear`。改这些共用部件要两边都看。`SeaStage` 打开时把远裁面放远（`Lens`），关掉时还回去。
+- **界面一个 Shell**：`Shell.Now` 是正在打的那一场（`IPlay`），`Shell.OnSea` 说明这页是海战的。`Shell.Play` 只指陆战那一种。海战那一半在 `src/Ui/Sea/ShellSea.cs`。
+- **坐标和陆战一样**（x 东、z 南、y 上，朝向前方 `(sin, cos)`），原点在战场中心，平均水面 y = 0。船坐标 +x 左舷、+z 船头，原点在船中的设计水线。船的质量用吨。
+- **自检**：`seatest`（合同，每次合并都跑）、`searun side=fr:nap,gb:nap say=1`（看一场仗的过程）、`dev=SeaUiTest out=目录`（开画面走一遍界面流程）。

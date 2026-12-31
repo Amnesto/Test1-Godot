@@ -16,9 +16,9 @@ public sealed class Lamps
     readonly Fl[] _f = new Fl[1024]; int _fh; readonly Lamp[] _l = new Lamp[192]; int _ln; Row16<Row> _row; Shader _sh; Rid _mat, _mesh; Rid[] _li, _in; bool[] _on; readonly Vector4[] _lp = new Vector4[8], _lc = new Vector4[8]; Rid _puff; Rnd _r = new(5); readonly int[] _top = new int[24]; bool _day; float _t;
     public int Lit, Streaks;                                                     // 这一帧亮着几盏灯、几道曳光
 
-    public void Load(Rid scenario, FxEnv env, Rid puff, int level)
+    public void Load(Rid scenario, FxEnv env, Rid puff, int level, Aabb? box = null)
     {
-        _puff = puff; _sh = Assets.Gd("fx_glow"); _mat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_mat, _sh.GetRid()); RenderingServer.MaterialSetRenderPriority(_mat, 21); _mesh = FxMesh.Quad(1); _row = new Row16<Row>(_mesh, _mat, scenario, 1024); int n = level switch { 0 => 4, 1 => 10, 2 => 16, _ => 24 }; _li = new Rid[n]; _in = new Rid[n]; _on = new bool[n];
+        _puff = puff; _sh = Assets.Gd("fx_glow"); _mat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_mat, _sh.GetRid()); RenderingServer.MaterialSetRenderPriority(_mat, 21); _mesh = FxMesh.Quad(1); _row = new Row16<Row>(_mesh, _mat, scenario, 1024, box); int n = level switch { 0 => 4, 1 => 10, 2 => 16, _ => 24 }; _li = new Rid[n]; _in = new Rid[n]; _on = new bool[n];
         for (int i = 0; i < n; i++) { _li[i] = RenderingServer.OmniLightCreate(); RenderingServer.LightSetParam(_li[i], RenderingServer.LightParam.Attenuation, 1.3f); RenderingServer.LightSetParam(_li[i], RenderingServer.LightParam.Specular, .3f); RenderingServer.LightSetShadow(_li[i], false); _in[i] = RenderingServer.InstanceCreate2(_li[i], scenario); RenderingServer.InstanceSetVisible(_in[i], false); }
         for (int i = 0; i < _f.Length; i++) _f[i].T0 = -99;
     }
@@ -43,9 +43,9 @@ public sealed class Lamps
     public void Streak(Vector3 a, Vector3 tail, float w, float I, Vector3 c) { Streaks++; ref var q = ref _row.Add(); q.A = new V4(a.X, a.Y, a.Z, w); q.B = new V4(tail.X, tail.Y, tail.Z, I); q.C = new V4(c.X, c.Y, c.Z, 2); q.D = default; }
     public void Dot(Vector3 a, float s, float I, Vector3 c) { ref var q = ref _row.Add(); q.A = new V4(a.X, a.Y, a.Z, s); q.B = new V4(0, 0, 1, I); q.C = new V4(c.X, c.Y, c.Z, 1); q.D = default; }
 
-    public void End(Stage s)
+    public void End(IScene s)
     {
-        var tp = s.Part<TroopPart>(); for (int i = 0; i < _f.Length; i++) { ref var f = ref _f[i]; float a = _t - f.T0; if (a < 0 || a >= f.Life || !s.Sees(f.P, f.S * 2 + 1)) continue; if (f.Man >= 0 && tp != null && tp.Barrel(f.Man, out var gp, out var gd, out _)) { f.P = gp; f.D = FxPart.Along(gd, f.Aim); } float k = a / f.Life; ref var q = ref _row.Add(); q.A = new V4(f.P.X, f.P.Y, f.P.Z, f.S * (.75f + .45f * k)); q.B = new V4(f.D.X, f.D.Y, f.D.Z, f.I * MathF.Max(.2f, 1 - k)); q.C = new V4(f.C.X, f.C.Y, f.C.Z, f.K); q.D = new V4(f.Seed, k, 0, 0); }
+        var tp = (s as Stage)?.Part<TroopPart>(); for (int i = 0; i < _f.Length; i++) { ref var f = ref _f[i]; float a = _t - f.T0; if (a < 0 || a >= f.Life || !s.Sees(f.P, f.S * 2 + 1)) continue; if (f.Man >= 0 && tp != null && tp.Barrel(f.Man, out var gp, out var gd, out _)) { f.P = gp; f.D = FxPart.Along(gd, f.Aim); } float k = a / f.Life; ref var q = ref _row.Add(); q.A = new V4(f.P.X, f.P.Y, f.P.Z, f.S * (.75f + .45f * k)); q.B = new V4(f.D.X, f.D.Y, f.D.Z, f.I * MathF.Max(.2f, 1 - k)); q.C = new V4(f.C.X, f.C.Y, f.C.Z, f.K); q.D = new V4(f.Seed, k, 0, 0); }
         _row.Flush(); int m = 0, nt = 0;
         for (int i = 0; i < _ln; i++) { var q = _l[i]; float a = _t - q.T0; if (a >= q.Life || a < -1) continue; _l[m] = q; ref var w = ref _l[m]; m++; float e = a < 0 ? 0 : q.K == 0 ? q.I * (1 - a / q.Life) : q.K == 1 ? q.I * (.80f + .28f * _r.F()) : q.I; w.W = e; }
         _ln = m; var cp = s.Eye; Span<float> sc = stackalloc float[24];

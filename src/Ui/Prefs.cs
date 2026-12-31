@@ -9,7 +9,7 @@ namespace Era.Ui;
 // 玩家的设置，存在 user://settings.cfg；上次的配兵存在 user://last.json
 public static class Prefs
 {
-    public static int Quality = 2, Window, UiScale, FpsCap, Keep; public static float Far, Res; public static bool Vsync = true, Fps = true, Banners = true, Edge = true, Coach = true, CoachW = true, Backdrop = true; public static float Vol = .8f, VolSfx = 1, VolMus = .7f, PanSpeed = 1, RotSpeed = 1;
+    public static int Quality = 2, Window, UiScale, FpsCap, Keep; public static float Far, Res; public static bool Vsync = true, Fps = true, Banners = true, Edge = true, Coach = true, CoachW = true, CoachS = true, Backdrop = true; public static float Vol = .8f, VolSfx = 1, VolMus = .7f, PanSpeed = 1, RotSpeed = 1;
     // Quality 0..3；Window 0 窗口 1 无边框全屏 2 独占全屏；UiScale 百分数，0 自动；Far 0 自动，否则细节距离倍数；Res 0 自动，否则 3D 分辨率比例；Keep 自动档力保的帧数，0 按屏幕
     public static event Action Changed; const string F = "user://settings.cfg"; static bool _loaded; public static bool Frozen; // Frozen：测试时不往 user:// 写
 
@@ -17,12 +17,12 @@ public static class Prefs
     {
         if (_loaded) return; _loaded = true; var c = new ConfigFile(); var e = c.Load(F); if (e != Error.Ok) { if (e != Error.FileNotFound) GD.PushWarning("设置读不出来，用默认值：" + e); return; }
         int I(string s, string k, int d) => c.GetValue(s, k, d).AsInt32(); float N(string s, string k, float d) { float v = c.GetValue(s, k, d).AsSingle(); return float.IsFinite(v) ? v : d; } bool B(string s, string k, bool d) => c.GetValue(s, k, d).AsBool();
-        Quality = Math.Clamp(I("video", "quality", 2), 0, 3); Far = Math.Clamp(N("video", "far", 0), 0, 4); Res = Math.Clamp(N("video", "res", 0), 0, 1); Vsync = B("video", "vsync", true); Window = Math.Clamp(I("video", "window", 0), 0, 2); FpsCap = Math.Clamp(I("video", "cap", 0), 0, 500); Keep = Math.Clamp(I("video", "keep", 0), 0, 240); UiScale = Math.Clamp(I("ui", "scale", 0), 0, 300); Fps = B("ui", "fps", true); Banners = B("ui", "banners", true); Coach = B("ui", "coach", true); CoachW = B("ui", "coach_w", true); Backdrop = B("ui", "backdrop", true);
+        Quality = Math.Clamp(I("video", "quality", 2), 0, 3); Far = Math.Clamp(N("video", "far", 0), 0, 4); Res = Math.Clamp(N("video", "res", 0), 0, 1); Vsync = B("video", "vsync", true); Window = Math.Clamp(I("video", "window", 0), 0, 2); FpsCap = Math.Clamp(I("video", "cap", 0), 0, 500); Keep = Math.Clamp(I("video", "keep", 0), 0, 240); UiScale = Math.Clamp(I("ui", "scale", 0), 0, 300); Fps = B("ui", "fps", true); Banners = B("ui", "banners", true); Coach = B("ui", "coach", true); CoachW = B("ui", "coach_w", true); CoachS = B("ui", "coach_s", true); Backdrop = B("ui", "backdrop", true);
         Edge = B("input", "edge", true); PanSpeed = Math.Clamp(N("input", "pan", 1), .3f, 3); RotSpeed = Math.Clamp(N("input", "rot", 1), .3f, 3); Vol = Math.Clamp(N("audio", "all", .8f), 0, 1); VolSfx = Math.Clamp(N("audio", "sfx", 1), 0, 1); VolMus = Math.Clamp(N("audio", "music", .7f), 0, 1);
     }
     public static void Save()
     {
-        if (Frozen) { Changed?.Invoke(); return; } var c = new ConfigFile(); c.SetValue("video", "quality", Quality); c.SetValue("video", "far", Far); c.SetValue("video", "res", Res); c.SetValue("video", "vsync", Vsync); c.SetValue("video", "window", Window); c.SetValue("video", "cap", FpsCap); c.SetValue("video", "keep", Keep); c.SetValue("ui", "scale", UiScale); c.SetValue("ui", "fps", Fps); c.SetValue("ui", "banners", Banners); c.SetValue("ui", "coach", Coach); c.SetValue("ui", "coach_w", CoachW); c.SetValue("ui", "backdrop", Backdrop);
+        if (Frozen) { Changed?.Invoke(); return; } var c = new ConfigFile(); c.SetValue("video", "quality", Quality); c.SetValue("video", "far", Far); c.SetValue("video", "res", Res); c.SetValue("video", "vsync", Vsync); c.SetValue("video", "window", Window); c.SetValue("video", "cap", FpsCap); c.SetValue("video", "keep", Keep); c.SetValue("ui", "scale", UiScale); c.SetValue("ui", "fps", Fps); c.SetValue("ui", "banners", Banners); c.SetValue("ui", "coach", Coach); c.SetValue("ui", "coach_w", CoachW); c.SetValue("ui", "coach_s", CoachS); c.SetValue("ui", "backdrop", Backdrop);
         c.SetValue("input", "edge", Edge); c.SetValue("input", "pan", PanSpeed); c.SetValue("input", "rot", RotSpeed); c.SetValue("audio", "all", Vol); c.SetValue("audio", "sfx", VolSfx); c.SetValue("audio", "music", VolMus); var e = c.Save(F); if (e != Error.Ok) GD.PushError("设置存不下来：" + e); Changed?.Invoke();
     }
 

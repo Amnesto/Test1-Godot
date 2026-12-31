@@ -1,0 +1,13 @@
+{
+"note": "水雷。w [装药千克, 炸药]（倍数同 torp.json）；depth 定深米；reach 碰上的半宽米（触角加雷体）；reli 可靠率；fuze 1 触角 2 磁性 3 音响",
+"expl": {"gc":0.9,"tnt":1.0,"hex":1.25,"tpx":1.5,"hbx":1.45,"shl":0.96,"t97":1.2,"amt2":1.5},
+"rows": {
+"m_ea": {"name":"EMA 触角水雷","w":[150,"gc"],"depth":3,"reach":0.6,"reli":0.88,"fuze":1,"src":"nw:WAMGER_Mines","ok":1},
+"m_bol": {"name":"博洛触角水雷","w":[125,"tnt"],"depth":3,"reach":0.6,"reli":0.8,"fuze":1,"src":"nw:WAMIT_Mines；P125","ok":1},
+"m_m08": {"name":"1908 年式触角水雷","w":[115,"tnt"],"depth":3,"reach":0.6,"reli":0.88,"fuze":1,"src":"nw:WAMRussian_Mines","ok":1},
+"m_brg": {"name":"布雷盖触角水雷","w":[80,"tnt"],"depth":2.5,"reach":0.6,"reli":0.85,"fuze":1,"src":"nw:WAMFR_Mines；B4 型","ok":1},
+"m_emc": {"name":"EMC 触角水雷","w":[300,"hex"],"depth":3,"reach":0.75,"reli":0.88,"fuze":1,"src":"nw:WAMGER_Mines","ok":1},
+"m_kb": {"name":"KB 触角水雷","w":[230,"tnt"],"depth":3,"reach":0.7,"reli":0.88,"fuze":1,"src":"nw:WAMRussian_Mines","ok":1},
+"m_j93": {"name":"93 式触角水雷","w":[100,"shl"],"depth":3,"reach":0.65,"reli":0.85,"fuze":1,"src":"nw:WAMJAP_Mines；93 式一型，88 式炸药当下濑炸药算","ok":1}
+}
+}

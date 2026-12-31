@@ -16,8 +16,10 @@ public sealed class Puffs
     public readonly int NL, NS; public int Drawn, Alive, AliveL; public float Load; public Vector3 Wind;
     readonly Puff[] _p; readonly Puff[] _out; int _hl, _hs, _nl, _ns; readonly ushort[] _key; readonly int[] _idx; const int NB = 4096; readonly int[] _cnt = new int[NB + 1]; readonly float[] _drag = new float[2048], _drift = new float[2048];
     Rid _mesh, _mm, _ins, _rd, _mat; Shader _sh; ImageTexture _sa, _sb, _sd; RenderingDevice _dev; bool _vis; Rnd _r = new(77); int _tick;
-    // 太阳方向上的遮挡：4 米格子、3.5 米一层，记每格的光学厚度
-    const int GW = 330, GL = 9; const float GO = -660, GS = 4, GH = 3.5f; readonly float[] _den = new float[GW * GW * GL]; readonly int[] _use = new int[24000]; int _nu; readonly float[] _gy = new float[GW * GW];
+    // 太阳方向上的遮挡：记每格的光学厚度。陆战是 4 米格子、3.5 米一层，正好盖住战场；海上战场大，用 Grid 换大格子、跟着镜头走
+    const int GW = 330, GL = 9; float GO = -660, GP = -660, GS = 4, GH = 3.5f, _far = 100; bool _roam; public Aabb Box = new(-3000, -500, -3000, 6000, 3000, 6000);
+    // cell 格子多大（米），floor 一层多高；reach 最远要排好先后的距离；box 粒子可能出现的范围。在 Load3D 以前叫
+    public void Grid(float cell, float floor, float reach, Aabb box) { GS = cell; GH = floor; _far = NB / MathF.Sqrt(reach); Box = box; _roam = true; } readonly float[] _den = new float[GW * GW * GL]; readonly int[] _use = new int[24000]; int _nu; readonly float[] _gy = new float[GW * GW];
 
     public Puffs(int smoke) { NL = Math.Max(4000, smoke * 3 / 2); NS = Math.Max(3000, smoke * 3 / 4); _p = new Puff[NL + NS]; _out = new Puff[NL + NS]; _key = new ushort[NL + NS]; _idx = new int[NL + NS]; for (int i = 0; i < _p.Length; i++) _p[i].T0 = -1e6f; for (int i = 0; i < 2048; i++) { float a = i / 32f; _drag[i] = (1 - MathF.Exp(-a * 1.6f)) / 1.6f; _drift[i] = a - (1 - MathF.Exp(-a * .8f)) / .8f; _rise[i] = 6 * (1 - MathF.Exp(-a / 12)); } }
     readonly float[] _rise = new float[2048]; static float Up(float vy) => Math.Clamp(vy - 1, 0, 3.5f);      // 灰烟黑烟是热的，出来以后还一直往上走（着色器里同一个式子）
@@ -29,7 +31,7 @@ public sealed class Puffs
         _dev = RenderingServer.GetRenderingDevice(); _sa = Assets.Tex("tex/smoke_a.webp"); _sb = Assets.Tex("tex/smoke_b.webp"); _sd = Assets.Tex("tex/smoke_d.webp"); _sh = Assets.Gd("fx_puff"); _mat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_mat, _sh.GetRid()); RenderingServer.MaterialSetRenderPriority(_mat, 20);
         RenderingServer.MaterialSetParam(_mat, "sa", _sa.GetRid()); RenderingServer.MaterialSetParam(_mat, "sb", _sb.GetRid()); RenderingServer.MaterialSetParam(_mat, "sd", _sd.GetRid()); RenderingServer.MaterialSetParam(_mat, "dst", env.Dst); RenderingServer.MaterialSetParam(_mat, "soi", env.Soi);
         _mesh = FxMesh.Quad(1); _mm = RenderingServer.MultimeshCreate(); RenderingServer.MultimeshSetMesh(_mm, _mesh); RenderingServer.MultimeshAllocateData(_mm, _p.Length, RenderingServer.MultimeshTransformFormat.Transform3D, false, true); _rd = RenderingServer.MultimeshGetBufferRdRid(_mm);
-        _ins = RenderingServer.InstanceCreate2(_mm, scenario); RenderingServer.InstanceGeometrySetMaterialOverride(_ins, _mat); RenderingServer.InstanceGeometrySetCastShadowsSetting(_ins, RenderingServer.ShadowCastingSetting.Off); RenderingServer.InstanceSetCustomAabb(_ins, new Aabb(-3000, -500, -3000, 6000, 3000, 6000)); RenderingServer.InstanceSetVisible(_ins, false);
+        _ins = RenderingServer.InstanceCreate2(_mm, scenario); RenderingServer.InstanceGeometrySetMaterialOverride(_ins, _mat); RenderingServer.InstanceGeometrySetCastShadowsSetting(_ins, RenderingServer.ShadowCastingSetting.Off); RenderingServer.InstanceSetCustomAabb(_ins, Box); RenderingServer.InstanceSetVisible(_ins, false);
     }
     public Rid Mat => _mat;
 
@@ -41,11 +43,11 @@ public sealed class Puffs
     }
     public void Add(Vector3 p, Vector3 v, float life, float s0, float s1, int kind, float a, float t, int tint = 0) => Add(p.X, p.Y, p.Z, v.X, v.Y, v.Z, life, s0, s1, kind, a, t, tint);
 
-    int Cell(float x, float y, float z) { int i = (int)((x - GO) / GS), j = (int)((z - GO) / GS); if ((uint)i >= GW || (uint)j >= GW) return -1; int c = j * GW + i, l = (int)((y - _gy[c]) / GH); return l < 0 ? c : l >= GL ? -1 : l * GW * GW + c; }
+    int Cell(float x, float y, float z) { int i = (int)((x - GO) / GS), j = (int)((z - GP) / GS); if ((uint)i >= GW || (uint)j >= GW) return -1; int c = j * GW + i, l = (int)((y - _gy[c]) / GH); return l < 0 ? c : l >= GL ? -1 : l * GW * GW + c; }
 
-    public void Frame(Stage s, FxEnv env, float t)
+    public void Frame(IScene s, FxEnv env, float t)
     {
-        _tick++; bool shade = _tick % 6 == 0; if (shade) { for (int i = 0; i < _nu; i++) _den[_use[i]] = 0; _nu = 0; } var cam = s.Eye; float wx = env.Wind.X, wy = env.Wind.Y, wz = env.Wind.Z; Array.Clear(_cnt); int n = 0, alive = 0, al = 0;
+        _tick++; bool shade = _tick % 6 == 0; if (shade) { for (int i = 0; i < _nu; i++) _den[_use[i]] = 0; _nu = 0; if (_roam) { GO = MathF.Floor(s.Eye.X / GS) * GS - GW * GS / 2; GP = MathF.Floor(s.Eye.Z / GS) * GS - GW * GS / 2; } } var cam = s.Eye; float wx = env.Wind.X, wy = env.Wind.Y, wz = env.Wind.Z; Array.Clear(_cnt); int n = 0, alive = 0, al = 0;
         for (int pass = 0; pass < 2; pass++)
         {
             int o = pass == 0 ? 0 : NL, m = pass == 0 ? _nl : _ns;
@@ -55,7 +57,7 @@ public sealed class Puffs
                 if (sm) { float w = _drift[q] * (.75f + .5f * p.Seed); x = p.X + p.Vx * e + wx * w; y = p.Y + p.Vy * e + wy * w; z = p.Z + p.Vz * e + wz * w; if (kd is 4 or 9) y += Up(p.Vy) * _rise[q]; } else if (kd is Clod or Water or Blood or Chip or Wet) { x = p.X + p.Vx * a; y = p.Y + p.Vy * a - 4.9f * a * a; z = p.Z + p.Vz * a; } else { x = p.X + p.Vx * e + wx * a * .4f; y = p.Y + p.Vy * e; z = p.Z + p.Vz * e + wz * a * .4f; }
                 if (shade && sm && k > .02f) { float sz = p.S1 * (1 + k * .55f), d = p.A * (1 - k) * sz * sz * .16f; int c = Cell(x, y, z); if (c >= 0) { if (_den[c] == 0 && _nu < _use.Length) _use[_nu++] = c; _den[c] += d; } }
                 float r = MathF.Max(p.S0, p.S1) * 1.6f + 2; if (!s.Sees(new Vector3(x, y, z), r)) continue;
-                float dx = x - cam.X, dy = y - cam.Y, dz = z - cam.Z; int b = NB - 1 - Math.Min(NB - 1, (int)(MathF.Sqrt(MathF.Sqrt(dx * dx + dy * dy + dz * dz)) * 100)); _key[n] = (ushort)b; _idx[n++] = i; _cnt[b + 1]++;
+                float dx = x - cam.X, dy = y - cam.Y, dz = z - cam.Z; int b = NB - 1 - Math.Min(NB - 1, (int)(MathF.Sqrt(MathF.Sqrt(dx * dx + dy * dy + dz * dz)) * _far)); _key[n] = (ushort)b; _idx[n++] = i; _cnt[b + 1]++;
             }
         }
         Alive = alive; AliveL = al; Load = (float)al / NL; Drawn = n; if (shade) Shade(env, t);

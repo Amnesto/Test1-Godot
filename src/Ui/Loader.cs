@@ -11,7 +11,7 @@ using Godot;
 namespace Era.Ui;
 
 // 在后台把一场仗准备好：建战场、摆部队、各画面部件读文件算数据；主线程每帧只上传一点，窗口不卡死
-public sealed class Loader
+public sealed class Loader : ILoad
 {
     public readonly Match Q; public Stage Stage; public Battle Battle; public Exception Err; public bool Ready; volatile int _done; int _next; volatile string _what = "读取地图"; public static Action<Stage> Extra; readonly Task _t; volatile bool _stop; readonly Stage _old; readonly Stopwatch _sw = Stopwatch.StartNew(); public long Build, Prep, Load; long _t1; bool _closed;
     public Loader(Main m, Match q) { Q = q; Stage = m.MakeStage(); Stage.Q.Level = Prefs.Quality; Stage.Q.Auto = false; if (Prefs.Far > 0) Stage.Q.Far = Prefs.Far; if (Prefs.Res > 0) Stage.Q.Scale = Prefs.Res; Stage.Me = (byte)Math.Max(0, q.Me); Stage.SeeAll = q.Me < 0; Stage.Shot = m.Args.ContainsKey("shot"); Extra?.Invoke(Stage); _t = Task.Run(Work); }

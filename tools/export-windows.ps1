@@ -89,5 +89,20 @@ foreach ($name in 'anim','db','land','proc','tex','units','fine') {
 [IO.Directory]::CreateDirectory("$out/phys") | Out-Null
 Get-ChildItem -LiteralPath "$src/phys" -File -Filter '*.json' | Copy-Item -Destination "$out/phys"
 Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter '*.txt' | Copy-Item -Destination $out
+# 海战资料：只带正式要用的，烘焙的中间文件不带。缺一样就停下，免得发布版点开海战才报错
+$sea = "$src/data/sea"
+if ((Test-Path -LiteralPath $sea) -or (Test-Path -LiteralPath "$src/phys/sea")) {
+    foreach ($f in 'data/sea/db.json','data/sea/maps.json','phys/sea/gun.json') {
+        if (!(Test-Path -LiteralPath "$src/$f")) { throw "Missing naval data: $f" }
+    }
+    if (!(Get-ChildItem -LiteralPath "$sea/ship" -File -Filter '*.prc' -ErrorAction SilentlyContinue)) { throw 'Missing naval data: data/sea/ship/*.prc' }
+    [IO.Directory]::CreateDirectory("$out/data/sea") | Out-Null
+    [IO.Directory]::CreateDirectory("$out/phys/sea") | Out-Null
+    Get-ChildItem -LiteralPath $sea -File -Filter '*.json' | Copy-Item -Destination "$out/data/sea"
+    foreach ($name in 'ship','air','tex') {
+        if (Test-Path -LiteralPath "$sea/$name") { Copy-Item -LiteralPath "$sea/$name" -Destination "$out/data/sea" -Recurse }
+    }
+    Get-ChildItem -LiteralPath "$src/phys/sea" -File -Filter '*.json' | Copy-Item -Destination "$out/phys/sea"
+} else { Write-Warning 'No naval data (data/sea, phys/sea): this build cannot play naval battles.' }
 if (!(Test-Path "$out/data/db/game.json") -or !(Test-Path "$out/phys/kinds.json")) { throw 'Missing battle data' }
 Write-Output "$out/Warfront.exe"

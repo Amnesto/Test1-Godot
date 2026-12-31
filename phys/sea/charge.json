@@ -1,0 +1,28 @@
+{
+"note": "深弹、刺猬弹、反潜火箭。w [装药千克, 炸药]（倍数同 torp.json）；sink 每秒沉几米；range 抛多远米（0 是从船尾滚下去），min 最近；maxd 最深定多深；salvo 一次几枚，gap 同一次里隔几秒，reload 两次之间几秒；contact 碰上才炸；torp 助飞的鱼雷，v 助飞时每秒几米",
+"expl": {"tnt":1.0,"amt":0.95,"hex":1.25,"tpx":1.5,"min":1.35,"shl":0.96,"amt2":1.5},
+"rows": {
+"b_d": {"name":"D 型深水炸弹","w":[136,"tnt"],"sink":2.1,"range":35,"maxd":91,"salvo":1,"gap":1,"reload":30,"src":"nw:WAMBR_ASW；抛射炮射程按通行资料","ok":1},
+"u_d2": {"name":"Mk 2 深水炸弹","w":[136,"tnt"],"sink":1.8,"range":45,"maxd":91,"salvo":2,"gap":4,"reload":45,"src":"nw:WAMUS_ASW","ok":1},
+"f_dc": {"name":"吉罗 70 千克深水炸弹","w":[70,"tnt"],"sink":2,"range":0,"maxd":35,"salvo":1,"gap":1,"reload":30,"src":"nw:WAMFR_ASW；沉速估","ok":1},
+"i_dc": {"name":"50 千克深水炸弹（一战意大利）","w":[50,"tnt"],"sink":2,"range":0,"maxd":60,"salvo":1,"gap":1,"reload":30,"src":"nw:WAMIT_ASW；沉速估","ok":1},
+"b_7": {"name":"Mk VII 深水炸弹","w":[132,"amt"],"sink":3,"range":61,"maxd":152,"salvo":10,"gap":2.5,"reload":60,"src":"nw:WAMBR_ASW；后期定深 182 米，取中间","ok":1},
+"f_200": {"name":"吉罗 200 千克深水炸弹","w":[200,"tnt"],"sink":3,"range":0,"maxd":120,"salvo":3,"gap":5,"reload":60,"src":"nw:WAMFR_ASW","ok":1},
+"g_wbd": {"name":"WBD 深水炸弹","w":[125,"hex"],"sink":3.5,"range":60,"maxd":120,"salvo":6,"gap":3,"reload":60,"src":"nw:WAMGER_ASW","ok":1},
+"u_6": {"name":"Mk 6 深水炸弹","w":[136,"tnt"],"sink":2.4,"range":70,"maxd":183,"salvo":9,"gap":3,"reload":60,"src":"nw:WAMUS_ASW；后期定深 183 米","ok":1},
+"i_50": {"name":"50/100 型深水炸弹","w":[100,"tnt"],"sink":2.2,"range":75,"maxd":100,"salvo":6,"gap":3,"reload":60,"src":"nw:WAMIT_ASW；沉速、抛射距离估","ok":1},
+"r_b1": {"name":"BB-1 深水炸弹","w":[135,"tnt"],"sink":2.4,"range":40,"maxd":100,"salvo":6,"gap":4,"reload":60,"src":"nw:WAMRussian_ASW","ok":1},
+"j_95": {"name":"95 式深水炸弹","w":[100,"shl"],"sink":1.9,"range":75,"maxd":60,"salvo":6,"gap":4,"reload":60,"src":"nw:WAMJAP_ASW","ok":1},
+"r_bb1": {"name":"BB-1 深水炸弹（战后抛射炮）","w":[135,"tnt"],"sink":2.4,"range":110,"maxd":210,"salvo":6,"gap":3,"reload":50,"src":"nw:WAMRussian_ASW；抛射炮射程按通行资料","ok":1},
+"hh": {"name":"「刺猬弹」","w":[15.9,"tpx"],"sink":7,"range":230,"maxd":400,"salvo":24,"gap":0.05,"reload":180,"min":180,"contact":1,"src":"nw:WAMUS_ASW","ok":1},
+"limbo": {"name":"「地狱边境」深弹炮","w":[94,"min"],"sink":13,"range":910,"maxd":375,"salvo":3,"gap":0.2,"reload":45,"min":366,"src":"nw:WAMBR_ASW；沉速按同弹头的乌贼炮","ok":1},
+"rbu6": {"name":"RBU-6000 火箭深弹","w":[23,"amt2"],"sink":11.6,"range":5500,"maxd":500,"salvo":12,"gap":0.4,"reload":120,"min":350,"contact":1,"src":"wk:RBU-6000；重装按通行资料","ok":1},
+"rbu25": {"name":"RBU-2500 火箭深弹","w":[25.8,"amt2"],"sink":11,"range":2500,"maxd":320,"salvo":16,"gap":0.4,"reload":240,"min":550,"contact":1,"src":"通行资料，未逐条核对"},
+"rbu12": {"name":"RBU-1200 火箭深弹","w":[30,"amt2"],"sink":6.25,"range":1200,"maxd":350,"salvo":5,"gap":0.4,"reload":240,"min":400,"contact":1,"src":"wk:RBU-1200","ok":1},
+"fq65": {"name":"65 式火箭深弹","w":[25,"amt2"],"sink":11,"range":1200,"maxd":300,"salvo":12,"gap":0.4,"reload":200,"min":300,"contact":1,"src":"估：按同类装备"},
+"asroc": {"name":"「阿斯洛克」（Mk 44 鱼雷）","w":[0,"tnt"],"sink":10,"range":9700,"maxd":400,"salvo":1,"gap":1,"reload":20,"min":820,"torp":"u_mk44","v":290,"src":"wk:RUR-5_ASROC；最近距离按通行资料","ok":1},
+"asroc46": {"name":"「阿斯洛克」（Mk 46 鱼雷）","w":[0,"tnt"],"sink":10,"range":9700,"maxd":450,"salvo":1,"gap":1,"reload":20,"min":820,"torp":"u_mk46","v":290,"src":"wk:RUR-5_ASROC；最近距离按通行资料","ok":1},
+"metel": {"name":"「暴风雪」反潜导弹（AT-2U 鱼雷）","w":[0,"tnt"],"sink":10,"range":50000,"maxd":400,"salvo":1,"gap":8,"reload":40,"min":6000,"torp":"r_at2","v":290,"src":"wk:Metel_Anti-Ship_Complex；最近距离按通行资料","ok":1},
+"ikara": {"name":"「伊卡拉」反潜导弹","w":[0,"tnt"],"sink":10,"range":24000,"maxd":400,"salvo":1,"gap":8,"reload":40,"min":1500,"torp":"u_mk44","v":200,"src":"通行资料，未逐条核对"}
+}
+}

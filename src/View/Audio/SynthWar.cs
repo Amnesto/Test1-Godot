@@ -101,5 +101,6 @@ public sealed partial class Syn
         // 冷战
         B("m16", HI, 3, "m16", .80f), B("akm", HI, 3, "akm", 1), B("ak7", HI, 3, "ak7", .78f), q("arF", LO, 3, s => s.burst(3, .09f, .95f, true)), B("m60", HI, 3, "m60", 1), B("pkm", HI, 3, "pkm", 1.03f), B("saw", HI, 3, "saw", .82f), B("m50", HI, 3, "m50", 1.26f), B("avc", HI, 2, "avc", 1.3f), q("c1", HI, 3, s => s.burst(1, .1f, 1.42f)), q("c1F", LO, 3, s => s.burst(1, .1f, 1.5f, true)), q("mini", LO, 2, s => s.gat(62, .55f, 1)), q("gatF", LO, 2, s => s.gat(62, .55f, 1, true)), q("gat2", LO, 2, s => s.gat(50, .6f, 1.5f)),
         q("agsS", LO, 2, s => s.agsS()), q("rot2", LO, 1, s => s.rotor(10.8f, 1, .3f, 640), true), q("rot4", LO, 1, s => s.rotor(17.5f, .55f, .8f, 880), true), q("rotB", LO, 1, s => s.rotor(11.5f, .8f, .7f, 520), true), q("jet", LO, 1, s => s.jetS(), true), q("mslS", LO, 2, s => s.mslS()), q("hiss", LO, 1, s => s.hissS(), true),
+        .. SeaItems(),                                                       // 海战的，在 SynthSea.cs；只许接在末尾
     ];
 }

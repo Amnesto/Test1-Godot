@@ -30,4 +30,13 @@ public static class Drag
         var q = v - w; float u = q.Length(); var n = w + q / (1 + kb * Cd(s, u) * u * h); n.Y -= C.Grav * h; if (acc != 0) n += v * (acc * h / MathF.Max(1, v.Length()));
         p += (v + n) * (.5f * h); v = n;
     }
+
+    // 以下给打得高、打得远的（海战）用：标准大气随高度变稀。rho 是和海面比的密度，snd 是和海面比的音速；11 公里以上气温不再降
+    public static void Air(float y, out float rho, out float snd) { if (y <= 0) { rho = snd = 1; return; } float k = 1 - 2.2558e-5f * MathF.Min(y, 11000); rho = MathF.Pow(k, 4.256f); snd = MathF.Sqrt(k); if (y > 11000) rho *= MathF.Exp((11000 - y) / 6341.6f); }
+    // 和上面那个 Step 是同一条式子，多两个空气参数；rho = snd = 1 时逐位相同
+    public static void Step(ref Vector3 p, ref Vector3 v, DragShape s, float kb, Vector3 w, float acc, float h, float rho, float snd)
+    {
+        var q = v - w; float u = q.Length(); var n = w + q / (1 + kb * rho * Cd(s, u / snd) * u * h); n.Y -= C.Grav * h; if (acc != 0) n += v * (acc * h / MathF.Max(1, v.Length()));
+        p += (v + n) * (.5f * h); v = n;
+    }
 }

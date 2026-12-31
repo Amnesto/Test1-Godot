@@ -7,7 +7,11 @@ public enum EvT : byte
 {
     None, Shot, Volley, Arrow, Gun, Launch, Throw, Impact, Ricochet, Splash, HitMan, HitShield, Clash, Fall, Boom, Airburst, Fire, FireOut,
     WallHit, PanelFall, RoofFall, Raze, Core, Ignite, Crater, WireCut, PillHit, HullHit, HullPen, HullDead, TrackOff, Cookoff, Bail, AirHit, AirDead, Bomb, Flare, Eject,
-    Break, Rally, Charge, General, Msg, Chip, Capture, Over, Horn, Cheer, Scream, Neigh, Trumpet, Door, Kick, TreeFall, FortWall, WallCut, Goal, SideOut
+    Break, Rally, Charge, General, Msg, Chip, Capture, Over, Horn, Cheer, Scream, Neigh, Trumpet, Door, Kick, TreeFall, FortWall, WallCut, Goal, SideOut,
+    // ---- 海战，从 Broadside 到 SeaEnd 连续一段，字段含义见 docs/spec/naval/teams.md 第 5 节 ----
+    Broadside, ShipHole, ShipHurt, MountOut, Flood, List, MastFall, SailTear, OarShear, RudderOut, EngineOut, Ram, Bump, Aground, Afloat, Grapple, Ungrapple, BoardGo, Taken, Strike, Scuttle, Breakup, Magazine, Sinking, Sunk, Withdrew,
+    TorpGo, TorpHit, TorpDud, MineLay, MineBlow, ChargeGo, ChargeBlow, UnderBoom, Dive, Surface, Smoke, Ping, Contact, Lost,
+    MslGo, MslHit, MslDead, MslMiss, Chaff, Jam, Lock, Ciws, CatShot, Trap, PlaneLost, Ditch, ManOver, Rescue, Signal, SeaEnd
 }
 public struct Ev { public EvT T; public float Time; public Vector3 P, V; public int A, B, C; public float F, G; public string S; public byte Fac; }
 // 约定：Shot A=编队 B=人 C=弹种 V=枪口方向；Gun A=编队 B=第几门 C=弹种；Boom F=当量千克 A=弹种；WallHit A=房屋 B=墙面 C=板号 F=破口半径 V=来向；Raze A=房屋；PanelFall A=房屋 B=墙面 C=板号；Msg S=文字 Fac=给谁看（255 都看）；HullHit A=编队 F=口径毫米

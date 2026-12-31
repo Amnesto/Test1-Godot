@@ -16,9 +16,10 @@ public interface IDev { void Start(Main m); void Frame(double dt); void Close() 
 //   不带参数：主菜单（src/Ui）
 //   dev=类名：开发小场景
 //   map=m095 side=wb:ww,wd:ww …：直接开一仗。其余参数见 docs/ARCHITECTURE.md 第 6 节
+//   sea=海图 side=fr:nap,gb:nap …：直接开一场海战（side 也可以写 fr:nap=船型*3+船型*2 指定船）。hour sky seed min t q pause speed shot wait bench cam look 意思相同，另有 ship=第几条船,距离,方位,俯角 对准它
 public partial class Main : Node3D
 {
-    public readonly Dictionary<string, string> Args = []; public Camera3D Cam; public Stage Stage; IDev _dev; int _n; readonly double[] _tm = new double[4]; ulong _t0; double _worst; bool _busy; Ui.Shell _shell;
+    public readonly Dictionary<string, string> Args = []; public Camera3D Cam; public Stage Stage; public View.Sea.SeaStage Sea; IDev _dev; int _n; readonly double[] _tm = new double[4]; ulong _t0; double _worst; bool _busy; Ui.Shell _shell;
 
     public string Arg(string k, string d) => Args.GetValueOrDefault(k, d);
     public float Num(string k, float d) => Args.TryGetValue(k, out var s) ? float.Parse(s, CultureInfo.InvariantCulture) : d;
@@ -28,6 +29,7 @@ public partial class Main : Node3D
     {
         if (!OS.HasFeature("editor") && string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("ERA_DATA")))
             Paths.Data = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(OS.GetExecutablePath()), "data");
+        Sim.Sea.SeaDb.NeedReal = !OS.HasFeature("editor");                                        // 发布版没带海战资料就报错，不拿样船充数
         foreach (var s in OS.GetCmdlineUserArgs()) { int i = s.IndexOf('='); if (i > 0) Args[s[..i]] = s[(i + 1)..]; else Args[s] = "1"; }
         if (Args.ContainsKey("bench") && Args.TryGetValue("viewport", out var requested))
         {
@@ -38,13 +40,14 @@ public partial class Main : Node3D
         }
         DisplayServer.WindowSetVsyncMode(Args.ContainsKey("shot") || Args.ContainsKey("bench") || Args.ContainsKey("tour") ? DisplayServer.VSyncMode.Disabled : DisplayServer.VSyncMode.Enabled); Engine.MaxFps = 0; GetViewport().Msaa3D = Viewport.Msaa.Msaa4X; GetViewport().ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Smaa;
         Cam = new Camera3D { Fov = 40, Far = 14000, Near = .1f }; AddChild(Cam); if (Args.TryGetValue("cam", out var c)) Cam.LookAtFromPosition(Vec(c), Vec(Arg("look", "0,1,0"))); Cam.MakeCurrent(); RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true); Assets.Init();
-        try { Open(); } catch (Exception e) when (Args.ContainsKey("dev") || Args.ContainsKey("map")) { GD.PushError("开场失败：" + e); _dead = true; GetTree().Quit(1); } // 命令行模式打不开就退出，不留一个空窗口
+        try { Open(); } catch (Exception e) when (Args.ContainsKey("dev") || Args.ContainsKey("map") || Args.ContainsKey("sea")) { GD.PushError("开场失败：" + e); _dead = true; GetTree().Quit(1); } // 命令行模式打不开就退出，不留一个空窗口
     }
     bool _dead;
     void Open()
     {
         if (Args.TryGetValue("dev", out var d)) { var t = Type.GetType("Era.Dev." + d) ?? throw new Exception("没有这个开发场景 " + d); _dev = (IDev)Activator.CreateInstance(t); if (_dev is Node q) AddChild(q); _dev.Start(this); }
         else if (Args.ContainsKey("map")) Begin(FromArgs());
+        else if (Args.ContainsKey("sea")) BeginSea(SeaArgs());
         else { _shell = new Ui.Shell(); AddChild(_shell); _shell.Start(this); }
     }
 
@@ -61,13 +64,29 @@ public partial class Main : Node3D
         var sw = System.Diagnostics.Stopwatch.StartNew(); var set = Skirmish.Build(o); var b = new Battle(set); long t1 = sw.ElapsedMilliseconds; float warm = Num("t", 0); while (b.T < warm && !b.Over) b.Step(); var h = new SimHost(b); long t2 = sw.ElapsedMilliseconds; Stage = MakeStage(); Stage.Shot = Args.ContainsKey("shot") || Args.ContainsKey("tour"); Stage.SeeAll = !Args.ContainsKey("fog"); Stage.Q.Level = (int)Num("q", 2); h.Paused = Args.ContainsKey("pause"); h.Speed = Num("speed", 1);
         Stage.Open(h); Stage.Prepare(); long t3 = sw.ElapsedMilliseconds; Stage.LoadAll(); GD.Print($"战斗 {b.M.N} 人 {b.Units.Count} 队；建立 {t1} ms，预演 {t2 - t1} ms，读取 {t3 - t2} ms，上传 {sw.ElapsedMilliseconds - t3} ms");
     }
+    // ---- 海战 ----
+    // sea=海图键 side=国家:年代[:资金][/队号][=船型*几条+…],…（写法见 SeaSkirmish.Parse，和 seatest、searun 一样） wind=节
+    public Sim.Sea.SeaSkirmish.Options SeaArgs()
+    {
+        var db = Sim.Sea.SeaDb.Get; string m = Arg("sea", "1"); var o = new Sim.Sea.SeaSkirmish.Options { Map = db.Map.GetValueOrDefault(m) ?? db.Maps[0], Seed = (uint)Num("seed", 1), Minutes = Num("min", 120), Hour = Num("hour", -1), Sep = Num("sep", 0), WindKt = Num("wind", -1), Sky = Args.TryGetValue("sky", out var k) ? Enum.Parse<Sim.Sky>(k, true) : null };
+        o.Sides.AddRange(Sim.Sea.SeaSkirmish.Parse(Arg("side", "fr:nap,gb:nap"))); return o;
+    }
+    public void BeginSea(Sim.Sea.SeaSkirmish.Options o)
+    {
+        Sim.Sea.SeaParts.Stubs = Arg("stub", ""); View.Sea.SeaViewParts.Stubs = Arg("vstub", ""); var sw = System.Diagnostics.Stopwatch.StartNew(); var b = new Sim.Sea.SeaBattle(Sim.Sea.SeaSkirmish.Build(o)); long t1 = sw.ElapsedMilliseconds; float warm = Num("t", 0); while (b.T < warm && !b.Over) b.Step(); var h = new Sim.Sea.SeaHost(b) { Paused = Args.ContainsKey("pause"), Speed = Num("speed", 1) }; long t2 = sw.ElapsedMilliseconds;
+        Sea = MakeSea(); Sea.Shot = Args.ContainsKey("shot") || Args.ContainsKey("tour"); Sea.SeeAll = !Args.ContainsKey("fog"); Sea.Q.Level = (int)Num("q", 2); Sea.Open(h); Sea.Prepare(); long t3 = sw.ElapsedMilliseconds; Sea.LoadAll(); GD.Print($"海战 {b.Ships.Length} 条船 {b.Mounts.Length} 座炮；建立 {t1} ms，预演 {t2 - t1} ms，读取 {t3 - t2} ms，上传 {sw.ElapsedMilliseconds - t3} ms");
+        if (Args.ContainsKey("cam")) return; var rig = Sea.Rig = new View.Sea.SeaCam(Cam); rig.Open(Sea); var a = Arg("ship", "0,320,.7,12").Split(','); float D(int i, float d) => a.Length > i ? float.Parse(a[i], CultureInfo.InvariantCulture) : d; int id = Math.Clamp((int)D(0, 0), 0, b.Ships.Length - 1); var at = Sea.At[id].Origin; rig.Jump(at.X, at.Z, D(1, 320), b.Ships[id].P.Dir + D(2, .7f), D(3, 12) * MathF.PI / 180); rig.Follow = id;
+    }
+
+    public View.Sea.SeaStage MakeSea() { var s = new View.Sea.SeaStage { Root = this, Scenario = GetWorld3D().Scenario, Cam = Cam }; var only = Args.TryGetValue("parts", out var p) ? p.Split(',') : null; foreach (var q in View.Sea.SeaViewParts.All()) if (only == null || only.Contains(q.GetType().Name)) s.Add(q); return s; }
+
     // parts=Sky,Terrain 只要这几个部件
     public Stage MakeStage() { var s = new Stage { Root = this, Scenario = GetWorld3D().Scenario, Cam = Cam }; var only = Args.TryGetValue("parts", out var p) ? p.Split(',') : null; foreach (var q in PartList.All()) if (only == null || only.Contains(q.GetType().Name.Replace("Part", ""))) s.Add(q); return s; }
 
     public override void _Process(double dt)
     {
         if (_dead) return; if (Args.TryGetValue("quit", out var qs) && Time.GetTicksMsec() > double.Parse(qs, CultureInfo.InvariantCulture) * 1000) { Args.Remove("quit"); GD.Print($"退出 {DateTime.Now:HH:mm:ss.fff}"); GetTree().Quit(); } // quit=秒：开机后过这么久退出，反复开关检查用
-        _n++; ulong c0 = Time.GetTicksUsec(); _dev?.Frame(dt); if (Stage != null) { if (Args.TryGetValue("at", out var at)) AimAt(at); Stage.Frame(dt); } double mine = (Time.GetTicksUsec() - c0) / 1000.0; int first = (int)Num("wait", 45); var vp = GetViewport().GetViewportRid();
+        _n++; ulong c0 = Time.GetTicksUsec(); _dev?.Frame(dt); if (Stage != null) { if (Args.TryGetValue("at", out var at)) AimAt(at); Stage.Frame(dt); } if (Sea != null) { if (Sea.Rig != null) Sea.Rig.Size = GetViewport().GetVisibleRect().Size; Sea.Frame(dt); } double mine = (Time.GetTicksUsec() - c0) / 1000.0; int first = (int)Num("wait", 45); var vp = GetViewport().GetViewportRid();
         if (_n == first) { _t0 = Time.GetTicksUsec(); _worst = 0; } if (_n > first) { _tm[0] += mine; _tm[1] += RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp); _tm[2] += RenderingServer.ViewportGetMeasuredRenderTimeCpu(vp); _worst = Math.Max(_worst, dt * 1000); }
         if (!_busy && _n >= first && Args.TryGetValue("shot", out var s)) { _busy = true; GetViewport().GetTexture().GetImage().SavePng(s); if (!Args.ContainsKey("bench")) GetTree().Quit(); }
         // PlantTest 自己读取逐行的场景参数，不要再把同一文件交给 JSON 机位解析器。
@@ -75,7 +94,7 @@ public partial class Main : Node3D
         if (_n > first && Args.TryGetValue("bench", out var bs) && Measured(bs))
         {
             double el = (Time.GetTicksUsec() - _t0) / 1000.0; int fn = _n - first; double I(RenderingServer.RenderingInfo q) => RenderingServer.GetRenderingInfo(q);
-            GD.Print($"每帧 {el / fn:F2} ms ({fn * 1000 / el:F0} fps) 最慢 {_worst:F1} ms  显卡 {_tm[1] / fn:F2}  引擎处理器 {_tm[2] / fn:F2}  C# {_tm[0] / fn:F2}  模拟每刻 {Stage?.Host.StepMs:F1} ms  三角 {I(RenderingServer.RenderingInfo.TotalPrimitivesInFrame) / 1e6:F1} M  绘制 {I(RenderingServer.RenderingInfo.TotalDrawCallsInFrame):F0}  显存 {I(RenderingServer.RenderingInfo.VideoMemUsed) / 1e6:F0} MB"); GetTree().Quit();
+            GD.Print($"每帧 {el / fn:F2} ms ({fn * 1000 / el:F0} fps) 最慢 {_worst:F1} ms  显卡 {_tm[1] / fn:F2}  引擎处理器 {_tm[2] / fn:F2}  C# {_tm[0] / fn:F2}  模拟每刻 {Stage?.Host.StepMs ?? Sea?.Host.StepMs:F2} ms  三角 {I(RenderingServer.RenderingInfo.TotalPrimitivesInFrame) / 1e6:F1} M  绘制 {I(RenderingServer.RenderingInfo.TotalDrawCallsInFrame):F0}  显存 {I(RenderingServer.RenderingInfo.VideoMemUsed) / 1e6:F0} MB"); GetTree().Quit();
         }
     }
     readonly List<ulong> _frames = [];
@@ -85,7 +104,8 @@ public partial class Main : Node3D
         ulong now = Time.GetTicksUsec();
         _frames.Add(now - (_last == 0 ? _t0 : _last));
         _last = now;
-        if (bench == "full")
+        if (bench == "full" && Sea != null) { if (!Sea.B.Over) return false; GD.Print($"整场结算 {Sea.B.T:0.0} 秒  胜方 {Sea.B.Winner}"); }
+        else if (bench == "full")
         {
             if (Stage?.Host == null || Stage.Host.Paused || Stage.Host.Speed <= 0 || Stage.Host.Fault != null)
             {
@@ -98,7 +118,7 @@ public partial class Main : Node3D
         else if (now - _t0 <= double.Parse(bench, CultureInfo.InvariantCulture) * 1e6) return false;
         _frames.Sort();
         double Ms(double p) => _frames[(int)Math.Ceiling(p * _frames.Count) - 1] / 1000.0;
-        GD.Print($"画面 {GetViewport().GetVisibleRect().Size}  画质 {Stage?.Q.Level}  共 {_frames.Count} 帧  帧时中位 {Ms(.5):F2} ms  P95 {Ms(.95):F2} ms  P99 {Ms(.99):F2} ms");
+        GD.Print($"画面 {GetViewport().GetVisibleRect().Size}  画质 {Stage?.Q.Level ?? Sea?.Q.Level}  共 {_frames.Count} 帧  帧时中位 {Ms(.5):F2} ms  P95 {Ms(.95):F2} ms  P99 {Ms(.99):F2} ms");
         return true;
     }
 
@@ -118,5 +138,5 @@ public partial class Main : Node3D
         if (!hit) return; float r = D(1, 9), yaw = dir + D(2, .7f), el = D(3, 14) * MathF.PI / 180; var to = new Vector3(x, Stage.Ground.Y(x, z) + .9f, z); Cam.LookAtFromPosition(to + new Vector3(MathF.Sin(yaw) * MathF.Cos(el), MathF.Sin(el), MathF.Cos(yaw) * MathF.Cos(el)) * r, to);
     }
     void Aim(int i) { var q = _tour[i]; Cam.Fov = q.fov; Cam.LookAtFromPosition(q.cam, q.look); _due = _n + (int)Num("gap", 24); }
-    public override void _ExitTree() { _dev?.Close(); Stage?.Close(); }
+    public override void _ExitTree() { _dev?.Close(); Stage?.Close(); Sea?.Close(); }
 }

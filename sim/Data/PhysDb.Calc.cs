@@ -40,10 +40,11 @@ public static class Est
     // 45 度上下能打多远
     public static float Reach(AmmoDef a, float el = .70f) { float lo = 1, hi = 30000; for (int i = 0; i < 40; i++) { float m = .5f * (lo + hi); if (Run(a, a.V0, el, m, out float y, out _, out _, out _) && y >= 0) lo = m; else hi = m; } return lo; }
 
-    public static float Nx(Contact2 k) => k switch { Contact2.Ball => 1.6f, Contact2.Shot => 2.1f, _ => 1.3f };
-    public static float EReq(float q, float dc, float mm, float s, float cos = 1, float n = 1.3f) => mm <= 0 ? 0 : S0 * s * q * MathF.Pow(dc, 1.55f) * MathF.Pow(mm * .001f, 1.45f) * (cos > .999f ? 1 : MathF.Pow(1 / MathF.Max(.17f, cos), n));
-    public static float Thick(float e, float q, float dc, float s) => e <= 0 ? 0 : 1000 * MathF.Pow(e / (S0 * s * q * MathF.Pow(dc, 1.55f)), 1 / 1.45f);
-    public static float RodP(AmmoDef a, float v) { float c = a.Vc > 0 ? a.Vc : 1150, x = c / MathF.Max(1, v), y = c / a.V0; return a.P0 * MathF.Exp(y * y - x * x); }
+    // 穿甲的式子只有 Terminal 那一份，这里转过去，估的和打的才不会对不上
+    public static float Nx(Contact2 k) => Terminal.Nx(k);
+    public static float EReq(float q, float dc, float mm, float s, float cos = 1, float n = 1.3f) => Terminal.EReq(q, dc, mm, s, cos, n);
+    public static float Thick(float e, float q, float dc, float s) => Terminal.Thick(e, q, dc, s);
+    public static float RodP(AmmoDef a, float v) => Terminal.RodP(a, v);
     // 这发弹以速度 v 正着打，能穿多少毫米均质钢
     public static float Pierce(AmmoDef a, float v) => a.Kind switch { Contact2.Rod => RodP(a, v), Contact2.Jet => a.P0, Contact2.Blunt => 0, _ => MathF.Min(a.TBreak * a.Dc * 1000, Thick(.5f * a.M * v * v, a.Q, a.Dc, 1)) };
     public static Threat Of(AmmoDef a, float v) => new() { Kind = a.Kind, V = v, M = a.M, E = .5f * a.M * v * v, Dc = a.Dc, Q = a.Q, P = a.Kind switch { Contact2.Rod => RodP(a, v), Contact2.Jet => a.P0, _ => 0 }, CosT = 1, TBreak = a.TBreak, AFlesh = a.AFlesh, Cut = a.Cut, Ammo = a };

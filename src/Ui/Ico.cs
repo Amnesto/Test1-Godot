@@ -85,10 +85,10 @@ public static class Ico
     // size 是界面单位；实际像素按界面缩放算
     public static Texture2D Get(string name, int size = 20)
     {
-        int px = Mathf.Max(8, Mathf.RoundToInt(size * Look.Scale)); if (_t.TryGetValue((name, px), out var t)) return t; if (!P.TryGetValue(name, out var p)) { GD.PushError("没有图标 " + name); p = P["x"]; }
+        int px = Mathf.Max(8, Mathf.RoundToInt(size * Look.Scale)); if (_t.TryGetValue((name, px), out var t)) return t; if (!P.TryGetValue(name, out var p) && !Sea.SeaIco.P.TryGetValue(name, out p)) { GD.PushError("没有图标 " + name); p = P["x"]; }
         var im = new Image(); im.LoadSvgFromString($"<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='#fff'>{p}</svg>", px / 24f); t = ImageTexture.CreateFromImage(im); t.SetMeta("n", name); _t[(name, px)] = t; return t;
     }
-    public static bool Has(string n) => P.ContainsKey(n);
+    public static bool Has(string n) => P.ContainsKey(n) || Sea.SeaIco.P.ContainsKey(n);
 
     // 兵种用哪个图标
     public static string Of(Kind K)
