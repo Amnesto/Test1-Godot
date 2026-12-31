@@ -18,10 +18,11 @@ public static class SeaOpt // 选项表
     public static void Fix(ref string sky, ref float hour, ref float wind, ref float dist, ref int min) { string s = sky; if (s == null || !Skies.Any(q => q.v == s)) sky = ""; hour = Near(hour, Hours, -1); wind = Near(wind, Wind, -1); dist = Near(dist, Dist, 1); int m = min; if (!Times.Any(q => q.v == m)) min = 120; }
     public static float Skill(float v) => Near(v, Skills, 1); public static bool Form(int f) => Forms.Any(q => q.v == f);
 
-    public const string Modern = "m0";
+    public const string Modern = "m0", Recent = "m2";
+    public static bool ModernEra(string era) => era is Modern or Recent;
     public static string ShortEra(string era) => era == Modern ? "2000 年代" : GameDb.Get.Era[era].Name;
-    public static string EraTip(string era) => era == Modern ? "2001 至 2010 年，美、英、俄、中四国舰队。六场假想推演可按年份自动配舰，也可手选这个年代的全部舰型。" : GameDb.Get.Era[era].Tip;
-    public static bool Drill(SeaMapDef m) => m.Eras is [Modern];
+    public static string EraTip(string era) => era == Recent ? "2020 至 2026 年，美、英、俄、中、乌、伊六国舰队。福特级搭载 F-35C，山东舰搭载歼-15。年份用于自动配舰，手动可选全部舰型。" : era == Modern ? "2001 至 2010 年，美、英、俄、中四国舰队。六场假想推演可按年份自动配舰，也可手选这个年代的全部舰型。" : GameDb.Get.Era[era].Tip;
+    public static bool Drill(SeaMapDef m) => m.Eras is [Modern or Recent];
     public static string When(SeaMapDef m) => m.Year == 0 ? "" : Year(m.Year) + (Drill(m) ? " · 假想推演" : "");
     public static SeaMapDef[] Maps(string era) => [.. SeaDb.Get.Maps.Where(m => Array.IndexOf(m.Eras, era) >= 0)];
     public static SeaMapDef Home(string era) { var L = Maps(era); string n = SeaTxt.W("HOME." + era); return L.FirstOrDefault(m => m.Name == n) ?? L.FirstOrDefault() ?? SeaDb.Get.Maps[0]; }

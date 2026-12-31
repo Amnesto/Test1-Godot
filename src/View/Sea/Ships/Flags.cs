@@ -46,9 +46,45 @@ public sealed partial class SeaFleetView
         for (int j = 0; j < n; j++) Put(s, code ? Code[(v.HoistKey * 3 + j * 5) % Code.Length] : Red, a + l * (low * (1 - go) + (j + .5f) * step), fh * 1.2f, fh, dir, wk, (i * .37f + j * .21f) % 1, 0, lean);
         if (v.Ppm * .04f > .3f) Rod(s, (a + b) * .5f, .04f, drop, dir, lean);
     }
+    // 旧版旗帜包未包含这两个国家。用与原旗面相同的贴图通道绘制小尺寸国旗。
+    static Image FlagImage(SeaTex tx, string key)
+    {
+        string flag = key.StartsWith("a:") ? key[2..] : key;
+        if (flag is not ("ukr" or "irn"))
+        {
+            var texture = new Image();
+            texture.LoadWebpFromBuffer(tx.FlagWebp(key));
+            return texture;
+        }
+        var (w, h, _) = tx.Flag(key);
+        var image = Image.CreateEmpty(w, h, false, Image.Format.Rgba8);
+        if (flag == "ukr")
+        {
+            image.Fill(new Color("ffd700"));
+            image.FillRect(new Rect2I(0, 0, w, h/2), new Color("0057b7"));
+            return image;
+        }
+        var red = new Color("da0000");
+        image.Fill(Colors.White);
+        image.FillRect(new Rect2I(0, 0, w, h/3), new Color("239f40"));
+        image.FillRect(new Rect2I(0, 2*h/3, w, h/3), red);
+        for (int x = 1; x < w - 3; x += 5)
+            foreach (int y in new[]{h/3 - 4, 2*h/3 + 1}) image.FillRect(new Rect2I(x, y, 3, 3), Colors.White);
+        // 中间的弯月和剑在远景以剪影显示。
+        for (int y = -12; y <= 12; y++) for (int x = -14; x <= 14; x++)
+        {
+            int u = Math.Abs(x);
+            int d = u*u + y*y;
+            if (u <= 1 || d is > 103 and <= 157 && y > -9 ||
+                (u-1)*(u-1)*2 + y*y < 126 && (u+1)*(u+1)*2 + (y+2)*(y+2) > 107)
+                image.SetPixel(x + w/2, y + h/2, red);
+        }
+        return image;
+    }
+
     Flag Need(SeaStage s, string k)
     {
-        if (k == null || _none.Contains(k)) return null; if (_fl.TryGetValue(k, out var f)) return f; var tx = SeaTex.Get; if (tx == null || !tx.HasFlag(k)) { _none.Add(k); return null; } using var im = new Image(); im.LoadWebpFromBuffer(tx.FlagWebp(k)); im.GenerateMipmaps(); f = new Flag { Tex = RenderingServer.Texture2DCreate(im), Mat = RenderingServer.MaterialCreate() }; RenderingServer.MaterialSetShader(f.Mat, Assets.Gd("sea_ship_flag").GetRid()); RenderingServer.MaterialSetParam(f.Mat, "tex", f.Tex); RenderingServer.MaterialSetParam(f.Mat, "zi", tx.Flag(k).zi); f.B = new(_cloth, f.Mat, s.Scenario, 8, Big); return _fl[k] = f;
+        if (k == null || _none.Contains(k)) return null; if (_fl.TryGetValue(k, out var f)) return f; var tx = SeaTex.Get; if (tx == null || !tx.HasFlag(k)) { _none.Add(k); return null; } using var im = FlagImage(tx, k); im.GenerateMipmaps(); f = new Flag { Tex = RenderingServer.Texture2DCreate(im), Mat = RenderingServer.MaterialCreate() }; RenderingServer.MaterialSetShader(f.Mat, Assets.Gd("sea_ship_flag").GetRid()); RenderingServer.MaterialSetParam(f.Mat, "tex", f.Tex); RenderingServer.MaterialSetParam(f.Mat, "zi", tx.Flag(k).zi); f.B = new(_cloth, f.Mat, s.Scenario, 8, Big); return _fl[k] = f;
     }
     void FlagBegin() { _lamp.N = 0; Hoists = 0; foreach (var f in _fl.Values) f.B.N = 0; } void FlagEnd() { _lamp.Flush(); foreach (var f in _fl.Values) f.B.Flush(); }
     void Put(SeaStage s, string k, Vector3 p, float L, float h, float dir, float wind, float rnd, float torn, Vector3 lean = default) { if (Need(s, k) is { } f) f.B.Add() = new ShipInst(new Transform3D(new Vector3(L, h, dir), new Vector3(rnd, wind, torn), lean, p), default); }

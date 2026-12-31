@@ -43,14 +43,19 @@ export function west({ db, add }) {
   const block = (z, h, layers) => [['blk', z, h, layers, {}], ['grf', z, h, layers, {}]];
 
   add('ua_nim', 'za_nim', (s, p) => {
-    roster(s, p, '尼米兹级核动力航空母舰（混编联队）', 1580, 5500, [
+    roster(s, p, '尼米兹级核动力航空母舰（2010 年）', 1580, 5500, [
       '尼米兹|Nimitz', '艾森豪威尔|Dwight D. Eisenhower', '卡尔·文森|Carl Vinson',
       '西奥多·罗斯福|Theodore Roosevelt', '亚伯拉罕·林肯|Abraham Lincoln',
       '乔治·华盛顿|George Washington', '约翰·斯坦尼斯|John C. Stennis', '哈里·杜鲁门|Harry S. Truman',
     ], [68, 69, 70, 71, 72, 73, 74, 75],
-    '四部弹射器和宽阔的斜角甲板支撑大规模出动。这里采用新旧两代“大黄蜂”同舰的联队，能分别派出战斗巡逻、投弹和反舰机群。');
-    s.cv = { f: ['f18e', 20], d: ['a18c', 20], t: ['f18s', 8], dp: 1 };
-    s.hel = ['sh60', 6];
+    '按尼米兹号 2010 年初的第 11 舰载机联队编成。F/A-18E 巡逻制空，F/A-18C 负责轰炸，双座 F/A-18F 挂载反舰导弹。');
+    s.cv = { f: ['f18e', 12], d: ['a18c', 22], t: ['f18f', 12], dp: 1 };
+    s.hel = ['sh60f', 7];
+    s.ciw = [['phx', 2]];
+    s.sam = [['ssp', 3, 24, 3], ['ram', 2, 42, 2]];
+    // 先列出三座海麻雀，余下的两个近防位让给滚体导弹。
+    s.lay = s.lay.filter(q => !(q[0] === 'ci' && q[2] === 4.2));
+    s.lay.push(['bx', 'ssp', -142.6, 30.2, 90, 4.2]);
     s.lay.push(['dom', -48.5, -32, 26.5, .95, '#d5d7d8', { one: 1 }]);
     s.chf = 8;
     p.mar = 220;

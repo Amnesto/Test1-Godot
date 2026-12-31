@@ -6,7 +6,7 @@
 
 | 键 | 在游戏里的表现 | 核对依据 |
 | --- | --- | --- |
-| ua_nim | 尼米兹级，保留母型的弹射器与升降机。混编联队从 2002 年起可自动编入，F/A-18E 执行空中巡逻，F/A-18C 分成投弹与反舰分队。 | [美国海军史料中的首次部署记录](https://www.history.navy.mil/content/history/nhhc/today-in-history/june-24.html) 和 [第 11 舰载机联队沿革](https://www.airpac.navy.mil/Organization/Carrier-Air-Wing-CVW-11/About-Us/History/) |
+| ua_nim | 尼米兹级，保留母型的弹射器与升降机。按尼米兹号 2010 年初的第 11 联队，F/A-18E、F/A-18C、F/A-18F 分别承担制空、轰炸和反舰。SH-60F 代表联队直升机，支援和运输机未单列。舰名池和自动配舰窗口按级别保留，采用统一的 2010 年配置。两处近防位换为滚体导弹，发射架共用海麻雀外形。 | [尼米兹号历次部署](https://www.navysite.de/cvn/cvn68deploy.htm)、[VFA-14 沿革](https://www.airpac.navy.mil/Organization/Strike-Fighter-Squadron-VFA-14/About-Us/History/)和[美国海军史料中的首次部署记录](https://www.history.navy.mil/content/history/nhhc/today-in-history/june-24.html) 和 [第 11 舰载机联队沿革](https://www.airpac.navy.mil/Organization/Carrier-Air-Wing-CVW-11/About-Us/History/) |
 | ua_tic | 从 CG-52 起的提康德罗加级。拆除前后双臂发射架，换成前后垂发区。 | [美国海军巡洋舰资料](https://www.navy.mil/Resources/Fact-Files/Display-FactFiles/Article/2169861/cruisers-cg/) 和 [Mk 41 概况](https://www.navy.mil/Resources/Fact-Files/Display-FactFiles/Article/2167856/mk-41-vls/) |
 | ua_bur、ua_b2a | 伯克 I 与 IIA 型。单门舰炮、前后垂发、四面雷达、双烟囱。早期型有“鱼叉”和起降区，IIA 的后垂发区抬高，改配双机库及两架“海鹰”。 | [美国海军 DDG-51 系列资料](https://www.navy.mil/Resources/Fact-Files/Display-FactFiles/Article/2169871/destroyers-ddg-51/source/destroyers-ddg-51/) |
 | ua_spr | 斯普鲁恩斯级晚期改装，舰首换成垂发区，保留双炮与机库。自动编组截至 2005 年。 | [美国海军舰史](https://www.history.navy.mil/research/histories/ship-histories/danfs/s/spruance.html) 和 [末舰退役报道](https://www.globalsecurity.org/military/library/news/2005/09/mil-050927-nns02.htm) |

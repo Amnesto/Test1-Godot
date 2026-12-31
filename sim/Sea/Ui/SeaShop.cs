@@ -27,11 +27,11 @@ public static class SeaShop
     // 驱逐舰编队标志 Dd 也可用于巡洋舰。选船面板按舰种分组。
     static bool DestroyerGroup(ShipType t)
     {
-        if (!t.Eras.Contains(SeaOpt.Modern)) return t.Dd;
-        return t.Name.Contains("驱逐舰") || t.Name.Contains("护卫舰") || t.Name.Contains("反潜舰");
+        if (!t.Eras.Any(SeaOpt.ModernEra)) return t.Dd;
+        return t.Name.Contains("濒海战斗舰") || t.Name.Contains("驱逐舰") || t.Name.Contains("护卫舰") || t.Name.Contains("反潜舰");
     }
     public static ShopG Of(ShipType t) => t.Carrier || t.Air.Any(a => a.Role < 3) ? ShopG.Cv : Ww2(t) && t.L > 120 && Belt(t) >= 200 && t.Disp > 25000 ? ShopG.Bb : t.Sub ? ShopG.Sub : DestroyerGroup(t) ? ShopG.Dd : TorpBoat(t) || Cold(t) && t.L < 75 && Powered(t) ? ShopG.Tb : Powered(t) ? ShopG.Steam : Sails(t) ? ShopG.Sail : t.L < 20 ? ShopG.Can : ShopG.Oar;
-    public static string Title(ShopG g, ShipType t) => g switch { ShopG.Cv => "航空母舰", ShopG.Bb => "战列舰", ShopG.Sail => "风帆船", ShopG.Steam => Ww2(t) ? "巡洋舰" : "蒸汽舰", ShopG.Oar => Old(t) ? "桨船" : "桨帆船", ShopG.Can => "小船", ShopG.Dd => t.Name.Contains("巡洋舰") ? "巡洋舰" : t.Name.Contains("护卫舰") ? "护卫舰" : t.Name.Contains("反潜舰") ? "反潜舰" : "驱逐舰", ShopG.Tb => t.Name.Contains("导弹艇") ? "导弹艇" : Cold(t) ? "快艇、猎潜艇" : "鱼雷艇", _ => "潜艇" };
+    public static string Title(ShopG g, ShipType t) => g switch { ShopG.Cv => "航空母舰", ShopG.Bb => "战列舰", ShopG.Sail => "风帆船", ShopG.Steam => Ww2(t) ? "巡洋舰" : "蒸汽舰", ShopG.Oar => Old(t) ? "桨船" : "桨帆船", ShopG.Can => "小船", ShopG.Dd => t.Name.Contains("濒海战斗舰") ? "濒海战斗舰" : t.Name.Contains("巡洋舰") ? "巡洋舰" : t.Name.Contains("护卫舰") ? "护卫舰" : t.Name.Contains("反潜舰") ? "反潜舰" : "驱逐舰", ShopG.Tb => t.Name.Contains("导弹艇") ? "导弹艇" : Cold(t) ? "快艇、猎潜艇" : "鱼雷艇", _ => "潜艇" };
     // 选船那一栏里一组的标题：这一组里有哪几类就写哪几类
     public static string Titles(ShopG g, IEnumerable<ShipType> L) => string.Join("、", L.Select(t => Title(g, t)).Distinct().Take(4));
     public static string Icon(ShipType t) => "n_" + Of(t).ToString().ToLowerInvariant();
@@ -46,7 +46,7 @@ public static class SeaShop
     public static string NatName(string nat, string era)
     {
         var navy = Db.NavyOf(nat, era)?.Name;
-        if (era == SeaOpt.Modern && navy is { Length: > 0 }) return navy + "海军";
+        if (SeaOpt.ModernEra(era) && navy is { Length: > 0 }) return navy + "海军";
         return GameDb.Get.Nat.TryGetValue(nat, out var n) ? n.Name : navy is { Length: > 0 } ? navy : nat;
     }
     public static string Short(string nat, string era) => GameDb.Get.Nat.TryGetValue(nat, out var n) ? n.Short ?? n.Name : NatName(nat, era);
@@ -106,7 +106,7 @@ public static class SeaShop
     }
 
     // 再加一份行不行。行就是空，不行说原因。who 我军、敌军、甲方……
-    public static string Limit(ShipType t, int max) => t.Eras.Contains(SeaOpt.Modern) ? $"每方限选 {max} {(t.Pack > 1 ? "组" : "艘")}" : $"当年只有 {max} 艘上下";
+    public static string Limit(ShipType t, int max) => t.Eras.Any(SeaOpt.ModernEra) ? $"每方限选 {max} {(t.Pack > 1 ? "组" : "艘")}" : $"当年只有 {max} 艘上下";
     public static string CantAdd(Dictionary<string, int> a, ShipType t, float funds, string who)
     {
         int max = Max(t); if (a.GetValueOrDefault(t.Key) >= max) return $"{Name(t)}{Limit(t, max)}，不能再加了"; if (Packs(a) >= MaxU || Ships(a) + t.Pack > MaxN) return $"一边最多 {MaxU} 组、{MaxN} 艘船"; float over = Cost(a) + Unit(t) - funds; return over > .01f ? $"{who}资金不够，还差 {SeaTxt.Num(MathF.Ceiling(over))}" : "";

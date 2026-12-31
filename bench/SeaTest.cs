@@ -47,13 +47,13 @@ public static class SeaTest
     // 每个用例的每一方都至少有一条船，不然等于没测
     static void Fleets() { foreach (var c in Set()) foreach (var f in SeaSkirmish.Build(SeaField.Opt(c)).Fleets) Ok(f.Ships.Count > 0, $"{Short(c)}：{f.Nation}:{f.Era} 一条船都没有"); }
     // 打海战的国家和年代只有这些（data.md 第 8 节）。样船资料里谁都有，真数据来了才露馅的写法靠它提前查出来；顺便放一条没有国家和造价的剧本船
-    const string RealNats = "bz eg ht my;ia nv el cu;gp gk mk pe qn;rr ro ca mk se;re ri ga de ha;em vk ag nm mf um tg;hm cr ay mo sg;lm en fq ot mg;dis es te pt fv az jn mi ic;tyw sw hr sp fb ec nd;syw ge fk px au;nap gb fr pr ep ao ru am;in us cs pk fi ah bc rs qb bk;bx bx bw qg jp fz gz uz;ww wb wd wf wu wi wr wa;w2 xb xf xd xu xi xr xj xc;c6 va vb vr vc vn;c8 za zb zr zc;m0 ua ub ur uc";
+    const string RealNats = "bz eg ht my;ia nv el cu;gp gk mk pe qn;rr ro ca mk se;re ri ga de ha;em vk ag nm mf um tg;hm cr ay mo sg;lm en fq ot mg;dis es te pt fv az jn mi ic;tyw sw hr sp fb ec nd;syw ge fk px au;nap gb fr pr ep ao ru am;in us cs pk fi ah bc rs qb bk;bx bx bw qg jp fz gz uz;ww wb wd wf wu wi wr wa;w2 xb xf xd xu xi xr xj xc;c6 va vb vr vc vn;c8 za zb zr zc;m0 ua ub ur uc;m2 ya yb yr yc yk yp";
     static void Nats()
     {
         try
         {
             var T = RealNats.Split(';').Select(s => s.Split(' ')).ToDictionary(s => s[0], s => s[1..]); SeaDb.Fake(d => { d.Navies = [.. T.Append(new KeyValuePair<string, string[]>("bx", ["zu"])).SelectMany(p => p.Value.Select(n => new Navy { Nat = n, Era = p.Key, Name = n, Flag = n }))]; /* zu 有海军这一条，却一条船都没有 */ foreach (var s in d.Ships) if (s.Nats.Length > 1) s.Nats = [.. s.Eras.SelectMany(e => T[e]).Distinct()]; var x = d.Ships.First(s => s.Key == "s_74"); d.Ships = [.. d.Ships, new ShipType { Key = "s136x", Name = "剧本船", Eras = ["nap"], Scenario = true, Hull = x.Hull, Fam = x.Fam, Prop = x.Prop, L = 60, B = 16, Dr = 7.5f, Fb = 8, Disp = 4500, Crew = 1000, Kt = 10, MastTop = 60, Src = "估" }]; });
-            Ok(SeaDb.Get.Navies.Length == 102, $"国家×年代应为 102，是 {SeaDb.Get.Navies.Length}"); Bad("没有船的国家", () => SeaSkirmish.Parse("zu:bx")); Bad("这年代没有这一国", () => SeaSkirmish.Parse("gb:w2")); Sys0(); Hull(); foreach (var c in Set()) { var b = SeaField.Make(c); SeaField.Run(b, 20); Sane(b, c); Ok(!b.Over, $"{Short(c)}：二十秒就结束了（{b.Why}）"); } var g = SeaField.Make("gb:nap=s136x*2,fr:nap"); SeaField.Run(g, 20); Ok(!g.Over && g.Fac[0].Str > .5f, "没有造价的剧本船也要算得出战力");
+            Ok(SeaDb.Get.Navies.Length == 108, $"国家×年代应为 108，是 {SeaDb.Get.Navies.Length}"); Bad("没有船的国家", () => SeaSkirmish.Parse("zu:bx")); Bad("这年代没有这一国", () => SeaSkirmish.Parse("gb:w2")); Sys0(); Hull(); foreach (var c in Set()) { var b = SeaField.Make(c); SeaField.Run(b, 20); Sane(b, c); Ok(!b.Over, $"{Short(c)}：二十秒就结束了（{b.Why}）"); } var g = SeaField.Make("gb:nap=s136x*2,fr:nap"); SeaField.Run(g, 20); Ok(!g.Over && g.Fac[0].Str > .5f, "没有造价的剧本船也要算得出战力");
         }
         finally { SeaDb.Drop(); }
     }

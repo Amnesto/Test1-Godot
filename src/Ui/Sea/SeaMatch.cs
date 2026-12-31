@@ -14,7 +14,7 @@ public sealed class SeaMatch
     {
         bool scene = c.Scene != "", r = c.Me == 1; var m = c.MapDef; var q = Era.Ui.Match.Pair(SeaPane.Col(c.Nat[0]), SeaPane.Col(c.Nat[1])); return new SeaMatch { O = c.Opt(seed), Me = c.Me, Meet = c, Cols = r ? [q[1], q[0]] : q, Title = scene ? "特拉法加海战" : m.Name, When = scene ? "1805 年 10 月 21 日" : SeaOpt.When(m), Goal = GoalOf(c) };
     }
-    public static string GoalOf(SeaMeet c) => c.Scene != "" ? c.Me == 0 ? "拿下法西舰队。俘获、打沉越多越好，自己的船一艘抵一艘半" : "撑住战线，把尽量多的船带回加的斯" : c.Goal(Foe(c)); public static string Foe(SeaMeet c) { if (c.Era == SeaOpt.Modern) return c.Nat[0] == c.Nat[1] ? "敌方舰队" : SeaShop.NatName(c.Nat[1], c.Era); string a = SeaShop.Short(c.Nat[0], c.Era), b = SeaShop.Short(c.Nat[1], c.Era); return a == b ? "敌方" + b : b; }
+    public static string GoalOf(SeaMeet c) => c.Scene != "" ? c.Me == 0 ? "拿下法西舰队。俘获、打沉越多越好，自己的船一艘抵一艘半" : "撑住战线，把尽量多的船带回加的斯" : c.Goal(Foe(c)); public static string Foe(SeaMeet c) { if (SeaOpt.ModernEra(c.Era)) return c.Nat[0] == c.Nat[1] ? "敌方舰队" : SeaShop.NatName(c.Nat[1], c.Era); string a = SeaShop.Short(c.Nat[0], c.Era), b = SeaShop.Short(c.Nat[1], c.Era); return a == b ? "敌方" + b : b; }
     // 自检和开发用的现成一仗
     public static SeaMatch Demo(bool brawl) { if (brawl) { var b = new SeaMelee(); b.Fix(5); return new SeaMatch { O = b.Opt(5), Me = b.Me, Title = "海战", Goal = b.Goal(b.Me), Brawl = true, Cols = [.. b.Sides.Select(s => BrawlPage.Pal[s.Color])] }; } var c = new SeaMeet(); c.Fix(5); return Of(c, 5); }
     // 在后台线程调用

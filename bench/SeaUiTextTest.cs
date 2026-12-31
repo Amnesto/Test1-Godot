@@ -21,15 +21,15 @@ public static class SeaUiTextTest
 
     public static int Run(string[] a)
     {
-        (string, Action)[] G = [("count", Count), ("m0", Modern), ("keys", Keys), ("texts", Texts), ("gen", Gen), ("buy", Buy), ("saves", Saves), ("form", Formula), ("status", Status), ("rate", Rate), ("btns", Btns), ("groups", GroupsT), ("arcs", Arcs), ("tip", Tips), ("how", How), ("chart", Chart), ("split", Splits), ("field", Fields), ("pairs", Pairs), ("pace", Pace), ("rep", Rep), ("known", KnownT), ("shells", ShellsT)];
+        (string, Action)[] G = [("count", Count), ("m0", () => Modern("m0")), ("m2", () => Modern("m2")), ("keys", Keys), ("texts", Texts), ("gen", Gen), ("buy", Buy), ("saves", Saves), ("form", Formula), ("status", Status), ("rate", Rate), ("btns", Btns), ("groups", GroupsT), ("arcs", Arcs), ("tip", Tips), ("how", How), ("chart", Chart), ("split", Splits), ("field", Fields), ("pairs", Pairs), ("pace", Pace), ("rep", Rep), ("known", KnownT), ("shells", ShellsT)];
         if (a.Contains("split!")) { _hard = true; a = ["split"]; } foreach (var (k, f) in G) { if (a.Length > 0 && !a.Contains(k)) continue; int n0 = _n, b0 = _bad; var sw = System.Diagnostics.Stopwatch.StartNew(); Console.WriteLine($"[{k}]"); f(); Console.WriteLine($"  {k}：{_n - n0} 项，{_bad - b0} 项不对，{sw.ElapsedMilliseconds} 毫秒"); }
         Console.WriteLine($"共 {_n} 项，{_bad} 项不对{(Db.Real ? "" : "（样船样图，真资料到了再跑一遍）")}"); return _bad;
     }
 
     static void Count()
     {
-        Eq(GameDb.Get.SeaEras.Length, 19, "海战年代");
-        Ok(GameDb.Get.SeaEras.Any(e => e.Key == "m0") && GameDb.Get.SeaEras.All(e => e.Key != "m2"), "2000 年代开放海战，2020 年代仅陆战");
+        Eq(GameDb.Get.SeaEras.Length, 20, "海战年代");
+        Ok(GameDb.Get.SeaEras.Any(e => e.Key == "m0") && GameDb.Get.SeaEras.Any(e => e.Key == "m2"), "2000 和 2020 年代均开放海战");
         foreach (var e in GameDb.Get.Eras.Where(e => J.B(e.Raw, "landOnly")))
         {
             Ok(!GameDb.Get.SeaEras.Contains(e), $"{e.Name} 混入海战选项");
@@ -39,25 +39,28 @@ public static class SeaUiTextTest
         Eq(SeaBtns.All.Length, (int)SeaBtn.Count, "命令按钮"); Eq(SeaBtns.Wing.Length, (int)WingBtn.Count, "机群命令"); for (int i = 0; i < SeaBtns.All.Length; i++) Eq((int)SeaBtns.All[i].B, i, "按钮次序"); Ok(SeaBtns.All.Select(d => d.Hot).Distinct().Count() == SeaBtns.All.Length, "两个按钮一个键"); Ok(SeaBtns.Wing.Select(d => d.Hot).Distinct().Count() == 4, "两个机群命令一个键");
         foreach (var d in SeaBtns.All) Ok(!new[] { "Q", "E", "W", "A", "S", "D" }.Contains(d.Hot), $"{d.Name} 占了镜头的键 {d.Hot}"); foreach (var (n, l) in new[] { (4, SeaOpt.Funds.Length), (3, SeaOpt.Dist.Length), (4, SeaOpt.Wind.Length), (5, SeaOpt.Hours.Length), (7, SeaOpt.Skies.Length), (3, SeaOpt.Times.Length), (3, SeaOpt.Skills.Length), (5, SeaOpt.Forms.Length) }) Eq(l, n, "选项个数");
         Ok(SeaOpt.Times.Select(q => q.v * 60f).SequenceEqual(SeaC.Limits), "时限和合同里的不一样"); Ok(SeaC.Speeds.SequenceEqual([1, 5, 10, 20, 30]), "倍速"); foreach (var q in SeaOpt.Skies.Skip(1)) Ok(Enum.TryParse<Sky>(q.v, out _), "天气 " + q.v);
-        if (!Db.Real) return; (string e, int n)[] M = [("bz", 2), ("ia", 2), ("gp", 4), ("rr", 4), ("re", 4), ("em", 5), ("hm", 4), ("lm", 4), ("dis", 9), ("tyw", 2), ("syw", 3), ("nap", 9), ("in", 4), ("bx", 3), ("ww", 10), ("w2", 14), ("c6", 8), ("c8", 10), ("m0", 6)]; Ok(Db.Maps.Length >= 112, $"海图 {Db.Maps.Length} 张，网页版 101，通用 5，2000 年代 6"); foreach (var e in GameDb.Get.SeaEras) { var m = M.FirstOrDefault(q => q.e == e.Key); int k = SeaOpt.Maps(e.Key).Length; Ok(k > 0, $"{e.Name} 没有海图"); if (m.n > 0) Ok(k >= m.n, $"{e.Name} 海图 {k} 张，应至少有 {m.n} 张"); }
+        if (!Db.Real) return; (string e, int n)[] M = [("bz", 2), ("ia", 2), ("gp", 4), ("rr", 4), ("re", 4), ("em", 5), ("hm", 4), ("lm", 4), ("dis", 9), ("tyw", 2), ("syw", 3), ("nap", 9), ("in", 4), ("bx", 3), ("ww", 10), ("w2", 14), ("c6", 8), ("c8", 10), ("m0", 6), ("m2", 8)]; Ok(Db.Maps.Length >= 120, $"海图 {Db.Maps.Length} 张，网页版 101，通用 5，2000 年代 6，2020 年代 8"); foreach (var e in GameDb.Get.SeaEras) { var m = M.FirstOrDefault(q => q.e == e.Key); int k = SeaOpt.Maps(e.Key).Length; Ok(k > 0, $"{e.Name} 没有海图"); if (m.n > 0) Ok(k >= m.n, $"{e.Name} 海图 {k} 张，应至少有 {m.n} 张"); }
     }
-    // 六张假想图，换边、三档开场距离都要摆得下。自动配舰受年份约束，玩家手选可以跨年。
-    static void Modern()
+    // 假想图换边、三档开场距离都要摆得下。自动配舰受年份约束，玩家手选可以跨年。
+    static void Modern(string era)
     {
         if (!Db.Real) return;
-        var charts = SeaOpt.Maps("m0").Where(SeaOpt.Drill).ToArray();
-        Eq(charts.Length, 6, "2000 年代推演图");
-        Ok(charts.SelectMany(m => m.Nats).ToHashSet().SetEquals(["ua", "ub", "ur", "uc"]), "推演涵盖美英俄中");
-        Eq(charts.Select(m => string.Join(",", m.Nats.Order())).Distinct().Count(), 6, "四国两两相遇");
+        bool recent = era == "m2";
+        int count = recent ? 8 : 6;
+        string[] nats = recent ? ["ya", "yb", "yr", "yc", "yk", "yp"] : ["ua", "ub", "ur", "uc"];
+        var charts = SeaOpt.Maps(era).Where(SeaOpt.Drill).ToArray();
+        Eq(charts.Length, count, era + " 推演图");
+        Ok(charts.SelectMany(m => m.Nats).ToHashSet().SetEquals(nats), era + " 推演涵盖各参战国");
+        Eq(charts.Select(m => string.Join(",", m.Nats.Order())).Distinct().Count(), count, era + " 每张图对阵不同");
         foreach (var m in charts)
         {
-            Ok(m.Year is >= 2001 and <= 2010 && SeaOpt.When(m).Contains("假想推演"), m.Name + " 标明假想推演和年份");
+            Ok((recent ? m.Year is >= 2020 and <= 2026 : m.Year is >= 2001 and <= 2010) && SeaOpt.When(m).Contains("假想推演"), m.Name + " 标明假想推演和年份");
             Ok(m.No0 == m.No1 && m.No0.Length > 0, m.Name + " 换边后按同一年份配舰");
             string[] no = m.No0.Split(',', StringSplitOptions.RemoveEmptyEntries);
-            foreach (string k in no) Ok(Db.Ship[k].Eras is ["m0"], m.Name + " 年份限制中有其他年代的船 " + k);
+            foreach (string k in no) Ok(Db.Ship[k].Eras is [var only] && only == era, m.Name + " 年份限制中有其他年代的船 " + k);
             foreach (int me in new[] { 0, 1 })
             {
-                var c = new SeaMeet { Era = "m0", Map = m.Key, Me = me };
+                var c = new SeaMeet { Era = era, Map = m.Key, Me = me };
                 c.Fix(23);
                 Ok(c.Nat.SequenceEqual(me == 0 ? m.Nats : m.Nats.Reverse()), m.Name + " 交换推演双方");
                 foreach (string pre in new[] { "bal", "lite", "big" })
@@ -71,23 +74,25 @@ public static class SeaUiTextTest
                     c.Dist = dist;
                     var opt = c.Opt(7);
                     SeaSkirmish.Span(opt, out float sep, out float r);
-                    Near(opt.Sep > 0 ? opt.Sep : sep, 48000 * m.Sep * dist, 1, $"{m.Name} {name} 开场距离");
-                    Ok(r >= 56000 && c.Why() == "", $"{m.Name} {name} 战场半径 {r} 米，能开战");
+                    Near(opt.Sep > 0 ? opt.Sep : sep, (recent ? 60000 : 48000) * m.Sep * dist, 1, $"{m.Name} {name} 开场距离");
+                    Ok(r >= (recent ? 70000 : 56000) && c.Why() == "", $"{m.Name} {name} 战场半径 {r} 米，能开战");
                     var field = SeaSkirmish.Build(opt);
                     Ok(field.Fleets.Select(f => f.Nation).SequenceEqual(m.Nats)
                         && field.Fleets.All(f => f.Ships.Count > 0 && !f.Ships.Any(s => no.Contains(s.Type))), m.Name + " 双方部署");
                 }
             }
         }
-        var early = charts.First(m => m.Year == 2001);
-        Ok(early.No0.Split(',').Contains("ub_45") && SeaShop.Pool("ub", "m0", false).Any(t => t.Key == "ub_45"), "2001 年自动配舰排除 45 型，保留手选");
+        var early = charts.First(m => m.Year == (recent ? 2020 : 2001));
+        string type = recent ? "ya_frd" : "ub_45", nation = recent ? "ya" : "ub";
+        Ok(early.No0.Split(',').Contains(type) && SeaShop.Pool(nation, era, false).Any(t => t.Key == type),
+            $"{early.Year} 年自动配舰排除 {type}，保留手选");
     }
     // 代码里写到的字，表里都有。写错键时会悄悄用备用的词，所以直接扫源码
     static void Keys()
     {
         string root = Path.GetDirectoryName(Path.GetFullPath(Paths.Data)); var seen = new HashSet<string>(); foreach (var d in new[] { Path.Combine(root, "sim", "Sea", "Ui"), Path.Combine(root, "src", "Ui", "Sea") }) if (Directory.Exists(d)) foreach (var f in Directory.EnumerateFiles(d, "*.cs")) { string s = File.ReadAllText(f); foreach (Match m in Regex.Matches(s, "(?:W|T|Put)\\((?:\"[^\"]*\", )?(?:[^()\"]*\\? )?\"((?:ACT|FL|OFL|AL|ML|SL|SM|HL|ORD|WB|TUT|NOFLEET|NOPE|FORM|how|tut)\\.[^\"]+)\"")) seen.Add(m.Groups[1].Value); foreach (Match m in Regex.Matches(s, "\"((?:how|tut|TUT|HL|AL|ACT)\\.[^\"{]+)\"")) seen.Add(m.Groups[1].Value); }
         Ok(seen.Count > 80, $"只找到 {seen.Count} 个键"); foreach (var k in seen) if (!k.EndsWith('.')) Ok(Db.Word(k, null) != null, "表里没有 " + k);
-        string[] pref(string p) { var o = new List<string>(); foreach (var k in Words()) if (k.StartsWith(p)) o.Add(k); return [.. o]; } Eq(pref("NOFLEET.").Length, 9, "NOFLEET"); Eq(pref("NOPE.").Length, 9, "NOPE"); Eq(pref("FORM.").Select(k => k.Split('.')[1]).Distinct().Count(), 4, "FORM"); Eq(pref("ACT.").Length, 16, "ACT"); Eq(pref("TUT.").Length, 6, "特拉法加引导"); Eq(pref("HOME.").Length, 19, "默认海图"); Eq(SeaOpt.Home("m0").Name, "西太平洋", "2000 年代默认海图");
+        string[] pref(string p) { var o = new List<string>(); foreach (var k in Words()) if (k.StartsWith(p)) o.Add(k); return [.. o]; } Eq(pref("NOFLEET.").Length, 9, "NOFLEET"); Eq(pref("NOPE.").Length, 9, "NOPE"); Eq(pref("FORM.").Select(k => k.Split('.')[1]).Distinct().Count(), 4, "FORM"); Eq(pref("ACT.").Length, 16, "ACT"); Eq(pref("TUT.").Length, 6, "特拉法加引导"); Eq(pref("HOME.").Length, 20, "默认海图"); Eq(SeaOpt.Home("m2").Name, "菲律宾海", "2020 年代默认海图"); Eq(SeaOpt.Home("m0").Name, "西太平洋", "2000 年代默认海图");
         foreach (var p in SeaBtns.Pace) { Ok(p == "stop" || Db.Word("SL." + p, null) != null, "SL." + p); Ok(p == "stop" || Db.Word("SM." + p, null) != null, "SM." + p); } foreach (var p in SeaBtns.FireK) { Ok(Db.Word("FL." + p, null) != null, "FL." + p); Ok(Db.Word("OFL." + p, null) != null, "OFL." + p); } foreach (var p in SeaBtns.MslK) Ok(Db.Word("ML." + p, null) != null, "ML." + p);
         foreach (var k in Words()) if (k.StartsWith("how.") || k.StartsWith("tut.")) Ok(seen.Contains(k), $"表里的 {k} 没有地方用到");
     }
@@ -108,7 +113,7 @@ public static class SeaUiTextTest
     {
         int n = 0, thin = 0; foreach (var (nat, era) in All()) foreach (var (f, _) in SeaOpt.Funds) foreach (string pre in new[] { "bal", "big", "lite" })
                 {
-                    var m = new SeaMeet { Era = era, Funds = f }; m.Map = SeaOpt.Home(era).Key; var d = m.Duo(); m.Nat = [nat, d[0] == nat ? d[1] : d[0]]; var a = m.Fill(0, pre, 7); var b = m.Fill(0, pre, 7); string at = $"{nat}:{era} {f} {pre}"; n++; Ok(a.Count > 0, at + " 一条都没配"); Ok(SeaShop.Cost(a) <= f + .01f, $"{at} 花了 {SeaShop.Cost(a)}"); Ok(SeaShop.Packs(a) <= SeaShop.MaxU, $"{at} {SeaShop.Packs(a)} 组"); Ok(SeaShop.Ships(a) <= SeaShop.MaxN, $"{at} {SeaShop.Ships(a)} 艘"); foreach (var (k, c) in a) Ok(c <= SeaShop.Max(Db.Ship[k]), $"{at} {k} {c} 超过上限"); if (era is "w2" or "c6" or "c8" or "m0") Ok(a.Where(q => Db.Ship[q.Key].Sub).Sum(q => q.Value) <= 4, at + " 潜艇太多"); Ok(a.OrderBy(q => q.Key).SequenceEqual(b.OrderBy(q => q.Key)), at + " 两次不一样"); if (SeaShop.Cost(a) < f * .5f && SeaShop.Packs(a) < SeaShop.MaxU && SeaShop.Ships(a) < SeaShop.MaxN * .8f) thin++;
+                    var m = new SeaMeet { Era = era, Funds = f }; m.Map = SeaOpt.Home(era).Key; var d = m.Duo(); m.Nat = [nat, d[0] == nat ? d[1] : d[0]]; var a = m.Fill(0, pre, 7); var b = m.Fill(0, pre, 7); string at = $"{nat}:{era} {f} {pre}"; n++; Ok(a.Count > 0, at + " 一条都没配"); Ok(SeaShop.Cost(a) <= f + .01f, $"{at} 花了 {SeaShop.Cost(a)}"); Ok(SeaShop.Packs(a) <= SeaShop.MaxU, $"{at} {SeaShop.Packs(a)} 组"); Ok(SeaShop.Ships(a) <= SeaShop.MaxN, $"{at} {SeaShop.Ships(a)} 艘"); foreach (var (k, c) in a) Ok(c <= SeaShop.Max(Db.Ship[k]), $"{at} {k} {c} 超过上限"); if (era is "w2" or "c6" or "c8" or "m0" or "m2") Ok(a.Where(q => Db.Ship[q.Key].Sub).Sum(q => q.Value) <= 4, at + " 潜艇太多"); Ok(a.OrderBy(q => q.Key).SequenceEqual(b.OrderBy(q => q.Key)), at + " 两次不一样"); if (SeaShop.Cost(a) < f * .5f && SeaShop.Packs(a) < SeaShop.MaxU && SeaShop.Ships(a) < SeaShop.MaxN * .8f) thin++;
                     var P = SeaShop.Pool(nat, era, false); foreach (var t in P.Take(3)) { string w = SeaShop.CantAdd(a, t, f, "我军"); if (w == "") Ok(SeaShop.Cost(a) + SeaShop.Unit(t) <= f + .02f, at + " 能加却超支"); else Say(w, at); }
                 }
         Console.WriteLine($"    {n} 种配法，花不到一半的 {thin}");

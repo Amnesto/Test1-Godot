@@ -32,7 +32,7 @@ public sealed partial class SeaMsl
 }
 public sealed partial class PlaneDef
 {
-    public string Key, Name, Src; public int Id; public float V, VMax, VStall, Climb, Ceil, Turn, Fuel, Mass, Hp = 1, Span, Rcs = 5, Bomb, Radar, DipSonar; public int Crew = 1; public bool Heli, Jet, Night, Float; // 米每秒；续航秒；能带多少千克炸弹；机载雷达看多远（0 没有）
+    public string Key, Name, Src; public int Id; public float V, VMax, VStall, Climb, Ceil, Turn, Fuel, Mass, Hp = 1, Span, DeckLength, ParkedSpan, Rcs = 5, Bomb, Radar, DipSonar; public int Crew = 1; public bool Heli, Jet, Night, Float; // 米每秒；续航秒；能带多少千克炸弹；机载雷达看多远（0 没有）
     public short BombAmmo = -1; public int Bombs = 1;                                               // 炸弹按哪种弹算（弹种编号）；一次带几枚
     public byte Roles; public string Gun, Torp, Asm, Aam, Look; public int NAsm, NAam; public float Rearm = 1800;      // Roles 按位：1 战斗 2 俯冲或攻击 4 鱼雷 8 反潜 16 侦察校射
 }

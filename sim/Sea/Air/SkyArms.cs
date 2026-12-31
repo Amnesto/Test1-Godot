@@ -14,7 +14,7 @@ public sealed partial class SeaSky
         ["vk303"] = new(7.7f, .0113f, 744, 0, 950, 1.1f),                                           // 维克斯 K 型旋回机枪（英文维基 Vickers K）
         ["t97"] = new(7.7f, .0113f, 745, 0, 900, 1.1f),                                             // 九七式七粍七固定机枪（英文维基 Type 97 aircraft machine gun）
         ["t92"] = new(7.7f, .0113f, 745, 0, 600, 1.1f),                                             // 九二式七粍七旋回机枪，路易斯枪仿制
-        ["m2"] = new(12.7f, .0457f, 866, 0, 800, 1.07f),                                            // AN/M2 12.7 毫米，每分钟 750 到 850 发（英文维基 M2 Browning）
+        ["an_m2"] = new(12.7f, .0457f, 866, 0, 800, 1.07f),                                            // AN/M2 12.7 毫米，每分钟 750 到 850 发（英文维基 M2 Browning）
         ["m30"] = new(7.62f, .0097f, 853, 0, 1200, 1.05f),                                          // AN/M2 .30 双联旋回机枪
         ["t99"] = new(20, .128f, 600, .010f, 520, 1.35f),                                           // 九九式一号二〇粍机铳：初速 600、每分钟 520 发（英文维基 Type 99 cannon）
         ["mk12"] = new(20, .110f, 1010, .011f, 1000, 1.25f),                                        // 柯尔特 Mk 12 航炮（英文维基 Colt Mk 12 cannon）
@@ -24,9 +24,11 @@ public sealed partial class SeaSky
     readonly record struct Fit(string Gun, int N, int Rounds, string Gun2 = null, int N2 = 0, int Rounds2 = 0, string Tail = null, int TailN = 0);
     static readonly Dictionary<string, Fit> Fits = new()                                            // 每门几发按各机的英文维基条目和通行资料
     {
-        ["swf"] = new("vk303", 1, 500, Tail: "vk303", TailN: 1), ["ful"] = new("br303", 8, 500), ["f4f"] = new("m2", 6, 240), ["f6f"] = new("m2", 6, 400), ["cor"] = new("m2", 6, 390),
-        ["sbd"] = new("m2", 2, 360, Tail: "m30", TailN: 2), ["tbf"] = new("m2", 2, 335, Tail: "m2", TailN: 1), ["bar"] = new(null, 0, 0, Tail: "vk303", TailN: 2),
+        ["swf"] = new("vk303", 1, 500, Tail: "vk303", TailN: 1), ["ful"] = new("br303", 8, 500), ["f4f"] = new("an_m2", 6, 240), ["f6f"] = new("an_m2", 6, 400), ["cor"] = new("an_m2", 6, 390),
+        ["sbd"] = new("an_m2", 2, 360, Tail: "m30", TailN: 2), ["tbf"] = new("an_m2", 2, 335, Tail: "an_m2", TailN: 1), ["bar"] = new(null, 0, 0, Tail: "vk303", TailN: 2),
         ["a6m"] = new("t99", 2, 60, "t97", 2, 500), ["d3a"] = new("t97", 2, 500, Tail: "t92", TailN: 1), ["b5n"] = new(null, 0, 0, Tail: "t92", TailN: 1),
+        ["f18f"] = new("m61", 1, 412),
+        ["j15"] = new("aden", 1, 150), ["j15b"] = new("aden", 1, 150), ["j15s"] = new("aden", 1, 150),
         ["f18e"] = new("m61", 1, 412), ["a18c"] = new("m61", 1, 578), ["f18s"] = new("m61", 1, 412),
         ["sha2"] = new("aden", 2, 130), ["su33"] = new("aden", 1, 150), ["su33b"] = new("aden", 1, 150),
         ["a4e"] = new("mk12", 2, 100), ["f14"] = new("m61", 1, 675), ["a18"] = new("m61", 1, 578), ["shr"] = new("aden", 2, 130), ["she"] = new("aden", 2, 130), ["shb"] = new("aden", 2, 130),

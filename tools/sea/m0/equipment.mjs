@@ -5,6 +5,7 @@ export function equipment(put) {
     src: '估，按 ' + base + ' 同类游戏参数调整，见 docs/handoff/naval-m0.md',
   });
   const missile = add('missile'), radar = add('sensor'), torp = add('torp'), air = add('air');
+  missile('ram', 'wolf', 'RIM-116「滚体」近防导弹', { guide: 0, seek: 8, v: 720, r: 9, min: .35, m: 74, wh: [11, 4, 'hbx'], floor: 2, turn: 43, gap: 1.5, pk: .63, pkl: .76 });
   missile('essm', 'ssp', 'RIM-162「改进型海麻雀」', { r: 42, v: 1080, m: 280, floor: 3, ceil: 15000, turn: 41, burn: 13, pk: .69, pkl: .77, gap: 2 });
   missile('sm2b', 'sm2', 'SM-2MR「标准-2」IIIA 型', { r: 135, floor: 5, burn: 36, pk: .73, pkl: .69, gap: 3 });
   missile('ast30', 'sm2', '「紫菀」30', { guide: 0, seek: 18, r: 105, min: 3, m: 450, wh: [20, 9, 'hbx'], v: 1200, floor: 4, turn: 46, pk: .78, pkl: .74, gap: 2, surf_hit: 0 });
@@ -26,9 +27,11 @@ export function equipment(put) {
   torp('b_spf', 'u21_48', '「旗鱼」重型鱼雷', { kn: 63, run: 32000, kn2: 40, run2: 51000, w: [300, 'hbx'], seek: 3700 });
   torp('c_yu6', 'u21_48', '鱼-6', { kn: 48, run: 28000, run2: 40000, w: [260, 'hbx'], seek: 2700, reli: .8 });
   torp('c_yu7', 'u_mk46', '鱼-7', { kn: 42, run: 10500, seek: 1250, reli: .8 });
-  air('f18e', 'a18', 'F/A-18E「超级大黄蜂」', { roles: [1], mx: 1035, m: 21, radar: 148, rcs: 4, fuel: 132, span: 13.6, bomb: undefined, aam: ['aim120', 4, 'aim9l', 2] });
+  air('f18e', 'a18', 'F/A-18E「超级大黄蜂」', { look: 'f18e', len: 18.35, fold: 9.32, roles: [1], mx: 1035, m: 21, radar: 148, rcs: 4, fuel: 132, span: 13.6, bomb: undefined, aam: ['aim120', 4, 'aim9l', 2] });
   air('a18c', 'a18', 'F/A-18C「大黄蜂」攻击机', { radar: 110, fuel: 112 });
   air('f18s', 'a18', 'F/A-18C「大黄蜂」反舰型', { roles: [4], radar: 110, fuel: 110, bomb: undefined, asm: ['ahpn', 2] });
+  air('f18f', 'a18', 'F/A-18F「超级大黄蜂」双座反舰型', { look: 'f18f', len: 18.35, fold: 9.32, crew: 2, roles: [4], mx: 1035, m: 22, radar: 148, fuel: 128, span: 13.6, bomb: undefined, asm: ['ahpn', 2] });
+  air('sh60f', 'sh60', 'SH-60F「海鹰」反潜直升机', { radar: 48, dip: 9 });
   air('sha2', 'shr', '「海鹞」FA.2', { radar: 83, aam: ['aim120', 2, 'aim9l', 2] });
   air('gr7', 'shb', '「鹞」GR.7/9', { fuel: 95, night: 1, radar: 0, span: 9.25 });
   air('mer', 'skg', '「灰背隼」HM.1', { fuel: 310, m: 13.5, kt: 133, mx: 164, radar: 90, dip: 10, torp: 'b_sting', hp: 1.5 });

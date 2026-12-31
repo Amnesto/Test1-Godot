@@ -4,12 +4,12 @@ import fs from 'node:fs';import {gen} from './load.mjs';
 const {BQ,bevel}=await gen('bevel'),{hex}=await gen('w1_geo'),PL=await gen('w1_pln');await gen('w2_pln');const {SIT,HANG,DIM}=await gen('nv_pln'),{MSL,ROT,HPT,isJ}=await gen('nv_jet'),{FOLD,piece}=await gen('nv_fold'),{SSM,SAM}=await gen('nv_arm7');
 const [,,out,...only]=process.argv,{round,max,min,abs,hypot,cos,sin}=Math;fs.mkdirSync(out,{recursive:true});
 // Kind：0 机身（弹身） 16 外翼（Which 0 左 1 右） 17 螺旋桨 18 主旋翼 19 折起来的主旋翼 20 尾桨 21 起落架 22 助推器。见 sim/Sea/Hull/AirModel.cs
-const K={body:0,wing:16,prop:17,rotor:18,folded:19,tail:20,gear:21,boost:22},HEL=new Set(['sh3','skg','sh2','sh60','wsp','lnx','k25','k27']),JET=new Set(['f4n','a4e','a6e','svx','buc','f14','a18','shr','y38','su33']);
+const K={body:0,wing:16,prop:17,rotor:18,folded:19,tail:20,gear:21,boost:22},HEL=new Set(['sh3','skg','sh2','sh60','wsp','lnx','k25','k27']),JET=new Set(['f4n','a4e','a6e','svx','buc','f14','a18','f18e','f18f','shr','y38','su33','f35c','f35b','j15']);
 // 数据表里的键 → 造型的键
 const ALI={a6h:'a6e',she:'shr',shb:'shr'},MOD={ahpn:'m_ahpn',tasm:'m_tasm',bul:'m_bul',kss:'m_kss',aim54:'m_aim54',redtop:'m_redtop',aim7:'m_ssp',aim7f:'m_ssp',aim9b:'m_aim9',aim9l:'m_aim9',r60:'m_r60',asroc:'m_asroc',subroc:'m_asroc',ikara:'m_ikara',tp46:'tp46',tp46_p:'tp46_p',ntorp:'ntorp',nbomb:'nbomb',torp:'torp'};
 for(const T of[SSM,SAM])for(const k in T)MOD[k]??=T[k].m||'m_'+k;
 // 挂架上平时挂什么（空空弹在前）
-const HUNG={f4n:['aim7f','aim7f','aim9l','aim9l'],f14:['aim54','aim7f','aim9l'],su33:['aim7f','aim7f','aim9l'],a18:['aim9l'],a4e:['aim9b'],shr:['aim9l'],svx:['aim9b'],y38:['r60']};
+const HUNG={f4n:['aim7f','aim7f','aim9l','aim9l'],f14:['aim54','aim7f','aim9l'],su33:['aim7f','aim7f','aim9l'],j15:['aim7f','aim7f','aim9l'],f35c:['aim7f','aim7f'],f35b:['aim7f','aim7f'],a18:['aim9l'],f18e:['aim7f','aim7f','aim9l'],f18f:['aim9l'],a4e:['aim9b'],shr:['aim9l'],svx:['aim9b'],y38:['r60']};
 class Mesh{constructor(){this.P=[];this.N=[];this.X=[];this.B=[];this.I=[];this.pan=new Map([['-1,-1',0]]);this.D={P:[],N:[],X:[],B:[],I:[]}}
  // g 一件；at 挪到哪；k 编号；w 第几个；hid 平时不画
  add(g,k,w=0,at=[0,0,0],hid=0){if(!g?.i.length)return;const n=g.p.length/3,o=this.P.length/3,q=v=>max(0,min(255,round(v*255)));for(let i=0;i<n;i++){const a=i*4,l=hypot(g.n[a],g.n[a+1],g.n[a+2])||1,W=g.u[a+2],H=g.u[a+3],r=v=>round(v*100)/100,pk=W<0?`${round(W)},${round(H)}`:`${r(W)},${r(H)}`;let p=this.pan.get(pk);if(p===undefined)this.pan.set(pk,p=this.pan.size);if(p>65535)throw Error('板太多');

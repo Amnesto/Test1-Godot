@@ -12,8 +12,8 @@ public sealed partial class ShipSetup { public Job Job; public short Seat; publi
 // 搭场：配兵、开场距离、“太浅”、摆队形。年代表只许出现在这种文件里（名字带 Setup），开打以后的规则只看船
 public static partial class SeaSkirmish
 {
-    // 开场距离和战场半径（米），19 个年代。一战以前照网页版；一战以后火炮、雷达、导弹都按真射程了，距离跟着放大：日德兰主力在 15 公里上下开火，二战 20 公里上下，导弹舰三四十公里
-    static readonly float[] Sep0 = [1000, 1000, 1100, 1100, 1100, 1100, 1150, 1200, 1500, 1900, 2200, 2300, 2700, 6200, 15000, 20000, 28000, 36000, 48000], Rad0 = [2900, 2900, 3000, 3000, 3000, 3000, 3100, 3200, 3300, 3900, 4500, 4700, 5000, 9000, 17000, 20000, 30000, 36000, 56000];
+    // 开场距离和战场半径（米），20 个年代。一战以前照网页版；一战以后火炮、雷达、导弹都按真射程了，距离跟着放大：日德兰主力在 15 公里上下开火，二战 20 公里上下，导弹舰三四十公里
+    static readonly float[] Sep0 = [1000, 1000, 1100, 1100, 1100, 1100, 1150, 1200, 1500, 1900, 2200, 2300, 2700, 6200, 15000, 20000, 28000, 36000, 48000, 60000], Rad0 = [2900, 2900, 3000, 3000, 3000, 3000, 3100, 3200, 3300, 3900, 4500, 4700, 5000, 9000, 17000, 20000, 30000, 36000, 56000, 70000];
     static int EraI(string k) => GameDb.Get.Era.TryGetValue(k ?? "", out var e) ? e.I : 11;
     static partial void SpanX(Options o, ref float sep, ref float r)
     {
@@ -34,7 +34,7 @@ public static partial class SeaSkirmish
         bool lake = map is { Lake: true }, far = Ban("-") || map is { Ocean: true }; float Unit(ShipType t) => t.Cost * t.Pack;
         var L = SeaDb.Get.ShipsOf(s.Nation, s.Era).Where(t => !t.Scenario && !t.Fixed && !t.OwnOnly && t.Cost > 0 && (!t.LocalOnly || Ban("+")) && t.Key != Brig && !(e == 15 && t.Small && !Ban("~")) && !(far && !t.Sub && (t.Small || t.L < 45)) && !Ban(t.Key)).OrderByDescending(Unit).ThenBy(t => t.Id).ToList();
         if (lake) { var b = SeaDb.Get.ShipsOf(s.Nation, s.Era).FirstOrDefault(t => (t.LocalOnly || t.Key == Brig) && t.Cost > 0); if (b != null && b.Cost * b.Pack * 13 <= left) { a[b.Key] = Math.Min(13, b.Max > 0 ? b.Max : 13); return; } }
-        if (L.Count == 0) L = [.. SeaDb.Get.ShipsOf(s.Nation, s.Era).Where(t => !t.Scenario && !t.Fixed && t.Cost > 0 && !t.LocalOnly).OrderByDescending(Unit).ThenBy(t => t.Id)]; if (L.Count == 0) L = [.. SeaDb.Get.ShipsOf(s.Nation, s.Era).Where(t => t.Cost > 0 && !t.Fixed)]; if (L.Count == 0) return;
+        if (L.Count == 0) L = [.. SeaDb.Get.ShipsOf(s.Nation, s.Era).Where(t => !t.Scenario && !t.Fixed && t.Cost > 0 && !t.LocalOnly && !Ban(t.Key)).OrderByDescending(Unit).ThenBy(t => t.Id)]; if (L.Count == 0) L = [.. SeaDb.Get.ShipsOf(s.Nation, s.Era).Where(t => t.Cost > 0 && !t.Fixed && !Ban(t.Key))]; if (L.Count == 0) return;
         float top = L.Max(Unit); int Tier(ShipType t) => TorpOnly(t) ? 3 : Unit(t) > top * .6f ? 0 : Unit(t) > top * .27f ? 1 : 2; var G = new List<ShipType>[4]; for (int i = 0; i < 4; i++) G[i] = [.. L.Where(t => Tier(t) == i)];
         var W = (float[])(e >= 16 ? Share16 : e == 15 ? Share15 : e == 14 ? Share14 : Share0)[s.Preset == "big" ? 1 : s.Preset == "lite" ? 2 : 0].Clone();
         if (G[0].Count == 0) { W[1] += W[0]; W[0] = 0; } if (G[1].Count == 0) { W[0] += W[1] * .6f; W[2] += W[1] * .4f; W[1] = 0; } if (G[3].Count == 0) { W[2] += W[3]; W[3] = 0; } if (G[2].Count == 0) { W[1] += W[2]; W[2] = 0; } if (G[0].Count + G[1].Count + G[2].Count == 0) W = [0, 0, 0, 1];

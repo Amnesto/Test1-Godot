@@ -21,7 +21,11 @@ public sealed partial class SeaSky
         var db = B.Db; _pf = new Pf[db.Planes.Length]; for (int i = 0; i < _pf.Length; i++)
         {
             var d = db.Planes[i]; ref var g = ref _pf[i]; g.Heli = d.Heli; g.Jet = d.Jet; g.Area = d.Mass / (d.Heli ? 110 : d.Jet ? 400 : 150); g.Vs = MathF.Max(12, d.VStall); g.Vc = d.V; g.Vx = d.Jet ? MathF.Min(d.VMax, 385) : d.VMax; g.G = d.Heli ? 2 : (d.Roles & 1) != 0 ? 7 : (d.Roles & 4) != 0 ? 4.5f : d.Jet ? 6 : 5.5f;
-            g.Len = d.Heli ? d.Span * .95f : d.Vtol ? 14.5f : d.Jet ? Math.Clamp(d.Span * 1.42f, 12, 19) : d.Span * .78f; g.Fold = d.Heli ? MathF.Max(3.5f, d.Span * .28f) : MathF.Min(d.Span, MathF.Max(6.5f, d.Span * .56f)); g.Dive = d.Jet ? 270 : (d.Roles & 2) != 0 ? 128 : MathF.Min(215, 145 + 38 * d.Hp);     // 结实的机体敢扎得快：零战过了 170 米每秒蒙皮就起皱，野猫、地狱猫能到两百
+            g.Len = d.Heli ? d.Span * .95f : d.Vtol ? 14.5f : d.Jet ? Math.Clamp(d.Span * 1.42f, 12, 19) : d.Span * .78f; g.Fold = d.Heli ? MathF.Max(3.5f, d.Span * .28f) : MathF.Min(d.Span, MathF.Max(6.5f, d.Span * .56f));
+            // 有机体实测外廓时，甲板停放和滑行共用它。无折翼的飞机按完整翼展留空。
+            if (d.DeckLength > 0) g.Len = d.DeckLength;
+            if (d.ParkedSpan > 0) g.Fold = d.ParkedSpan;
+            g.Dive = d.Jet ? 270 : (d.Roles & 2) != 0 ? 128 : MathF.Min(215, 145 + 38 * d.Hp);     // 结实的机体敢扎得快：零战过了 170 米每秒蒙皮就起皱，野猫、地狱猫能到两百
             if (d.Vtol && !d.Heli) g.Vs = 42;
             if (!d.Heli)
             {

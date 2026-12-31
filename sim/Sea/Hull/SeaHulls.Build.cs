@@ -118,6 +118,9 @@ public sealed partial class SeaHulls
     // ---- 武器 ----
     static readonly Dictionary<string, string[]> Look = new() // 导弹、近防、反潜武器的键 → 模型上发射架的样子（ship.mjs 里的 rk）
     {
+        ["ram"] = ["ssp"], ["sm6"] = ["vl"], ["nsm"] = ["hpn"], ["camm"] = ["vl"],
+        ["yj18"] = ["vl"], ["hq10"] = ["ssp"], ["oniks"] = ["vl"], ["redut"] = ["vl"],
+        ["uran"] = ["hpn"], ["kalibr"] = ["vl"], ["noor"] = ["hpn", "yj8"], ["mehrab"] = ["mk13", "ssp"],
         ["sm2b"] = ["vl"], ["essm"] = ["vl", "ssp"], ["ast30"] = ["vl"], ["vlw"] = ["vl"],
         ["yj83"] = ["yj8", "hpn"], ["yj62"] = ["yj8", "hpn"], ["hq9"] = ["vl"], ["hq16"] = ["vl"], ["hq7"] = ["ssp"],
         ["ter"] = ["mk10"], ["tal"] = ["mk7", "mk12"], ["tar"] = ["mk11"], ["sm1"] = ["mk13"], ["sm2"] = ["mk26"], ["m1"] = ["zif"], ["m11"] = ["b187"], ["osa"] = ["osa"], ["ssp"] = ["ssp"], ["cat"] = ["cat4"], ["slug"] = ["slug"], ["dart"] = ["dart"], ["wolf"] = ["wolf"], ["s300"] = ["vl"], ["kin"] = ["vl"], ["ura"] = ["n7"], ["hq61"] = ["hq6"],
@@ -183,7 +186,11 @@ public sealed partial class SeaHulls
         void Racks(Store q, MountK k, Role r, short gun, short def, int each, HashSet<string> any)
         {
             var want = Look.GetValueOrDefault(q.Key); bool Fits(Tag g) => !g.Used && g.K is "l" or "x" or "c" && !g.Used && g.Rk != "" && g.Rk != "rack" && g.Rk != "ctt"; var have = want == null ? [] : tags.Where(g => Fits(g) && want.Contains(g.Rk)).ToList(); if (have.Count == 0 && any != null) have = [.. tags.Where(g => Fits(g) && any.Contains(g.Rk))]; if (k == MountK.Ciws && have.Count == 0) have = [.. tags.Where(g => !g.Used && g.K == "c")];
-            var gd = gun >= 0 ? db.Guns[gun] : null; int n = Math.Max(1, q.Mounts); if (have.Count > n && k is MountK.Ciws or MountK.Hedgehog or MountK.Rocket or MountK.Sam) have = [.. have.Take(n)]; // 反舰导弹一筒一座的（花岗岩）全要；别的照资料上的座数
+            var gd = gun >= 0 ? db.Guns[gun] : null; int n = Math.Max(1, q.Mounts);
+            // 共用垂发区的舰艇先分给反舰弹一组，保留其余发射区给防空弹。斜射筒仍逐个计算。
+            if (k == MountK.Rail && have.Count > n && have.All(tag => tag.Rk == "vl")
+                && t.Sam.Any(a => Look.GetValueOrDefault(a.Key)?.Contains("vl") == true)) have = [.. have.Take(n)];
+            if (have.Count > n && k is MountK.Ciws or MountK.Hedgehog or MountK.Rocket or MountK.Sam) have = [.. have.Take(n)]; // 反舰导弹一筒一座的（花岗岩）全要；别的照资料上的座数
             for (int i = 0; i < Math.Max(have.Count, have.Count > 0 ? 0 : n); i++)
             {
                 var g = i < have.Count ? have[i] : null; int e = g != null ? MathF.Abs(g.P.X) < 1 ? 0 : MathF.Sign(g.P.X) : t.Sub ? 0 : i % 2 == 0 ? 1 : -1; float z = g?.P.Z ?? t.L * (t.Sub ? .30f - .06f * i : n < 2 ? -.3f : .30f - .6f * i / (n - 1)); bool vls = g?.Rk is "vl" or "p700"; int bar = g != null ? g.N : Math.Max(1, k is MountK.Hedgehog or MountK.Rocket ? each : q.Rounds / n);
