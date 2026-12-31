@@ -42,7 +42,7 @@ public partial class UiTest
         var left = Panes()[0];
         var reset = Walk(left).OfType<Button>().First(b => b.Text == "清空");
         foreach (var x in Tap(reset.GetGlobalRect().GetCenter())) yield return x;
-        foreach (var id in recent ? new[] { "ya_ran", "ya_113", "ya_f35", "ya_b2", "ya_b2m", "ya_b52j" } : new[] { "ua_ran", "ua_mar", "ua_113", "ua_f16j", "ua_b2", "ua_b52j" })
+        foreach (var id in recent ? new[] { "ya_ran", "ya_113", "ya_uh", "ya_ch", "ya_ah", "ya_f35", "ya_b2", "ya_b2m", "ya_b52j" } : new[] { "ua_ran", "ua_mar", "ua_113", "ua_f16j", "ua_b2", "ua_b52j" })
         {
             var k = GameDb.Get.Kind[id];
             var row = Walk(left).OfType<Button>().First(c => Walk(c).OfType<Label>().Any(l => l.Text == (J.S(k.Raw, "shop") ?? k.Label)));
@@ -72,6 +72,8 @@ public partial class UiTest
         Ok(Sh.Play.U.Count(u => u.Fac == Sh.Play.Me && u.K.Ac != null && GameDb.Get.Air[u.K.Ac].Raw.TryGetProperty("cep", out _)) == (recent ? 4 : 3), "部署全部选中的制导挂载");
         Ok(Sh.Play.U.Any(u => u.K.Nat == (recent ? "ya" : "ua")) && Sh.Play.U.Any(u => u.K.Nat == (recent ? "yr" : "ur")), "部署场景包含美俄双方");
         if (!recent) yield break;
+        foreach (var id in new[] { "ya_uh", "ya_ch", "ya_ah" })
+            Ok(Sh.Play.U.Any(u => u.Fac == Sh.Play.Me && u.K.Id == id), "已部署 " + id);
         var play = Sh.Play;
         Ky(Key.Space);
         for (int i = 0; i < 200 && play.Deploy; i++) yield return .05f;

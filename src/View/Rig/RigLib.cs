@@ -127,7 +127,10 @@ public static class RigLib
     // ---------- 飞机、直升机 ----------
     static RigModel Air(string key, bool cut)
     {
-        var pk = Pk("air_" + (GameDb.Get.Air.GetValueOrDefault(key)?.Model ?? key)); var js = pk.Json; var m = new RigModel { Json = js, Cloth = true }; float span = GameDb.Get.Air.TryGetValue(key, out var d) ? MathF.Max(d.Span, d.Len) : 12; var P = new Parts(pk, Math.Clamp(span / 12, .7f, 3), true); var B = new List<RBone>(); var L = new List<(string, Func<Vector3, int>, Color?, byte)>(); var cj = js.GetProperty("camo"); var ca = CamoA(cj); if (cj.TryGetProperty("k", out _)) m.Camo = cj;
+        // 改型可共用机体包。包内旋翼、舱门和起落架均以模型名开头，型号仍决定性能与尺寸。
+        var d = GameDb.Get.Air.GetValueOrDefault(key);
+        string model = d?.Model ?? key;
+        var pk = Pk("air_" + model); var js = pk.Json; var m = new RigModel { Json = js, Cloth = true }; float span = d != null ? MathF.Max(d.Span, d.Len) : 12; var P = new Parts(pk, Math.Clamp(span / 12, .7f, 3), true); var B = new List<RBone>(); var L = new List<(string, Func<Vector3, int>, Color?, byte)>(); var cj = js.GetProperty("camo"); var ca = CamoA(cj); if (cj.TryGetProperty("k", out _)) m.Camo = cj;
         // 原版把 F-4 的发动机舱整个涂成肚皮的白色；真机只有朝下的一面是浅色
         if (key == "f4" && ca is { } top) for (int l = 0; l < 2; l++) { uint q = 0; for (int k = 0; k < 3; k++) q |= (uint)MathF.Round(MathF.Sqrt(top[k]) * 255) << (k * 8); foreach (ref var v in CollectionsMarshal.AsSpan(P.Get(cut ? "core" : "body", l).V)) if (RigMesh.Mat(v.C) == 0 && (v.C & 255) > 180 && MathF.Abs(v.P.X) is > .45f and < 1.4f && v.P.Z is > -4.9f and < 1.5f && v.P.Y > -.75f && v.N.Y > -.45f) v.C = q; }
         void Add(string p, Bone k, M34 r, int i = 0, float R = 0, int side = 0, Color? c = null) { int b = B.Count; B.Add(new RBone { K = k, I = (byte)i, Side = (sbyte)side, Rest = r, Loc = r, R = R }); L.Add((p, To(b), c, 0)); }
@@ -137,9 +140,9 @@ public static class RigLib
         if (P.Has("prop")) { uint hit = 0; var V = P.Get("prop", 1).V; float R = V.Max(v => new Vector2(v.P.X, v.P.Y).Length()); foreach (var v in V) if (new Vector2(v.P.X, v.P.Y).Length() > R * .8f) hit |= 1u << (int)((MathF.Atan2(v.P.Y, v.P.X) / MathF.Tau + 1) * 32) % 32; m.Blades = (byte)Math.Clamp(System.Numerics.BitOperations.PopCount(hit & ~(hit << 1 | hit >> 31)), 2, 6); } // 数一数桨尖有几处，转起来的圆盘按这个画
         if (js.TryGetProperty("rot", out var ro))
         {
-            n = 0; foreach (var q in ro.EnumerateArray()) { bool tl = q.GetArrayLength() > 9 && q[9].ValueKind == JsonValueKind.Number && q[9].GetSingle() != 0; Add($"{key}@{q[0].GetString()}/body", Bone.Rotor, M34.Pose(q[1].GetSingle(), q[2].GetSingle(), q[3].GetSingle(), 0, 0, q.GetArrayLength() > 10 ? q[10].GetSingle() : 0), n++, q[4].GetSingle(), tl ? 1 : 0); }
-            if (js.TryGetProperty("rmp", out var rm)) { if (rm.TryGetProperty("cl", out _)) { float x = rm.GetProperty("x").GetSingle(), z = rm.GetProperty("z").GetSingle(); Add(key + "@l/body", Bone.ClamL, M34.At(x, 0, z), c: ca); Add(key + "@q/body", Bone.ClamR, M34.At(-x, 0, z), c: ca); } else { var p = rm.GetProperty("p"); Add(key + "@r/body", Bone.Ramp, M34.Pose(p[0].GetSingle(), p[1].GetSingle(), p[2].GetSingle(), 0, rm.GetProperty("up").GetSingle()), c: ca); } }
-            if (P.Has(key + "@g/body")) Add(key + "@g/body", Bone.Gear, M34.Id);
+            n = 0; foreach (var q in ro.EnumerateArray()) { bool tl = q.GetArrayLength() > 9 && q[9].ValueKind == JsonValueKind.Number && q[9].GetSingle() != 0; Add($"{model}@{q[0].GetString()}/body", Bone.Rotor, M34.Pose(q[1].GetSingle(), q[2].GetSingle(), q[3].GetSingle(), 0, 0, q.GetArrayLength() > 10 ? q[10].GetSingle() : 0), n++, q[4].GetSingle(), tl ? 1 : 0); }
+            if (js.TryGetProperty("rmp", out var rm)) { if (rm.TryGetProperty("cl", out _)) { float x = rm.GetProperty("x").GetSingle(), z = rm.GetProperty("z").GetSingle(); Add(model + "@l/body", Bone.ClamL, M34.At(x, 0, z), c: ca); Add(model + "@q/body", Bone.ClamR, M34.At(-x, 0, z), c: ca); } else { var p = rm.GetProperty("p"); Add(model + "@r/body", Bone.Ramp, M34.Pose(p[0].GetSingle(), p[1].GetSingle(), p[2].GetSingle(), 0, rm.GetProperty("up").GetSingle()), c: ca); } }
+            if (P.Has(model + "@g/body")) Add(model + "@g/body", Bone.Gear, M34.Id);
         }
         m.Bones = B.ToArray(); Build(m, P, L, cut ? 1 : 0); return m;
     }

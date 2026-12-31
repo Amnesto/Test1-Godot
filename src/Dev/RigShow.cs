@@ -29,8 +29,37 @@ public sealed class RigShow : IDev
         if (ground) m.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(8000, 8000) }, MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(.40f, .40f, .30f), Roughness = 1 } });
     }
 
+    // dev=RigShow checkair=1。按选兵型号实际装配各档网格，覆盖复用机体的改型和受损模型。
+    static void CheckAir()
+    {
+        var db = GameDb.Get;
+        var cards = db.Kinds.Where(k => k.Ac != null).ToArray();
+        var keys = cards.SelectMany(RigPart.Needs).Concat(db.Air.Keys.Select(k => "a/" + k)).Distinct().ToArray();
+        RigLib.Open();
+        try
+        {
+            Parallel.ForEach(keys, new ParallelOptions { MaxDegreeOfParallelism = 6 }, key =>
+            {
+                var rig = RigLib.Get(key);
+                if (rig.Tris.Any(t => t <= 0)) throw new Exception(key + " 存在空网格");
+                if (!key.StartsWith("a/") && !key.StartsWith("x/")) return;
+                var type = db.Air[key[2..]];
+                if (!type.Hel) return;
+                int rotors = rig.Json.GetProperty("rot").GetArrayLength();
+                if (rotors == 0 || rig.Bones.Count(b => b.K == Bone.Rotor) != rotors)
+                    throw new Exception(key + " 旋翼不全");
+                if (rig.Json.TryGetProperty("rmp", out var ramp) &&
+                    (ramp.TryGetProperty("cl", out _) ? rig.Find(Bone.ClamL) < 0 || rig.Find(Bone.ClamR) < 0 : rig.Find(Bone.Ramp) < 0))
+                    throw new Exception(key + " 舱门不全");
+            });
+            GD.Print($"航空模型检查通过，{cards.Length} 张兵卡，{db.Air.Count} 个型号，含 {keys.Count(k => k.StartsWith("x/"))} 个受损模型，共 {keys.Length} 项");
+        }
+        finally { RigLib.Close(); }
+    }
+
     public void Start(Main m)
     {
+        if (m.Args.ContainsKey("checkair")) { CheckAir(); m.GetTree().Quit(); return; }
         _m = m; Light(m, true); _bp = new BonePool(); m.TreeExiting += () => { foreach (var v in _it.Select(q => q.v).Distinct()) v.Free(); _bp.Free(); RigLib.Close(); }; var ks = m.Args.TryGetValue("all", out var all) ? Keys(all) : m.Arg("keys", "v/tig/de").Split(',').ToList(); int per = (int)m.Num("per", 12); if (all != null) ks = ks.Skip((int)m.Num("page", 0) * per).Take(per).ToList();
         if (m.Args.ContainsKey("kinds")) { foreach (var k in GameDb.Get.Kinds.Where(q => q.Vh != null || q.Ac != null || q.GunKey != null)) GD.Print($"{k.Id} {k.Vh}{k.Ac}{k.GunKey} {RigPart.Nat(k)} {string.Join(',', RigPart.Needs(k))}"); m.GetTree().Quit(); return; }
         var sw = System.Diagnostics.Stopwatch.StartNew(); var M = new RigModel[ks.Count]; Parallel.For(0, ks.Count, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i => M[i] = RigLib.Get(ks[i])); GD.Print($"读取 {ks.Count} 个模型 {sw.ElapsedMilliseconds} ms"); if (m.Args.ContainsKey("stat")) foreach (var q in M) GD.Print($"{q.Key}  {string.Join("/", q.Tris)}  R {q.R:F1}  {q.Lo} {q.Hi}  桨叶 {q.Blades}");

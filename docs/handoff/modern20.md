@@ -33,7 +33,8 @@
 - `moderntest maps` 检查 127 张图混编、中心地表采样、边界和缓存，并在阿拉曼检查扩展区寻路与弹坑隔离。`setuptest` 包含 254 场随机一对一和 889 场多人布阵，检查站位、可达性、重叠及重复执行的一致性。
 - `moderntest [m2] full [swap]` 对两个年代分别执行原位和换边，种子 142 的 28 局都走到结算。覆盖正常胜负与限时判定。单个种子不能估算各国胜率。
 - `airtest precision` 在半径 78 米和 180 米的区域放置四个可见敌军目标。两个年代的 B-52H 每个目标附近分别落下 3 枚和 5 枚，B-2A 的 GBU-31 型均为 4 枚。`airtest wide` 检查扩展区投弹、降落、巡逻、攻击直升机和飞翼碰撞。
-- 界面检查使用 `dev=UiTest real=1 noback=1 scene=recent`，旧年代用 `scene=modern`。覆盖切换双方、年份限选、清空后选购、进入部署、开战和扩展区拖圈。
+- `dev=RigShow checkair=1` 通过实际模型装配路径检查 157 张航空卡、133 个机型的五档网格和 98 套受损模型。改型使用原机体时，包内旋翼、舱门和起落架都要按 `AirDef.Model` 查找。只检查文件名会漏掉 UH-60M、CH-47F、AH-64E 和支奴干 HC.6 这类部件名称不匹配的问题。
+- 界面检查使用 `dev=UiTest real=1 noback=1 scene=recent`，旧年代用 `scene=modern`。覆盖切换双方、年份限选、清空后选购、进入部署、开战和扩展区拖圈。2020 年代同时购买并部署美军 UH-60M、CH-47F 和 AH-64E。
 - 表的生成基准为提交 `7f23f83` 的 `data/db/game.json`、`data/proc/arm.json` 和 `phys/*.json`，目录结构不变。在工程根目录用 PowerShell 7.5 以上执行 `./tools/modern/build.ps1 -Base <基准目录>`，随后运行 Bench 的 `physdbtest fit`、`physdbtest` 和 `datatest`。正常运行游戏无需生成。
 
 模型和数据来源见[步兵与火炮](modern-infantry.md)、[2000 年代车辆](m0-vehicles.md)、[2020 年代车辆](m2-vehicles.md)、[2000 年代飞机](m0-air.md)和[2020 年代飞机](m2-air.md)。资料不足的防护、观瞄和火控按游戏分区与估值处理。部分同系列装备共用基础模型，背带和手指偶有穿插。
