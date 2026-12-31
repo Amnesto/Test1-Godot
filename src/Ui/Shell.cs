@@ -66,7 +66,7 @@ public partial class Shell : CanvasLayer
         var g = Mid(Look.Text(_match.Goal, 15, Look.Body)); v.AddChild(g); _lb = v.Add(new Meter(3) { Col = Look.Ink }); _lb.CustomMinimumSize = new Vector2(560, 3); _lb.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter; _lt = v.Add(Mid(Look.Text("", 13, Look.Dim))); v.Add(Mid(Look.Text(Tips[(int)(o.Seed % (uint)Tips.Length)], 13, Look.Note))); Swap(s, St.Loading);
     }
     static Label Mid(Label l) { l.HorizontalAlignment = HorizontalAlignment.Center; return l; }
-    static readonly string[] Tips = ["暂停的时候照样能下命令。", "士气比人数先垮：侧翼、背后挨打掉得最快。", "按住右键拖一条线，部队就照这条线排开、面朝前方。", "鼠标停在敌人身上，会写明打不打得着、是正面还是侧翼。", "Ctrl 加数字把选中的部队编成一队，Shift 加数字选回来。", "火炮放高处，别让自己人挡在炮口前。", "按 Y 镜头跟着选中的部队走；双击卡片镜头飞过去。", "旗标带橙框的敌人，选中的部队现在就打得着。", "骑兵冲完一次就累了，拉回来歇一歇再用。", "山脊背面炮弹打不着。"];
+    static readonly string[] Tips = ["暂停的时候照样能下命令。", "士气比人数先垮：侧翼、背后挨打掉得最快。", "按住右键拖一条线，部队就照这条线排开、面朝前方。", "鼠标停在敌人身上，会写明打不打得着、是正面还是侧翼。", "Ctrl 加数字把选中的部队编成一队，Shift 加数字选回来。", "火炮放高处，别让自己人挡在炮口前。", "双击部队、旗标或兵卡，镜头就会跟着走。按 Y 松开。", "按住 Alt 单击部队或兵卡，选中同类部队。", "旗标带橙框的敌人，选中的部队现在就打得着。", "骑兵冲完一次就累了，拉回来歇一歇再用。", "山脊背面炮弹打不着。"];
     void Fight() { Rig.Free = true; M.Stage = Load.Stage; var p = Play = new Play(this, Load); Load = null; Dim(0); _cover.Texture = null; Swap(p.Hud, St.Battle); p.Open(); }
     // 离开战斗：卸掉画面，回到配兵或主菜单
     void Quit3D() { DropReport(); QuitSea(); if (Play != null) { Play.Close(); Play = null; } if (Load != null) { _drop.Add(Load); Load = null; } if (Back != null) { if (M.Stage == Back.Stage) M.Stage = null; _drop.Add(Back); Back = null; } _bWait = .6; Prefs.Render(GetViewport(), new Quality { Scale = 1 }); }

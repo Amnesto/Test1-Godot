@@ -8,6 +8,34 @@ namespace Era.Dev;
 
 public partial class UiTest
 {
+    // 近看时直接点模型，确保班里的士兵、车辆和飞机走各自的拾取路径。
+    IEnumerable<float> FollowDrill()
+    {
+        var q = Mk("阿拉曼", Rule.Meet, 0, ("ya", "m2", -1), ("yr", "m2", -1));
+        q.O.Sides[0].Army = new() { ["ya_rif"] = 1, ["ya_m1"] = 1, ["ya_ah"] = 1 };
+        q.O.Sides[1].Army = new() { ["yr_rif"] = 2 };
+        Sh.Begin(q);
+        foreach (var x in Loaded()) yield return x;
+        var p = Sh.Play; var r = Sh.Rig;
+        foreach (var id in new[] { "ya_rif", "ya_m1", "ya_ah" })
+        {
+            int i = First(k => k.Id == id);
+            if (i < 0 || !p.Anchor(i, out var at)) { Ok(false, "没有找到 " + id); continue; }
+            var u = p.U[i]; bool air = u.Cls == Cls.Air;
+            if (air) at.Y -= 4;
+            else if (u.Cls == Cls.Veh) at.Y -= 3.2f;
+            else at = p.S.Man(u.O) + Vector3.Up * .9f;
+            r.Jump(at.X, at.Z, air ? 45 : 22, .6f, .8f); yield return .45f;
+            var pix = r.Proj(at); var mouse = new Vector2(pix.X, pix.Y);
+            Ok(p.Hud.Flags.At(mouse) < 0, id + " 点击在模型上");
+            foreach (var x in Twice(mouse)) yield return x;
+            Ok(r.Follow == i && r.FollowAir == air && p.Sel.SetEquals([i]), "双击跟随 " + u.Name);
+            yield return .55f;
+            Shot("u_follow_" + id);
+            r.Pan(2, 0); yield return .1f; Ok(r.Follow < 0 && p.Sel.SetEquals([i]), "平移解除跟随并保留选择");
+        }
+    }
+
     // dev=UiTest scene=stance real noback。实际点击底栏和发送数字键，检查模拟快照里每个人的姿势。
     IEnumerable<float> StanceDrill()
     {

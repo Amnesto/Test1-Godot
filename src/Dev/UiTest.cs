@@ -13,7 +13,7 @@ using SeaMeet = Era.Sim.Sea.SeaMeet;
 
 namespace Era.Dev;
 
-// 界面测试：dev=UiTest scene=menu|setup|clear|brawl|pages|input|stance|fpv|old|ww|cw|brawl8|flow|words|bench out=目录。假的地面和脑子见 UiDemo.cs
+// 界面测试：dev=UiTest scene=menu|setup|clear|brawl|pages|input|follow|stance|fpv|old|ww|cw|brawl8|flow|words|bench out=目录。假的地面和脑子见 UiDemo.cs
 // 鼠标键盘全部用注入的事件，走的是和真人一样的路
 public partial class UiTest : Node, IDev
 {
@@ -33,7 +33,7 @@ public partial class UiTest : Node, IDev
     // ---- 假手 ----
     void Ev(InputEvent e) { e.Device = Dev; Input.ParseInputEvent(e); }
     void To(Vector2 p) { var q = p * Look.Scale; Ev(new InputEventMouseMotion { Position = q, GlobalPosition = q, Relative = q - _m * Look.Scale, ButtonMask = _mask }); _m = p; }
-    void Bt(MouseButton b, bool down, bool shift = false, bool ctrl = false) { var bit = b switch { MouseButton.Left => MouseButtonMask.Left, MouseButton.Right => MouseButtonMask.Right, _ => MouseButtonMask.Middle }; _mask = down ? _mask | bit : _mask & ~bit; var q = _m * Look.Scale; Ev(new InputEventMouseButton { Position = q, GlobalPosition = q, ButtonIndex = b, Pressed = down, ButtonMask = _mask, ShiftPressed = shift, CtrlPressed = ctrl, Factor = 1 }); }
+    void Bt(MouseButton b, bool down, bool shift = false, bool ctrl = false, bool alt = false) { var bit = b switch { MouseButton.Left => MouseButtonMask.Left, MouseButton.Right => MouseButtonMask.Right, _ => MouseButtonMask.Middle }; _mask = down ? _mask | bit : _mask & ~bit; var q = _m * Look.Scale; Ev(new InputEventMouseButton { Position = q, GlobalPosition = q, ButtonIndex = b, Pressed = down, ButtonMask = _mask, ShiftPressed = shift, CtrlPressed = ctrl, AltPressed = alt, Factor = 1 }); }
     void Ky(Key k, bool ctrl = false, bool shift = false) { foreach (var d in new[] { true, false }) Ev(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = d, CtrlPressed = ctrl, ShiftPressed = shift }); }
     void Wheel(int n) { for (int i = 0; i < Math.Abs(n); i++) Ev(new InputEventMouseButton { Position = _m * Look.Scale, GlobalPosition = _m * Look.Scale, ButtonIndex = n < 0 ? MouseButton.WheelUp : MouseButton.WheelDown, Pressed = true, Factor = 1 }); }
     IEnumerable<float> Tap(Vector2 p, MouseButton b = MouseButton.Left, bool shift = false) { To(p); yield return .04f; Bt(b, true, shift); yield return .03f; Bt(b, false, shift); yield return .06f; }
@@ -57,6 +57,7 @@ public partial class UiTest : Node, IDev
             case "menu": yield return 1; Shot("u_menu0"); yield return M.Num("sec", 9); Shot("u_menu"); break;
             case "cover": foreach (var x in HoverCover()) yield return x; break;
             case "fpv": foreach (var x in FpvDrill()) yield return x; break;
+            case "follow": foreach (var x in FollowDrill()) yield return x; break;
             case "stance": foreach (var x in StanceDrill()) yield return x; break;
             case "clear":
                 if (!Prefs.Frozen) { Ok(false, "清空测试只能使用内存存档"); yield break; }
@@ -141,14 +142,49 @@ public partial class UiTest : Node, IDev
         int g = First(k => k.Cls == Cls.Art); if (g >= 0) { P.Pick(g, false); R.Go(P.S.B.U[g].X, P.S.B.U[g].Z - 60, 260, R.Yaw, .6f); yield return 1.2f; Ky(Key.B); yield return .2f; Ok(P.Mode == Play.Md.Bomb, "B 进入炮击"); foreach (var x in Drag(c, c + new Vector2(70, 0), MouseButton.Left, false)) yield return x; Shot("u_old_bomb"); Bt(MouseButton.Left, false); yield return .5f; Ok(P.OrderOf(g).T == Ord.Bomb, "炮击命令下去了"); Shot("u_old_bomb2"); }
         Ky(Key.Space); yield return .3f; Ok(P.Paused, "空格暂停"); P.All(); yield return .4f; Shot("u_old_pause"); foreach (var x in Drag(new Vector2(200, 200), new Vector2(1100, 560), MouseButton.Left, false)) yield return x; Shot("u_old_box"); Bt(MouseButton.Left, false); yield return .2f; Ky(Key.Key1, true); yield return .3f; Shot("u_old_group"); Ky(Key.Space); To(new Vector2(900, 330)); R.Go(P.S.B.U[a].X, P.S.B.U[a].Z, 34, R.Yaw + .5f, .2f); yield return 1.6f; Shot("u_old_near"); P.Focus(a, true); Ky(Key.C); yield return 2; Shot("u_old_follow");
     }
+    IEnumerable<float> Twice(Vector2 p)
+    {
+        To(p); yield return .05f;
+        Bt(MouseButton.Left, true); Bt(MouseButton.Left, false); yield return .06f;
+        Bt(MouseButton.Left, true); Bt(MouseButton.Left, false); yield return .12f;
+    }
     // 镜头、框选、编队、卡片、小地图、快捷键：一样一样试，看状态对不对
     IEnumerable<float> Hands()
     {
         var P = Sh.Play; var R = Sh.Rig; var c = R.Size / 2; yield return 1; To(c); yield return .1f; Wheel(-40); yield return 1.8f; Ok(R.D < 5.3f, $"滚轮拉近到 {R.D:F1} 米"); Ok(R.Pos.Y > R.H(R.Pos.X, R.Pos.Z) + .8f, "贴地时镜头没有钻到地下"); Shot("u_in_5m"); Wheel(60); yield return 1.6f; Ok(R.D > 600, $"滚轮拉远到 {R.D:F0} 米"); float y0 = R.Tyaw, p0 = R.Tpitch; foreach (var x in Drag(c, c + new Vector2(180, -60), MouseButton.Middle)) yield return x; Ok(MathF.Abs(R.Tyaw - y0) > .5f && MathF.Abs(R.Tpitch - p0) > .05f, "中键拖动转镜头"); int a = First(k => k.Cls == Cls.Inf); ref var qa = ref P.S.B.U[a]; R.Jump(qa.X, qa.Z, 260, P.S.Setup.Factions[P.Me].HomeDir, .7f); yield return .3f;
-        foreach (var x in Drag(new Vector2(20, 240), new Vector2(R.Size.X - 20, 660), MouseButton.Left)) yield return x; int box = P.Sel.Count; Ok(box >= 4 && P.Sel.All(P.Mine), "框选选中 " + box); foreach (var x in Tap(new Vector2(R.Size.X * .5f, 250))) yield return x; Ok(P.Sel.Count == 0, "点空地取消选中"); foreach (var x in Tap(UnitAt(a))) yield return x; Ok(P.Sel.Count == 1 && P.Sel.Contains(a), "点部队选中它"); yield return .5f; Bt(MouseButton.Left, true); Bt(MouseButton.Left, false); yield return .06f; Bt(MouseButton.Left, true); Bt(MouseButton.Left, false); yield return .1f; Ok(P.Sel.Count > 1 && P.Sel.All(i => Txt.ClassName(P.U[i].K) == Txt.ClassName(P.U[a].K)), "双击选同类 " + P.Sel.Count);
-        var cards = Walk(Sh.Root).Where(k => k.GetParent() is CardBar && k is not HBoxContainer).OrderBy(k => k.GlobalPosition.X).ToList(); foreach (var x in Tap(cards[0].GetGlobalRect().GetCenter())) yield return x; Ok(P.Sel.Count == 1, "点卡片选中一支"); foreach (var x in Tap(cards[2].GetGlobalRect().GetCenter(), MouseButton.Left, true)) yield return x; Ok(P.Sel.Count == 2, "按住 Shift 点卡片加选"); Ky(Key.Key4, true); yield return .2f; foreach (var x in Tap(new Vector2(R.Size.X * .5f, 250))) yield return x; Ky(Key.Key1, false, true); yield return .1f; Ok(P.Sel.Count > 0, "Shift+1 选回第一队 " + P.Sel.Count); foreach (var x in Push("骑兵")) yield return x; Ok(P.Sel.Count > 0 && P.Sel.All(i => P.U[i].Cls == Cls.Cav), "点队名选骑兵 " + P.Sel.Count); { int[] Z() => P.Groups.L.Select(g => g.Ids.Count).ToArray(); string J(int[] z) => string.Join(",", z); var k = Z(); foreach (var x in Drag(cards[^2].GetGlobalRect().GetCenter(), cards[0].GetGlobalRect().GetCenter(), MouseButton.Left)) yield return x; yield return .2f; Shot("u_in_group"); var z = Z(); Ok(z.Length == k.Length && z.Zip(k, (p, q) => Math.Abs(p - q)).Sum() == 2, $"拖卡片换队 {J(k)} → {J(z)}"); var up = new Vector2(R.Size.X * .5f, 420); foreach (var x in Drag(cards[4].GetGlobalRect().GetCenter(), up, MouseButton.Left)) yield return x; yield return .2f; Ok(P.Groups.L.Count == k.Length + 1, $"拖到空处单独成队 {J(Z())}"); }
+        foreach (var x in Drag(new Vector2(20, 240), new Vector2(R.Size.X - 20, 660), MouseButton.Left)) yield return x; int box = P.Sel.Count; Ok(box >= 4 && P.Sel.All(P.Mine), "框选选中 " + box); foreach (var x in Tap(new Vector2(R.Size.X * .5f, 250))) yield return x; Ok(P.Sel.Count == 0, "点空地取消选中"); foreach (var x in Tap(UnitAt(a))) yield return x; Ok(P.Sel.Count == 1 && P.Sel.Contains(a), "点部队选中它"); yield return .5f;
+        foreach (var x in Twice(UnitAt(a))) yield return x;
+        Ok(R.Follow == a && P.Sel.SetEquals([a]), "部署时双击只跟随这支部队");
+        Wheel(-1); yield return .55f; Ok(R.Follow == a && R.D < 100, "滚轮拉近仍保持跟随");
+        Ky(Key.Escape); yield return .1f; Ok(R.Follow < 0 && P.Sel.SetEquals([a]), "Esc 先松开跟随，保留选中");
+        To(UnitAt(a)); yield return .05f; Bt(MouseButton.Left, true, alt: true); Bt(MouseButton.Left, false, alt: true); yield return .1f;
+        Ok(R.Follow < 0 && P.Sel.Count > 1 && P.Sel.All(i => Txt.ClassName(P.U[i].K) == Txt.ClassName(P.U[a].K)), "Alt 单击选同类 " + P.Sel.Count);
+        // 部署暂停时只改画面快照，模拟看见敌人后又失去视野。
+        int foe = First(k => k.Cls == Cls.Inf, false); var fe = P.S.B.U[foe]; bool see = P.S.SeeAll;
+        P.Pick(a, false); P.S.SeeAll = true; R.Jump(fe.X, fe.Z, 140, R.Yaw, .65f); yield return .35f;
+        foreach (var x in Twice(UnitAt(foe))) yield return x;
+        Ok(R.Follow == foe && P.Sel.SetEquals([a]), "双击可见敌军只观察，保留我方选中");
+        P.S.SeeAll = false; P.S.B.U[foe].SeenBy = 0; yield return .12f; Ok(R.Follow < 0, "敌军脱离视野自动松开");
+        P.S.B.U[foe].SeenBy = fe.SeenBy; P.S.SeeAll = see; R.Jump(P.S.B.U[a].X, P.S.B.U[a].Z, 260, R.Yaw, .7f); yield return .35f;
+        var cards = Walk(Sh.Root).Where(k => k.GetParent() is CardBar && k is not HBoxContainer).OrderBy(k => k.GlobalPosition.X).ToList(); foreach (var x in Tap(cards[0].GetGlobalRect().GetCenter())) yield return x; Ok(P.Sel.Count == 1 && R.Follow < 0, "点卡片选中一支"); int card = P.Sel.First();
+        Bt(MouseButton.Left, true, ctrl: true); Bt(MouseButton.Left, false, ctrl: true); yield return .1f; Ok(P.Sel.Count == 0 && R.Follow < 0, "紧接着 Ctrl 单击兵卡只减选");
+        foreach (var x in Twice(cards[0].GetGlobalRect().GetCenter())) yield return x;
+        Ok(P.Sel.SetEquals([card]) && R.Follow == card, "双击兵卡持续跟随"); Ky(Key.Y); yield return .1f; Ok(R.Follow < 0, "Y 松开兵卡跟随");
+        R.Jump(P.S.B.U[a].X, P.S.B.U[a].Z, 260, R.Yaw, .7f); yield return .3f;
+        foreach (var x in Tap(cards[2].GetGlobalRect().GetCenter(), MouseButton.Left, true)) yield return x; Ok(P.Sel.Count == 2, "按住 Shift 点卡片加选"); Ky(Key.Key4, true); yield return .2f; foreach (var x in Tap(new Vector2(R.Size.X * .5f, 250))) yield return x; Ky(Key.Key1, false, true); yield return .1f; Ok(P.Sel.Count > 0, "Shift+1 选回第一队 " + P.Sel.Count); foreach (var x in Push("骑兵")) yield return x; Ok(P.Sel.Count > 0 && P.Sel.All(i => P.U[i].Cls == Cls.Cav), "点队名选骑兵 " + P.Sel.Count); { int[] Z() => P.Groups.L.Select(g => g.Ids.Count).ToArray(); string J(int[] z) => string.Join(",", z); var k = Z(); foreach (var x in Drag(cards[^2].GetGlobalRect().GetCenter(), cards[0].GetGlobalRect().GetCenter(), MouseButton.Left)) yield return x; yield return .2f; Shot("u_in_group"); var z = Z(); Ok(z.Length == k.Length && z.Zip(k, (p, q) => Math.Abs(p - q)).Sum() == 2, $"拖卡片换队 {J(k)} → {J(z)}"); var up = new Vector2(R.Size.X * .5f, 420); foreach (var x in Drag(cards[4].GetGlobalRect().GetCenter(), up, MouseButton.Left)) yield return x; yield return .2f; Ok(P.Groups.L.Count == k.Length + 1, $"拖到空处单独成队 {J(Z())}"); }
         Ky(Key.Tab); yield return .1f; Ok(P.Sel.Count == 1, "Tab 选下一支"); P.Pick(a, false); Ky(Key.Key2); yield return .2f; Ok(P.S.B.U[a].Form == Form.Column, "部署时 2 变纵队"); Ky(Key.Space); for (int i = 0; i < 200 && P.Deploy; i++) yield return .05f; yield return .4f; Ok(!P.Deploy && P.S.B.U[a].Form == Form.Column, "开战后还是纵队"); Ky(Key.Key1); yield return .4f; Ok(P.S.B.U[a].Form is Form.Line or Form.Skirm, "1 变横队"); bool run = P.RunPref[a]; Ky(Key.R); yield return .1f; Ok(P.RunPref[a] != run, "R 换跑步"); Ky(Key.F); yield return .3f; Ok(!P.S.B.U[a].Will, "F 停止射击"); Ky(Key.F); yield return .3f; Ok(P.S.B.U[a].Will, "F 恢复射击"); Ky(Key.V); yield return .3f; Ok(P.S.B.U[a].Volley, "V 齐射"); Ky(Key.C); yield return .1f; Ok(P.Mode == Play.Md.Charge, "C 等着点目标"); Ky(Key.Escape); yield return .1f; Ok(P.Mode == Play.Md.No && P.Sel.Contains(a), "Esc 先取消瞄准"); Ky(Key.Y); yield return .2f; Ok(R.Follow == a, "Y 跟随"); Ky(Key.Y); yield return .1f; Ok(R.Follow < 0, "Y 松开"); Ky(Key.Equal); yield return .1f; Ok(P.Speed == 2, "＋ 两倍快"); Ky(Key.Minus); yield return .1f; Ok(P.Speed == 1, "－ 回到平常");
-        var mm = Walk(Sh.Root).OfType<MiniMap>().First().GetGlobalRect(); foreach (var x in Tap(mm.Position + mm.Size * new Vector2(.5f, .5f), MouseButton.Right)) yield return x; yield return .3f; var o = P.OrderOf(a); Ok(o.T == Ord.Move && M0.Hyp(o.X, o.Z) < 25, $"小地图右键下令 {o.T} {o.X:F0},{o.Z:F0}"); foreach (var x in Tap(mm.Position + mm.Size * new Vector2(.25f, .25f))) yield return x; Ok(M0.Hyp(R.Tx + 310, R.Tz + 310) < 25, $"小地图左键移镜头 {R.Tx:F0},{R.Tz:F0}"); Ky(Key.X); yield return .4f; Ok(P.S.B.U[a].Ord is Ord.Halt or Ord.Hold, "X 停下"); Ky(Key.Escape); yield return .1f; Ok(P.Sel.Count == 0, "Esc 取消选中"); Ky(Key.Escape); yield return .3f; Ok(Sh.HasPop && P.Paused, "再按 Esc 打开设置，仗停住"); Ky(Key.Escape); yield return .2f; Ok(!Sh.HasPop && !P.Paused, "关掉设置接着打");
+        R.Jump(P.S.B.U[a].X, P.S.B.U[a].Z, 145, R.Yaw, .65f); yield return .45f;
+        var pos = UnitAt(a); var flag = Enumerable.Range(1, 200).Select(y => pos - new Vector2(0, y)).Where(pt => P.Hud.Flags.At(pt) == a).ToArray();
+        Ok(flag.Length > 0, "找到战场上的旗标");
+        foreach (var x in Twice(flag.Length > 0 ? flag[flag.Length / 2] : pos)) yield return x;
+        Ok(R.Follow == a && P.Sel.SetEquals([a]), "开战后双击旗标跟随");
+        float fx = R.Tx, fz = R.Tz;
+        var mm = Walk(Sh.Root).OfType<MiniMap>().First().GetGlobalRect(); foreach (var x in Tap(mm.Position + mm.Size * new Vector2(.5f, .5f), MouseButton.Right)) yield return x; yield return .3f; var o = P.OrderOf(a); Ok(o.T == Ord.Move && M0.Hyp(o.X, o.Z) < 25, $"小地图右键下令 {o.T} {o.X:F0},{o.Z:F0}");
+        for (int j = 0; j < 50 && M0.Hyp(R.X - fx, R.Z - fz) < 2; j++) yield return .1f;
+        float moved = M0.Hyp(R.X - fx, R.Z - fz);
+        Ok(R.Follow == a && moved > .5f && M0.Hyp(R.X - P.S.B.U[a].X, R.Z - P.S.B.U[a].Z) < 3, $"行军中镜头跟着走了 {moved:F1} 米");
+        Shot("u_follow");
+        foreach (var x in Tap(mm.Position + mm.Size * new Vector2(.25f, .25f))) yield return x; Ok(R.Follow < 0 && M0.Hyp(R.Tx + 310, R.Tz + 310) < 25, $"小地图左键松开跟随并移镜头 {R.Tx:F0},{R.Tz:F0}"); Ky(Key.X); yield return .4f; Ok(P.S.B.U[a].Ord is Ord.Halt or Ord.Hold, "X 停下"); Ky(Key.Escape); yield return .1f; Ok(P.Sel.Count == 0, "Esc 取消选中"); Ky(Key.Escape); yield return .3f; Ok(Sh.HasPop && P.Paused, "再按 Esc 打开设置，仗停住"); Ky(Key.Escape); yield return .2f; Ok(!Sh.HasPop && !P.Paused, "关掉设置接着打");
     }
     // 近现代：掩体预告、房子、压制、飞机、车
     IEnumerable<float> New(string tag)

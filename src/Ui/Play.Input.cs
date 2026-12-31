@@ -11,7 +11,7 @@ namespace Era.Ui;
 public sealed partial class Play
 {
     public Vector2 Mp; public int Hov = -1, HovHouse = -1, HovFort = -1; public Vector3 Gnd; public bool GndOk, OverGui; double _hovT; Vector2 _hovM; float _hovD;
-    enum Dg { No, Box, Line, Bomb, Air, Move, Orbit } Dg _dg; bool _on; Vector2 _p0, _p1; Vector3 _g0; bool _g0Ok; int _down = -1; bool _shift; double _clickT = -9; int _clickU = -1; readonly List<int> _carry = [];
+    enum Dg { No, Box, Line, Bomb, Air, Move, Orbit } Dg _dg; bool _on; Vector2 _p0, _p1; Vector3 _g0; bool _g0Ok; int _down = -1; bool _shift, _alt, _clickCard; double _clickT = -9; int _clickU = -1; readonly List<int> _carry = [];
     public bool Boxing => _dg == Dg.Box && _on; public Rect2 BoxRect => new Rect2(_p0, _p1 - _p0).Abs(); public bool Lining => _dg == Dg.Line && _on && _g0Ok && GndOk && M0.Hyp(Gnd.X - _g0.X, Gnd.Z - _g0.Z) > 4; public bool Airing => _dg == Dg.Air && _on && _g0Ok && GndOk && M0.Hyp(Gnd.X - _g0.X, Gnd.Z - _g0.Z) > 12; public float BombR => _dg == Dg.Bomb && _on && GndOk ? Math.Clamp(M0.Hyp(Gnd.X - _g0.X, Gnd.Z - _g0.Z), Sel.Any(SelectedPlane) ? 10 : 6, S.Land.Radius > C.Half && Sel.Any(SelectedPlane) ? 180 : 60) : 9; public bool Carrying => _dg == Dg.Move && _on; public bool Busy_ => _dg is not (Dg.No or Dg.Orbit) && _on;
 
     public void Input(InputEvent e)
@@ -24,14 +24,16 @@ public sealed partial class Play
     void Drag(Vector2 rel) { if (_dg == Dg.No) return; if (_dg == Dg.Orbit) { Rig.Orbit(rel.X * Prefs.RotSpeed, rel.Y * Prefs.RotSpeed); return; } _p1 = Mp; if (!_on && _p1.DistanceTo(_p0) > (_dg == Dg.Line || _dg == Dg.Air ? 10 : 6)) _on = true; _hovT = -9; }
     void Press(InputEventMouseButton b)
     {
+        if (b.ButtonIndex != MouseButton.Left || Mode != Md.No || _dg != Dg.No) BreakClick();
         if (b.ButtonIndex == MouseButton.WheelUp) { Rig.Wheel(-100 * MathF.Max(.2f, b.Factor == 0 ? 1 : b.Factor), Mp); return; } if (b.ButtonIndex == MouseButton.WheelDown) { Rig.Wheel(100 * MathF.Max(.2f, b.Factor == 0 ? 1 : b.Factor), Mp); return; } if (b.ButtonIndex == MouseButton.Middle) { if (_dg == Dg.No) { _dg = Dg.Orbit; _on = true; } return; }
-        if (b.ButtonIndex is not (MouseButton.Left or MouseButton.Right)) return; Find(); if (_dg is not (Dg.No or Dg.Orbit)) { _dg = Dg.No; _on = false; return; } _p0 = _p1 = Mp; _on = false; _g0 = Gnd; _g0Ok = GndOk; _shift = b.ShiftPressed || b.CtrlPressed; _down = Hov;
+        if (b.ButtonIndex is not (MouseButton.Left or MouseButton.Right)) return; Find(); if (_dg is not (Dg.No or Dg.Orbit)) { _dg = Dg.No; _on = false; return; } _p0 = _p1 = Mp; _on = false; _g0 = Gnd; _g0Ok = GndOk; _shift = b.ShiftPressed || b.CtrlPressed; _alt = b.AltPressed; _down = Hov;
         if (b.ButtonIndex == MouseButton.Left) { if (Mode == Md.Bomb) _dg = Dg.Bomb; else if (Mode == Md.Air) _dg = Dg.Air; else if (Deploy && Hov >= 0 && Mine(Hov) && !Plane(U[Hov].K) && !_shift) { _dg = Dg.Move; _carry.Clear(); if (Sel.Contains(Hov)) _carry.AddRange(Ground_()); else _carry.Add(Hov); } else _dg = Dg.Box; }
         else { if (Mode is Md.Bomb or Md.Charge) { Mode = Md.No; Hud.Dirty(); return; } _dg = Sel.Count > 0 && Sel.All(i => Plane(U[i].K)) ? Dg.Air : Dg.Line; }
     }
     void Release(InputEventMouseButton b)
     {
         if (b.ButtonIndex == MouseButton.Middle) { if (_dg == Dg.Orbit) _dg = Dg.No; return; } var dg = _dg; bool on = _on; if (dg is Dg.No or Dg.Orbit || b.ButtonIndex is not (MouseButton.Left or MouseButton.Right)) return; Find(); bool line = Lining, air = Airing; float br = BombR; _dg = Dg.No; _on = false; if (Ended && Sh.State == Shell.St.Result) return;
+        if (on) BreakClick();
         switch (dg)
         {
             case Dg.Box: if (on) BoxSel(); else Click(); break;
@@ -46,12 +48,29 @@ public sealed partial class Play
     public List<Goal> Carry() { var L = new List<Goal>(); float dx = Gnd.X - _g0.X, dz = Gnd.Z - _g0.Z; foreach (var i in _carry) { ref var q = ref S.B.U[i]; L.Add(new Goal { U = i, X = Cl(q.X + dx), Z = Cl(q.Z + dz), Dir = q.Dir, HasDir = true }); } return L; }
     void Click()
     {
-        int u = Hov; if (Mode == Md.Charge) { if (u >= 0 && Enemy(u)) Attack(u, true); Mode = Md.No; return; } if (u < 0) { if (!_shift && Sel.Count > 0) { Sel.Clear(); if (Mode == Md.Air) Mode = Md.No; } return; } if (!Mine(u) && !Obs) { if (Friend(u)) Hud.Peek(u); return; }
-        if (Now - _clickT < .32 && _clickU == u && !_shift) { _clickT = -9; Same(u); return; } _clickT = Now; _clickU = u; Pick(u, _shift);
+        if (Mode == Md.Charge) { if (Hov >= 0 && Enemy(Hov)) Attack(Hov, true); Mode = Md.No; return; }
+        // 松手时部队可能已经走开，认按下时的目标。拖动和瞄准不走这里。
+        int u = _down >= 0 ? _down : Hov;
+        if (u < 0) { BreakClick(); if (!_shift) Sel.Clear(); return; }
+        if (!S.Shown(u)) { BreakClick(); return; }
+        UnitClick(u, false, _shift, _alt);
+    }
+    internal void BreakClick() => _clickU = -1;
+    internal void UnitClick(int u, bool card, bool add, bool same)
+    {
+        bool twice = !add && !same && _clickU == u && _clickCard == card && Now - _clickT < .35;
+        BreakClick();
+        if (!Live(u)) return;
+        if (!twice && !add && !same) { _clickT = Now; _clickU = u; _clickCard = card; }
+        // 只观察友军和视野内的敌军，保留自己原来的选择。
+        if (!Mine(u) && !Obs) { if (Friend(u)) Hud.Peek(u); if (twice) Focus(u, true); return; }
+        if (same && !add) { Same(u); return; }
+        if (!twice || Sel.Count != 1 || !Sel.Contains(u)) Pick(u, add);
+        if (twice) Focus(u, true);
     }
     public void Pick(int u, bool add) { if (!add) Sel.Clear(); if (add && Sel.Contains(u)) Sel.Remove(u); else Sel.Add(u); if (Sel.Count > 0) Did("sel"); AirMode(); Hud.Dirty(); }
-    // 双击：同一类的全选上
-    void Same(int u) { string c = Txt.ClassName(U[u].K); Sel.Clear(); for (int i = 0; i < U.Length; i++) if (U[i].Fac == U[u].Fac && (Mine(i) || Obs) && Live(i) && Txt.ClassName(U[i].K) == c) Sel.Add(i); Hud.Dirty(); }
+    // Alt 点选同阵营的同类部队
+    void Same(int u) { string c = Txt.ClassName(U[u].K); Sel.Clear(); for (int i = 0; i < U.Length; i++) if (U[i].Fac == U[u].Fac && (Mine(i) || Obs) && Live(i) && Txt.ClassName(U[i].K) == c) Sel.Add(i); AirMode(); Hud.Dirty(); }
     public void All() { Sel.Clear(); for (int i = 0; i < U.Length; i++) if (Mine(i) && Live(i) && S.B.U[i].State == UState.Ok && U[i].Cls != Cls.Gen && !Plane(U[i].K) && S.B.U[i].RideIn < 0) Sel.Add(i); Did("sel"); AirMode(); Hud.Dirty(); }
     // 选的全是待命的飞机：直接进入点目标
     void AirMode() { bool a = !Deploy && !Obs && Sel.Count > 0 && Sel.All(i => Plane(U[i].K)) && Sel.Any(i => S.B.U[i].AirReady); if (a) Mode = Md.Air; else if (Mode == Md.Air) Mode = Md.No; }
@@ -85,7 +104,7 @@ public sealed partial class Play
         switch (c) { case Key.Space: Space(); return; case Key.Escape: Back(); return; case Key.Tab: Next(k.ShiftPressed ? -1 : 1); return; case Key.Equal: case Key.Plus: case Key.KpAdd: SetSpeed(Speed < 2 ? 2 : 4); return; case Key.Minus: case Key.KpSubtract: SetSpeed(Speed > 2 ? 2 : 1); return; case Key.Y: if (Rig.Follow >= 0) Rig.Unfollow(); else { foreach (var i in Sel) { Focus(i, true); break; } } return; case Key.A when k.CtrlPressed: All(); return; case Key.H when !k.CtrlPressed: PeelKey(); Hud.Dirty(); return; case Key.F1: Sh.Help(); return; case Key.F10: Sh.Settings(); return; }
         if (k.CtrlPressed || k.AltPressed || Obs) return; bool cl = false, mo = false, air = false; foreach (var i in Sel) if (Mine(i)) { if (U[i].K.Modern) mo = true; else cl = true; if (Plane(U[i].K)) air = true; } foreach (var b in Btns) { if (b.Key != c) continue; if (b.Id is "call" or "cap") { if (b.Id == "cap" && cl && !air) continue; State(b.Id, out bool sh, out _, out bool off2, out _); if (sh && !off2) Do(b.Id); continue; } if (b.Fam == 1 && !cl || b.Fam == 2 && !mo) continue; State(b.Id, out bool show, out _, out bool off, out _); if (show && !off) Do(b.Id); }
     }
-    void Back() { if (_dg != Dg.No) { _dg = Dg.No; _on = false; } else if (Mode is Md.Bomb or Md.Charge) Mode = Md.No; else if (Rig.Follow >= 0) Rig.Unfollow(); else if (Sel.Count > 0) { Sel.Clear(); Mode = Md.No; } else Sh.Settings(); Hud.Dirty(); }
+    void Back() { BreakClick(); if (_dg != Dg.No) { _dg = Dg.No; _on = false; } else if (Mode is Md.Bomb or Md.Charge) Mode = Md.No; else if (Rig.Follow >= 0) Rig.Unfollow(); else if (Sel.Count > 0) { Sel.Clear(); Mode = Md.No; } else Sh.Settings(); Hud.Dirty(); }
     void Next(int d) { var L = Hud.Order(); if (L.Count == 0) return; int c = -1; foreach (var i in Sel) { c = L.IndexOf(i); if (c >= 0) break; } int n = L.Count; for (int k = 0; k < n; k++) { c = ((c + d) % n + n) % n; if (Live(L[c])) { Sel.Clear(); Sel.Add(L[c]); AirMode(); Focus(L[c]); break; } } Hud.Dirty(); }
     void Keys(float dt)
     {

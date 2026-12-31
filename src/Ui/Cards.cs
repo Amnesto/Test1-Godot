@@ -9,7 +9,7 @@ namespace Era.Ui;
 // 部队卡片条：按编队分组，最多 26 张。放得下就一排大卡片，放不下先变窄，再排成两排小卡片
 public partial class CardBar : Control
 {
-    readonly Play P; readonly Dictionary<int, Card> _c = []; readonly List<(Groups.G g, Rect2 r, HBoxContainer h)> _g = []; int _ver = -1; float _w = -1; bool _two; public int Hov = -1; float _cw, _ch; int _tick; ulong _whole; List<int> _drag; Vector2 _dm, _dp; int _press = -1; (Groups.G g, int at, float x) _to; int _lastU = -1; double _lastT;
+    readonly Play P; readonly Dictionary<int, Card> _c = []; readonly List<(Groups.G g, Rect2 r, HBoxContainer h)> _g = []; int _ver = -1; float _w = -1; bool _two; public int Hov = -1; float _cw, _ch; int _tick; ulong _whole; List<int> _drag; Vector2 _dm, _dp; int _press = -1; (Groups.G g, int at, float x) _to;
     const float Head = 25;
     public CardBar(Play p) { P = p; MouseFilter = MouseFilterEnum.Ignore; }
     // 每 6 帧轮着看一遍，变了的才重画
@@ -34,9 +34,9 @@ public partial class CardBar : Control
     // ---- 点和拖 ----
     void Down(int u, InputEventMouseButton b, Vector2 at) // at 是事件自己带的位置：轮询系统鼠标会晚一拍，注入的输入也对不上
     {
-        if (b.ButtonIndex == MouseButton.Right && b.Pressed) { P.Focus(u); return; } if (b.ButtonIndex != MouseButton.Left) return; if (b.Pressed) { _press = u; _dp = at; _drag = null; return; } if (_press < 0) return; Move_(at); _press = -1; // 卡顿时最后几下移动和松手挤在同一帧，以松手的位置为准
-        if (_drag != null) { P.Groups.Drop(_drag, _to.g, _to.at); _drag = null; foreach (var c in _c.Values) c.Modulate = Colors.White; QueueRedraw(); P.Hud.Dirty(); return; }
-        if (!P.Live(u)) return; if (P.Now - _lastT < .32 && _lastU == u) { _lastT = -9; P.Pick(u, false); P.Focus(u); return; } _lastU = u; _lastT = P.Now; P.Pick(u, b.ShiftPressed || b.CtrlPressed);
+        if (b.ButtonIndex == MouseButton.Right && b.Pressed) { P.BreakClick(); P.Focus(u); return; } if (b.ButtonIndex != MouseButton.Left) return; if (b.Pressed) { _press = u; _dp = at; _drag = null; return; } if (_press < 0) return; Move_(at); _press = -1; // 卡顿时最后几下移动和松手挤在同一帧，以松手的位置为准
+        if (_drag != null) { P.BreakClick(); P.Groups.Drop(_drag, _to.g, _to.at); _drag = null; foreach (var c in _c.Values) c.Modulate = Colors.White; QueueRedraw(); P.Hud.Dirty(); return; }
+        P.UnitClick(u, true, b.ShiftPressed || b.CtrlPressed, b.AltPressed);
     }
     void Move_(Vector2 p) { if (_press < 0) return; _dm = p; if (_drag == null) { if (_dm.DistanceTo(_dp) < 9) return; _drag = P.Sel.Contains(_press) ? P.Groups.Order.Where(P.Sel.Contains).ToList() : [_press]; foreach (var i in _drag) if (_c.TryGetValue(i, out var c)) c.Modulate = new Color(1, 1, 1, .35f); } _to = (null, 0, _dm.X); foreach (var (g, r, _) in _g) if (_dm.X > r.Position.X - 5 && _dm.X < r.End.X + 5 && _dm.Y > -40) { int cols = _two && g.Ids.Count > 1 ? (g.Ids.Count + 1) / 2 : g.Ids.Count, col = Math.Clamp((int)MathF.Round((_dm.X - r.Position.X) / (_cw + 3)), 0, cols); int at = Math.Min(g.Ids.Count, _two && g.Ids.Count > 1 ? col * 2 : col); _to = (g, at, r.Position.X + col * (_cw + 3) - 2.5f); } QueueRedraw(); }
     public override void _Draw() { if (_drag == null) return; float H = CustomMinimumSize.Y; DrawRect(new Rect2(_to.x - 1, _to.g == null ? -10 : Head, 3, H - Head), new Color("f0d080")); string t = _to.g == null ? "松手：单独编成一队" : $"{_drag.Count} 支编入「{_to.g.Name}」"; float w = Look.Sans.GetStringSize(t, HorizontalAlignment.Left, -1, 13).X; var p = _dm + new Vector2(14, -26); DrawRect(new Rect2(p, new Vector2(w + 14, 22)), Look.Solid); DrawString(Look.Sans, p + new Vector2(7, 16), t, HorizontalAlignment.Left, -1, 13, Look.Ink); }
