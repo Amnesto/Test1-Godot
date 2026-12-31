@@ -6,11 +6,11 @@ using Godot;
 
 namespace Era.View.Sea;
 
-// 漂在水上的东西：打崩的船板、砍掉的桅杆、木桶、货箱，炸飞的炮塔和铁板，救生艇和木筏。
+// 漂在水上的东西：打崩的船板、砍掉的桅杆、木桶、货箱，炸飞的炮塔和铁板。
 // 每一件只记怎么飞出来的，这会儿在哪是按时间直接算出来的，所以晚开画面、暂停、倒回都对得上
 public sealed partial class SeaWreck : ISeaPart
 {
-    public enum Bit : byte { Plank, Spar, Barrel, Crate, Plate, Boat, Carley, Turret, Dome, Count }
+    public enum Bit : byte { Plank, Spar, Barrel, Crate, Plate, Turret, Count }
     struct W { public Vector3 P, V, W0, S; public float T0, Th, Life, Seed, Char; public Bit K; public bool Sinks; } // P V 起点和初速；S 三个方向的大小；Th 从出发到落水几秒；Sinks 落水就沉
     readonly Row16<ShipInst>[] _b = new Row16<ShipInst>[(int)Bit.Count]; readonly Rid[] _mesh = new Rid[(int)Bit.Count]; Rid _mat; readonly List<W> _w = []; readonly List<(float t, int ship, int mast)> _later = []; readonly HashSet<int> _gone = []; int _cap; static readonly Aabb Big = new(-90000, -4000, -90000, 180000, 8000, 180000);
     public int Pieces => _w.Count; public int Shown;
@@ -108,7 +108,6 @@ public sealed partial class SeaWreck : ISeaPart
             q = new Basis(q.X * w.S.X, q.Y * w.S.Y, q.Z * w.S.Z); _b[(int)w.K].Add() = new ShipInst(new Transform3D(q, p), new(w.Seed, w.Char, f > 0 ? 1 : 0, 0)); Shown++;
         }
         bool Far(Vector3 p, float r, out float d) { d = p.DistanceTo(s.Eye); return r * px / MathF.Max(d, 1) < 1.1f || !s.Sees(p, r + 1); }
-        int me = 1 << s.TeamOf(s.Me); for (int i = 0; i < s.B.Rafts.N; i++) { ref var q = ref s.B.Rafts[i]; if (q.K != 1 || q.Men <= 0) continue; int n = RaftPlan.Count(q); for (int j = 0; j < n; j++) { var t = RaftPlan.At(s, q, j, out var k, out float row); if (t.Origin.DistanceTo(s.Eye) > 5200 || !s.Sees(t.Origin, 6)) continue; _b[(int)k].Add() = new ShipInst(t, new(H1(q.Id * 1.7f + j), 0, 1, 0)); Shown++; if (k == Bit.Boat && row > 0 && t.Origin.DistanceTo(s.Eye) < 900) for (int o = 0; o < 6; o++) { float side = (o & 1) == 0 ? 1 : -1, ph = now * MathF.Tau * .42f + j, sw = .42f * MathF.Cos(ph), dp = .10f + .16f * MathF.Max(-.4f, -MathF.Sin(ph)); var dir = new Vector3(side * MathF.Cos(sw), -dp, MathF.Sin(sw)).Normalized(); var up = Vector3.Up; var x = up.Cross(dir).Normalized(); up = dir.Cross(x); _b[(int)Bit.Spar].Add() = new ShipInst(t * new Transform3D(new Basis(x * .035f, up * .035f, dir * 3.4f), new Vector3(side * 1.05f, .62f, (o / 2 - 1) * 1.5f + .3f) + dir * 1.1f), new(.3f + o * .05f, 0, .4f, 0)); } } }
         foreach (var b in _b) b.Flush();
     }
 
@@ -130,33 +129,7 @@ public sealed partial class SeaWreck : ISeaPart
             case Bit.Plate: { float[] a = [0, .13f, .05f, .3f]; for (int i = 0; i < 3; i++) { float z0 = -.5f + i / 3f, z1 = z0 + 1 / 3f, y0 = a[i] * 6, y1 = a[i + 1] * 6, l0 = -.5f + .13f * i, l1 = l0 + .1f; Quad(new(l0, y0, z0), new(.5f, y0 * .5f, z0 + .05f), new(.5f - .06f * i, y1 * .6f, z1), new(l1, y1, z1), i == 1 ? grey : rust); } break; }
             case Bit.Turret:
                 { Vector3 V(float x, float y, float z) => new(x, y, z); Vector3[] a = [V(3.6f, 0, 4.4f), V(-3.6f, 0, 4.4f), V(-4.6f, 0, -2.5f), V(-3, 0, -5.4f), V(3, 0, -5.4f), V(4.6f, 0, -2.5f)], b = [V(3.2f, 2.1f, 3.6f), V(-3.2f, 2.1f, 3.6f), V(-4.1f, 3.1f, -2.6f), V(-2.7f, 3.1f, -5), V(2.7f, 3.1f, -5), V(4.1f, 3.1f, -2.6f)]; for (int i = 0; i < 6; i++) Quad(a[i], b[i], b[(i + 1) % 6], a[(i + 1) % 6], grey); for (int i = 1; i < 5; i++) { Tri(b[0], b[i + 1], b[i], grey); Tri(a[0], a[i], a[i + 1], rust); } foreach (float x in new[] { -1.6f, 1.6f }) Loft([Ring(new(x, 1.3f, 4), .42f, .42f, 8), Ring(new(x, 1.7f, 9), .33f, .33f, 8), Ring(new(x, 2.1f, 15), .27f, .27f, 8)], (i, j) => grey * .8f + new Color(0, 0, 0, .15f), true); Loft([Ring(new(0, 0, 0), 3.2f, 3.2f, 14)], (i, j) => rust, true); break; }
-            case Bit.Boat:
-                {
-                    // 两头尖的划桨艇：八米长，外壳、里壳、护舷、坐板、底板
-                    const int NS = 17, NP = 13; var wh = new Color(.42f, .43f, .41f, .6f); Vector3 S(float u, float v, float t) { float a = MathF.Abs(u), b = (1.18f - t) * MathF.Pow(MathF.Max(0, 1 - MathF.Pow(a, 2.5f)), .62f), ph = (v - .5f) * MathF.PI, y0 = -.36f + .62f * MathF.Pow(a, 4), y1 = .52f + .34f * a * a; float x = MathF.CopySign(MathF.Pow(MathF.Abs(MathF.Sin(ph)), .72f), ph) * b; return new(x, MathHelper(y0 + t, y1, 1 - MathF.Pow(MathF.Max(0, MathF.Cos(ph)), 1.15f)), u * (4.05f - t)); } static float MathHelper(float a, float b, float t) => a + (b - a) * t;
-                    foreach (float t in new[] { 0f, .05f }) { var r = new Vector3[NS][]; for (int i = 0; i < NS; i++) { r[i] = new Vector3[NP]; float u = MathF.Sin((i / (NS - 1f) - .5f) * MathF.PI); for (int j = 0; j < NP; j++) r[i][t == 0 ? j : NP - 1 - j] = S(u, j / (NP - 1f), t); } Loft(r, (i, j) => t == 0 ? wh : pale * .75f + new Color(0, 0, 0, .2f), false); }
-                    foreach (float e in new[] { 1f, -1f }) { var r = new Vector3[NS][]; for (int i = 0; i < NS; i++) { var c = S(MathF.Sin((i / (NS - 1f) - .5f) * MathF.PI), e > 0 ? 1 : 0, .02f); r[i] = [c + new Vector3(.05f, .03f, 0), c + new Vector3(-.05f, .03f, 0), c + new Vector3(-.05f, -.06f, 0), c + new Vector3(.05f, -.06f, 0)]; } Loft(r, (i, j) => oak, true); }
-                    for (int i = -2; i <= 2; i++) { float z = i * 1.25f, w = S(z / 4.05f, 1, .06f).X; Box(new(-w, .30f, z - .13f), new(w, .345f, z + .13f), pale); } for (int i = -7; i < 7; i++) { float z = i * .42f, w = MathF.Max(.2f, S(z / 4.05f, .78f, .06f).X); Box(new(-w, .02f, z + .01f), new(w, .05f, z + .41f), pale * .7f + new Color(0, 0, 0, .27f)); } break;
-                }
-            case Bit.Carley or Bit.Dome:
-                {
-                    bool dm = k == Bit.Dome; const int NA = 28, NB = 9; var c0 = dm ? new Color(.02f, .02f, .022f, .6f) : new Color(.28f, .30f, .31f, .7f); float rx = dm ? 1.35f : .95f, rz = dm ? 1.35f : 1.65f, rt = dm ? .22f : .27f; var r = new Vector3[NA + 1][]; for (int i = 0; i <= NA; i++) { var (sn, cs) = MathF.SinCos(i * MathF.Tau / NA); float px = MathF.CopySign(MathF.Pow(MathF.Abs(cs), dm ? 1 : .7f), cs), pz = MathF.CopySign(MathF.Pow(MathF.Abs(sn), dm ? 1 : .7f), sn); var c = new Vector3(px * rx, .02f, pz * rz); var n = new Vector3(cs / rx, 0, sn / rz).Normalized(); r[i] = new Vector3[NB]; for (int j = 0; j < NB; j++) { var (a, b) = MathF.SinCos(j * MathF.Tau / NB); r[i][j] = c + n * (b * rt) + Vector3.Up * (a * rt); } } Loft(r, (i, j) => !dm && i % 7 == 3 ? pale : c0, true);
-                    for (int i = -6; i <= 6; i++) { float x = i / 6.5f * rx, w = rz * MathF.Sqrt(MathF.Max(0, 1 - i * i / 42.25f)); Box(new(x - .05f, .0f, -w), new(x + .05f, .03f, w), dm ? c0 : pale * .7f + new Color(0, 0, 0, .27f)); } if (!dm) break; var q = new Vector3[6][]; for (int i = 0; i < 6; i++) { float a = i / 5f * MathF.PI / 2; q[i] = Ring(Vector3.Zero, MathF.Cos(a) * 1.35f + .02f, MathF.Cos(a) * 1.35f + .02f, 16); for (int j = 0; j < 16; j++) q[i][j] = new(q[i][j].X, .2f + MathF.Sin(a) * 1.0f, q[i][j].Y); } Loft(q, (i, j) => j is 3 or 4 ? c0 : new Color(.75f, .16f, .02f, .7f), true); break;
-                }
         }
         return FxMesh.Make([.. P], [.. I], null, [.. N], [.. C]);
-    }
-}
-
-// 一堆坐救生艇的人分在几条艇上、每条艇在哪：艇和人两处画，要对得上
-static class RaftPlan
-{
-    public static int Count(in Raft q) => Math.Clamp((q.Men + 14) / 15, 1, 3);
-    static float H(float n) { float x = MathF.Sin(n * 91.7f + 1.3f) * 43758.547f; return x - MathF.Floor(x); }
-    public static Transform3D At(SeaStage s, in Raft q, int j, out SeaWreck.Bit kind, out float row)
-    {
-        string era = s.Setup.Fleets[Math.Min(q.Fac, s.Setup.Fleets.Count - 1)].Era; bool ww = era is "ww" or "w2", late = era.StartsWith('c'); kind = late ? SeaWreck.Bit.Dome : ww && H(q.Id * 3.1f + j) < .45f ? SeaWreck.Bit.Carley : SeaWreck.Bit.Boat; int at = s.A.Rafts.Find(q.Id); var P = SeaStage.G(at >= 0 ? System.Numerics.Vector3.Lerp(s.A.Rafts[at].P, q.P, s.Al) : q.P); row = kind == SeaWreck.Bit.Boat && q.V.LengthSquared() > .2f ? 1 : 0;
-        { /* 同一条船放下来的艇不叠在一处：离开船边以后各占一格，往船舷外面散 */ var m = s.At[q.Ship]; var x = new Vector3(m.Basis.X.X, 0, m.Basis.X.Z); var lz = new Vector3(m.Basis.Z.X, 0, m.Basis.Z.Z); if (x.LengthSquared() < .05f) x = new Vector3(lz.Z, 0, -lz.X); x = x.Normalized(); lz = lz.LengthSquared() < .05f ? new Vector3(-x.Z, 0, x.X) : lz.Normalized(); float go = Math.Clamp((q.T + s.T - s.B.T) / 30, 0, 1); go = go * go * (3 - 2 * go); int c = (q.Id * 5 + 3) % 16; P += (x * ((P - m.Origin).Dot(x) >= 0 ? 1 : -1) * (c / 4 * 13 + 5 * H(q.Id * 1.9f)) + lz * ((c % 4 - 1.5f) * 15 + 6 * (H(q.Id * 4.3f) - .5f))) * go; }
-        float a = q.Id * 2.4f + j * 2.1f, d = j == 0 ? 0 : 9 + 3 * H(q.Id + j), dir = q.Dir + (H(q.Id * 7.7f + j) - .5f) * (row > 0 ? .3f : 5); var p = new Vector3(P.X + MathF.Sin(a) * d, 0, P.Z + MathF.Cos(a) * d); float y = s.WaterY(p.X, p.Z); p.Y = y + .04f; const float e = 1.8f; var up = new Vector3(-(s.WaterY(p.X + e, p.Z) - y) / e, 1, -(s.WaterY(p.X, p.Z + e) - y) / e).Normalized(); var z = new Vector3(MathF.Sin(dir), 0, MathF.Cos(dir)); z = (z - up * z.Dot(up)).Normalized(); return new Transform3D(new Basis(up.Cross(z), up, z), p);
     }
 }

@@ -10,7 +10,7 @@ namespace Era.Sim.Sea;
 // 人的因素，都是倍数，初值 1，people.json 按字段名写。Lay 平时瞄得准不准之外、赶着摇摆开火的误差；Fall 看水柱校射的本事；Yield 多容易降旗（大的早降）；Hook 抛钩、搭吊桥的本事；Volley 弓弩火枪放得多快；Serve 炮手少了人还能顶多久；Sickle 有没有长杆镰刀割帆索（0 没有），打的是帆索能被割的船
 public sealed partial class Navy { public float Lay = 1, Fall = 1, Yield = 1, Hook = 1, Volley = 1, Serve = 1, Sickle; }
 public partial struct Mnt { public bool Twin, Rig; }                                               // Twin 膛里装的是两颗实心弹；Rig 这一发瞄帆和桅
-public partial struct Crew { public float Stress; public int Far, Swim; }                            // Stress 压力，越过意志就可能降旗；Far 被俘的人里有几个不在这条船上（落水后被敌人捞走的）；Swim 落水的人里有几个正坐在救生艇上（只给界面看）
+public partial struct Crew { public float Stress; public int Far; }                            // Stress 压力，越过意志就可能降旗；Far 被俘的人里有几个不在这条船上（落水后被敌人捞走的）
 public partial struct Link { public int RestA, RestB; }                                              // 跳过去被打回来，到这一步以前不再跳
 public partial struct Raft { public int Got; }                                                     // 正在捞他们的那条船已经捞上去几个
 public partial struct ShipSnap { public float Stress, Bridge; public byte Hooks; public bool Lit; }  // 压力；乌鸦吊桥放下了几成；钩着几条船；火船点着了没有
@@ -35,9 +35,9 @@ public sealed partial class SeaSnap
 public sealed class GunS
 {
     public readonly Battery[] Bats; public readonly short[] Of, List; public readonly int[] Due; public readonly Seen[] Foes = new Seen[24]; public int FoeN;            // Of 第几座炮归哪一组（−1 不归这里管）；List 按组排好的炮座编号；Due 哪一步放（−1 没定）
-    public readonly float Far, Weight, Seats, AimY, Tall; public readonly int GunNeed; public readonly bool Armed;                                        // 最远打多远；全部武器的分量；救生艇坐得下几个；满员要几个炮手；有没有炮；别人瞄这条船的身子瞄多高、这个侧影摊到全长上有多高
+    public readonly float Far, Weight, AimY, Tall; public readonly int GunNeed; public readonly bool Armed;                                        // 最远打多远；全部武器的分量；满员要几个炮手；有没有炮；别人瞄这条船的身子瞄多高、这个侧影摊到全长上有多高
     public float PuffL, PuffR, Bridge, Work; public int PuffAtL = -9999, PuffAtR = -9999, HotL = -9999, HotR = -9999; public Vector3 PuffPL, PuffPR; // 两舷攒着的炮烟（千克火药）；吊桥放下几成；这阵子炮手干得多累；上次吐烟、和那一舷交火是哪一步
-    public int LitAt = -1, TakeBy = -1, TakeAt = -1, StruckAt = -1, Darts, Shafts, LostMasts, BridgeAt = -9999, WonAt = -9999, Boats, Down0, OnBridge = -1; public byte Hooks; public short WideL = -1, WideR = -1; public bool Closed, Leaving; public float Shook, Iso;        // 火船点着；谁派了小艇来接收、几时到；降旗；剩几支投枪、几支箭；断过几截桅；上次放吊桥；上次易手；已经用掉几个艇位；算过的死伤；吊桥搭在谁身上（−1 没有）；钩着几条；沉了以后结过账没有；正在弃船；挨打受的惊、被围的压力
+    public int LitAt = -1, TakeBy = -1, TakeAt = -1, StruckAt = -1, Darts, Shafts, LostMasts, BridgeAt = -9999, WonAt = -9999, Down0, OnBridge = -1; public byte Hooks; public short WideL = -1, WideR = -1; public bool Closed, Leaving; public float Shook, Iso;        // 火船点着；谁派了小艇来接收、几时到；降旗；剩几支投枪、几支箭；断过几截桅；上次放吊桥；上次易手；已经用掉几个艇位；算过的死伤；吊桥搭在谁身上（−1 没有）；钩着几条；沉了以后结过账没有；正在弃船；挨打受的惊、被围的压力
 
     public GunS(SeaShip s)
     {
@@ -52,7 +52,7 @@ public sealed class GunS
         List = [.. list]; int left = 0, right = 0, mid = 0; for (int i = 0; i < n; i++) { ref readonly var m = ref H.Mounts[i]; Weight += Gunnery.Heft(db, m, m.Barrels); if (!Mine(m)) { if (m.Gun >= 0) mid += db.Guns[m.Gun].Crew * m.Barrels; continue; } int c = db.Guns[m.Gun].Crew * m.Barrels; if (m.K != MountK.Port) mid += c; else if (m.Side > 0) left += c; else right += c; }
         // 看得见的侧影的中间有多高：船舷，加上甲板室、铁甲堡这些盒子和炮塔。烟囱、雷达、桅不算。船舷很低的铁甲舰，照着船舷瞄就全打在水里
         float see = H.L * H.Fb, mom = see * H.Fb * .5f; foreach (ref readonly var p in H.Parts.AsSpan()) { if (p.K is 3 or 5 or 6 or 7 or 12) continue; float low = MathF.Max(H.Fb, p.C.Y - p.Half.Y), top = p.C.Y + p.Half.Y; if (top <= low) continue; float q = 2 * p.Half.Z * (top - low); see += q; mom += q * (top + low) * .5f; } foreach (ref readonly var p in H.Plates.AsSpan()) if (p.Place is ArmourAt.Side or ArmourAt.Upper && p.Y1 > H.Fb + .5f) { float q = (p.Z1 - p.Z0) * (p.Y1 - H.Fb); see += q; mom += q * (p.Y1 + H.Fb) * .5f; } foreach (ref readonly var m in H.Mounts.AsSpan()) if (m.K == MountK.Turret && m.Gun >= 0 && m.Mate >= 0) { float tall = 2 * MathF.Max(0, m.P.Y - H.Fb), q = tall * db.Guns[m.Gun].Len; see += q; mom += q * (H.Fb + tall * .5f); } AimY = see > 0 ? mom / see : H.Fb * .5f; Tall = see / MathF.Max(1, H.L);
-        GunNeed = mid + Math.Max(left, right); Armed = Bats.Length > 0; bool iron = s.T.Hull is Hull0.Iron or Hull0.Steel; Seats = s.T.Crew * (iron ? .85f : s.H.L > 28 && s.T.Rowers == 0 ? .3f : .06f); Darts = s.T.Marines * 3; Shafts = (int)(s.T.Marines * MathF.Max(.15f, s.T.BowFrac) * 40);
+        GunNeed = mid + Math.Max(left, right); Armed = Bats.Length > 0; Darts = s.T.Marines * 3; Shafts = (int)(s.T.Marines * MathF.Max(.15f, s.T.BowFrac) * 40);
     }
     // 归这一组管的炮座：近防炮归航空，发射架、发射管不是炮
     static bool Mine(in MountDef m) => m.Gun >= 0 && m.K is MountK.Port or MountK.Casemate or MountK.Pivot or MountK.Turret or MountK.Open or MountK.Ballista or MountK.AaGun;

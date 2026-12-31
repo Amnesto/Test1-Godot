@@ -60,7 +60,7 @@ public enum PlaneS : byte { Deck, Taxi, Climb, Cruise, Attack, Away, Home, Circl
 [StructLayout(LayoutKind.Auto)] public partial struct Mine : IItem { public int Id { get; set; } public bool Gone => Dead; public bool Dead; public Vector3 P; public short Def; public byte Fac, Seen; public int Ship; public float T; }
 [StructLayout(LayoutKind.Auto)] public partial struct Charge : IItem { public int Id { get; set; } public bool Gone => Dead; public bool Dead, Wet, Contact; public Vector3 P, V; public short Def; public byte Fac; public int Ship; public float Set, T; } // 深弹、刺猬弹、反潜火箭；Set 定深米；Contact 碰上才炸
 [StructLayout(LayoutKind.Auto)] public partial struct Cloud : IItem { public int Id { get; set; } public bool Gone => T >= Life; public Vector3 P, V; public float R, H, Den, T, Life; public byte Fac, K; public int Ship; } // 遮挡视线的一团：K 0 烟幕 1 炮烟 2 船火的黑烟 3 箔条（只挡雷达）；R 半径 H 高 Den 浓度 0..1
-[StructLayout(LayoutKind.Auto)] public partial struct Raft : IItem { public int Id { get; set; } public bool Gone => Men <= 0; public Vector3 P, V; public int Ship, Men, By; public float T, Dir; public byte Fac, K; } // 落水的人、救生艇：K 0 水里的人 1 救生艇 2 漂着的大块残骸（Men 记 1）；Ship 从哪条船上来；By 正被哪条船捞
+[StructLayout(LayoutKind.Auto)] public partial struct Raft : IItem { public int Id { get; set; } public bool Gone => Men <= 0; public Vector3 P, V; public int Ship, Men, By; public float T; public byte Fac, K; } // 水面分组：K 0 水里的人 2 漂着的大块残骸（Men 记 1）；Ship 从哪条船上来；By 正被哪条船捞
 // 两条船钩在一起：Pa Pb 钩住的地方（各自的船坐标）、钩了多久、还拉得住几成、这一步各过去几个人。
 // OnA 是 A 的人还有几个在 B 的甲板上，OnB 反过来：谁家的人从哪条船来只有这里说得清。钩子断了（Dead）人还在对面的，这一条留到两个数都归零再删
 [StructLayout(LayoutKind.Auto)] public partial struct Link { public int A, B; public Vector3 Pa, Pb; public float T, Hold; public int GoA, GoB, OnA, OnB; public bool Corvus, Dead; }

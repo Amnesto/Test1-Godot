@@ -276,25 +276,41 @@ public sealed partial class SeaCrew : ISeaPart
         float t = now - m.GoAt; x = m.X + side * (1.7f + 1.1f * MathF.Max(0, h.B * .5f - MathF.Abs(m.X))) * t; /* 船帮往外鼓的，得蹬远些 */ y = m.Y + .9f + 1.6f * t - 4.9f * t * t - .9f * MathF.Max(0, 1 - t * 4); var q = at * new Vector3(x, y, z); if (q.Y < s.WaterY(q.X, q.Z) - 1.2f) { m.St = 4; return false; } n = An.Has(Q.gcover) ? Q.gcover : Q.duck; f = .35f; return true;
     }
 
-    // 水里的人：踩水的露个头，会水的往艇那边游，有船来捞就举手喊；坐艇的一排排坐着，艇在走的时候划桨
+    // 人数由规则逐船结算。显示按距离和画质分配，避免大型编队弃船时同时绘制几千个骨骼动画。
+    readonly List<(int Index, Vector3 Point, float Dist, int Want)> _swimmers = [];
     void Afloat(SeaStage s)
     {
-        float now = s.T; for (int i = 0; i < s.B.Rafts.N; i++)
+        _swimmers.Clear();
+        float now = s.T, far = (s.Q.Level switch { 0 => 260, 1 => 480, 2 => 800, _ => 1300 }) * s.Fovk;
+        int total = 0, budget = (int)((s.Q.Level switch { 0 => 128, 1 => 256, 2 => 480, _ => 720 }) * _scale);
+        for (int i = 0; i < s.B.Rafts.N; i++)
         {
-            ref var q = ref s.B.Rafts[i]; if (q.Men <= 0 || q.K > 1) continue; int at = s.A.Rafts.Find(q.Id); var P = SeaStage.G(at >= 0 ? System.Numerics.Vector3.Lerp(s.A.Rafts[at].P, q.P, s.Al) : q.P); float dist = P.DistanceTo(_eye); if (dist > (s.Q.Level switch { 0 => 260, 1 => 480, 2 => 800, _ => 1300 }) * s.Fovk || !s.Sees(P, 40)) continue; var ship = s.Ships[q.Ship]; bool old = OldLine(ship.T); var of = Of(s.Setup.Fleets[Math.Min(q.Fac, s.Setup.Fleets.Count - 1)].Nation); int ki = Kind(old ? "sm_jack" : of.tar); if (ki < 0 || ki >= _kv.Count || _kv[ki] == null) continue; var kv = _kv[ki]; var An = kv.A.Anim;
-            if (q.K == 1)
-            {
-                int hulls = RaftPlan.Count(q), left = q.Men; for (int j = 0; j < hulls; j++)
-                {
-                    var t = RaftPlan.At(s, q, j, out var k, out float row); int n = Math.Min(left / (hulls - j) + (left % (hulls - j) > 0 ? 1 : 0), k == SeaWreck.Bit.Boat ? 15 : k == SeaWreck.Bit.Carley ? 9 : 3); left -= n; for (int m = 0; m < n; m++)
-                    {
-                        float S = H1(q.Id * 3.7f + j * 17 + m), x, y, z, a; int c = Qs.grow; float f = .02f + S * .04f; if (k == SeaWreck.Bit.Boat) { int r = m / 3, e = m % 3; z = r * 1.22f - 2.55f + (S - .5f) * .2f; x = (e - 1) * .52f * (1 - .06f * MathF.Abs(r - 2)); y = .05f; bool oar = row > 0 && r is >= 1 and <= 3 && e != 1; a = oar ? MathF.PI : (S - .5f) * 1.2f + (m % 4 == 0 ? MathF.PI : 0); if (oar) f = Fr(now * .42f + j / MathF.Tau); else if (m == 1) a = 0; } else { float w = m * 2.4f; x = MathF.Sin(w) * .62f; z = MathF.Cos(w) * (k == SeaWreck.Bit.Carley ? 1.05f : .6f); y = -.02f; a = w + MathF.PI; if (k == SeaWreck.Bit.Dome) { a = w; } }
-                        if (!An.Has(c)) { c = An.Has(Q.gsit) ? Q.gsit : Q.kneel; if (f < .1f) f = -1; if (c == Q.gsit) y -= .12f; } Loose(ref _lm[m & 63], S, kv, t * new Transform3D(new Basis(Vector3.Up, a), new Vector3(x, y, z)), c, f, now);
-                    }
-                }
-                continue;
-            }
-            int kj = ki, kt = old ? Kind("sm_tar") : -1; if (kt >= _kv.Count || kt >= 0 && _kv[kt] == null) kt = -1; int show = Math.Min(q.Men, dist < 160 ? 60 : dist < 400 ? 40 : 24); bool help = q.By >= 0; for (int m = 0; m < show; m++)
+            ref var q = ref s.B.Rafts[i];
+            if (q.Men <= 0 || q.K != 0) continue;
+            int at = s.A.Rafts.Find(q.Id);
+            var p = SeaStage.G(at >= 0 ? System.Numerics.Vector3.Lerp(s.A.Rafts[at].P, q.P, s.Al) : q.P);
+            float dist = p.DistanceTo(_eye);
+            if (dist > far || !s.Sees(p, 40)) continue;
+            int want = Math.Min(q.Men, dist < 160 ? 60 : dist < 400 ? 40 : 24);
+            _swimmers.Add((i, p, dist, want));
+            total += want;
+        }
+        if (total > budget) _swimmers.Sort(static (a, b) => a.Dist.CompareTo(b.Dist));
+        foreach (var (i, P, _, want) in _swimmers)
+        {
+            if (budget <= 0) break;
+            int show = total <= budget ? want : (want * budget + total - 1) / total;
+            total -= want;
+            budget -= show;
+            ref var q = ref s.B.Rafts[i];
+            var ship = s.Ships[q.Ship]; bool old = OldLine(ship.T);
+            var of = Of(s.Setup.Fleets[Math.Min(q.Fac, s.Setup.Fleets.Count - 1)].Nation);
+            int ki = Kind(old ? "sm_jack" : of.tar);
+            if (ki < 0 || ki >= _kv.Count || _kv[ki] == null) continue;
+            var kv = _kv[ki]; var An = kv.A.Anim;
+            int kj = ki, kt = old ? Kind("sm_tar") : -1; if (kt >= _kv.Count || kt >= 0 && _kv[kt] == null) kt = -1;
+            bool help = q.By >= 0;
+            for (int m = 0; m < show; m++)
             {
                 if (old && kt >= 0) { ki = m % 7 < 4 ? kt : kj; kv = _kv[ki]; An = kv.A.Anim; } float S = H1(q.Id * 5.3f + m), S2 = H1(q.Id * 2.9f + m * 1.7f); int g = m * 2 / 7, e = m - (g * 7 + 1) / 2; /* 三四个人一堆，堆和堆之间疏密不一，越漂越散 */ float ga = g * 2.39996f + q.Id + H1(q.Id + g * 3.3f), gr = (.8f + .012f * MathF.Min(q.T, 400)) * MathF.Sqrt(g + .25f) * (1.7f + 2.6f * H1(q.Id * 1.3f + g * 5.1f)), ma = e * 1.75f + S * 1.1f + g, mr = .75f + 1.2f * S2; var p = new Vector3(P.X + MathF.Sin(ga) * gr + MathF.Sin(ma) * mr, 0, P.Z + MathF.Cos(ga) * gr + MathF.Cos(ma) * mr); float a = MathF.Atan2(p.X - P.X, p.Z - P.Z); float y = s.WaterY(p.X, p.Z), bob = .07f * MathF.Sin(now * (1.3f + S) + S * 30); int mode = S < (help ? .6f : .22f) ? 2 : S < .55f ? 1 : 0; float yaw = mode == 1 ? help ? MathF.Atan2(-MathF.Sin(a), -MathF.Cos(a)) : a + .4f * MathF.Sin(now * .1f + S * 9) : S * 40 + .3f * MathF.Sin(now * .2f + S * 20); int c; Basis b; Vector3 o; float f = -1;
                 if (mode == 1 && An.Has(Q.crawl)) { c = Q.crawl; b = new Basis(Vector3.Up, yaw) * new Basis(Vector3.Right, -.16f); o = new(p.X, y - .30f + bob * .5f, p.Z); }                                        // 两次大战的人有匍匐动作，放在水面上就是自由泳

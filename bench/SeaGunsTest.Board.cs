@@ -13,8 +13,8 @@ public static partial class SeaGunsTest
     // 人账：每条船自己的八样加起来是全船的人；在外面的总数等于各条甲板上别船来的人；每条联结两头的数和甲板上的一致
     static string Audit(SeaBattle b)
     {
-        int away = 0, deck = 0, sea = 0, raft = 0, swim = 0; foreach (var s in b.Ships) { ref var c = ref s.Men; if (c.All != c.Fit + c.Hurt + c.Dead + c.Sea + c.Taken + c.Left + c.Away) return $"{b.T:0.0} 秒 {s.Name}：{c.All} 人对不上 {c.Fit}+{c.Hurt}+{c.Dead}+{c.Sea}+{c.Taken}+{c.Left}+{c.Away}"; if (c.Fit < 0 || c.Hurt < 0 || c.Dead < 0 || c.Sea < 0 || c.Taken < 0 || c.Left < 0 || c.Away < 0 || c.Far < 0 || c.Far > c.Taken || c.Swim < 0) return $"{b.T:0.0} 秒 {s.Name}：有负数 能{c.Fit} 伤{c.Hurt} 死{c.Dead} 水{c.Sea} 俘{c.Taken} 救{c.Left} 外{c.Away} 远{c.Far} 艇{c.Swim}"; away += c.Away; sea += c.Sea; swim += c.Swim; for (int f = 0; f < SeaC.MaxFac; f++) { if (s.Deck.Men[f] < 0 || s.Deck.Lost[f] < 0) return $"{b.T:0.0} 秒 {s.Name} 甲板上第 {f} 方有负数"; deck += s.Deck.Men[f] + s.Deck.Lost[f]; } int posts = 0; foreach (int p in s.Posts) { if (p < 0) return s.Name + " 岗位有负数"; posts += p; } }
-        if (away != deck) return $"{b.T:0.0} 秒：在外面 {away} 人，甲板上 {deck} 人"; foreach (ref var q in b.Rafts.Span) { raft += q.Men; if (q.K == 1) swim -= q.Men; } if (raft != sea) return $"{b.T:0.0} 秒：落水 {sea} 人，水面上 {raft} 人"; if (swim != 0) return $"{b.T:0.0} 秒：艇里的人数差 {swim}";
+        int away = 0, deck = 0, sea = 0, raft = 0; foreach (var s in b.Ships) { ref var c = ref s.Men; if (c.All != c.Fit + c.Hurt + c.Dead + c.Sea + c.Taken + c.Left + c.Away) return $"{b.T:0.0} 秒 {s.Name}：{c.All} 人对不上 {c.Fit}+{c.Hurt}+{c.Dead}+{c.Sea}+{c.Taken}+{c.Left}+{c.Away}"; if (c.Fit < 0 || c.Hurt < 0 || c.Dead < 0 || c.Sea < 0 || c.Taken < 0 || c.Left < 0 || c.Away < 0 || c.Far < 0 || c.Far > c.Taken) return $"{b.T:0.0} 秒 {s.Name}：有负数 能{c.Fit} 伤{c.Hurt} 死{c.Dead} 水{c.Sea} 俘{c.Taken} 救{c.Left} 外{c.Away} 远{c.Far}"; away += c.Away; sea += c.Sea; for (int f = 0; f < SeaC.MaxFac; f++) { if (s.Deck.Men[f] < 0 || s.Deck.Lost[f] < 0) return $"{b.T:0.0} 秒 {s.Name} 甲板上第 {f} 方有负数"; deck += s.Deck.Men[f] + s.Deck.Lost[f]; } int posts = 0; foreach (int p in s.Posts) { if (p < 0) return s.Name + " 岗位有负数"; posts += p; } }
+        if (away != deck) return $"{b.T:0.0} 秒：在外面 {away} 人，甲板上 {deck} 人"; foreach (ref var q in b.Rafts.Span) { if (q.K != 0 || q.Men is <= 0 or > 60) return $"{b.T:0.0} 秒：落水组 {q.Id} 类型 {q.K}，人数 {q.Men}"; raft += q.Men; } if (raft != sea) return $"{b.T:0.0} 秒：落水 {sea} 人，水面上 {raft} 人";
         var g = b.Sys.Guns; Span<int> on = stackalloc int[b.Ships.Length * SeaC.MaxFac]; for (int i = 0; i < g.LinkN; i++) { ref var l = ref g.Links[i]; if (l.OnA < 0 || l.OnB < 0) return "联结上有负数"; on[l.B * SeaC.MaxFac + b.Ships[l.A].Fac] += l.OnA; on[l.A * SeaC.MaxFac + b.Ships[l.B].Fac] += l.OnB; } foreach (var s in b.Ships) for (int f = 0; f < SeaC.MaxFac; f++) if (on[s.Id * SeaC.MaxFac + f] != s.Deck.Men[f] + s.Deck.Lost[f]) return $"{b.T:0.0} 秒 {s.Name} 甲板上第 {f} 方 {s.Deck.Men[f]}+{s.Deck.Lost[f]}，联结上记着 {on[s.Id * SeaC.MaxFac + f]}"; return null;
     }
 
@@ -85,11 +85,33 @@ public static partial class SeaGunsTest
     {
         float d = SeaField.Num(a, "d", 120), sec = SeaField.Num(a, "sec", 400); int every = (int)(SeaField.Num(a, "every", 20) * 10), hits = 0, holes = 0; Drill(SeaField.Arg(a, "a", "gb:nap=b74*3") + "," + SeaField.Arg(a, "b", "fr:nap=f74*1"), sec, q => { int n = q.Ships.Length - 1; Put(q.Ships[n], 0, 0, 0, 0); for (int i = 0; i < n; i++) { float w = i == 0 ? 0 : i == 1 ? MathF.PI : MathF.PI / 2 * (i == 2 ? 1 : -1); Put(q.Ships[i], MathF.Cos(w) * d, MathF.Sin(w) * d, i < 2 ? 0 : 1.57f, 0); } }, q => { int n = q.Ships.Length - 1; for (int i = 0; i < n; i++) Face(q.Ships[i], n); Face(q.Ships[n], 0); }, q => { var t = q.Ships[^1]; foreach (var e in q.Events) { if (e.T == EvT.HullHit && e.A == t.Id) hits++; if (e.T == EvT.ShipHole && e.A == t.Id) holes++; if (e.A == t.Id && e.T is EvT.Magazine or EvT.Breakup or EvT.Sinking or EvT.Strike or EvT.List or EvT.MastFall) Console.WriteLine($"      {q.T:0} 秒 {e.T} {e.F:0.00}"); } if (q.Tick % every == 0) Console.WriteLine($"    {q.T,4:0} 秒 {t.S} 人 {t.Men.Fit}/{t.Men.All} 火力 {q.Sys.Guns.Power(t):0.00} 断桅 {t.Masts.ToArray().Count(m => m.Down == 2)} 没穿 {hits} 穿 {holes} 进水 {t.F.Flood / t.Mass0:0.000} 横倾 {t.F.List:0.00} 干舷 {t.F.Free:0.0} 火 {t.W.Fire:0.00} 船身 {q.Sys.Harm.Condition(t).Hull:0.00} 压力 {t.Men.Stress:0.00}/{t.K.N.Will * t.K.N.Heart:0.00} 惊 {t.Gun.Shook:0.00} 围 {t.Gun.Iso:0.00} 关门 {t.Dmg.Shut:0.00}"); }, true, (uint)SeaField.Num(a, "seed", 21));
     }
-    // 弃船、小艇、落水、捞人、冻死淹死
+    // 弃船、落水、捞人、冻死淹死
     static void Waters()
     {
+        // 多艘满员航母同一步沉没。超过初始池容量时，快照和人账仍应逐船对齐，不产生救生艇或重复落水。
+        var fleet = SeaField.Make("za:c8=za_nim*8,zr:c8=zr_sla*1", seed: 15);
+        var lost = fleet.Ships.Where(q => q.T.Key == "za_nim").ToArray();
+        foreach (var s in lost) s.S = SState.Sunk;
+        fleet.Sys.Guns.Begin();
+        int groups = fleet.Rafts.N;
+        fleet.Sys.Guns.Begin();
+        var view = new SeaSnap.Pack<Raft>();
+        view.Take(fleet.Rafts);
+        var byShip = new int[fleet.Ships.Length];
+        bool valid = true;
+        for (int i = 0; i < view.N; i++)
+        {
+            ref var group = ref view[i];
+            var ship = fleet.Ships[group.Ship];
+            valid &= group.K == 0 && group.Men is > 0 and <= 60 && view.Find(group.Id) == i;
+            valid &= SeaM.Dist(ship.P.X, ship.P.Z, group.P.X, group.P.Z) < ship.H.L;
+            byShip[group.Ship] += group.Men;
+        }
+        Ok(valid && groups > 256 && groups == view.N && Audit(fleet) == null &&
+            lost.All(s => byShip[s.Id] == s.Men.Sea && s.Men.Sea + s.Men.Dead == s.Men.All),
+            $"{lost.Length} 艘航母共 {lost.Sum(s => s.Men.All)} 人，落水 {byShip.Sum()} 人、{groups} 组，快照 {view.N} 组");
         var bad = new List<string>(); var evs = new List<Ev>(); int peak = 0; var b = Side("gb:nap=b74*2,fr:nap=f74*1", 8, q => { foreach (var s in q.Ships) Defend(s); if (q.Tick < 5) { ref var h = ref q.Main.Hurt(0, HarmK.Hole, Weap.Self, -1, 255, .5f); h.P = new Vector3(6, -3, 0); h.Comp = 0; } }, 2700, q => { int n = 0; foreach (ref var r in q.Rafts.Span) n += r.Men; peak = Math.Max(peak, n); return q.Ships[0].S == SState.Sunk && n == 0; }, q => { Put(q.Ships[0], 0, 0, 0, 0); Put(q.Ships[1], 70, 60, 0, 0); Put(q.Ships[2], 2600, 0, 0, 0); }, evs, bad);
-        var s0 = b.Ships[0]; ref var c = ref s0.Men; Ok(s0.S == SState.Sunk, "底下开了大洞应该沉，现在 " + s0.S); Ok(bad.Count == 0, "弃船人账：" + string.Join("；", bad)); Ok(c.Left > c.All * .4f, $"友船就在边上，多半人应该得救：救起 {c.Left}，死 {c.Dead}，水里 {c.Sea}"); Ok(evs.Any(e => e.T == EvT.ManOver && e.A == 0 && e.B > 0) && evs.Any(e => e.T == EvT.Rescue && e.F > 0), "要有落水和救起的事件"); Console.WriteLine($"    自己人在边上：{c.All} 人里救起 {c.Left}，死 {c.Dead}，水里最多 {peak}，放下小艇 {evs.Count(e => e.T == EvT.ManOver)} 批，{b.T / 60:0} 分钟收完");
+        var s0 = b.Ships[0]; ref var c = ref s0.Men; Ok(s0.S == SState.Sunk, "底下开了大洞应该沉，现在 " + s0.S); Ok(bad.Count == 0, "弃船人账：" + string.Join("；", bad)); Ok(c.Left > c.All * .4f, $"友船就在边上，多半人应该得救：救起 {c.Left}，死 {c.Dead}，水里 {c.Sea}"); Ok(evs.Any(e => e.T == EvT.ManOver && e.A == 0 && e.B > 0) && evs.Any(e => e.T == EvT.Rescue && e.F > 0), "要有落水和救起的事件"); Console.WriteLine($"    自己人在边上：{c.All} 人里救起 {c.Left}，死 {c.Dead}，水里最多 {peak}，落水 {evs.Count(e => e.T == EvT.ManOver)} 批，{b.T / 60:0} 分钟收完");
         // 只有敌人在边上：停火以后也捞，算俘虏；谁也不在：慢慢少下去
         bad.Clear(); b = Side("gb:nap=b74*2,fr:nap=f74*1", 8, q => { q.LastHarm = q.Tick; foreach (var s in q.Ships) Defend(s); if (q.Tick < 5) { ref var h = ref q.Main.Hurt(0, HarmK.Hole, Weap.Self, -1, 255, .5f); h.P = new Vector3(6, -3, 0); h.Comp = 0; } }, 3000, q => false, q => { Put(q.Ships[0], 0, 0, 0, 0); Put(q.Ships[2], 70, 60, 0, 0); Put(q.Ships[1], 6000, 0, 0, 0); }, null, bad); c = ref b.Ships[0].Men; Ok(c.Taken > 60 && c.Taken == c.Far && c.Left == 0, $"敌船捞起来的算俘虏：{c.Taken}（{c.Far}），得救 {c.Left}"); Ok(bad.Count == 0, "敌船捞人的人账：" + string.Join("；", bad)); Console.WriteLine($"    只有敌船在边上：俘 {c.Taken}，死 {c.Dead}，水里还有 {c.Sea}");
     }

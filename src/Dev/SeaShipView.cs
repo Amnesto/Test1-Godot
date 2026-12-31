@@ -12,9 +12,9 @@ namespace Era.Dev;
 
 // 船的画面这一组的小工具。
 //   dev=SeaShipView clips=sm_jack+rw_med   打印这些兵种有哪些动作
-//   dev=SeaShipView find=boat side=… max=秒   先把这场仗空跑到出现要看的东西，再从那一刻开场，镜头对准它
+//   dev=SeaShipView find=men side=… max=秒   先把这场仗空跑到出现要看的东西，再从那一刻开场，镜头对准它
 //   dev=SeaShipView find=… pics=看谁,方位,俯角,多远[,再走几秒];… out=图 [cols=2] [cell=960x540]   同一场仗连拍几张拼成一张。看谁：it 找到的那条船，hole:3 那条船第 3 大的破口（从外面看，方位从正侧面算），s3 第 3 条船，Gun:4 或 Gun:4@3（第 3 条船上第 4 个炮手）；方位从那条船的船头算
-//     find：men 落水的人 boat 救生艇 board 接舷 sink 正在沉 broken 断船 mast 断桅 fire 大火 fly 飞着的飞机 up 刚起飞 land 正在降 lost 坠落 msl 导弹 torp 鱼雷 mine 水雷 flag 降旗 gone 沉没以后 torn 船板打烂的（holes 几平方米） cap 翻过去的 dying 大船刚开始沉 touch 飞机快着舰了；d 离多远 az 从哪边看 el 俯角 more 找到以后再等几秒 nth 第几个；job=Aa:3 对准那条船上第几个干这活的人，方位从船头算
+//     find：men 落水的人 board 接舷 sink 正在沉 broken 断船 mast 断桅 fire 大火 fly 飞着的飞机 up 刚起飞 land 正在降 lost 坠落 msl 导弹 torp 鱼雷 mine 水雷 flag 降旗 gone 沉没以后 torn 船板打烂的（holes 几平方米） cap 翻过去的 dying 大船刚开始沉 touch 飞机快着舰了；d 离多远 az 从哪边看 el 俯角 more 找到以后再等几秒 nth 第几个；job=Aa:3 对准那条船上第几个干这活的人，方位从船头算
 public sealed class SeaShipView : IDev
 {
     Main _m; string _f; int _id; float _d, _az, _el;
@@ -85,7 +85,7 @@ public sealed class SeaShipView : IDev
                     if (s.H.Parts[k].K == 3 && s.Parts[k].Down == 2) return true;
                 return false;
             }, out id),
-            "signal" => (id = b.Events.FindLast(e => e.T == EvT.Signal && e.A >= 0 && b.Ships[e.A].Fac == 0) is { S: not null } sg ? sg.A : -1) >= 0, "men" => Look1(b.Rafts, n, q => q.K == 0 && q.Men > 4, out id), "boat" => Look1(b.Rafts, n, q => q.K == 1 && q.Men > 6, out id), "torp" => Look1(b.Torps, n, q => true, out id), "msl" => Look1(b.Msls, n, q => q.T > 1.5f, out id), "mine" => Look1(b.Mines, n, q => true, out id),
+            "signal" => (id = b.Events.FindLast(e => e.T == EvT.Signal && e.A >= 0 && b.Ships[e.A].Fac == 0) is { S: not null } sg ? sg.A : -1) >= 0, "men" => Look1(b.Rafts, n, q => q.K == 0 && q.Men > 4, out id), "torp" => Look1(b.Torps, n, q => true, out id), "msl" => Look1(b.Msls, n, q => q.T > 1.5f, out id), "mine" => Look1(b.Mines, n, q => true, out id),
             "fly" => Look1(b.Planes, n, q => q.S is PlaneS.Cruise or PlaneS.Attack or PlaneS.Circle, out id), "up" => Look1(b.Planes, n, q => q.S == PlaneS.Climb, out id), "land" => Look1(b.Planes, n, q => q.S == PlaneS.Land && q.P.Y < 60, out id), "lost" => Look1(b.Planes, n, q => q.S is PlaneS.Fall, out id),
             "board" => Ship(s => s.Deck.Sum() > 8 && s.S == SState.Ok, out id), "sink" => Ship(s => s.S == SState.Sinking && s.F.Sink > .25f, out id), "torn" => Ship(s => s.Dmg.Shell is { Any: true } && s.Tally.Holes > _m.Num("holes", 1), out id), "broken" => Ship(s => s.F.Broken && s.S != SState.Sunk, out id), "gone" => Ship(s => s.S == SState.Sunk, out id), "fire" => Ship(s => s.W.Fire > .4f, out id), "flag" => Ship(s => s.S == SState.Struck, out id), "cap" => Ship(s => s.S == SState.Sinking && MathF.Abs(s.F.List) > .9f, out id), "dying" => Ship(s => s.S == SState.Sinking && s.H.L > 60, out id), "leave" => Ship(s => s.S is SState.Sinking or SState.Scuttled && s.F.Why != Fate.Magazine && s.Men.Fit > s.T.Crew * .3f, out id), "touch" => Look1(b.Planes, n, q => q.S == PlaneS.Land && q.Home >= 0 && Vector2.Zero.DistanceTo(new(q.P.X - b.Ships[q.Home].P.X, q.P.Z - b.Ships[q.Home].P.Z)) < b.Ships[q.Home].H.L * .62f, out id),
             "mast" => Ship(s => { for (int k = 0; k < s.H.Masts.Length; k++) if (s.Masts[k].Down == 2) return true; return false; }, out id), "any" => Ship(s => true, out id), _ => throw new ArgumentException("find 没有这一样：" + _f)
@@ -116,7 +116,7 @@ public sealed class SeaShipView : IDev
     Vector3 Where(SeaStage s)
     {
         Vector3 P<T>(SeaSnap.Pack<T> a, SeaSnap.Pack<T> b, Func<T, System.Numerics.Vector3> f) where T : struct, IItem { int j = b.Find(_id), i = a.Find(_id); if (j < 0) return new(0, -9999, 0); return SeaStage.G(i >= 0 ? System.Numerics.Vector3.Lerp(f(a[i]), f(b[j]), s.Al) : f(b[j])); }
-        return _f switch { "men" or "boat" => P(s.A.Rafts, s.B.Rafts, q => q.P), "torp" => P(s.A.Torps, s.B.Torps, q => q.P), "msl" => P(s.A.Msls, s.B.Msls, q => q.P), "mine" => P(s.A.Mines, s.B.Mines, q => q.P), "fly" or "up" or "land" or "lost" or "touch" => P(s.A.Planes, s.B.Planes, q => q.P), _ => s.At[_id].Origin + Vector3.Up * 3 };
+        return _f switch { "men" => P(s.A.Rafts, s.B.Rafts, q => q.P), "torp" => P(s.A.Torps, s.B.Torps, q => q.P), "msl" => P(s.A.Msls, s.B.Msls, q => q.P), "mine" => P(s.A.Mines, s.B.Mines, q => q.P), "fly" or "up" or "land" or "lost" or "touch" => P(s.A.Planes, s.B.Planes, q => q.P), _ => s.At[_id].Origin + Vector3.Up * 3 };
     }
     public void Frame(double dt)
     {

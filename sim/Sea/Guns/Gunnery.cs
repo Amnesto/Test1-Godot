@@ -4,7 +4,7 @@ using System.Numerics;
 
 namespace Era.Sim.Sea;
 
-// 火炮和人。分几个文件：这里是开场准备和别人来问的几句话；Aim 挑目标、测距、校射；Fire 装填、瞄准、开火；Small 弓弩火枪；Board 钩船、跳帮、夺船；Crew 岗位、疲劳、士气、弃船；Sea 落水的人和救生艇。
+// 火炮和人。分几个文件：这里是开场准备和别人来问的几句话；Aim 挑目标、测距、校射；Fire 装填、瞄准、开火；Small 弓弩火枪；Board 钩船、跳帮、夺船；Crew 岗位、疲劳、士气、弃船；Sea 弃船、落水和救人。
 // 全部按（船自己的设备、炮、人）算，不看年代：手摇的老炮和带雷达的炮塔走同一条路，差别都在 ShipKit、SeaGun、Navy 的数里
 public sealed partial class Gunnery : SeaGuns
 {
@@ -15,7 +15,14 @@ public sealed partial class Gunnery : SeaGuns
     {
         var db = B.Db; int n = B.Ships.Length; _kit = new Kit[n]; var seen = new Dictionary<(string, string), Kit>(); foreach (var s in B.Ships) { var key = (s.K.N.Nat, s.K.Era); if (!seen.TryGetValue(key, out var k)) seen[key] = k = Arms(key.Item1, key.Item2); _kit[s.Id] = k; }
         _pellet = new short[db.Ammo.Length]; Array.Fill(_pellet, (short)-1); for (int i = 0; i < _pellet.Length; i++) if (Gunnery.Sort(db, i + SeaC.AmmoBase) == ShellK.Grape && db.Ammo[i].Burst >= 0) _pellet[i] = Pellet(db.BurstOf(db.Ammo[i].Burst).BallM);
-        _pairs = new Pair[256]; foreach (var s in B.Ships) { Posts0(s); Muster(s, true); Serve(s, true); }
+        _pairs = new Pair[256];
+        _rescueReach = 0;
+        foreach (var s in B.Ships)
+        {
+            // 落水者只会漂流，不必搜索几千米外能划去投靠的船。
+            _rescueReach = MathF.Max(_rescueReach, 90 + s.H.L * .35f);
+            Posts0(s); Muster(s, true); Serve(s, true);
+        }
     }
     // 哪一类弹。样船资料没有写弹类，按炸不炸猜
     public static ShellK Sort(SeaDb db, int ammo) { int i = ammo - SeaC.AmmoBase; return i < 0 ? ShellK.Bolt : i < db.Shells.Length ? db.Shells[i] : db.Ammo[i].Burst >= 0 ? ShellK.Shell : db.Ammo[i].Kind == Contact2.Ball ? ShellK.Ball : ShellK.Ap; }

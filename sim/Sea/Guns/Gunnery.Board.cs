@@ -148,9 +148,9 @@ public sealed partial class Gunnery
             else if (B.Due(s.Id, 5)) foreach (var q in B.Ships) { if (q == s || !q.Here || q.Under || SeaM.Dist(s.P.X, s.P.Z, q.P.X, q.P.Z) > 6 + q.H.Rad + s.H.Rad) continue; float c = Clear(s, s.P, q, q.P, out float za, out float zb); if (c > 2.5f) continue; var r = B.Rng(s.Id, Use.SeaBurn, q.Id + 100); if (Live(s.Id, q.Id) < 0 && r.P(.12f)) { Tie(s.Id, q.Id, za, zb, false, false); B.Say(EvT.Grapple, s.A.O, s.Id, q.Id, fac: s.Fac); } ref var h = ref B.Main.Hurt(q.Id, HarmK.Heat, Weap.Board, s.Id, s.Fac, 2.5e5f * MathF.Max(.3f, s.W.Fire)); h.P = new Vector3(0, q.H.Fb, zb); }        // 缠上了：桅、帆、索具一起烧过去
         }
     }
-    // 点火：放下小艇，船上的人走
+    // 点火后，船员弃船入水
     void Light(SeaShip s, int tgt)
     {
-        var g = s.Gun; g.LitAt = B.Tick; for (int k = 0; k < 4; k++) { ref var h = ref B.Main.Hurt(s.Id, HarmK.Heat, Weap.Self, s.Id, s.Fac, 4e6f); h.P = new Vector3(0, s.H.Fb, (k - 1.5f) * .22f * s.H.L); if (k > 1) h.Comp = (short)Math.Min(s.CN - 1, k - 2); } int n = s.Men.Fit; if (n > 0) { s.Men.Fit = 0; s.Men.Sea += n; Muster(s, true); Drop1(s, s.Id, s.Fac, n, 1, s.World(new Vector3(0, 0, -.55f * s.H.L)), -s.A.Z * 1.2f); } B.Say(EvT.Fire, s.A.O, s.Id, tgt, f: 1, fac: s.Fac);
+        var g = s.Gun; g.LitAt = B.Tick; for (int k = 0; k < 4; k++) { ref var h = ref B.Main.Hurt(s.Id, HarmK.Heat, Weap.Self, s.Id, s.Fac, 4e6f); h.P = new Vector3(0, s.H.Fb, (k - 1.5f) * .22f * s.H.L); if (k > 1) h.Comp = (short)Math.Min(s.CN - 1, k - 2); } int n = s.Men.Fit; if (n > 0) { s.Men.Fit = 0; s.Men.Sea += n; Muster(s, true); var r = B.Rng(s.Id, Use.SeaCrew, 5003); Off(s, s, n, ref r); } B.Say(EvT.Fire, s.A.O, s.Id, tgt, f: 1, fac: s.Fac);
     }
 }
