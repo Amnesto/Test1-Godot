@@ -49,8 +49,22 @@ public partial class CardBar : Control
         public override void _Draw()
         {
             var u = P.U[U]; ref var q = ref P.S.B.U[U]; bool on = P.Sel.Contains(U), live = P.Live(U); float w = Size.X, h = Size.Y; var bg = on ? Look.CardOn : B.Hov == U ? new Color("35322a") : Look.Pan with { A = .90f }; var ink = on ? Look.Dark : Look.Ink; var dim = on ? new Color("5a5547") : Look.Dim; if (!live) { ink.A = .4f; dim.A = .5f; bg.A *= .7f; } DrawRect(new Rect2(0, 0, w, h), bg); var col = P.Col(u.Fac); if (!live) col.A = .35f; string n = u.Cls is Cls.Veh ? "" : Txt.Count(P.S, U), name = Txt.Card(u); var t = Ico.Get(Ico.Of(u.K), B._two ? 16 : 22); var sc = _sk == 'x' ? on ? new Color("b3341f") : Look.StX : _sk == 'w' ? on ? new Color("94600b") : Look.StW : dim; bool warn = live && _sk is 'x' or 'w';
-            if (B._two) { DrawTextureRect(t, new Rect2(4, 3, 16, 16), false, ink); if (n != "") DrawString(Look.Bold, new Vector2(20, 16), n, HorizontalAlignment.Right, w - 25, 13, ink); if (warn) DrawRect(new Rect2(0, 0, 2, h), sc); DrawString(Look.Sans, new Vector2(4, 32), warn ? _st : name, HorizontalAlignment.Left, w - 6, 11, warn ? sc : ink); }
-            else { DrawTextureRect(t, new Rect2(6, 5, 22, 22), false, ink); if (n != "") DrawString(Look.Bold, new Vector2(28, 21), n, HorizontalAlignment.Right, w - 35, 15, ink); DrawString(Look.Sans, new Vector2(6, 43), name, HorizontalAlignment.Left, w - 9, 12, ink); DrawString(Look.Sans, new Vector2(6, 59), _st, HorizontalAlignment.Left, w - 9, 12, sc); }
+            // 窄卡写不下整行时，把倒计时放到架数的位置，避免最后几位秒数被截掉。
+            bool small = B._two;
+            bool split = q.RearmSec > 0 && Look.Sans.GetStringSize(_st, HorizontalAlignment.Left, -1, small ? 11 : 12).X > w - (small ? 6 : 9);
+            string status = split ? "补弹中" : _st;
+            if (split) n = Txt.Sec(q.RearmSec);
+            float left = small ? 20 : 28, space = w - left - (small ? 5 : 7), yTop = small ? 16 : 21;
+            int size = split ? small ? 11 : 12 : small ? 13 : 15;
+            if (split && Look.Bold.GetStringSize(n, HorizontalAlignment.Left, -1, size).X > space)
+                DrawString(Look.Bold, new Vector2(2, yTop), n, HorizontalAlignment.Center, w - 4, size, sc);
+            else
+            {
+                DrawTextureRect(t, small ? new Rect2(4, 3, 16, 16) : new Rect2(6, 5, 22, 22), false, ink);
+                if (n != "") DrawString(Look.Bold, new Vector2(left, yTop), n, HorizontalAlignment.Right, space, size, split ? sc : ink);
+            }
+            if (small) { if (warn) DrawRect(new Rect2(0, 0, 2, h), sc); DrawString(Look.Sans, new Vector2(4, 32), warn ? status : name, HorizontalAlignment.Left, w - 6, 11, warn ? sc : ink); }
+            else { DrawString(Look.Sans, new Vector2(6, 43), name, HorizontalAlignment.Left, w - 9, 12, ink); DrawString(Look.Sans, new Vector2(6, 59), status, HorizontalAlignment.Left, w - 9, 12, sc); }
             float b = B._two ? 3 : 4, y = h - b - (B._two ? 1 : 3), x0 = B._two ? 4 : 6, W = w - 2 * x0; DrawRect(new Rect2(x0, y, W, b), on ? new Color(0, 0, 0, .16f) : Look.Faint); float v = q.Veh >= 0 ? P.S.B.Vehs[q.Veh].Hp : u.Cls == Cls.Air ? live ? 1 : 0 : q.Morale / MathF.Max(1, q.MoraleMax); if (live && v > 0) DrawRect(new Rect2(x0, y, W * Math.Min(1, v), b), q.Veh >= 0 ? P.S.B.Vehs[q.Veh].Immobile || P.S.B.Vehs[q.Veh].Burning ? new Color("c98a4a") : new Color("8fb85c") : u.Cls == Cls.Air ? new Color("7fa7c9") : Look.Morale(q.Morale)); DrawRect(new Rect2(0, h - 1, w, 1), new Color(col, .9f));
         }
     }

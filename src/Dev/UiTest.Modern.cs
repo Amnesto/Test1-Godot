@@ -92,5 +92,27 @@ public partial class UiTest
         var order = play.OrderOf(plane);
         Ok(order.T == Ord.Bomb && order.Z < -700 && order.R is > 115 and < 155,
             $"扩展区空袭 z={order.Z:0}，半径 {order.R:0} 米");
+        if (!M.Args.ContainsKey("rearm")) yield break;
+
+        // 让本次区域空袭实际返航。观察底栏使用的同一份快照，暂停期间倒计时也应暂停。
+        string Status() => Txt.Stat(play.S, plane, play.OrderOf(plane)).t;
+        play.SetSpeed(4);
+        for (int i = 0; i < 340 && !play.Ended && !Status().StartsWith("补弹中"); i++) yield return .1f;
+        play.Pause(true);
+        yield return .45f;
+        string first = Status();
+        Ok(first.StartsWith("补弹中") && first.Contains(':'), "返航后的轰炸机卡片 " + first);
+        if (!first.StartsWith("补弹中")) yield break;
+        Shot("u_rearm");
+        yield return 1.2f;
+        Ok(first == Status(), "暂停时补弹倒计时不走");
+        play.SetSpeed(4);
+        yield return 1.2f;
+        string later = Status();
+        Ok(later.StartsWith("补弹中") && first != later, "继续后卡片倒计时更新为 " + later);
+        Shot("u_rearm_tick");
+        Ky(Key.T);
+        yield return .3f;
+        Ok(play.Sel.Count == 1 && play.Sel.All(i => play.S.B.U[i].AirReady && i != plane), "叫飞机只选择可以出动的编队");
     }
 }

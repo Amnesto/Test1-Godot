@@ -6,6 +6,39 @@ namespace Era.Bench;
 
 public static partial class AirTest
 {
+    // 卡片只看快照。覆盖固定翼最后一架退场到开始补弹之间的空档，以及直升机补好后自行返场。
+    static void Rearm()
+    {
+        foreach (var id in new[] { "ya_b52j", "za_ah" })
+        {
+            var b = Mk(12, W(id, 0, 0, -500), W("xb_rif", 0, -500, -500), W("xd_rif", 1, -500, 500));
+            var u = b.Units[0]; var a = u.Air; bool hel = u.K.Hel;
+            var s = new Snap();
+            USnap Read() { s.Events.Clear(); s.Take(b); return s.U[u.Id]; }
+            var order = hel ? Order.Of(Ord.Home) : Aircraft.FlightOrder(OX, OZ);
+            var q = Read();
+            bool start = q.AirReady == !hel && !q.AirReturning && q.RearmSec == 0 && b.Cmd(u, order);
+            Steps(b, 180, stop: () => a.Up == 0 || a.Planes.All(p => !p.On || (hel ? a.H == HelSt.Ret : p.Ph_ == AirPh.Out)));
+            q = Read();
+            Ok(start && a.Up > 0 && q.AirReturning && !q.AirReady && q.RearmSec == 0, $"{id} 出击与返航时不提前显示补弹或可召唤");
+            Steps(b, 180, stop: () => a.Up == 0);
+            q = Read();
+            bool gone = a.Left > 0 && a.Up == 0 && !q.AirReady && (q.AirReturning || q.RearmSec > 0);
+            if (!hel) Steps(b, 1, stop: () => a.Phase == 2);
+            q = Read();
+            float due = hel ? a.Planes.Where(p => !p.Dead).Min(p => p.StepT) : a.Rt;
+            int first = q.RearmSec;
+            bool cooling = gone && !q.AirReady && !q.AirReturning && first == MathF.Ceiling(due - b.T) && (hel || !b.Cmd(u, order));
+            Steps(b, MathF.Max(0, due - b.T - .5f));
+            int last = Read().RearmSec;
+            Ok(cooling && first > last && last == 1 && !s.U[u.Id].AirReady, $"{id} 按模拟时间补弹 {first} → {last} 秒");
+            Steps(b, 2, stop: () => hel ? a.Up > 0 : a.Phase == 0);
+            q = Read();
+            Ok(q.RearmSec == 0 && !q.AirReturning && (hel ? !q.AirReady && a.Up > 0 : q.AirReady && b.Cmd(u, order)),
+                $"{id} 补弹结束，" + (hel ? "直升机自行返场" : "固定翼可以再次召唤"));
+        }
+    }
+
     // 用同一块空地量水平、俯冲投弹的弹着，等地勤补满再叫一次。
     static void Sortie()
     {

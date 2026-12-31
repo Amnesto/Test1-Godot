@@ -8,6 +8,7 @@ namespace Era.Sim;
 
 public struct USnap // 一个编队给画面和界面看的样子
 {
+    public bool AirReady, AirReturning; public int RearmSec; // 按模拟时间向上取整，地勤完成前至少还剩一秒
     public int O, N0, N, Tgt, RideIn, Files; public byte Fac; public UState State; public Form Form; public Ord Ord; public bool Run, Charge, Will, Volley, Danger, Low, Pinned, Spent, CanFire, Engaged; public uint SeenBy; public float X, Z, Dir, Hw, Hd, Morale, MoraleMax, MoraleTrend, Fat, Sup, Shock, Cover, Ammo, Dis, Speed, Still, ShotT, LastHit, OrdX, OrdZ, OrdDir; public int GunO, GunN, Veh, AirO, AirN;
 }
 public struct GSnap { public int Un; public string Model; public float X, Y, Z, Dir, Pitch, T0, Roll, Odo, LimX, LimZ, LimDir; public int Crew; public uint Nags; public bool Set, Limbered, Moving, Dead; public Hand6 Hand; }
@@ -33,7 +34,29 @@ public sealed class Snap
             if (u.Veh is { } v) { q.Veh = Vehs.Count; var s = new VSnap { Un = i, Key = v.Key, X = v.X, Y = v.Y, Z = v.Z, Dir = v.Dir, Pitch = v.Pitch, Roll = v.Roll, Sp = v.Sp, OdoL = v.OdoL, OdoR = v.OdoR, FireT = v.FireT, DeadT = v.DeadT, Hp = v.Hp, Soot = v.Soot, TossT = v.TossT, Dead = v.Dead, Burning = v.Burning, Immobile = v.Immobile, TrackL = v.TrackL, TrackR = v.TrackR,
                 Impact = b.T - v.ImpactT < 3, Pierced = v.Pierced, Stunned = v.Stun > 0, Opt = v.Opt > 0, Ring = v.Ring > 1,
                 Gun = v.Ty != null && (uint)v.Ty.Gun < v.Wp.Length && v.Wp[v.Ty.Gun].Ko, Holes = v.Holes.Count }; for (int k = 0; k < 8; k++) { s.Tur[k] = v.Tur[k]; s.El[k] = v.El[k]; s.ShotT[k] = v.ShotT[k]; } Vehs.Add(s); }
-            if (u.Air is { } a) for (int k = 0; k < a.Planes.Count; k++) { var p = a.Planes[k]; Planes.Add(new PSnap { Un = i, I = k, Key = a.Key, X = p.X, Y = p.Y, Z = p.Z, H = p.H, P = p.P, R = p.R, V = p.V, Rotor = p.Rotor, ShotT = p.ShotT, DeadT = p.DeadT, Dead = p.Dead, Burning = p.Burning, Gone = p.Gone, Gear = p.Gear, Cut = p.Cut, Bombs = p.Bombs, Rockets = p.Rockets }); } q.AirN = Planes.Count - q.AirO; U[i] = q;
+            if (u.Air is { } a)
+            {
+                bool hel = u.K.Hel, left = false, up = false, returning = true;
+                float next = float.PositiveInfinity;
+                for (int k = 0; k < a.Planes.Count; k++)
+                {
+                    var p = a.Planes[k];
+                    Planes.Add(new PSnap { Un = i, I = k, Key = a.Key, X = p.X, Y = p.Y, Z = p.Z, H = p.H, P = p.P, R = p.R, V = p.V, Rotor = p.Rotor, ShotT = p.ShotT, DeadT = p.DeadT, Dead = p.Dead, Burning = p.Burning, Gone = p.Gone, Gear = p.Gear, Cut = p.Cut, Bombs = p.Bombs, Rockets = p.Rockets });
+                    if (p.Dead) continue;
+                    left = true;
+                    if (p.Gone) { if (hel) next = MathF.Min(next, p.StepT); continue; }
+                    up = true;
+                    returning &= hel ? a.H == HelSt.Ret || p.St == HelSt.Ret : p.Ph_ == AirPh.Out;
+                }
+                // 固定翼整队退场后才开始补弹，完成后 Rt 仍保留旧值。直升机逐架自动返回，显示第一架回来的时间。
+                if (left && q.State == UState.Ok)
+                {
+                    q.AirReady = !hel && !up && a.Phase == 0;
+                    q.AirReturning = returning && (hel ? up : a.Phase == 1);
+                    if (!up && (hel || a.Phase == 2)) q.RearmSec = Math.Max(1, (int)MathF.Ceiling((hel ? next : a.Rt) - T));
+                }
+            }
+            q.AirN = Planes.Count - q.AirO; U[i] = q;
         }
         var L = b.Phys.Live; if (Fly.Length < L.Count) Fly = new Flying[Math.Max(L.Count, Fly.Length * 2)]; L.CopyTo(Fly); NFly = L.Count; Events.AddRange(b.Events); b.Events.Clear();
     }

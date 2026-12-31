@@ -53,7 +53,9 @@ vec3 bump(vec3 N, vec3 p, vec2 uv, vec2 n, float s) {
 }
 
 void fragment() {
-	int l = int(vl.x + 0.5); vec3 a = vc.rgb * vc.rgb; float ao = vc.a, ro = vl.y, D = length(VERTEX); vec3 N = normalize(NORMAL); if (!FRONT_FACING) { N = -N; } float sc = 0.0, sv = vh;
+	// MSAA 覆盖很小的沙袋三角形时，像素中心可能在面外。先把插值约束到打包值域，再还原线性颜色。
+	vec4 tint = clamp(vc, vec4(0.0), vec4(1.0));
+	int l = int(vl.x + 0.5); vec3 a = tint.rgb * tint.rgb; float ao = tint.a, ro = vl.y, D = length(VERTEX); vec3 N = normalize(NORMAL); if (!FRONT_FACING) { N = -N; } float sc = 0.0, sv = vh;
 	vec3 wn = (INV_VIEW_MATRIX * vec4(N, 0.0)).xyz; float n = texture(g_noise, vo.xz / 9.0 + vo.y * 0.11).g, wall = step(abs(wn.y), 0.4); float sp = 0.5; vec3 em = vec3(0.0);
 	#ifdef PIECE
 	if (vo.y > cut && vs < 1.5) { discard; }
@@ -76,6 +78,9 @@ void fragment() {
 		a *= mix(1.0, (0.76 + 0.34 * n2) * (0.90 + 0.18 * texture(g_noise, vec2((vo.x + vo.z) * 0.55, vo.y * 0.045)).r), wall); // 墙上的大块深浅和雨水淌下来的道子
 		if (wn.y > 0.35) { a = mix(a, a * vec3(0.72, 0.86, 0.62), smoothstep(0.55, 0.8, n2) * 0.5); }
 	} else if (l == 22) { // 麻袋布：经纬线和一圈缝口
+		// 把袋底到袋顶的明暗限制在原有两个端点之间。风车帆布的遮蔽为 1。
+		ao = max(ao, .55);
+		a *= mix(.70, 1., clamp((ao - .55) / .40, 0., 1.));
 		vec2 w = vu * 1300.0; float f = clamp(1.6 - max(length(dFdx(w)), length(dFdy(w))) * 0.5, 0.0, 1.0), k = sin(w.x) * sin(w.y); a *= (1.0 + 0.13 * k * f * (1.0 - smoothstep(.75, 2., D))) * (0.72 + 0.5 * n) * (.88 + .22 * texture(g_noise, vu * .38).r); ro = 0.95; sp = 0.2;
 	} else if (l == 23) { // 波纹铁：七厘米半一道
 		float x = vu.x * 83.8, f = clamp(1.5 - max(length(dFdx(vu * 83.8)), length(dFdy(vu * 83.8))) * 0.45, 0.0, 1.0), rust = smoothstep(0.42, 0.72, texture(g_noise, vu * vec2(0.22, 0.5)).r + 0.25 * n - 0.1); a = mix(a, vec3(0.17, 0.075, 0.032) * (0.6 + 0.8 * n), rust);

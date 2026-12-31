@@ -61,7 +61,7 @@ public partial class Main : Node3D
     // 开一仗。参数模式同步加载；界面模式由 Shell 自己分步调用 Stage
     public void Begin(Skirmish.Options o)
     {
-        var sw = System.Diagnostics.Stopwatch.StartNew(); var set = Skirmish.Build(o); var b = new Battle(set); long t1 = sw.ElapsedMilliseconds; float warm = Num("t", 0); while (b.T < warm && !b.Over) b.Step(); var h = new SimHost(b); long t2 = sw.ElapsedMilliseconds; Stage = MakeStage(); Stage.Shot = Args.ContainsKey("shot") || Args.ContainsKey("tour"); Stage.SeeAll = !Args.ContainsKey("fog"); Stage.Q.Level = (int)Num("q", 2); h.Paused = Args.ContainsKey("pause"); h.Speed = Num("speed", 1);
+        var sw = System.Diagnostics.Stopwatch.StartNew(); var set = Skirmish.Build(o); var b = new Battle(set); long t1 = sw.ElapsedMilliseconds; float warm = Num("t", 0); while (b.T < warm && !b.Over) b.Step(); var h = new SimHost(b); long t2 = sw.ElapsedMilliseconds; Stage = MakeStage(); Stage.Shot = Args.ContainsKey("shot") || Args.ContainsKey("tour"); Stage.SeeAll = !Args.ContainsKey("fog"); Stage.Q.Level = (int)Num("q", 2); if (Args.ContainsKey("qfar")) { Stage.Q.Auto = false; Stage.Q.Far = Math.Clamp(Num("qfar", 1), .25f, 4f); } h.Paused = Args.ContainsKey("pause"); h.Speed = Num("speed", 1);
         Stage.Open(h); Stage.Prepare(); long t3 = sw.ElapsedMilliseconds; Stage.LoadAll(); GD.Print($"战斗 {b.M.N} 人 {b.Units.Count} 队；建立 {t1} ms，预演 {t2 - t1} ms，读取 {t3 - t2} ms，上传 {sw.ElapsedMilliseconds - t3} ms");
     }
     // ---- 海战 ----

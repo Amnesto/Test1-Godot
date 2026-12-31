@@ -54,7 +54,7 @@ public sealed partial class Play
     void Same(int u) { string c = Txt.ClassName(U[u].K); Sel.Clear(); for (int i = 0; i < U.Length; i++) if (U[i].Fac == U[u].Fac && (Mine(i) || Obs) && Live(i) && Txt.ClassName(U[i].K) == c) Sel.Add(i); Hud.Dirty(); }
     public void All() { Sel.Clear(); for (int i = 0; i < U.Length; i++) if (Mine(i) && Live(i) && S.B.U[i].State == UState.Ok && U[i].Cls != Cls.Gen && !Plane(U[i].K) && S.B.U[i].RideIn < 0) Sel.Add(i); Did("sel"); AirMode(); Hud.Dirty(); }
     // 选的全是待命的飞机：直接进入点目标
-    void AirMode() { bool a = !Deploy && !Obs && Sel.Count > 0 && Sel.All(i => Plane(U[i].K)) && Sel.Any(i => !Flying(i)); if (a) Mode = Md.Air; else if (Mode == Md.Air) Mode = Md.No; }
+    void AirMode() { bool a = !Deploy && !Obs && Sel.Count > 0 && Sel.All(i => Plane(U[i].K)) && Sel.Any(i => S.B.U[i].AirReady); if (a) Mode = Md.Air; else if (Mode == Md.Air) Mode = Md.No; }
     void BoxSel()
     {
         var r = BoxRect; if (!_shift) Sel.Clear(); int c = 0; for (int i = 0; i < U.Length; i++)

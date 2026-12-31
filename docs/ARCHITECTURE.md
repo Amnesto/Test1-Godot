@@ -146,7 +146,7 @@ dotnet <工程>\bench\bin\Release\net10.0\Bench.dll landtest <工程>\data
 | `bench=秒` | 量帧数后退出 |
 | `t=秒` | 先在后台把战斗推进这么多秒 |
 | `parts=Sky,Terrain` | 只要这几个部件 |
-| `q=0..3` `hour=0..24` `sky=Sun/Clear/Dull/Mist/Rain/Snow` `seed=` `pause` `fog` `speed=` | 画质、时间、天气、种子、暂停、开战争迷雾、倍速 |
+| `q=0..3` `qfar=0.25..4` `hour=0..24` `sky=Sun/Clear/Dull/Mist/Rain/Snow` `seed=` `pause` `fog` `speed=` | 画质、陆战固定细节距离倍数、时间、天气、种子、暂停、开战争迷雾、倍速 |
 | `sea=海图键`（`sea=1` 是第一张） | 直接开一场海战。`side=国家:年代[:资金][/队号][=船型*几条+…],…`，例：`side=xj:w2=xj_yam*2+s_dd*4,xb:w2/2`，写错就报错退出；另有 `min=` 时限分钟、`sep=` 开场距离米、`wind=` 风速节 |
 | `ship=第几条,距离,方位,俯角` | 海战镜头对着一条船（方位弧度，俯角度） |
 | `stub=名字,…` `vstub=1` `parts=` `viewport=2560x1440` | 海战的哪几个系统用替身；画面用替身；只要这几个部件；量帧数（`bench=`）时按这个大小画 |

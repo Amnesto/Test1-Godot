@@ -43,7 +43,12 @@ public static class Txt
         var u = s.Units[id]; ref var q = ref s.B.U[id]; var K = u.K; float T = s.B.T; if (q.State == UState.Wait) return ("在路上", 'z');
         if (K.Cls == Cls.Air)
         {
-            int up = 0, gone = 0; bool dead = false; for (int i = q.AirO; i < q.AirO + q.AirN; i++) { var p = s.B.Planes[i]; if (p.Gone) gone++; else if (p.Dead) dead = true; else up++; } if (q.N < 1 && up == 0) return ("损失殆尽", 'x'); if (up == 0) return dead ? ("坠落", 'x') : ("可召唤", ' ');
+            if (q.RearmSec > 0) return ($"补弹中 {Sec(q.RearmSec)}", 'w');
+            if (q.AirReturning) return ("返航", 'z');
+            if (q.AirReady) return ("可召唤", ' ');
+            bool up = false;
+            for (int i = q.AirO; i < q.AirO + q.AirN; i++) if (s.B.Planes[i] is { Gone: false, Dead: false }) { up = true; break; }
+            if (!up) return q.State == UState.Gone || q.N < 1 ? ("损失殆尽", 'x') : ("坠落", 'x');
             return o.T switch { Ord.Cap => ("巡逻", 'w'), Ord.Home => ("返航", 'z'), Ord.Attack => ("攻击", 'w'), Ord.Call or Ord.Bomb => ("出击中", 'w'), Ord.Land or Ord.Unload => ("去降落", 'w'), Ord.Pick => ("去接人", 'w'), _ => K.Hel ? q.Speed > 5 ? ("飞行", ' ') : ("悬停", ' ') : ("在天上", ' ') };
         }
         if (K.Cls == Cls.Veh) { if (q.Veh < 0) return q.N < 1 ? ("被击毁", 'x') : ("待命", ' '); var v = s.B.Vehs[q.Veh]; if (v.Dead || q.N < 1) return ("被击毁", 'x'); if (v.Burning) return ("起火", 'x'); if (v.Immobile) return ("动不了", 'x'); for (int k = 0; k < 8; k++) if (T - v.ShotT[k] < 3) return ("开火", ' '); return MathF.Abs(v.Sp) > .3f ? ("前进", ' ') : ("待命", ' '); }
