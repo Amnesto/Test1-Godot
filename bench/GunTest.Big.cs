@@ -96,6 +96,7 @@ public static partial class GunTest
             Check(u.N < u.N0 && u.Charge && m.Z[l] < e.Z && m.Z[r] < e.Z &&
                 MathF.Abs(m.X[l] - xl) < .5f && MathF.Abs(m.X[r] - xr) < .5f, "中车折损，两翼守住自己的车道穿阵");
             RunFor(b, 8);
+            Console.WriteLine($"  溃退 8 秒：左车横 {m.X[l] - xl:+0.0;-0.0} 纵 {m.Z[l] - e.Z:+0.0;-0.0}，右车横 {m.X[r] - xr:+0.0;-0.0} 纵 {m.Z[r] - e.Z:+0.0;-0.0}，状态 {u.State}");
             Check(u.State == UState.Rout && m.Alive[l] == 1 && m.Alive[r] == 1 &&
                 m.Z[l] > e.Z && m.Z[r] > e.Z && m.X[l] > xl && m.X[r] < xr,
                 "战车溃退时从敌阵两侧绕回己方");

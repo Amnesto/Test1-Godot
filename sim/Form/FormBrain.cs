@@ -16,10 +16,10 @@ public static partial class Registry
 public sealed partial class Battle { internal FormField FormF => _formF ??= new FormField(this); FormField _formF; }
 sealed class FormField
 {
-    const int N = 136; readonly Battle B; readonly byte[] _hz = new byte[N * N]; int _ver = -1, _tick = -1; float _t = -9; readonly NavFlow[] _flee; readonly float[] _fleeT; bool _busy; readonly float[] _dg = new float[N * N]; public readonly Unit[] FortU; public readonly bool[] Ele; public readonly short[] In;   // FortU 谁守着哪座院子；Ele 哪一方有大象（自家的马闻惯了，不怕）；In 这一刻开始时每人在哪座房子里（并行阶段只许看这一份）
+    const int N = 136; const float Org = 1088; /* 格子从 -1088 米铺起；算格号和算格心都用它，别再写死数字 */ readonly Battle B; readonly byte[] _hz = new byte[N * N]; int _ver = -1, _tick = -1; float _t = -9; readonly NavFlow[] _flee; readonly float[] _fleeT; bool _busy; readonly float[] _dg = new float[N * N]; public readonly Unit[] FortU; public readonly bool[] Ele; public readonly short[] In;   // FortU 谁守着哪座院子；Ele 哪一方有大象（自家的马闻惯了，不怕）；In 这一刻开始时每人在哪座房子里（并行阶段只许看这一份）
     const int FlowKinds = 3; // 步兵、骑马、战车的可通行地面不同
     public FormField(Battle b) { B = b; _flee = new NavFlow[b.Fac.Count * FlowKinds]; _fleeT = new float[_flee.Length]; Array.Fill(_fleeT, -99); FortU = new Unit[b.L.D.Forts.Length]; In = new short[b.M.N]; Ele = new bool[b.Fac.Count]; foreach (var f in b.Fac) foreach (var u in f.Units) if (u.Big == BigK.Elephant) Ele[f.I] = true; Mark(); }
-    static int C(float v) => Math.Clamp((int)((v + 1088) * .0625f), 0, N - 1);
+    static int C(float v) => Math.Clamp((int)((v + Org) * .0625f), 0, N - 1);
     void Disc(float x, float z, float r) { for (int j = C(z - r); j <= C(z + r); j++) for (int i = C(x - r); i <= C(x + r); i++) _hz[j * N + i] = 1; }
     // 20 米以内有没有挡路的东西。没有就不用查
     public bool Hz(float x, float z) => _hz[C(z) * N + C(x)] != 0;
@@ -35,7 +35,7 @@ sealed class FormField
     {
         int kind = u.Big == BigK.Chariot ? 2 : u.Horse ? 1 : 0;
         int k = u.Fac * FlowKinds + kind; if (_flee[k] != null && B.T - _fleeT[k] < 20 || _busy) return _flee[k]; _busy = true; _fleeT[k] = B.T; Array.Clear(_dg);
-        foreach (var e in B.Units) { if (!B.Foe(u, e) || e.State != UState.Ok || !e.Here || e.Cls is Cls.Air or Cls.Gen) continue; float w = MathF.Min(1, e.N / 50f + (e.Veh != null || e.Big != BigK.No ? 1 : 0)); for (int j = C(e.Z - 90); j <= C(e.Z + 90); j++) for (int i = C(e.X - 90); i <= C(e.X + 90); i++) { float d = M0.Hyp(i * 16 - 696 - e.X, j * 16 - 696 - e.Z); if (d < 90) _dg[j * N + i] = MathF.Min(6, _dg[j * N + i] + w * 4 * (1 - d / 90)); } }
+        foreach (var e in B.Units) { if (!B.Foe(u, e) || e.State != UState.Ok || !e.Here || e.Cls is Cls.Air or Cls.Gen) continue; float w = MathF.Min(1, e.N / 50f + (e.Veh != null || e.Big != BigK.No ? 1 : 0)); for (int j = C(e.Z - 90); j <= C(e.Z + 90); j++) for (int i = C(e.X - 90); i <= C(e.X + 90); i++) { float d = M0.Hyp(i * 16 + 8 - Org - e.X, j * 16 + 8 - Org - e.Z); if (d < 90) _dg[j * N + i] = MathF.Min(6, _dg[j * N + i] + w * 4 * (1 - d / 90)); } }
         var f = B.Fac[u.Fac]; return _flee[k] = B.Nav.Flee(kind == 2 ? NavC.Chariot : kind == 1 ? NavC.Horse : NavC.Foot, f.HomeX, f.HomeZ, q => 1 + _dg[C(B.Nav.Cz(q)) * N + C(B.Nav.Cx(q))]);
     }
 }

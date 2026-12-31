@@ -78,7 +78,7 @@
 ## 还没做好的
 
 - 近现代舰队撤退时会挤在一起。1424 条船各开 10 分钟，本次复测友舰碰撞 66 次，其中重撞 20 次。同机旧版为 81 次和 27 次。
-- 女将级护卫舰的 4.5 英寸炮六公里命中率为 25.42%，同机旧版为 25.57%，两次都高于 25% 的检查上限。
+- 女将级护卫舰的 4.5 英寸炮六公里命中率：只打 3 场是 25.4% 到 25.6%，打 16 场是 22.6%。原来超过 25% 的上限只是场次太少，2027-01-01 起检查改打 16 场，炮弹数据和上限都没动。
 - 小炮艇横摇大的时候，旋座重炮要等很久才打得出一炮。
 - 俯冲轰炸航母直走时命中 33%，史实是两到三成。
 - 沉到海底的船很暗，看不清。
@@ -93,4 +93,4 @@ dotnet bench/bin/Release/net10.0/Bench.dll seatest
 
 本次 `seaharmtest` 的 2869 项、`seaairtest` 的 337 项、`seahulltest` 的 316064 项均通过。独立版另在游戏中跟拍埃塞克斯级升降机、投弹后的破口和勇士级炮击木船。没有对所有机型逐一跟拍。
 
-海战的检查有 `seatest`、`seahulltest`、`seaharmtest`、`seamovetest`、`seagunstest`、`seaundertest`、`seaairtest`、`seadatatest`、`seauitexttest`、`seamindtest`。舰队避碰和女将级命中率仍会让 `seamovetest`、`seagunstest` 报没过。尼米兹级弹射前展开机翼时会再检查邻道，原来的重叠战例已通过。平衡用 `seacalib` 测。
+海战的检查有 `seatest`、`seahulltest`、`seaharmtest`、`seamovetest`、`seagunstest`、`seaundertest`、`seaairtest`、`seadatatest`、`seauitexttest`、`seamindtest`。2027-01-01 复测全部通过。尼米兹级弹射前展开机翼时会再检查邻道，原来的重叠战例已通过。平衡用 `seacalib` 测。
