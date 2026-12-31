@@ -50,6 +50,12 @@ public sealed partial class SeaRounds
         for (int i = 0; i < n; i++) { float t = u + (v - u) * (i + .5f) / n; var p = a + d * t; if (p.Y > H.Top || p.Y < -H.Dr || Room(H, p) < 0 || Room(H, p + new Vector3(0, .4f, 0)) < 0) continue; x = new ShipHit { K = HitK.Skin, Place = ArmourAt.Upper, Idx = -2, Comp = -1, Steel = -1, T = t, P = p, N = -d / len, Cos = 1 }; return true; } return false; // Idx −2：没碰到面，只是人在里面
     }
 
+    // 敞口的桨船，桨手的肩膀和头露在船舷上面：弹贴着船舷上沿飞过去，碰不到船板，碰得到人。Idx −3，Mm 借来记弹在人堆里走了几米
+    static bool Heads(HullDef H, Vector3 a, Vector3 b, out ShipHit x)
+    {
+        x = default; var d = b - a; float t0 = -9, t1 = 9; for (int k = 0; k < 2; k++) { float p = k == 0 ? a.X : a.Z, v = k == 0 ? d.X : d.Z, h = k == 0 ? H.B * .45f : H.L * .4f; if (MathF.Abs(v) < 1e-4f) { if (MathF.Abs(p) > h) return false; continue; } float u = (-h - p) / v, w = (h - p) / v; if (u > w) (u, w) = (w, u); t0 = MathF.Max(t0, u); t1 = MathF.Min(t1, w); }
+        if (t0 < 0 || t0 > 1 || t1 <= t0) return false; var m = a + d * ((t0 + t1) * .5f); float up = m.Y - H.DeckY(m.Z); if (up is < 0 or > .5f) return false; float len = d.Length(); x = new ShipHit { K = HitK.Skin, Place = ArmourAt.Upper, Idx = -3, Comp = -1, Steel = -1, T = t0, P = a + d * t0, N = -d / len, Cos = 1, Mm = (t1 - t0) * len }; return true;
+    }
     // 模型上有的船尾是敞开的（一排窗户，没有面），弹从那里进来碰不到东西，头一下碰到的已经是船头的里面。从外面往里找到从哪里进的船，补一层薄板
     int Window(SeaShip o, Vector3 dir, in ShipHit first, ref Vector3 p0, ref float len, Span<ShipHit> hs)
     {
@@ -62,7 +68,7 @@ public sealed partial class SeaRounds
     // mult 这一下代表几颗；line 弹束里的第几条线（抽签各抽各的）
     bool Strike(ref SeaShot s, AmmoDef a, SeaShip o, in ShipHit first, float mult = 1, int line = 0)
     {
-        var rel = s.V - o.Vel; float spd = rel.Length(); if (spd < 1) return false; var r = B.Rng(s.Id, Use.SeaHarm, o.Id * 16 + line); var dir = o.A.UnRot(rel / spd); float len = MathF.Min(2.2f * o.H.Rad + 10, MathF.Max(3, spd * .25f)); Vector3 p0 = first.P - dir * 1.5f, p1 = p0 + dir * len; Span<ShipHit> hs = stackalloc ShipHit[48]; int n = Window(o, dir, first, ref p0, ref len, hs); if (n == 0) n = B.Sys.Hulls.Walk(o, p0, p1, hs); if (n == 0) { hs[0] = first; hs[0].T = 1.5f / len; n = 1; }
+        var rel = s.V - o.Vel; float spd = rel.Length(); if (spd < 1) return false; var r = B.Rng(s.Id, Use.SeaHarm, o.Id * 16 + line); var dir = o.A.UnRot(rel / spd); float len = MathF.Min(2.2f * o.H.Rad + 10, MathF.Max(3, spd * .25f)); if (first.Idx == -3) { Hurt(o, HarmK.Frag, s, .5f * a.M * spd * spd, mult, first.P + dir * first.Mm * .5f, dir * first.Mm, -1).Flag = HarmF.Path; if (s.Past == 0 && (uint)s.Ship < B.Ships.Length) B.Ships[s.Ship].Tally.Hits += (int)mult; s.Past = o.Id + 1; s.P = o.World(first.P + dir * (first.Mm + .1f)); s.Wait += first.Mm / spd; return true; } Vector3 p0 = first.P - dir * 1.5f, p1 = p0 + dir * len; Span<ShipHit> hs = stackalloc ShipHit[48]; int n = Window(o, dir, first, ref p0, ref len, hs); if (n == 0) n = B.Sys.Hulls.Walk(o, p0, p1, hs); if (n == 0) { hs[0] = first; hs[0].T = 1.5f / len; n = 1; }
         if ((uint)s.Ship < B.Ships.Length && s.Past == 0) B.Ships[s.Ship].Tally.Hits += (int)mult; var w = Load(s, a); float row = .5f, kg = w?.W ?? 0, fuse = s.Fuse > 0 ? s.Fuse : 1e9f, at = 0, sum = 0; int cur = -1, tell = -1; var t = Hit(a, spd); var pos = p0; bool wet = s.Wet, gone = false; var u = dir;
 
         for (int j = 0; j < n; j++)
@@ -95,7 +101,7 @@ public sealed partial class SeaRounds
                             if (w != null && a.Fuze > 0) { bool broke = !wood && h.Mm * .001f > a.TBreak * a.Dc; Blow(ref s, a, w, o, h.P, wood ? room : cur, true, mult * (broke ? .4f : 1), ref r, tell); } else if (t.Kind != Contact2.Jet && a.M > 2) { ref var k = ref Hurt(o, HarmK.Shock, s, e0 * .001f, 0, h.P, u, room); if (wood && cur < 0) k.Flag = HarmF.Lodged; } gone = true; j = n; break;
                         }
                         // 铁弹穿过橡木，木头会合拢一大半；钢板上的洞是弹径大小，斜着打拉长；导弹带着翅膀和发动机一起进去，薄板上撕得更开
-                        { ref var k = ref Hurt(o, HarmK.Hole, s, mult * area * (wood ? next < 0 ? .5f : .25f : 1.15f / MathF.Max(.35f, cos)) * (s.Arm == Weap.Missile && !wood ? 1 + 2 * Math.Clamp(1 - eff / (a.Dc * 200), 0, 1) : 1), 0, h.P, u, room); if (!shell) { k.Flag = HarmF.Inner; k.Comp = (short)cur; k.To = (short)(next + 1); } else if (next < 0) k.Flag = HarmF.Exit; }
+                        { ref var k = ref Hurt(o, HarmK.Hole, s, mult * area * (wood ? next < 0 ? .5f : .25f : 1.15f / MathF.Max(.35f, cos)) * (s.Arm == Weap.Missile && !wood ? 1 + 2 * Math.Clamp(1 - eff / (a.Dc * 200), 0, 1) : 1), wood ? lost * 1e6f : 0, h.P, u, room); k.C = .5f * (MathF.Sqrt(2 * e0 / t.M) + t.V); if (!shell) { k.Flag = HarmF.Inner; k.Comp = (short)cur; k.To = (short)(next + 1); } else if (next < 0) k.Flag = HarmF.Exit; }
                         if (room >= 0 && lost > .002f && next >= 0) Hurt(o, HarmK.Frag, s, wood ? 220 : 420, mult * (wood ? 5 : 9) * MathF.Sqrt(lost), h.P, u, room); cur = next; break;
                     }
             }

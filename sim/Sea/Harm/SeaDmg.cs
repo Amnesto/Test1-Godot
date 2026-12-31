@@ -10,6 +10,7 @@ public sealed class SeaDmg
     public const int PerComp = 4, Bins = 21;
     public readonly Leak[] L; public readonly float[] Fore, Up, Side, Valve, Fuel, Flam, Share, Hot, In1, Hatch, Port; public readonly bool[] Said, Lit; // 按舱：和前舱、上舱、旁舱之间开着几平方米；海底门开着几平方米；还剩几成烧的；多容易烧；船上的人几成在这里；弹药库烤热了几成（−1 已经炸了）；上一轮每秒进几吨；甲板上的舱口、每舷的炮门几平方米；报没报过进水、起火
     public readonly float[] Cut = new float[Bins];                                                // 船身从尾到头二十一段，每段的骨架断了几成
+    public readonly Planking Shell;                                                                 // 木船、苇船的船板和肋骨各坏成什么样；铁船、钢船是 null，用上面的 Cut
     public readonly bool Wood, Open; public readonly float Open0, PortY, BurnT, Spare;            // 木船；敞口的小船；船上的人几成在露天甲板；最低的炮门离水多高（没有是 99）；一个舱烧光要几秒；各舱一共装得下几吨水
     public readonly float[] Mid, Lop;                                                            // 宽舱中间的纵隔壁上开着几平方米（没有隔壁是 −1）；左半边比右半边多几吨水
     public readonly bool Afloat;                                                                 // 木头比铁和压舱石多：灌满了也只是没到甲板，沉不下去
@@ -26,7 +27,7 @@ public sealed class SeaDmg
     public bool Ballast(HullDef H, int i) => H.Comps[i].K is CompK.Void or CompK.Tank || !_wings && Mid[i] >= 0 && H.Comps[i].K == CompK.Hold; bool _wings;
     public SeaDmg(SeaShip s)
     {
-        var H = s.H; var T = s.T; int n = H.Comps.Length; L = new Leak[n * PerComp]; Fore = new float[n]; Up = new float[n]; Side = new float[n]; Valve = new float[n]; Fuel = new float[n]; Flam = new float[n]; Share = new float[n]; Hot = new float[n]; In1 = new float[n]; Hatch = new float[n]; Port = new float[n]; Mid = new float[n]; Lop = new float[n]; Said = new bool[n]; Lit = new bool[n]; Wood = SeaRounds.WoodHull(T); Open = (Wood || T.Hull == Hull0.Reed) && T.Fb < 2.4f; float sum = 0, len = 0;
+        var H = s.H; var T = s.T; int n = H.Comps.Length; L = new Leak[n * PerComp]; Fore = new float[n]; Up = new float[n]; Side = new float[n]; Valve = new float[n]; Fuel = new float[n]; Flam = new float[n]; Share = new float[n]; Hot = new float[n]; In1 = new float[n]; Hatch = new float[n]; Port = new float[n]; Mid = new float[n]; Lop = new float[n]; Said = new bool[n]; Lit = new bool[n]; Wood = SeaRounds.WoodHull(T); Open = (Wood || T.Hull == Hull0.Reed) && T.Fb < 2.4f; if (T.Hull is Hull0.Wood or Hull0.Reed && !T.Fixed) Shell = new Planking(Timber.Of(H)); float sum = 0, len = 0;
         for (int i = 0; i < n; i++) if (H.Comps[i].K is CompK.Void or CompK.Tank && MathF.Abs(H.Comps[i].X0 + H.Comps[i].X1) > 1) _wings = true;
         for (int i = 0; i < n; i++)
         {

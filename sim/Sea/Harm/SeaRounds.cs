@@ -33,7 +33,7 @@ public sealed partial class SeaRounds : SeaShots
             Span<int> id = stackalloc int[128]; var mid = (p + q) * .5f; int m = B.Near(mid.X, mid.Z, B.RadMax + step * .5f + 6 + wide, id); for (int k = 0; k < m; k++)
             {
                 var o = B.Ships[id[k]]; if (o.Id == s.Ship || o.Id == s.Past - 1 || !o.Here) continue; var c = o.A.O - p; var d = q - p; float g = Math.Clamp(Vector3.Dot(c, d) / MathF.Max(1e-6f, step * step), 0, 1), far = o.H.Rad + 4 + wide; if ((c - d * g).LengthSquared() > far * far) continue;
-                float k0 = t0 / SeaC.DT, k1 = (t0 + h) / SeaC.DT; Vector3 la = Vector3.Lerp(o.A0.Local(p), o.A.Local(p), k0), lb = Vector3.Lerp(o.A0.Local(q), o.A.Local(q), k1); bool on = B.Sys.Hulls.Ray(o, la, lb, out var x) || s.N <= 1 && !s.Wet && Gapped(o.H, la, lb, out x); float t = on ? x.T : 2;
+                float k0 = t0 / SeaC.DT, k1 = (t0 + h) / SeaC.DT; Vector3 la = Vector3.Lerp(o.A0.Local(p), o.A.Local(p), k0), lb = Vector3.Lerp(o.A0.Local(q), o.A.Local(q), k1); bool on = B.Sys.Hulls.Ray(o, la, lb, out var x) || s.N <= 1 && !s.Wet && (Gapped(o.H, la, lb, out x) || o.Dmg.Open && o.T.Rowers > 0 && o.Hands > 0 && Heads(o.H, la, lb, out x)); float t = on ? x.T : 2;
                 if (s.N > 1) { var f = lb - la; float l = f.X * f.X + f.Z * f.Z, z = l > 0 ? -(la.X * f.X + la.Z * f.Z) / l : 2; if (z is >= 0 and <= 1 && z < t) { t = z; x = default; } }                              // 弹束：中心没碰到船，从船中间过的那一刻也算到了
                 if (t < best || t == best && o.Id < who) { best = t; who = o.Id; hit = x; }
             }

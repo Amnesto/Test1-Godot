@@ -44,7 +44,7 @@ public sealed partial class SeaDamage
                 case HarmK.Hole:
                     {
                         if (H.Fly != null && h.P.Y > H.Fly.Y - 2.5f) s.Air.Hurt = MathF.Min(1, s.Air.Hurt + MathF.Min(.05f, h.A * .3f));
-                        int c = Comp(s, h.Comp, h.P); if ((h.Flag & HarmF.Inner) != 0) { int to = h.To - 1; if ((uint)to < s.CN) Pierce(s, c, to, h.A); break; } s.Tally.Holes += h.A; Leak(s, c, h.P, h.A, 1, h.A > .3f); if (h.A > .3f) Weaken(s, h.P.Z, 1.2f * MathF.Sqrt(h.A)); if (h.Ammo < 0) { ref var e = ref o.Say(EvT.ShipHole, h.P, s.Id, c, -1, 2000 * MathF.Sqrt(h.A / C.PI)); e.V = h.V.LengthSquared() > 1e-4f ? Vector3.Normalize(h.V) : new Vector3(-MathF.Sign(h.P.X), 0, 0); e.Fac = h.Fac; } break;
+                        int c = Comp(s, h.Comp, h.P); if ((h.Flag & HarmF.Inner) != 0) { int to = h.To - 1; if ((uint)to < s.CN) Pierce(s, c, to, h.A); break; } float hole = Board(s, h, c, o); s.Tally.Holes += hole; Leak(s, c, h.P, hole, 1, hole > .3f); if (h.A > .3f) { if (d.Shell != null) { float tall = h.C > 0 ? h.C : MathF.Sqrt(h.A) * .5f; Smash(s, h.P, h.A / (4 * tall), tall, o, h.Fac, h.V); } else Weaken(s, h.P.Z, 1.2f * MathF.Sqrt(h.A)); } if (h.Ammo < 0) { ref var e = ref o.Say(EvT.ShipHole, h.P, s.Id, c, -1, 2000 * MathF.Sqrt(h.A / C.PI)); e.V = h.V.LengthSquared() > 1e-4f ? Vector3.Normalize(h.V) : new Vector3(-MathF.Sign(h.P.X), 0, 0); e.Fac = h.Fac; } break;
                     }
                 case HarmK.Frag: Frags(s, h, ref r); break;
                 case HarmK.Blast: Blasted(s, h, ref r, o); break;
@@ -70,13 +70,13 @@ public sealed partial class SeaDamage
     // 两个舱之间打穿了
     static void Pierce(SeaShip s, int a, int b, float area) { var d = s.Dmg; ref readonly var p = ref s.H.Comps[a]; ref readonly var q = ref s.H.Comps[b]; if (p.Up == b) d.Up[a] += area; else if (q.Up == a) d.Up[b] += area; else if (p.Fore == b) d.Fore[a] += area; else if (q.Fore == a) d.Fore[b] += area; else if (p.Side == b) d.Side[a] += area; else if (q.Side == a) d.Side[b] += area; }
     // 船身骨架在 z 这一段少了宽 w 米的一条
-    static void Weaken(SeaShip s, float z, float w) { var d = s.Dmg; int i = Math.Clamp((int)((z / s.H.L + .5f) * SeaDmg.Bins), 0, SeaDmg.Bins - 1); d.Cut[i] = 1 - (1 - d.Cut[i]) * (1 - MathF.Min(1, w / (2 * s.H.Dep + s.H.B))); }
+    static void Weaken(SeaShip s, float z, float w) { var d = s.Dmg; if (d.Shell is { } b) { b.Loose(z, MathF.Min(1, w / (2 * s.H.Dep + s.H.B))); return; } int i = Math.Clamp((int)((z / s.H.L + .5f) * SeaDmg.Bins), 0, SeaDmg.Bins - 1); d.Cut[i] = 1 - (1 - d.Cut[i]) * (1 - MathF.Min(1, w / (2 * s.H.Dep + s.H.B))); }
 
     // 破片、木片、弹丸扫过
     void Frags(SeaShip s, in Harm h, ref Rand r)
     {
         var H = s.H; bool open = h.Comp < 0 || (h.Flag & HarmF.Outside) != 0; int c = open ? -1 : Comp(s, h.Comp, h.P); float men = open ? Outside(s) : 0, dens = open ? men / MathF.Max(6, H.Deck * .8f) : Crowd(s, c, h.P.Y), hit = Terminal.PInc(MathF.Min(h.A, 5e4f), Zone.Abdomen);
-        if ((h.Flag & HarmF.Path) != 0) { float l = h.V.Length(); if (open && (uint)h.Comp < s.CN) { Kill(s, h.B * Crowd(s, h.Comp, h.P.Y) * l * (.35f + h.D) * .45f * hit, h.A > 5000 ? .5f : .3f, ref r, h.Comp); l *= .5f; } Kill(s, h.B * dens * l * (open ? .4f : .35f + h.D) * (open ? .85f : .45f) * hit, h.A > 5000 ? .5f : .3f, ref r, c); return; }
+        if ((h.Flag & HarmF.Path) != 0) { float l = h.V.Length(); if (s.Dmg.Open && s.T.Rowers > 0 && !s.T.Bulk) { Kill(s, h.B * l * Benches(s, h.P.Y, h.P.Z, h.D) * hit, h.A > 5000 ? .5f : .3f, ref r); return; } if (open && (uint)h.Comp < s.CN) { Kill(s, h.B * Crowd(s, h.Comp, h.P.Y) * l * (.35f + h.D) * .45f * hit, h.A > 5000 ? .5f : .3f, ref r, h.Comp); l *= .5f; } Kill(s, h.B * dens * l * (open ? .4f : .35f + h.D) * (open ? .85f : .45f) * hit, h.A > 5000 ? .5f : .3f, ref r, c); return; }
         if (!open) { Kill(s, h.B * dens * 4.5f * (s.Dmg.Wood ? .12f : .16f) * hit, .3f, ref r, c); return; }
         // 外面飞来的：人、天线、帆、薄船壳
         float face = H.L * (H.Fb + 2); Kill(s, h.B * .45f * men / face * hit, .3f, ref r); float e = h.B * h.A; for (int i = 0; i < H.Parts.Length; i++) if ((H.Parts[i].Eye || H.Parts[i].Radar) && s.Parts[i].Down == 0 && h.C < 40 && r.P(Terminal.Ramp(e, 3e4f, 6e6f) * .35f)) { s.Parts[i].Down = 1; s.Parts[i].At = B.Tick; s.Parts[i].K = MathF.Min(s.Parts[i].K, .6f); }

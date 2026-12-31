@@ -67,7 +67,7 @@ public sealed partial class SeaDamage : SeaHarm
     // ---- 船况 ----
     public override Cond Condition(SeaShip s)
     {
-        var d = s.Dmg; var st = SeaStab.Of(s.H); float hurt = 0, vol = 0; var cs = s.Comps; for (int i = 0; i < cs.Length; i++) { hurt += cs[i].Hurt * s.H.Comps[i].Vol; vol += s.H.Comps[i].Vol; } float cut = 0; foreach (float q in d.Cut) cut = MathF.Max(cut, q);
+        var d = s.Dmg; var st = SeaStab.Of(s.H); float hurt = 0, vol = 0; var cs = s.Comps; for (int i = 0; i < cs.Length; i++) { hurt += cs[i].Hurt * s.H.Comps[i].Vol; vol += s.H.Comps[i].Vol; } float cut = d.Shell != null ? 1 - d.Shell.Worst : 0; foreach (float q in d.Cut) cut = MathF.Max(cut, q);
         var c = new Cond { Hull = Math.Clamp(1 - .8f * hurt / MathF.Max(1, vol) - .5f * cut * cut, 0, 1) * (1 - Math.Clamp(s.F.Sink, 0, 1)), Fire = Math.Clamp(s.W.Fire, 0, 1), Guns = Math.Clamp(B.Sys.Guns.Power(s), 0, 1), Crew = Math.Clamp(s.Hands / (float)Math.Max(1, s.Men.All), 0, 1), Command = Math.Clamp(s.W.Command, 0, 1) };
         float spare = MathF.Max(1, st.Vmax * SeaC.Water - s.Mass0); c.Flood = Math.Clamp(MathF.Max(s.F.Flood / (s.T.Sub ? spare : spare * .8f), MathF.Max(MathF.Abs(s.F.List) / .7f, MathF.Abs(s.F.Trim) * s.H.L * .5f / MathF.Max(1, s.H.Fb) * .6f)), 0, 1);
         c.Move = s.T.Prop switch { Prop.Sail => s.W.SailK, Prop.Oar => (s.W.OarL + s.W.OarR) * .5f, Prop.OarSail => MathF.Max((s.W.OarL + s.W.OarR) * .5f, .7f * s.W.SailK), _ => s.W.Engine } * (.6f + .4f * s.W.Rudder); c.Move = Math.Clamp(c.Move, 0, 1);
@@ -84,7 +84,7 @@ public sealed partial class SeaDamage : SeaHarm
     // 断成两截。z 是船长几成（−1 船尾 1 船头）
     void Snap(SeaShip s, float z, Fate why, SeaOut o)
     {
-        if (s.F.Broken) return; z = Math.Clamp(z, -.92f, .92f); s.F.Broken = true; s.F.Break = z; float at = z * s.H.L * .5f; int n = 0; for (int i = 0; i < s.CN; i++) { ref readonly var c = ref s.H.Comps[i]; if (at < c.Z0 - s.H.L * .02f || at > c.Z1 + s.H.L * .02f) continue; n++; s.Dmg.Fore[i] += 20; if (s.Dmg.Mid[i] >= 0) s.Dmg.Mid[i] += 20; s.Comps[i].Hurt = 1; float mid = -s.H.Dr * .5f; Leak(s, i, new Vector3(0, mid, at), MathF.Min(120, s.H.B * s.H.Dep * .5f) / MathF.Max(1, s.H.Comps.Length > 20 ? 4 : 1), 1, true); }
+        z = Math.Clamp(z, -.92f, .92f); if (s.Dmg.Shell is { } w) { if (w.Breaks >= 3 || !w.Free(z)) return; w.At[w.Breaks++] = z; if (s.F.Broken) { o.Say(EvT.Split, s.World(new Vector3(0, 0, z * s.H.L * .5f)), s.Id, w.Breaks, -1, z).Fac = s.Own; return; } } if (s.F.Broken) return; s.F.Broken = true; s.F.Break = z; float at = z * s.H.L * .5f; int n = 0; for (int i = 0; i < s.CN; i++) { ref readonly var c = ref s.H.Comps[i]; if (at < c.Z0 - s.H.L * .02f || at > c.Z1 + s.H.L * .02f) continue; n++; s.Dmg.Fore[i] += 20; if (s.Dmg.Mid[i] >= 0) s.Dmg.Mid[i] += 20; s.Comps[i].Hurt = 1; float mid = -s.H.Dr * .5f; Leak(s, i, new Vector3(0, mid, at), MathF.Min(120, s.H.B * s.H.Dep * .5f) / MathF.Max(1, s.H.Comps.Length > 20 ? 4 : 1), 1, true); }
         o.Say(EvT.Breakup, s.World(new Vector3(0, 0, at)), s.Id, s.Tally.By == Weap.None ? -1 : s.Tally.ByShip, -1, z); Sink(s, why, o);
     }
 
