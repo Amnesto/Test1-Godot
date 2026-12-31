@@ -109,7 +109,7 @@ public sealed partial class SeaDb
     // ---------- 海图 ----------
     void LoadMaps(JsonElement d)
     {
-        var L = new List<SeaMapDef>(); string[] all = [.. GameDb.Get.Eras.Select(e => e.Key)];
+        var L = new List<SeaMapDef>(); string[] all = [.. GameDb.Get.SeaEras.Select(e => e.Key)];
         foreach (var p in d.EnumerateObject()) foreach (var e in p.Value.EnumerateArray())
             {
                 var nat = e.TryGetProperty("nat", out var na) ? na.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() : "").ToArray() : []; string[] Two(string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Array ? [.. v.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() : "")] : []; string No(int i) => e.TryGetProperty("no", out var v) && v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > i ? string.Join(",", J.Strs(v[i]).Where(Ship.ContainsKey)) : ""; var w = J.Fs(e, "w") ?? [0, 8]; var s = J.Fs(e, "s") ?? [.5f, 50, 0]; string wx = J.S(e, "wx"); int i = J.I(e, "i");

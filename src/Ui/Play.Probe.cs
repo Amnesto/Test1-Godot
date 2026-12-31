@@ -36,7 +36,7 @@ public sealed partial class Play
     readonly Dictionary<Kind, (float r, float near)> _rg = [];
     public float RangeOf(int i, out float near)
     {
-        var K = U[i].K; if (!_rg.TryGetValue(K, out var q)) { float r = K.Range; if (K.Cls == Cls.Veh) { r = 0; foreach (var w in S.Db.Veh[K.Vh].W) r = MathF.Max(r, w.K == 'r' && S.Db.Msl.TryGetValue(w.M ?? "", out var m) ? m.R1 : MathF.Max(w.R, w.Gun?.R ?? 0)); } else if (K.Cls == Cls.Air) r = K.Hel ? 700 : 0; else if (K.Msl != null && S.Db.Msl.TryGetValue(K.Msl, out var m)) r = m.R1; else if (K.Modern && r <= 0) foreach (var a in K.Sq) if (S.Db.Arm.TryGetValue(a, out var A)) r = MathF.Max(r, A.R); q = _rg[K] = (r, K.Near); } near = q.near; return q.r + (S.B.U[i].Form == Form.Garrison && !K.Modern && q.r > 0 ? 40 : 0);
+        var K = U[i].K; if (!_rg.TryGetValue(K, out var q)) { float r = K.Range; if (K.Cls == Cls.Veh) { r = PhysDb.Get.VehAa(K.Vh)?.Main?.Range ?? 0; foreach (var w in S.Db.Veh[K.Vh].W) r = MathF.Max(r, w.K == 'r' && S.Db.Msl.TryGetValue(w.M ?? "", out var m) ? m.R1 : MathF.Max(w.R, w.Gun?.R ?? 0)); } else if (K.Cls == Cls.Air) r = K.Hel ? 700 : 0; else if (K.Msl != null && S.Db.Msl.TryGetValue(K.Msl, out var m)) r = m.R1; else if (K.Modern && r <= 0) foreach (var a in K.Sq) if (S.Db.Arm.TryGetValue(a, out var A)) r = MathF.Max(r, A.R); q = _rg[K] = (r, K.Near); } near = q.near; return q.r + (S.B.U[i].Form == Form.Garrison && !K.Modern && q.r > 0 ? 40 : 0);
     }
     // 开火的半张角；近现代的班组和战车朝哪边都能打
     public float ArcOf(int i) { var K = U[i].K; if (S.B.U[i].Form is Form.Square or Form.Garrison) return MathF.PI; return K.Modern ? K.Cls == Cls.Art && !K.Mg && !K.Mo && K.Msl == null ? 1.25f : MathF.PI : K.Cls == Cls.Art ? .62f : K.Skirm > 0 ? 1.2f : .75f; }

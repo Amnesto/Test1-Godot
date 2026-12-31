@@ -27,12 +27,12 @@ public static class DataTest
         {
             foreach (var s in k.Sq.Append(k.ArmKey).Concat(k.Arms).Where(s => s != null).Distinct()) if (!db.Arm.ContainsKey(s)) Bad($"{k.Id} 的武器 {s}"); if (k.Vh != null && !db.Veh.ContainsKey(k.Vh)) Bad($"{k.Id} 的车 {k.Vh}"); if (k.Ac != null && !db.Air.ContainsKey(k.Ac)) Bad($"{k.Id} 的飞机 {k.Ac}"); if (k.Modern && k.Q != null && !db.Gun.ContainsKey(k.Q)) Bad($"{k.Id} 的炮 {k.Q}"); Msl(k.Msl, k.Id);
             foreach (var m in new[] { k.Cls is Cls.Veh or Cls.Air ? null : k.Model, k.Crew, k.Pilot, k.Tow }.Where(m => m != null)) { models++; if (!File_($"units/{m}.u")) Bad($"{k.Id} 的模型 {m}"); }
-            if (k.Vh != null && !File_($"proc/veh_{k.Vh}.prc")) Bad($"{k.Id} 的车模 {k.Vh}"); if (k.Ac != null && !File_($"proc/air_{k.Ac}.prc")) Bad($"{k.Id} 的飞机模型 {k.Ac}");
+            if (k.Vh != null && !File_($"proc/veh_{k.Vh}.prc")) Bad($"{k.Id} 的车模 {k.Vh}"); if (k.Ac != null && !File_($"proc/air_{db.Air[k.Ac].Model}.prc")) Bad($"{k.Id} 的飞机模型 {k.Ac}");
             if (!k.Modern && k.Cls == Cls.Art && k.GunKey != null && !guns.Contains(k.GunKey) && !File_($"units/{k.GunKey}.u")) Bad($"{k.Id} 的炮模 {k.GunKey}"); if (k.Modern && k.Cls == Cls.Art && !File_($"proc/gun_{k.GunKey ?? k.Id}.prc")) Bad($"{k.Id} 的架子武器模型 {k.GunKey}");
         }
         foreach (var w in db.Arm.Values) { Msl(w.Msl, "武器 " + w.Key); Msl(w.Aam, "武器 " + w.Key); }
         foreach (var v in db.Veh.Values) { foreach (var w in v.W) { if (w.G != null && !db.Gun.ContainsKey(w.G)) Bad($"车 {v.Key} 的炮 {w.G}"); if (w.K == 'r') Msl(w.M, "车 " + v.Key); } Msl(First(v.Raw, "aam"), "车 " + v.Key); if (!File_($"proc/veh_{v.Key}.prc")) Bad($"车模 {v.Key}"); }
-        foreach (var v in db.Air.Values) { Msl(First(v.Raw, "aam"), "飞机 " + v.Key); Msl(First(v.Raw, "agm"), "飞机 " + v.Key); if (!File_($"proc/air_{v.Key}.prc")) Bad($"飞机模型 {v.Key}"); }
+        foreach (var v in db.Air.Values) { Msl(First(v.Raw, "aam"), "飞机 " + v.Key); Msl(First(v.Raw, "agm"), "飞机 " + v.Key); if (!File_($"proc/air_{v.Model}.prc")) Bad($"飞机模型 {v.Key}"); }
         foreach (var (era, e) in fame) { string w = $"{era} {J.S(e, "n")}"; foreach (var n in J.Ss(e, "nat")) { if (!db.Nat.TryGetValue(n, out var N)) Bad($"名仗 {w} 的国家 {n}"); else if (!N.Eras.Contains(era)) Bad($"名仗 {w}：{n} 不在这个年代"); } foreach (var k in J.Ss(e, "no")) if (!db.Kind.ContainsKey(k)) Bad($"名仗 {w} 不许买的 {k}"); string id = J.S(e, "mapId"); if (id == null || !Skirmish.Maps.Any(m => m.Id == id)) Bad($"名仗 {w} 的地图 {id}"); }
         foreach (var m in Skirmish.Maps) if (!File_($"land/{m.File}.land")) Bad($"地图文件 {m.File}");
         Console.WriteLine($"模型引用 {models} 处，{db.Arm.Count} 种武器，{db.Veh.Count} 种车，{db.Air.Count} 种飞机，{db.Msl.Count} 种导弹，{Skirmish.Maps.Length} 张地图。断的引用：{bad}"); return bad > 0 ? 1 : 0;

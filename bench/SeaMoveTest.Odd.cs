@@ -19,7 +19,7 @@ public static partial class SeaMoveTest
     {
         Setup(); var bad = new Dictionary<string, int>(); void Look(string what, SeaBattle b) { foreach (var s in b.Ships) if (Sane(s) is string e) { string k = what + "：" + s.T.Key + " #" + s.Id + " " + s.T.Name; if (!bad.ContainsKey(k)) { bad[k] = b.Tick; Console.WriteLine("    " + k + "（" + s.S + "）" + e + $"，GM {s.F.Gm:0.00} 上次撞 {(b.Tick - s.HitAt) * .1f:0} 秒前"); } } }
         // 八方八个年代，每种天气、每种大小的战场，外加把船弄坏
-        string[] eras = [.. GameDb.Get.Eras.Select(e => e.Key).Where(e => SeaDb.Get.Navies.Any(n => n.Era == e))]; int n = 0; foreach (var (wind, r, swell) in new[] { (0f, 3000f, 0f), (70f, 3000f, 8f), (8f, 300f, 1f), (20f, 90000f, 3f), (14f, 12000f, 1f), (3f, 5000f, 0f) })
+        string[] eras = [.. GameDb.Get.SeaEras.Select(e => e.Key).Where(e => SeaDb.Get.Navies.Any(n => n.Era == e))]; int n = 0; foreach (var (wind, r, swell) in new[] { (0f, 3000f, 0f), (70f, 3000f, 8f), (8f, 300f, 1f), (20f, 90000f, 3f), (14f, 12000f, 1f), (3f, 5000f, 0f) })
         {
             var o = SeaField.Opt(SeaField.Big(8, 120, [.. eras.Skip(n * 3 % eras.Length).Concat(eras).Take(8)]), null, (uint)n + 1); o.WindKt = wind; var set = SeaSkirmish.Build(o); set.R = r; set.SwellH = swell; set.SwellL = 40 + 20 * swell; if (n == 2) foreach (var f in set.Fleets) foreach (var u in f.Ships) { u.X *= .1f; u.Z *= .1f; } string name = $"风 {wind} 节、半径 {r:0}、涌 {swell} 米"; var b = new SeaBattle(set, true); Look(name + " 开场", b); var rnd = new Rand(9, 0, n++, Use.SeaMove, 93);
             for (int i = 0; i < 1200; i++)
@@ -46,7 +46,7 @@ public static partial class SeaMoveTest
         }
         Console.WriteLine($"    {n} 种情形，真走的和说的最多差 {worst * 100:0} %（{who}）");
         // 风从北来、涌从东来：朝东顶浪最慢，朝西不慢
-        { var d = Sea("t_cross", 4, 3, 120, 0); d.SwellFrom = 90; var s = new SeaSetup { Map = "t_cross", Seed = 1, R = 9000, Wind = new Vector3(0, 0, 2), SwellH = 3, SwellL = 120, SwellDir = SeaM.Compass(90) + C.PI }; string era = GameDb.Get.Eras[11].Key; s.Fleets.Add(new SeaFleet { Nation = SeaDb.Get.Navies.First(q => q.Era == era).Nat, Era = era }); s.Fleets[0].Ships.Add(new ShipSetup { Type = "t_tbd" }); var b = new SeaBattle(s, true); float east = b.Sys.Motion.Top(b.Ships[0], SeaM.Compass(90)), west = b.Sys.Motion.Top(b.Ships[0], SeaM.Compass(270)), north = b.Sys.Motion.Top(b.Ships[0], SeaM.Compass(0)); Ok(east < .93f * west && east < .95f * north, $"涌从东来，朝东 {east:0.0}、朝北 {north:0.0}、朝西 {west:0.0} 米每秒：顶着涌的应当最慢"); }
+        { var d = Sea("t_cross", 4, 3, 120, 0); d.SwellFrom = 90; var s = new SeaSetup { Map = "t_cross", Seed = 1, R = 9000, Wind = new Vector3(0, 0, 2), SwellH = 3, SwellL = 120, SwellDir = SeaM.Compass(90) + C.PI }; string era = GameDb.Get.SeaEras[11].Key; s.Fleets.Add(new SeaFleet { Nation = SeaDb.Get.Navies.First(q => q.Era == era).Nat, Era = era }); s.Fleets[0].Ships.Add(new ShipSetup { Type = "t_tbd" }); var b = new SeaBattle(s, true); float east = b.Sys.Motion.Top(b.Ships[0], SeaM.Compass(90)), west = b.Sys.Motion.Top(b.Ships[0], SeaM.Compass(270)), north = b.Sys.Motion.Top(b.Ships[0], SeaM.Compass(0)); Ok(east < .93f * west && east < .95f * north, $"涌从东来，朝东 {east:0.0}、朝北 {north:0.0}、朝西 {west:0.0} 米每秒：顶着涌的应当最慢"); }
     }
     // 倒着搁上滩、船头朝着深水的：往前开出来就接着往前走，不许一浮起来又倒回滩上
     static void Refloat()

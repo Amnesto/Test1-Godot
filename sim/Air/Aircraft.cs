@@ -54,7 +54,7 @@ public sealed partial class Aircraft : ISystem, IHulls
         Jumpers(); Boxes();
     }
     public void Act() { if (All.Count > 0 && B.Tick % 10 == 3) Scare(); }
-    public void After() { }
+    public void After() => UpdateBombs();
 
     // ---------- 头顶上的飞机吓人 ----------
     // 没见过飞机的军队最怕：俯冲、低飞、旋翼的响声都算；近现代的步兵只有挨着俯冲才缩一缩。通过 OnPress 告诉各队的脑子，怎么掉士气由它们定

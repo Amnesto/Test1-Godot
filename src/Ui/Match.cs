@@ -32,7 +32,7 @@ public static class Plans
 
 // 一方的配置（大乱斗的一方，或者遭遇战的一边）
 public sealed class SideCfg { public string Nat, Era, Pre = "bal"; public int Team = -1, Funds = 10000, Color; public bool Human; public float Skill = 1; public Dictionary<string, int> Army; }
-public sealed class SkirmishCfg { public string Era = "nap", Map = "", Rule = "open", Sky = "Clear"; public int Me, Funds = 10000, Minutes = 20; public float Size = 1, Hour = 12, Skill = 1; public bool Any; public string[] Nat = ["fr", "gb"]; public Dictionary<string, int>[] Army = [null, null]; }
+public sealed class SkirmishCfg { public string Era = "nap", Map = "", Rule = "open", Sky = "Clear"; public int Me, Funds = 10000, Minutes = 20; public float Size = 1, Hour = 12, Skill = 1; public bool Any, Scenario; public string[] Nat = ["fr", "gb"]; public Dictionary<string, int>[] Army = [null, null]; }
 // Att：只有两队时哪一队进攻（名单里先出现的是 0），−1 遭遇战；North：先出现的那一队在北边
 public sealed class BrawlCfg { public string Map = "", Sky = "Clear"; public int Minutes = 20, Att = -1; public float Hour = 12, Size = 1; public bool North; public List<SideCfg> Sides = []; }
 

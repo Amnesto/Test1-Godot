@@ -20,7 +20,7 @@ public partial class SeaPage : Control
     void Head(VBoxContainer v)
     {
         var r = v.Add(Look.Row(10)); r.AddChild(Look.Push("返回", () => _sh.Rebuild2Menu(), "Pane", "回主菜单（Esc）")); r.AddChild(Look.Text("遭遇战", 30, null, Look.Black)); r.AddChild(_sh.LandSeaMeet(true, () => (C0.Era, C0.Nat, C0.Skill))); r.AddChild(Look.Gap(4, 0)); var sc = r.Add(Look.Scroll(true)); sc.Fill(); sc.CustomMinimumSize = new Vector2(0, 50); var g = new ButtonGroup(); var s = sc.Add(Look.Row(3)); Button cur = null;
-        foreach (var e in GameDb.Get.Eras)
+        foreach (var e in GameDb.Get.SeaEras)
         {
             if (!SeaShop.Nations(e.Key).Any(n => SeaShop.Has(n, e.Key))) continue; var b = Look.Push("", null, "Pane", MapList.Wrap(e.Tip)); b.ToggleMode = true; b.ButtonGroup = g; b.ButtonPressed = e.Key == C0.Era; if (b.ButtonPressed) cur = b; var c = b.Add(Look.Col(-3)).Full(); c.Alignment = BoxContainer.AlignmentMode.Center; var t = c.Add(Look.Text(e.Name, 15)); t.HorizontalAlignment = HorizontalAlignment.Center; var y = c.Add(Look.Text(e.Yr, 11, Look.Dim)); y.HorizontalAlignment = HorizontalAlignment.Center; float w = MathF.Max(Look.Sans.GetStringSize(e.Name, HorizontalAlignment.Left, -1, 15).X, Look.Sans.GetStringSize(e.Yr, HorizontalAlignment.Left, -1, 11).X); b.CustomMinimumSize = new Vector2(w + 22, 46);
             void Ink(bool on) { t.AddThemeColorOverride("font_color", on ? Look.Dark : Look.Ink); y.AddThemeColorOverride("font_color", on ? new Color("5a5547") : Look.Dim); } Ink(b.ButtonPressed); b.Toggled += Ink; var k = e.Key; b.Pressed += () => { if (k == C0.Era) return; C0.Era = k; C0.Scene = ""; C0.Me = 0; C0.Map = SeaOpt.Home(k).Key; Fresh(); Strip(); Sync(); }; s.AddChild(b);

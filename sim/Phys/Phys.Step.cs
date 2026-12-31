@@ -95,7 +95,7 @@ public sealed partial class Phys
         int sv = own != null && (own.Veh != null || own.Air != null) ? own.Id : own != null && own.RideIn >= 0 ? own.RideIn : s.SkipVeh > 0 ? s.SkipVeh : -1, sb = B.L.InBox(s.P.X, s.P.Z, .05f); if (sb >= 0 && s.P.Y > B.L.Boxes[sb].Y + B.L.Boxes[sb].H) sb = -1; if (sb < 0 && s.SkipBox > 0) sb = s.SkipBox;
         var f = new Flying { P = s.P, Pp = s.P, V = s.V, Ammo = s.Ammo, Id = _id++, Man = s.Man, Un = s.Un, Fac = s.Fac, State = state, T0 = B.T - C.DT, Dud = s.Dud, Fuse = s.Dud ? 0 : s.Fuse, Sup = MathF.Abs(s.Sup) > 0 ? MathF.Abs(s.Sup) : Db.Ammo[s.Ammo].Sup, SkipVeh = sv, SkipBox = sb, Tgt = s.Tgt };
         if (own != null && s.Man >= 0 && MathF.Abs(s.V.Y) < .3f * sp && sb < 0) { float up = 0, h = MathF.Max(1, M0.Hyp(s.V.X, s.V.Z)); for (int i = 1; i <= 8; i++) { float q = i * .5f, x = s.P.X + s.V.X / h * q, z = s.P.Z + s.V.Z / h * q; up = MathF.Max(up, B.L.Y(x, z) + .08f - s.P.Y - s.V.Y / h * q); } if (up < .8f) f.P.Y += up; } // 枪架在胸墙上，不会打进自己面前的土里
-        Live.Add(f); _ax[n] = new Aux { O = f.P, Fk = 1, Last = -1, In = -1, Heavy = s.Sup < 0 || m.E0 > 1e4f }; if (Db.Ammo[s.Ammo].Guide != Guide.None) Born.Add((f.Id, s));
+        Live.Add(f); _ax[n] = new Aux { O = f.P, Fk = 1, Last = -1, In = -1, Heavy = s.Sup < 0 || m.E0 > 1e4f }; if (s.Track != 0 || Db.Ammo[s.Ammo].Guide != Guide.None) Born.Add((f.Id, s));
     }
 
     // 从这一刻的 t0 秒飞到刻末，碰到东西就停在那儿，把结果记进 _hit[i]

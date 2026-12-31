@@ -11,11 +11,18 @@ public sealed partial class VehBrain
     AirRec.Plane[] _roof; float[] _roofT;
     // 防空武器装在哪件武器上：跟着第一座炮塔转
     int AaGun => T.U.Length > 0 && T.U[0].W >= 0 ? T.U[0].W : 0;
+    bool AaReady(int g) => !R.Wp[g].Ko && R.Stun <= 0 && R.Ring <= 1 && R.OutT < 0;
+    // 车载防空弹不占对地武器槽。发射后仍由同一座炮塔、同一席位跟踪。
+    internal bool CanGuideSam()
+    {
+        int g = AaGun;
+        return !R.Dead && g < R.Wp.Length && AaReady(g) && R.Man(T.SeatOf[g], B.T) > 0;
+    }
 
     // 天上有目标就转过去打。返回 true：主炮塔正忙着对空，先不管地面
     bool Sky()
     {
-        if (_aaQ == 0) { _aa = B.Ph.VehAa(T.Key); _aaQ = _aa?.Main == null ? -1 : 1; _air = Aircraft.Of(B); } if (_aaQ < 0 || _air.All.Count == 0 || R.Wp.Length == 0) return false; int g = AaGun; var p = R.Wp[g]; float t = B.T; if (p.Ko || R.Stun > 0 || R.Ring > 1 || R.OutT >= 0) return false; float op = R.Man(T.SeatOf[g], t) * (1 - .45f * MathF.Min(1, U.Sup * .01f)); if (op <= 0) return false;
+        if (_aaQ == 0) { _aa = B.Ph.VehAa(T.Key); _aaQ = _aa?.Main == null ? -1 : 1; _air = Aircraft.Of(B); } if (_aaQ < 0 || _air.All.Count == 0 || R.Wp.Length == 0) return false; int g = AaGun; float t = B.T; if (!AaReady(g)) return false; float op = R.Man(T.SeatOf[g], t) * (1 - .45f * MathF.Min(1, U.Sup * .01f)); if (op <= 0) return false;
         bool sam = _aa.Msl != null; var pv = sam ? R.World(new(0, T.Top + .4f, 0)) : Pivot(g); float r0 = sam ? _aa.Msl.R0 : 15, r1 = sam ? _aa.Msl.R1 : _aa.Main.Range * 1.15f; if (sam) { if (Sams < 0) Sams = _aa.Main.MagN; if (Sams == 0) { if (U.Speed > .4f) _samT = t + _aa.Main.Reload; else if (_samT < 0) _samT = t + _aa.Main.Reload; else if (t > _samT) { Sams = _aa.Main.MagN; _samT = -1; } if (Sams == 0) return false; } }
         if ((B.Tick + U.Id) % 12 == 0 || _sky is { On: false }) { _sky = _air.SkyTgt(U, pv, r0, r1, sam ? 420 : 345, _sky, out _skyU, false, -9, sam); if (_sky == null) _skLeft = 0; } var q = _sky; if (q == null) return false;
         Vector3 v; float tof; if (sam) { v = q.Pos - pv; tof = 0; } else if (!B.Phys.Aim(_aa.Main.Ammo, pv, q.Pos, q.Vel, false, out v, out tof)) return true; float want = M0.Wrap(MathF.Atan2(v.X, v.Z) - R.Dir), el = Math.Clamp(MathF.Atan2(v.Y, M0.Hyp(v.X, v.Z)), -.05f, sam ? 1.2f : 1.45f), k = (sam ? .9f : .75f + .75f * op) * C.DT, e = M0.Wrap(want - R.Tur[g]); R.Tur[g] = M0.Wrap(R.Tur[g] + Math.Clamp(e, -k, k)); R.El[g] += Math.Clamp(el - R.El[g], -k * .8f, k * .8f); for (int i = 0; i < V.W.Length; i++) if (i != g && V.W[i].Tie) { R.Tur[i] = R.Tur[g]; R.El[i] = R.El[g]; } U.Engaged = t;

@@ -99,7 +99,16 @@ public sealed class Missiles : ISystem
     }
     bool Sky(Round m, in Flying f, float t)
     {
-        if (m.Wild) { Stray(m, t, 1.4f); return t < 5; } var q = B.Units[m.Tgt].Air.Planes[m.TPl]; if (!q.On) { m.Wild = true; return true; } if (m.M.G == "cmd" && (B.Tick + m.Id) % 6 == 0 && !Eyes(m)) { m.Wild = true; return true; }
+        if (m.Wild) { Stray(m, t, 1.4f); return t < 5; } var q = B.Units[m.Tgt].Air.Planes[m.TPl]; if (!q.On) { m.Wild = true; return true; }
+        if (m.M.G == "cmd")
+        {
+            // 对空指令弹依赖发射车。短航程也逐刻检查，脱锁后近炸引信不再跟随原目标。
+            if (B.Units[m.Un].Brain is VehBrain v && v.T.AaMsl && !v.CanGuideSam())
+            {
+                m.Wild = true; B.Phys.Aimed(m.Id, -1); return true;
+            }
+            if ((B.Tick + m.Id) % 6 == 0 && !Eyes(m)) { m.Wild = true; return true; }
+        }
         var P = f.P; var w = q.Pos - P; float d = w.Length(), T = d / MathF.Max(80, m.V); var to = q.Pos + new Vector3(0, q.A.Ty.Mid, 0) + q.Vel * (T + C.DT); if (!m.Hit) { if (d < 240) to += m.Off; if (d < m.V * C.DT * 1.2f + 14) { m.Wild = true; B.Phys.Aimed(m.Id, -1); return true; } }
         Turn(m, MathF.Atan2(to.X - P.X, to.Z - P.Z), MathF.Atan2(to.Y - P.Y, M0.Hyp(to.X - P.X, to.Z - P.Z)), m.Hit ? 3.4f : 2.6f); return true;
     }

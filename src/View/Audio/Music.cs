@@ -22,7 +22,7 @@ public sealed partial class AudioPart
     // 东方诸国敲大鼓；这些国家呼啸着冲；这些国家喊“乌拉”
     static readonly HashSet<string> CN = [.. "mi yi zw ji cu qb jn bk qn zo ha tg sg mg qg mo".Split(' ')], WHO = [.. "ic ga de xn az zu cs mo".Split(' ')], HUR = [.. "am te gz uz ec nd bw bc rs gb pr ru ao sw px ge us pk ah bx au hr".Split(' ')], Med = [.. "bz ia gp rr re em hm lm".Split(' ')];
     static readonly Dictionary<string, string> YL = []; float _nHorn, _nConch, _nFar, _nLark; bool _gunAge, _front, _over;
-    static AudioPart() { foreach (var s in "wb:hurrah wf:vive wd:hurrah wu:yell wi:roar wr:hurrah wa:hurrah xb:hurrah xf:vive xd:hurrah xu:yell xi:roar xr:hurrah xj:roar xc:roar va:yell vb:hurrah vr:hurrah vc:roar vn:roar za:yell zb:hurrah zr:hurrah zc:roar fr:vive fi:vive fz:vive".Split(' ')) { var p = s.Split(':'); YL[p[0]] = p[1]; } foreach (var n in HUR) YL[n] = "hurrah"; foreach (var n in WHO) YL[n] = "whoop"; }
+    static AudioPart() { foreach (var s in "wb:hurrah wf:vive wd:hurrah wu:yell wi:roar wr:hurrah wa:hurrah xb:hurrah xf:vive xd:hurrah xu:yell xi:roar xr:hurrah xj:roar xc:roar va:yell vb:hurrah vr:hurrah vc:roar vn:roar za:yell zb:hurrah zr:hurrah zc:roar ua:yell ub:hurrah ur:hurrah uc:roar fr:vive fi:vive fz:vive".Split(' ')) { var p = s.Split(':'); YL[p[0]] = p[1]; } foreach (var n in HUR) YL[n] = "hurrah"; foreach (var n in WHO) YL[n] = "whoop"; }
     static string Yell(string nat) => nat != null && YL.TryGetValue(nat, out var y) ? y : "roar";
     string Nat(int fac) => (uint)fac < (uint)_s.Setup.Factions.Count ? _s.Setup.Factions[fac].Nation : null; string EraOf(int u) => _u[u].Era?.Key ?? "nap";
     bool Drummer(int u) => EraOf(u) is "dis" or "tyw" || Med.Contains(EraOf(u));

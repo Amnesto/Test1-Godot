@@ -127,7 +127,7 @@ public static class RigLib
     // ---------- 飞机、直升机 ----------
     static RigModel Air(string key, bool cut)
     {
-        var pk = Pk("air_" + key); var js = pk.Json; var m = new RigModel { Json = js, Cloth = true }; float span = GameDb.Get.Air.TryGetValue(key, out var d) ? MathF.Max(d.Span, d.Len) : 12; var P = new Parts(pk, Math.Clamp(span / 12, .7f, 3), true); var B = new List<RBone>(); var L = new List<(string, Func<Vector3, int>, Color?, byte)>(); var cj = js.GetProperty("camo"); var ca = CamoA(cj); if (cj.TryGetProperty("k", out _)) m.Camo = cj;
+        var pk = Pk("air_" + (GameDb.Get.Air.GetValueOrDefault(key)?.Model ?? key)); var js = pk.Json; var m = new RigModel { Json = js, Cloth = true }; float span = GameDb.Get.Air.TryGetValue(key, out var d) ? MathF.Max(d.Span, d.Len) : 12; var P = new Parts(pk, Math.Clamp(span / 12, .7f, 3), true); var B = new List<RBone>(); var L = new List<(string, Func<Vector3, int>, Color?, byte)>(); var cj = js.GetProperty("camo"); var ca = CamoA(cj); if (cj.TryGetProperty("k", out _)) m.Camo = cj;
         // 原版把 F-4 的发动机舱整个涂成肚皮的白色；真机只有朝下的一面是浅色
         if (key == "f4" && ca is { } top) for (int l = 0; l < 2; l++) { uint q = 0; for (int k = 0; k < 3; k++) q |= (uint)MathF.Round(MathF.Sqrt(top[k]) * 255) << (k * 8); foreach (ref var v in CollectionsMarshal.AsSpan(P.Get(cut ? "core" : "body", l).V)) if (RigMesh.Mat(v.C) == 0 && (v.C & 255) > 180 && MathF.Abs(v.P.X) is > .45f and < 1.4f && v.P.Z is > -4.9f and < 1.5f && v.P.Y > -.75f && v.N.Y > -.45f) v.C = q; }
         void Add(string p, Bone k, M34 r, int i = 0, float R = 0, int side = 0, Color? c = null) { int b = B.Count; B.Add(new RBone { K = k, I = (byte)i, Side = (sbyte)side, Rest = r, Loc = r, R = R }); L.Add((p, To(b), c, 0)); }

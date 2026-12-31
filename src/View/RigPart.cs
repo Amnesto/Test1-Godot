@@ -37,7 +37,7 @@ public sealed partial class RigPart : IPart
     {
         if (k.Vh != null) { yield return $"v/{k.Vh}/{PaintOf(k.Vh, Nat(k))}"; yield return "p/rng/"; yield return "p/hch/" + Nat(k); yield return "p/hcq/" + Nat(k); }
         if (k.Raw.TryGetProperty("pair", out var pr) && pr.ValueKind == JsonValueKind.String && RigLib.Has("veh_" + pr.GetString())) yield return $"v/{pr.GetString()}/{PaintOf(pr.GetString(), Nat(k))}";
-        if (k.Ac != null && RigLib.Has("air_" + k.Ac)) { yield return "a/" + k.Ac; if (RigLib.Info("air_" + k.Ac).GetProperty("parts").EnumerateArray().Any(e => e.GetProperty("k").GetString() == "core")) yield return "x/" + k.Ac; foreach (var s in Stores(k.Ac)) yield return "s/" + s; }
+        if (k.Ac != null && RigLib.Has("air_" + GameDb.Get.Air[k.Ac].Model)) { yield return "a/" + k.Ac; if (RigLib.Info("air_" + GameDb.Get.Air[k.Ac].Model).GetProperty("parts").EnumerateArray().Any(e => e.GetProperty("k").GetString() == "core")) yield return "x/" + k.Ac; foreach (var s in Stores(k.Ac)) yield return "s/" + s; }
         if (k.GunKey != null && GunKey(k.GunKey) is { } g) { yield return g; if (g[0] == 'g') yield return "g/crate"; if (TowOf(k) is { } t) yield return "o/" + t.Limber; }
     }
 

@@ -90,6 +90,36 @@ public static class Ico
     }
     public static bool Has(string n) => P.ContainsKey(n) || Sea.SeaIco.P.ContainsKey(n);
 
+    // 近现代士兵不举旗。选兵栏和战力条使用同一张小旗，不改变阵营色。
+    static readonly Dictionary<string, Texture2D> _flags = [];
+    public static Texture2D Flag(string nation)
+    {
+        if (nation is not ("ua" or "ub" or "ur" or "uc")) return null;
+        if (_flags.TryGetValue(nation, out var t)) return t;
+        const string star = "M0 -1 .225 -.309 .951 -.309 .363 .118 .588 .809 0 .382 -.588 .809 -.363 .118 -.951 -.309 -.225 -.309Z";
+        static string Usa()
+        {
+            var b = new System.Text.StringBuilder("<rect width='30' height='20' fill='#b31942'/><g transform='scale(.01153846 .01538462)' fill='white'>");
+            for (int i = 1; i < 13; i += 2) b.Append($"<rect y='{i * 100}' width='2600' height='100'/>");
+            b.Append("<rect width='1040' height='700' fill='#273567'/>");
+            for (int i = 0; i < 9; i++) for (int j = 1 + i % 2; j <= 11; j += 2)
+                b.Append($"<path transform='translate({j * 87} {(i + 1) * 70}) scale(38 29)' d='{star}'/>");
+            return b.Append("</g>").ToString();
+        }
+        string svg = nation switch
+        {
+            "ua" => Usa(),
+            "ub" => "<rect width='30' height='20' fill='#012169'/><path stroke='white' stroke-width='4' d='M0 0L30 20M0 20L30 0'/><path fill='#c8102e' d='M0 0L15 10H12.6L0 1.6ZM0 20L15 10H17.4L2.4 20ZM30 20L15 10H17.4L30 18.4ZM30 0L15 10H12.6L27.6 0Z'/><path stroke='white' stroke-width='6.6' d='M0 10H30M15 0V20'/><path stroke='#c8102e' stroke-width='4' d='M0 10H30M15 0V20'/>",
+            "ur" => "<rect width='30' height='20' fill='white'/><rect y='6.667' width='30' height='6.667' fill='#0039a6'/><rect y='13.333' width='30' height='6.667' fill='#d52b1e'/>",
+            _ => $"<rect width='30' height='20' fill='#de2910'/><g fill='#ffde00'><path transform='translate(5 5) scale(3)' d='{star}'/><path transform='translate(10 2) rotate(-121)' d='{star}'/><path transform='translate(12 4) rotate(-98)' d='{star}'/><path transform='translate(12 7) rotate(-74)' d='{star}'/><path transform='translate(10 9) rotate(-51)' d='{star}'/></g>"
+        };
+        using var im = new Image();
+        var err = im.LoadSvgFromString($"<svg xmlns='http://www.w3.org/2000/svg' width='30' height='20' viewBox='0 0 30 20'>{svg}</svg>", 3);
+        if (err != Error.Ok) throw new System.InvalidOperationException($"国旗图标 {nation} 加载失败，{err}");
+        im.GenerateMipmaps();
+        return _flags[nation] = ImageTexture.CreateFromImage(im);
+    }
+
     // 兵种用哪个图标
     public static string Of(Kind K)
     {

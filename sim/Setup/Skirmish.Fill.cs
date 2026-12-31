@@ -79,6 +79,14 @@ public static partial class Skirmish
         var db = GameDb.Get; var K = Shelf(b, out var c); var L6 = Enumerable.Range(0, 6).Select(i => K.Where(k => KindOf(k) == i).ToArray()).ToArray(); bool cw = HasHel(b.Nation); var pw = PreNew.First(p => p.k == pre).w; var w0 = pw ?? (pre == "rnd" ? [.35 + rnd() * .35, .08 + rnd() * .15, rnd() * .22, rnd() * .24, rnd() * .16] : cw ? BalC : Bal); var W = new double[6]; w0.CopyTo(W, 0);
         if (w0.Length < 6) W[5] = !cw ? 0 : pre switch { "inf" => .06, "veh" => .07, "gun" => .04, "air" => .14, _ => rnd() * .16 }; for (int i = 1; i < 6; i++) if (L6[i].Length == 0) { W[0] += W[i] * .7; W[1] += W[i] * .3; W[i] = 0; } double S = 0; foreach (var v in W) S += v;
         bool Lifts(Kind k) => k.Hel && db.Air[k.Ac].Cap >= 7; bool Carries(Kind k) => k.Cls == Cls.Veh && db.Veh[k.Vh].Cap >= 8;
+        // 新年代的主战坦克比旧配方给车辆的剩余额度贵，先为合成部队留出一辆的预算。
+        // 必带部队已经占用的资金、剧本年代限制和小额战斗都照常处理。
+        if (pre is "bal" or "veh" && b.Funds >= 8000 && !c.A.Keys.Any(id => J.B(db.Kind[id].Raw, "mbt")))
+        {
+            var main = Best(L6[3].Where(k => J.B(k.Raw, "mbt") && k.Cost <= c.Left && k.Cost <= .30 * b.Funds),
+                k => D(k, "w", 1) * (.55 + rnd() * .9));
+            if (main != null) c.Add(main);
+        }
         if (cw && pre == "hel") for (int q = 0; q < (b.Funds >= 9000 ? 2 : 1); q++) if (Best(K.Where(k => Lifts(k) && !db.Air[k.Ac].Atk && k.Cost < b.Funds * .2), k => (1 + rnd()) / (1 + c.Has(k) * 2)) is { } o) c.Add(o);            // 机降：先备下运输直升机，再配能坐进去的步兵
         if (cw && pre is "bal" or "inf" && b.Funds >= 2600) foreach (var f in new Func<Kind, bool>[] { Carries, Lifts }) { var o = Best(K.Where(k => f(k) && c.Has(k) == 0 && k.Cost < b.Funds * .17), k => D(k, "w", 1) * (.5 + rnd())); if (o != null && !c.A.Keys.Any(k => f(db.Kind[k]))) c.Add(o); } // 冷战：均衡、步兵方子里总有一辆运兵车、一架运输直升机
         var must = b.Must == null ? [] : new Dictionary<string, int>(b.Must); foreach (var (k, n) in c.A) if (!must.TryGetValue(k, out int m) || m == 0) must[k] = n; int[] lim = cw ? [99, 99, 3, 6, 3, 4] : [99, 99, 3, 3, 2, 99];

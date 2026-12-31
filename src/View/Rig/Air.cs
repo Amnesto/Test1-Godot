@@ -18,13 +18,14 @@ public sealed partial class RigPart
 
     // 机翼下火箭弹的位置（两边对称）；炸弹架的位置在 tables.json 的 RACK
     static readonly Dictionary<string, float[][]> Rkp = new() { ["typ"] = [[3.0f, -.62f, .5f], [3.4f, -.58f, .5f], [3.8f, -.54f, .5f], [4.2f, -.50f, .5f]], ["p47"] = [[4.3f, -.36f, .5f], [4.65f, -.33f, .5f], [5.0f, -.30f, .5f]], ["il2"] = [[3.5f, -.60f, .6f], [3.8f, -.57f, .6f], [4.1f, -.54f, .6f], [4.4f, -.51f, .6f]] };
-    static IEnumerable<string> Stores(string ac) { var r = GameDb.Get.Air[ac].Raw; if (r.TryGetProperty("bomb", out var b) && b.ValueKind == JsonValueKind.Array) yield return "bomb"; if (Rkp.ContainsKey(ac)) yield return "rkA"; foreach (var n in new[] { "msl", "aam", "agm" }) if (r.TryGetProperty(n, out var m) && m.ValueKind == JsonValueKind.Array && GameDb.Get.Msl.TryGetValue(m[0].GetString(), out var q) && RigLib.IsShell(q.S)) yield return q.S; }
+    static IEnumerable<string> Stores(string ac) { var r = GameDb.Get.Air[ac].Raw; if (r.TryGetProperty("bomb", out var b) && b.ValueKind == JsonValueKind.Array) yield return "bomb"; if (Rkp.ContainsKey(J.S(r, "rackModel") ?? ac)) yield return "rkA"; foreach (var n in new[] { "msl", "aam", "agm" }) if (r.TryGetProperty(n, out var m) && m.ValueKind == JsonValueKind.Array && GameDb.Get.Msl.TryGetValue(m[0].GetString(), out var q) && RigLib.IsShell(q.S)) yield return q.S; }
 
     AirState MakeAir(int un, string key)
     {
         var v = View("a/" + key); if (v == null) return null; var u = _s.Units[un]; var st = new AirState { Key = key, V = v, D = _s.Db.Air[key], Crew = u.K.Pilot ?? u.K.Crew }; if (_wait.ContainsKey("x/" + key)) st.X = View("x/" + key); var R = new List<(string, Vector3, float)>();
-        if (st.D.Raw.TryGetProperty("bomb", out var b) && b.ValueKind == JsonValueKind.Array && !J.B(st.D.Raw, "bay")) { float sc = Math.Clamp(MathF.Pow(b[0].GetSingle() / 11, .33f) * .62f, .5f, 1.25f); if (RigLib.Tables.GetProperty("RACK").TryGetProperty(key, out var rk)) foreach (var q in rk.EnumerateArray()) for (int s = 1; s >= -1; s -= 2) R.Add(("s/bomb", new Vector3(q[0].GetSingle() * s, q[1].GetSingle(), q[2].GetSingle()), sc)); else if (!st.D.W2) foreach (float x in new[] { 1.4f, 1.0f }) for (int s = 1; s >= -1; s -= 2) R.Add(("s/bomb", new Vector3(x * s, -.66f, .5f), sc)); }
-        if (Rkp.TryGetValue(key, out var kp)) foreach (var q in kp) for (int s = 1; s >= -1; s -= 2) R.Add(("s/rkA", new Vector3(q[0] * s, q[1], q[2]), 1)); st.Racks = R.ToArray(); return st;
+        var rack = J.S(st.D.Raw, "rackModel") ?? key;
+        if (st.D.Raw.TryGetProperty("bomb", out var b) && b.ValueKind == JsonValueKind.Array && !J.B(st.D.Raw, "bay")) { float sc = Math.Clamp(MathF.Pow(b[0].GetSingle() / 11, .33f) * .62f, .5f, 1.25f); if (RigLib.Tables.GetProperty("RACK").TryGetProperty(rack, out var rk)) foreach (var q in rk.EnumerateArray()) for (int s = 1; s >= -1; s -= 2) R.Add(("s/bomb", new Vector3(q[0].GetSingle() * s, q[1].GetSingle(), q[2].GetSingle()), sc)); else if (!st.D.W2) foreach (float x in new[] { 1.4f, 1.0f }) for (int s = 1; s >= -1; s -= 2) R.Add(("s/bomb", new Vector3(x * s, -.66f, .5f), sc)); }
+        if (Rkp.TryGetValue(rack, out var kp)) foreach (var q in kp) for (int s = 1; s >= -1; s -= 2) R.Add(("s/rkA", new Vector3(q[0] * s, q[1], q[2]), 1)); st.Racks = R.ToArray(); return st;
     }
 
     void Planes()

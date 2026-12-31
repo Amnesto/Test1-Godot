@@ -40,7 +40,7 @@ public sealed class WeaponDef
     // Pa 真正瞄准的比例；Sa 瞄准的误差弧度；Su 没瞄准的散布；Sm 枪本身的散布；Er 估距误差（比例）；WalkF 走着打的精度；Per 一次扣扳机几发；机枪另有 Rpm 每分钟几发、Per0 网页版一次点射几发（对空仍按它算）、Slow 一次点射连停顿占的时间是网页版的几倍（战果、压制、耗弹都按时间折算）
 }
 
-public struct Shot { public Vector3 P, V; public short Ammo; public int Man, Un, Tgt; public byte Fac; public bool Dud; public float Fuse; public int SkipVeh, SkipBox; public byte In; public float Sup; } // Man −1：车、炮；Tgt 瞄的编队；Fuse>0 定时；Dud 这一发哑火，任何引信都无效
+public struct Shot { public Vector3 P, V; public short Ammo; public int Man, Un, Tgt; public byte Fac; public bool Dud; public float Fuse; public int SkipVeh, SkipBox; public byte In; public ushort Track; public float Sup; } // Man −1：车、炮；Tgt 瞄的编队；Fuse>0 定时；Dud 这一发哑火，任何引信都无效
 public struct Blow { public int Man, Foe; public short Mel; public float VClose, Skill; public int FoeUnit; }                     // Foe −1 时打 FoeUnit 这辆车
 public struct Boom { public Vector3 P, V; public short Burst; public int Man, Un, In; public byte Fac; public float Delay; }        // In 在哪间房里炸，−1 室外
 public struct HeatSrc { public Vector3 P; public float R, Kw, Dur; public int Un; public byte Fac; public Vector3 Dir; public float Len; }

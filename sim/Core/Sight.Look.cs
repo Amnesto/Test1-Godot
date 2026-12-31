@@ -66,7 +66,7 @@ public sealed partial class Sight
     static float Size(int n) => n <= 12 ? 1 : MathF.Pow(n / 12f, .4f);
     // 观察的一方有什么镜子：狙击镜、导弹瞄准镜、将军的千里镜和参谋。白天的车：冷战坦克的稳像高倍镜 1.35（网页版把这一条记在被看的一方头上，大乱斗里会让古代兵隔着 900 米认出坦克，改记在有镜子的一方），二战的车长镜 1.15 是估的，一战的车只有一条缝
     float Glass(Unit u) => u.K.Snp ? 1.4f : u.K.Msl != null ? 1.3f : u.Cls == Cls.Gen ? 1.2f : u.Cls == Cls.Veh && !B.Setup.Night && u.K.Vh != null && B.Db.Veh.TryGetValue(u.K.Vh, out var v) ? v.Cw ? 1.35f : v.W2 ? 1.15f : 1 : 1;
-    float Nv(Unit u) { if (!B.Setup.Night) return 1; int k = 0; if (u.Cls == Cls.Veh && u.K.Vh != null && B.Db.Veh.TryGetValue(u.K.Vh, out var v)) k = v.Nv; else if (u.Cls == Cls.Air && u.K.Ac != null && B.Db.Air.TryGetValue(u.K.Ac, out var a)) k = J.I(a.Raw, "nv"); return k switch { 0 => 1, 1 => 1.5f, 2 => 2.1f, _ => 3.6f }; } // 红外灯、微光、热像
+    float Nv(Unit u) => !B.Setup.Night ? 1 : B.Db.NightOptic(u.K) switch { 0 => 1, 1 => 1.5f, 2 => 2.1f, _ => 3.6f }; // 红外灯、微光、热像
     public bool InFlare(float x, float z) { foreach (var f in Flares) if (M0.Hyp(f.X - x, f.Z - z) < Lit) return true; return false; }
 
     // ---- 眼睛在哪儿 ----

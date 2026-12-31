@@ -50,7 +50,7 @@ public partial class Shell : CanvasLayer
     void Menu()
     {
         OnSea = false; Dim(0); var s = new Control { MouseFilter = Control.MouseFilterEnum.Ignore }; s.AddChild(Shade(true)); s.AddChild(Shade(false)); var v = s.Add(Look.Col(0)); v.SetAnchorsPreset(Control.LayoutPreset.LeftWide, true); v.OffsetLeft = 84; v.OffsetRight = 1124; v.OffsetTop = 0; v.OffsetBottom = -64; v.Alignment = BoxContainer.AlignmentMode.End; bool low = GetWindow().Size.Y / Look.Scale < 720;
-        var t = v.Add(Look.Text("千年战阵", low ? 64 : 84, new Color("f7f2e4"), Look.Black)); t.AddThemeColorOverride("font_shadow_color", new Color(0, 0, 0, .55f)); t.AddThemeConstantOverride("shadow_outline_size", 12); v.AddChild(Look.Text("从青铜时代打到冷战", 26, new Color("e8e0cc"), Look.Serif)); v.AddChild(Look.Gap(0, low ? 24 : 46));
+        var t = v.Add(Look.Text("千年战阵", low ? 64 : 84, new Color("f7f2e4"), Look.Black)); t.AddThemeColorOverride("font_shadow_color", new Color(0, 0, 0, .55f)); t.AddThemeConstantOverride("shadow_outline_size", 12); v.AddChild(Look.Text("从青铜时代打到 21 世纪初", 26, new Color("e8e0cc"), Look.Serif)); v.AddChild(Look.Gap(0, low ? 24 : 46));
         var r = v.Add(Look.Row(14)); r.AddChild(Card("遭遇战", "两军或者两支舰队对阵。挑年代、国家和战场，自己配兵，也能重打历史上的名仗", "CardEarth", SkirmLast)); r.AddChild(Card("大乱斗", "任挑两个年代的军队对打，也能拉上最多八方，结盟或者各打各的，陆海都行", "CardBlue", BrawlLast)); v.AddChild(Look.Gap(0, 20));
         var l = v.Add(Look.Row(22)); l.AddChild(Look.Push("怎么操作", Help, "Link")); l.AddChild(Look.Push("设置", Settings, "Link")); l.AddChild(Look.Push("退出游戏", () => GetTree().Quit(), "Link")); foreach (var b in l.GetChildren()) ((Button)b).AddThemeFontSizeOverride("font_size", 16); Swap(s, St.Menu);
     }

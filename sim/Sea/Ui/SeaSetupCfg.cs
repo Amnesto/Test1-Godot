@@ -39,7 +39,7 @@ public sealed class SeaMeet
 
     public void Fix(uint seed)
     {
-        var G = GameDb.Get; if (Era == null || !G.Era.ContainsKey(Era)) Era = "nap"; if (!SeaShop.Nations(Era).Any(n => SeaShop.Has(n, Era))) Era = G.Eras.Select(e => e.Key).FirstOrDefault(e => SeaShop.Nations(e).Any(n => SeaShop.Has(n, e))) ?? "nap"; Me = Me == 1 ? 1 : 0; Skill = SeaOpt.Skill(Skill); SeaOpt.Fix(ref Sky, ref Hour, ref Wind, ref Dist, ref Minutes); int f = Funds; if (!SeaOpt.Funds.Any(q => q.v == f)) Funds = 6000;
+        var G = GameDb.Get; if (Era == null || !G.Era.ContainsKey(Era)) Era = "nap"; if (!SeaShop.Nations(Era).Any(n => SeaShop.Has(n, Era))) Era = G.SeaEras.Select(e => e.Key).FirstOrDefault(e => SeaShop.Nations(e).Any(n => SeaShop.Has(n, e))) ?? "nap"; Me = Me == 1 ? 1 : 0; Skill = SeaOpt.Skill(Skill); SeaOpt.Fix(ref Sky, ref Hour, ref Wind, ref Dist, ref Minutes); int f = Funds; if (!SeaOpt.Funds.Any(q => q.v == f)) Funds = 6000;
         if (Scene != SeaOpt.Trafalgar || !SeaShop.Has("gb", "nap") || !SeaShop.Has("fr", "nap")) Scene = ""; if (Scene != "") { Era = "nap"; Nat = Me == 1 ? ["fr", "gb"] : ["gb", "fr"]; } if (SeaOpt.MapOf(Map) is not { } m || Array.IndexOf(m.Eras, Era) < 0) Map = SeaOpt.Home(Era).Key;
         if (Nat is not { Length: 2 } || !Nat.All(n => n != null && SeaShop.Has(n, Era))) { Nat = Duo(); Army = [null, null]; Form = [0, 0]; } if (Form is not { Length: 2 }) Form = [0, 0]; for (int i = 0; i < 2; i++) if (!SeaOpt.Form(Form[i])) Form[i] = 0;
         if (Army is not { Length: 2 }) Army = [null, null];
@@ -81,7 +81,7 @@ public sealed class SeaMelee
     public int Teams() => Sides.Select((s, i) => s.Team < 0 ? 100 + i : s.Team).Distinct().Count(); [JsonIgnore] public int Me => Sides.FindIndex(s => s.Human); [JsonIgnore] public int Ships => Sides.Sum(s => SeaShop.Ships(s.Army));
     void Add(string nat, string era, ref SeaDice R) { if (!SeaShop.Has(nat, era)) (nat, era) = Any(ref R); Sides.Add(new SeaSide { Nat = nat, Era = era, Funds = SeaOpt.DefFunds(2) }); }
     // 随便挑一个有船的国家和年代，尽量不和别人重
-    public (string nat, string era) Any(ref SeaDice R) { var E = GameDb.Get.Eras; for (int k = 0; k < 200; k++) { string e = E[(int)(R.F() * E.Length) % E.Length].Key; var L = SeaShop.Nations(e).Where(n => SeaShop.Has(n, e)).ToArray(); if (L.Length == 0) continue; string n = L[(int)(R.F() * L.Length) % L.Length]; if (k < 100 && Sides.Any(s => s.Nat == n && s.Era == e)) continue; return (n, e); } return ("gb", "nap"); }
+    public (string nat, string era) Any(ref SeaDice R) { var E = GameDb.Get.SeaEras; for (int k = 0; k < 200; k++) { string e = E[(int)(R.F() * E.Length) % E.Length].Key; var L = SeaShop.Nations(e).Where(n => SeaShop.Has(n, e)).ToArray(); if (L.Length == 0) continue; string n = L[(int)(R.F() * L.Length) % L.Length]; if (k < 100 && Sides.Any(s => s.Nat == n && s.Era == e)) continue; return (n, e); } return ("gb", "nap"); }
     public void Grow(uint seed) { if (Sides.Count >= SeaC.MaxFac) return; var R = new SeaDice(seed | 1); var (n, e) = Any(ref R); int c = Enumerable.Range(0, 8).First(q => Sides.All(s => s.Color != q)); Sides.Add(new SeaSide { Nat = n, Era = e, Color = c, Funds = SeaOpt.DefFunds(Sides.Count + 1) }); Sides[^1].Army = Fill(Sides.Count - 1, "bal", seed); }
 
     // 方数变了，默认资金跟着变；自己改过的不动

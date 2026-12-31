@@ -121,7 +121,11 @@ public sealed partial class Aircraft
     void Release(AirBrain b, AirRec.Plane p, AirType T)
     {
         var f = T.Fit; bool two = p.Bm2 > 0 && (p.Bm == 0 || p.Bm2 * f.NBomb > p.Bm * f.NBomb2); var am = two ? f.Bomb2 : f.Napalm ?? f.Bomb; int left = p.Bm + p.Bm2; if (two) p.Bm2--; else p.Bm--; p.Dropped = true; p.Show(); var r = B.Rng(b.U.O + p.I, Use.Fire, 64 + left); float k = B.T - p.FkT < 1.6f ? 3 : 1, sd = left % 2 == 0 ? .5f : -.5f; bool bay = T.D.Big || T.D.Hv;
-        var v = p.Vel + p.Ax * (r.Tri() * 2.4f * k) + p.Az * (r.Tri() * 2.4f * k) - p.Ay * .6f; var q = p.World(new(bay ? 0 : sd * (T.D.Dive ? .1f : MathF.Min(3, T.Half * .5f)), -1.2f, 0)); B.Phys.Fire(new Shot { P = q, V = v, Ammo = (short)am.Id, Man = -1, Un = b.U.Id, Tgt = b.A.Job.Target, Fac = b.U.Fac, SkipVeh = -1, SkipBox = -1 }); B.Say(new Ev { T = EvT.Bomb, P = q, V = v, A = b.U.Id, B = p.I, C = am.Id, F = am.M, Fac = b.U.Fac }); p.BmT = B.T; b.U.ShotT = B.T;
+        var v = p.Vel + p.Ax * (r.Tri() * 2.4f * k) + p.Az * (r.Tri() * 2.4f * k) - p.Ay * .6f; var q = p.World(new(bay ? 0 : sd * (T.D.Dive ? .1f : MathF.Min(3, T.Half * .5f)), -1.2f, 0));
+        ushort track = T.BombCep > 0 ? MarkBomb(b, p, left) : (ushort)0;
+        B.Phys.Fire(new Shot { P = q, V = v, Ammo = (short)am.Id, Man = -1, Un = b.U.Id, Track = track,
+            Tgt = track == 0 ? b.A.Job.Target : -1, Fac = b.U.Fac, SkipVeh = -1, SkipBox = -1 });
+        B.Say(new Ev { T = EvT.Bomb, P = q, V = v, A = b.U.Id, B = p.I, C = am.Id, F = am.M, Fac = b.U.Fac }); p.BmT = B.T; b.U.ShotT = B.T;
     }
 
     // ---------- 俯冲轰炸 ----------
@@ -162,7 +166,18 @@ public sealed partial class Aircraft
                 to.Y = G(to.X, to.Z) + .6f;
             }
             float e = M0.Wrap(MathF.Atan2(gx - p.X, gz - p.Z) - p.H);
-            Steer(p, T, to.X, to.Y, to.Z, 1, false, 1, true); p.Aim = to; if (p.Rk > 0 && D > 90 && D < 300 * rg && MathF.Abs(e) < .2f) Rocket(b, p, T, new(gx, gy + .5f, gz)); if (p.Am > 0 && D < 285 * f && D > 45 * f && MathF.Abs(e) < .35f) Strafe(b, p, T, 0); var am = Load(T, p); if (am != null && B.T > p.BmT + .16f) { var q = Falls(am, p.Pos - p.Ay * 1.2f, p.Vel, gy); if ((q.X - p.X) * sn + (q.Z - p.Z) * cs > D - 4 && D > 8) Release(b, p, T); }
+            Steer(p, T, to.X, to.Y, to.Z, 1, false, 1, true); p.Aim = to; if (p.Rk > 0 && D > 90 && D < 300 * rg && MathF.Abs(e) < .2f) Rocket(b, p, T, new(gx, gy + .5f, gz)); if (p.Am > 0 && D < 285 * f && D > 45 * f && MathF.Abs(e) < .35f) Strafe(b, p, T, 0);
+            var am = Load(T, p);
+            if (am != null && B.T > p.BmT + .16f)
+            {
+                // 航弹按挂架顺序间隔投放。把投弹带的中点放到瞄准点，首枚提前半段，末枚自然落在远侧。
+                // 高速机载弹多时缩短这次投放的瞄准提前量，保持进场时有余地修正航向。
+                var q = Falls(am, p.Pos - p.Ay * 1.2f, p.Vel, gy);
+                float spacing = p.V * MathF.Ceiling(.16f / C.DT) * C.DT;
+                float lead = MathF.Min(95, .5f * spacing * (p.Bm + p.Bm2 - 1));
+                float along = (gx - p.X) * sn + (gz - p.Z) * cs;
+                if ((q.X - p.X) * sn + (q.Z - p.Z) * cs > along - lead - 4 && along > 8) Release(b, p, T);
+            }
             if (D < (w2 ? 95 : 38) && !(am != null && p.Bm + p.Bm2 > 0 && D > 30) || MathF.Abs(e) > 1.1f) { p.Ph_ = AirPh.Ext; p.Pass++; p.Gt = -1; }
             return;
         }

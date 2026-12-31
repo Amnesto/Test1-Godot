@@ -12,15 +12,16 @@ public partial class ArmyPane : PanelContainer
     public SideCfg S; public int Budget; public Action Changed; public Action<string> NatPicked; public Func<string, Dictionary<string, int>> Fill; public Action<string> Say; public string Who = "我军"; public float Unit = 1;
     Kind[] _ks = []; public readonly VBoxContainer Tools = Look.Col(5); readonly VBoxContainer _nat = Look.Col(6), _list = Look.Col(2); readonly HFlowContainer _pre = Look.Flow(4, 4); readonly Label _title = Look.Text("", 21, null, Look.Serif), _money = Look.Text("", 17, null, Look.Bold), _num = Look.Text("", 13, Look.Dim); readonly Meter _bar = new(5); readonly PanelContainer _head = Look.Panel(Look.Solid, 14, 9, 14, 10);
     readonly Dictionary<string, (Label n, Button sub, Button add, Control row)> _rows = []; string _key; readonly bool _pickNat;
+    readonly TextureRect _flag = new() { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, SizeFlagsVertical = SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(30, 20) };
 
     public ArmyPane(bool pickNat)
     {
-        _pickNat = pickNat; AddThemeStyleboxOverride("panel", Look.Box(Look.Deep)); var v = this.Add(Look.Col(0)); v.AddChild(_head); var h = _head.Add(Look.Col(7)); h.AddChild(_title); h.AddChild(_nat); _nat.Visible = pickNat; h.AddChild(Tools); var m = v.Add(Look.Margin(14, 9, 14, 6)).Add(Look.Col(7)); var r = m.Add(Look.Row(8)); r.AddChild(_money); r.AddChild(Look.Push()); r.AddChild(_num); m.AddChild(_bar); m.AddChild(_pre); var sc = v.Add(Look.Scroll()); sc.Fill(true, true); sc.Add(Look.Margin(6, 0, 6, 8).Fill()).Add(_list.Fill());
+        _pickNat = pickNat; AddThemeStyleboxOverride("panel", Look.Box(Look.Deep)); var v = this.Add(Look.Col(0)); v.AddChild(_head); var h = _head.Add(Look.Col(7)); var title = h.Add(Look.Row(9)); title.AddChild(_flag); title.AddChild(_title); h.AddChild(_nat); _nat.Visible = pickNat; h.AddChild(Tools); var m = v.Add(Look.Margin(14, 9, 14, 6)).Add(Look.Col(7)); var r = m.Add(Look.Row(8)); r.AddChild(_money); r.AddChild(Look.Push()); r.AddChild(_num); m.AddChild(_bar); m.AddChild(_pre); var sc = v.Add(Look.Scroll()); sc.Fill(true, true); sc.Add(Look.Margin(6, 0, 6, 8).Fill()).Add(_list.Fill());
     }
     // ks：对着现在的对手能买的兵种
     public void Set(SideCfg s, int budget, Kind[] ks)
     {
-        S = s; Budget = budget; _ks = ks; var db = GameDb.Get; var N = db.Nat[s.Nat]; _title.Text = _pickNat ? Who + "　" + N.Name : N.Name + "　" + db.Era[s.Era].Name; var c = CssCol(N); ((StyleBoxFlat)_head.GetThemeStylebox("panel")).BgColor = c.Darkened(.12f) with { A = .97f };
+        S = s; Budget = budget; _ks = ks; var db = GameDb.Get; var N = db.Nat[s.Nat]; _flag.Texture = Ico.Flag(s.Nat); _flag.Visible = _flag.Texture != null; _title.Text = _pickNat ? Who + "　" + N.Name : N.Name + "　" + db.Era[s.Era].Name; var c = CssCol(N); ((StyleBoxFlat)_head.GetThemeStylebox("panel")).BgColor = c.Darkened(.12f) with { A = .97f };
         if (_pickNat) { foreach (var q in _nat.GetChildren()) q.QueueFree(); var f = _nat.Add(Look.Flow(3, 3)); var g = new ButtonGroup(); foreach (var n in db.Nations(s.Era)) { var b = Look.Push(n.Short ?? n.Name, null, "Seg", n.Name); b.AddThemeFontSizeOverride("font_size", 13); b.ToggleMode = true; b.ButtonGroup = g; b.ButtonPressed = n.Key == s.Nat; var k = n.Key; b.Pressed += () => { if (k != S.Nat) NatPicked?.Invoke(k); }; f.AddChild(b); } }
         var key = s.Nat + "|" + s.Era + "|" + string.Join(",", ks.Select(k => k.Id)); if (key != _key) { _key = key; Rebuild(); } Sync();
     }
@@ -34,7 +35,7 @@ public partial class ArmyPane : PanelContainer
     }
     Control Row(Kind K)
     {
-        var box = Look.Col(0); var r = box.Add(Look.Row(4)); var nm = new Button { ThemeTypeVariation = "Bare", FocusMode = FocusModeEnum.None, ClipContents = true, TooltipText = "看数值和真实数据" }; nm.CustomMinimumSize = new Vector2(0, 46); nm.Fill(); r.AddChild(nm); var hb = nm.Add(Look.Row(9)).Full(); hb.OffsetLeft = 6; hb.OffsetRight = -2;
+        var box = Look.Col(0); var r = box.Add(Look.Row(4)); var nm = new Button { ThemeTypeVariation = "Bare", FocusMode = FocusModeEnum.None, ClipContents = true, TooltipText = "查看编制、装备和兵器数据" }; nm.CustomMinimumSize = new Vector2(0, 46); nm.Fill(); r.AddChild(nm); var hb = nm.Add(Look.Row(9)).Full(); hb.OffsetLeft = 6; hb.OffsetRight = -2;
         hb.AddChild(new TextureRect { Texture = Ico.Get(Ico.Of(K), 24), CustomMinimumSize = new Vector2(24, 24), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, MouseFilter = MouseFilterEnum.Ignore, SelfModulate = Look.Ink }); var tx = hb.Add(Look.Col(-2).Fill()); tx.Alignment = BoxContainer.AlignmentMode.Center; var l1 = tx.Add(Look.Text(J.S(K.Raw, "shop") ?? K.Label, 15)); l1.ClipText = true; var l2 = tx.Add(Look.Text(K.Tip ?? "", 12, Look.Dim)); l2.ClipText = true; l2.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         var cost = r.Add(Look.Text(Look.Num(K.Cost), 13, Look.Dim)); cost.CustomMinimumSize = new Vector2(42, 0); cost.HorizontalAlignment = HorizontalAlignment.Right; cost.VerticalAlignment = VerticalAlignment.Center; cost.SizeFlagsVertical = SizeFlags.Fill;
         var sub = r.Add(Look.Push("−", () => Step(K, -1))); var n = r.Add(Look.Text("", 16, null, Look.Bold)); n.CustomMinimumSize = new Vector2(22, 0); n.HorizontalAlignment = HorizontalAlignment.Center; var add = r.Add(Look.Push("＋", () => Step(K, 1))); foreach (var b in new[] { sub, add }) { b.CustomMinimumSize = new Vector2(34, 34); b.SizeFlagsVertical = SizeFlags.ShrinkCenter; foreach (var q in new[] { "normal", "hover", "pressed", "disabled" }) b.AddThemeStyleboxOverride(q, Look.Box(q == "hover" ? Look.BtnHi : q == "disabled" ? new Color(Look.Btn, .35f) : Look.Btn, 4, 2, 4, 2)); b.AddThemeColorOverride("font_pressed_color", Look.Ink); }
@@ -42,8 +43,15 @@ public partial class ArmyPane : PanelContainer
     }
     public static Control Detail(Kind K)
     {
-        var p = Look.Panel(new Color(1, 1, 1, .045f), 12, 7, 12, 9); var v = p.Add(Look.Col(6)); v.AddChild(Look.Text(Txt.Desc(K), 13, Look.Body, null, true)); var g = v.Add(new GridContainer { Columns = 4 }); g.AddThemeConstantOverride("h_separation", 8); g.AddThemeConstantOverride("v_separation", 5);
-        foreach (var (n, f) in Txt.Bars(K)) { g.AddChild(Look.Text(n, 12, Look.Dim)); var m = new Meter(6) { Value = f, Col = Look.Ink with { A = .8f } }; m.Fill(); m.SizeFlagsVertical = SizeFlags.ShrinkCenter; g.AddChild(m); } var R = Txt.Real(K); if (R.Length > 0) { v.AddChild(Look.Text("真实数据", 12, Look.Note)); foreach (var s in R) v.AddChild(Look.Text(s, 12, Look.Body, null, true)); } return p;
+        var p = Look.Panel(new Color(1, 1, 1, .045f), 12, 7, 12, 9); var v = p.Add(Look.Col(6));
+        if (K.Gen == Gen.Modern00)
+        {
+            if (K.Cls == Cls.Veh || K.Msl != null) v.AddChild(Look.Text("装甲与穿深为游戏估算，受命中位置和角度影响。", 12, Look.Note, null, true));
+            string optic = GameDb.Get.NightOptic(K) switch { 1 => "主动红外", 2 => "微光夜视", 3 => "热成像", _ => null };
+            if (optic != null) v.AddChild(Look.Text($"夜间观察设备　{optic}", 12, Look.Note));
+        }
+        v.AddChild(Look.Text(Txt.Desc(K), 13, Look.Body, null, true)); var g = v.Add(new GridContainer { Columns = 4 }); g.AddThemeConstantOverride("h_separation", 8); g.AddThemeConstantOverride("v_separation", 5);
+        foreach (var (n, f) in Txt.Bars(K)) { g.AddChild(Look.Text(n, 12, Look.Dim)); var m = new Meter(6) { Value = f, Col = Look.Ink with { A = .8f } }; m.Fill(); m.SizeFlagsVertical = SizeFlags.ShrinkCenter; g.AddChild(m); } var R = Txt.Real(K); if (R.Length > 0) { v.AddChild(Look.Text(K.Gen == Gen.Modern00 ? "模拟参数" : "真实数据", 12, Look.Note)); foreach (var s in R) v.AddChild(Look.Text(s, 12, Look.Body, null, true)); } return p;
     }
     void Step(Kind K, int d)
     {
@@ -79,7 +87,7 @@ public partial class NationPick : HBoxContainer
     public Action<string, string> On; string _era, _nat; readonly VBoxContainer _r = Look.Col(8); readonly LineEdit _q = new() { PlaceholderText = "搜国家或年代", ClearButtonEnabled = true }; readonly ScrollContainer _s = Look.Scroll(); VBoxContainer _l;
     public NationPick(string nat, string era)
     {
-        _nat = nat; _era = era; AddThemeConstantOverride("separation", 14); var sl = this.Add(Look.Scroll()); sl.CustomMinimumSize = new Vector2(216, 0); _l = sl.Add(Look.Col(2).Fill()); var g = new ButtonGroup(); foreach (var e in new[] { (k: "", n: "全部年代", y: "") }.Concat(GameDb.Get.Eras.Select(e => (k: e.Key, n: e.Name, y: e.Yr)))) { var b = Look.Push("", null, "Seg"); b.CustomMinimumSize = new Vector2(200, 40); b.ToggleMode = true; b.ButtonGroup = g; b.ButtonPressed = e.k == _era; b.Text = e.n + (e.y == "" ? "" : "　" + e.y); b.Alignment = HorizontalAlignment.Left; b.AddThemeFontSizeOverride("font_size", 13); var k = e.k; b.Pressed += () => { _era = k; Build(); }; _l.AddChild(b); }
+        _nat = nat; _era = era; AddThemeConstantOverride("separation", 14); var sl = this.Add(Look.Scroll()); sl.CustomMinimumSize = new Vector2(216, 0); _l = sl.Add(Look.Col(2).Fill()); var g = new ButtonGroup(); foreach (var e in new[] { (k: "", n: "全部年代", y: "") }.Concat(GameDb.Get.Eras.Select(e => (k: e.Key, n: e.Name, y: e.Yr)))) { var b = Look.Push("", null, "Seg"); b.CustomMinimumSize = new Vector2(200, 40); b.ToggleMode = true; b.ButtonGroup = g; b.ButtonPressed = e.k == _era; if (b.ButtonPressed) Callable.From(() => { if (IsInstanceValid(sl) && IsInstanceValid(b)) sl.EnsureControlVisible(b); }).CallDeferred(); b.Text = e.n + (e.y == "" ? "" : "　" + e.y); b.Alignment = HorizontalAlignment.Left; b.AddThemeFontSizeOverride("font_size", 13); var k = e.k; b.Pressed += () => { _era = k; Build(); }; _l.AddChild(b); }
         var v = this.Add(Look.Col(8).Fill(true, true)); v.AddChild(_q); _q.TextChanged += _ => Build(); v.Add(_s.Fill(true, true)).Add(_r.Fill()); Build();
     }
     void Build()

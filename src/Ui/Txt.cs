@@ -71,12 +71,17 @@ public static class Txt
         if (K.Cls == Cls.Veh)
         {
             var V = Db.Veh[K.Vh]; b.Append($"{V.Crew} 名乘员，{V.Wt:0.#} 吨，{(V.Ht ? "半履带，" : V.Whl ? "轮式，" : "")}正面装甲折合 {V.Arm?[0]:0} 毫米"); if (V.Arm is { Length: > 1 }) b.Append($"、侧面 {V.Arm[1]:0}"); if (V.Ah is { Length: > 0 } && V.Ah[0] > V.Arm[0] * 1.15f) b.Append($"（对破甲弹 {V.Ah[0]:0}）"); b.Append($"，路上时速 {V.V * 3.6f:0} 公里。");
-            var g = V.W.Where(w => w.K == 'g').Select(w => $"{Mm(w)}炮{(w.Gun != null ? $"（近处穿 {w.Gun.P0:0} 毫米）" : "")}"); int m = V.W.Count(w => w.K == 'm' && w.Cn == 0); var cn = V.W.Where(w => w.K == 'm' && w.Cn > 0).Select(w => $"{w.Cn:0} 毫米机关炮"); b.Append(Join(g.Concat(cn).Append(m > 0 ? $"{m} 挺机枪" : "").Concat(V.W.Where(w => w.K == 'r').Select(w => Msl(w.M)))));
-            if (V.Aa.ValueKind == System.Text.Json.JsonValueKind.Object) b.Append($"。能朝天打：{J.F(V.Aa, "r"):0} 米内的飞机它自己会盯着打"); if (V.Cap > 0) b.Append($"。后舱坐得下 {V.Cap} 个步兵"); return b.ToString();
+            var g = V.W.Where(w => w.K == 'g').Select(w => $"{Mm(w)}炮{(w.Gun != null ? $"（近处穿 {w.Gun.P0:0} 毫米）" : "")}"); int m = V.W.Count(w => w.K == 'm' && w.R > 0 && w.Cn == 0); var cn = V.W.Where(w => w.K == 'm' && w.Cn > 0).Select(w => $"{w.Cn:0} 毫米机关炮"); b.Append(Join(g.Concat(cn).Append(m > 0 ? $"{m} 挺机枪" : "").Concat(V.W.Where(w => w.K == 'r').Select(w => Msl(w.M)))));
+            if (V.Aa.ValueKind == System.Text.Json.JsonValueKind.Object)
+            {
+                string missile = J.S(V.Aa, "msl");
+                if (missile != null) b.Append($"。配备{Msl(missile)}，待发 {J.I(V.Aa, "m")} 枚");
+                b.Append($"。自动防空范围 {PhysDb.Get.VehAa(K.Vh)?.Main?.Range ?? J.F(V.Aa, "r"):0} 米");
+            } if (V.Cap > 0) b.Append($"。后舱坐得下 {V.Cap} 个步兵"); return b.ToString();
         }
         if (K.Cls == Cls.Air)
         {
-            var A = Db.Air[K.Ac]; string B2(string k, string n) => J.Fs(A.Raw, k) is { Length: > 1 } q ? $"{q[0]:0} 公斤{n} {q[1]:0} 枚" : ""; var w = Join([B2("bomb", "炸弹"), B2("b2", "炸弹"), J.Fs(A.Raw, "rk") is { Length: > 1 } r ? $"火箭弹 {r[1]:0} 枚" : "", A.Nap ? "凝固汽油弹" : ""]);
+            var A = Db.Air[K.Ac]; string B2(string k, string n) => J.Fs(A.Raw, k) is { Length: > 1 } q ? $"{q[0]:0} 公斤{n} {q[1]:0} 枚" : ""; var w = Join([B2("bomb", J.S(A.Raw, "bombName") is { } name ? $" {name} 制导炸弹" : "炸弹"), B2("b2", "炸弹"), J.Fs(A.Raw, "rk") is { Length: > 1 } r ? $"火箭弹 {r[1]:0} 枚" : "", A.Nap ? "凝固汽油弹" : ""]);
             b.Append($"{K.Men} 架{A.Name}，{(K.Hel ? "一直留在战场上，跟地面部队一样下令" : "场外待命，用的时候叫它来")}"); if (w != "") b.Append("。每架带" + w); else if (!K.Hel) b.Append("。不带炸弹"); if (A.Cap > 0) b.Append($"。能载 {A.Cap} 人"); if (!K.Hel && !A.Bm) b.Append("。能对地攻击，也能空优巡逻、拦截敌机"); return b.ToString();
         }
         if (K.Msl != null && Db.Msl.TryGetValue(K.Msl, out var M)) return $"{K.Men} 人，{M.Name}反坦克导弹 {K.Mn} 枚，{M.R0:0} 到 {M.R1:0} 米，破甲 {M.Pen:0} 毫米。扛得动，能坐车、坐直升机";
@@ -94,8 +99,12 @@ public static class Txt
     {
         var L = new List<(string, float)>(); if (K.Cls == Cls.Veh)
         {
-            var V = Db.Veh[K.Vh]; var g = Array.Find(V.W, w => w.K == 'g'); bool w1 = !V.W2 && !V.Cw; float mg = V.W.Count(w => w.K == 'm'); if (w1) { L.Add(("装甲", V.Arm[0] / 30)); L.Add(("火炮", g != null ? g.Cal > 70 ? .9f : g.Cal > 50 ? .72f : .4f : .02f)); L.Add(("机枪", mg / 6)); L.Add(("路上", V.V / 8.5f)); L.Add(("野地", V.Whl ? .12f : V.Vr / 2.3f)); L.Add(("车组", V.Crew / 18f)); }
-            else { L.Add(("装甲", V.Arm[0] / (V.Cw ? 420 : 170))); L.Add(("穿甲", g?.Gun != null ? g.Gun.P0 / (V.Cw ? 420 : 185) : .02f)); L.Add(("榴弹", g?.Gun != null ? MathF.Cbrt(MathF.Max(.05f, g.Gun.Kg)) / 2.95f : .02f)); L.Add(("机枪", mg / 4)); L.Add(("速度", V.V / 20)); L.Add(("野地", V.Vr / 9)); if (V.Cap > 0) L.Add(("载人", V.Cap / 12f)); } return Cl(L);
+            var V = Db.Veh[K.Vh]; var g = Array.Find(V.W, w => w.K == 'g'); bool w1 = !V.W2 && !V.Cw; float mg = V.W.Count(w => w.K == 'm' && w.R > 0 && w.Cn == 0); if (w1) { L.Add(("装甲", V.Arm[0] / 30)); L.Add(("火炮", g != null ? g.Cal > 70 ? .9f : g.Cal > 50 ? .72f : .4f : .02f)); L.Add(("机枪", mg / 6)); L.Add(("路上", V.V / 8.5f)); L.Add(("野地", V.Whl ? .12f : V.Vr / 2.3f)); L.Add(("车组", V.Crew / 18f)); }
+            else { bool modern = K.Gen == Gen.Modern00; L.Add(("装甲", V.Arm[0] / (modern ? 800 : V.Cw ? 420 : 170))); L.Add(("穿甲", g?.Gun != null ? g.Gun.P0 / (modern ? 800 : V.Cw ? 420 : 185) : .02f)); L.Add(("榴弹", g?.Gun != null ? MathF.Cbrt(MathF.Max(.05f, g.Gun.Kg)) / 2.95f : .02f)); var ac = Array.Find(V.W, w => w.K == 'm' && w.Cn > 0);
+                if (ac != null) L.Add(("机关炮", ac.Cn / 40f));
+                if (modern && PhysDb.Get.VehAa(K.Vh)?.Main is { } aa) L.Add(("防空", aa.Range / 2000f));
+                if (mg > 0 || !modern) L.Add(("机枪", mg / 4));
+                L.Add(("速度", V.V / 20)); L.Add(("野地", V.Vr / 9)); if (V.Cap > 0) L.Add(("载人", V.Cap / 12f)); } return Cl(L);
         }
         if (K.Cls == Cls.Air) { var A = Db.Air[K.Ac]; float Q(string k) => J.Fs(A.Raw, k) is { Length: > 1 } q ? q[0] * q[1] : 0; if (K.Hel) { L.Add(("载人", A.Cap / 33f)); L.Add(("火箭弹", (J.Fs(A.Raw, "rk") is { Length: > 1 } r ? r[1] : 0) / 76)); L.Add(("速度", (A.V - 20) / 32)); L.Add(("结实", A.Hp / 85)); return Cl(L); } float t = (Q("bomb") + Q("b2") + Q("rk") * 1.4f) * K.Men; L.Add(("扫射", J.F(A.Raw, "gun") * J.F(A.Raw, "am") * K.Men / 170)); L.Add(("炸弹", MathF.Sqrt(t) / 50)); L.Add(("速度", (A.V - 20) / 200)); L.Add(("结实", A.Hp / 90)); return Cl(L); }
         if (K.Modern && K.Cls == Cls.Art) { if (K.Mg) { L.Add(("火力", MathF.Max(1, K.Nb) * K.Acc / MathF.Max(.2f, K.Reload) / 3.6f)); L.Add(("压制", K.Su / 4.8f)); L.Add(("射程", K.Range / 700)); } else { L.Add(("威力", MathF.Cbrt(K.Kg) / 3.55f)); L.Add(("射速", 4.2f / MathF.Max(.5f, K.Reload))); L.Add(("射程", K.Range / 1150)); } L.Add(("士气", K.Mor / 120)); return Cl(L); }

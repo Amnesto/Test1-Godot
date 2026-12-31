@@ -57,7 +57,7 @@ public static class SeaTest
         }
         finally { SeaDb.Drop(); }
     }
-    static void Sys0() { Fleets(); foreach (var e in GameDb.Get.Eras) for (int i = 0; i < 9; i++) Ok(SeaDb.Get.NavyOf(SeaField.Nat(e.Key, i), e.Key) != null, e.Key + " 取国家"); }
+    static void Sys0() { Fleets(); foreach (var e in GameDb.Get.SeaEras) for (int i = 0; i < 9; i++) Ok(SeaDb.Get.NavyOf(SeaField.Nat(e.Key, i), e.Key) != null, e.Key + " 取国家"); }
 
     static void WavesT()
     {

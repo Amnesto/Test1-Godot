@@ -297,7 +297,12 @@
 ["nat=zb cls=inf,gen,art", "arm=mk6"],
 ["gen=Ww1,Ww2,Cw60,Cw80 f=snp", "arm=cloth"],
 ["gen=Ww1,Ww2,Cw60,Cw80 cls=veh", "arm=cvc mel=butt"],
-["gen=Ww1,Ww2,Cw60,Cw80 cls=air", "arm=cvc mel=-"]
+["gen=Ww1,Ww2,Cw60,Cw80 cls=air", "arm=cvc mel=-"],
+["gen=Modern00 cls=inf,gen,art","arm=pasgt mel=bayo"],
+["gen=Modern00 cls=veh","arm=cvc mel=butt"],
+["gen=Modern00 cls=air","arm=cvc mel=-"],
+["nat=ua,ub cls=inf,gen,art","arm=plate00"],
+["nat=uc id~^uc_(reserve|77|82|122|107)$","arm=hStl"]
 ],
 "kinds": {
 "eg_spr":"arm=cloth sh=hideS mel=sp1b", "eg_khp":"arm=brzL sh=hideS mel=khop", "eg_axe":"arm=cloth sh=hideS mel=ax1", "eg_arc":"w=bow_comp", "eg_nub":"arm=bare w=bow_self mel=mace", "eg_shd":"arm=brzL sh=round mel=sw1", "eg_ch":"arm=brzS w=bow_char mel=sp2b", "eg_gen":"arm=brzS mel=khop",

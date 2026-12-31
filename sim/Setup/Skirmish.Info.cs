@@ -12,8 +12,8 @@ public static partial class Skirmish
     // 历史上的一仗。Nat、Gens、SideNames、Must、Units 的下标都是“当年的第几方”；South 说哪一方在南边（第 0 个阵营）
     public sealed class Fame
     {
-        public string Era, Name, MapId; public int Year, South, Attacker; public string[] Nat, Gens, SideNames, No; public Rule Rule; public Sky Sky = Sky.Clear; public float Ax = 1; public Dictionary<string, int>[] Must = [null, null]; public JsonElement[] Units = new JsonElement[2];
-        public MapInfo Map => Skirmish.Map(MapId); public string When => Year < 0 ? $"前 {-Year} 年" : $"{Year} 年";
+        public string Era, Name, MapId, Brief; public bool Hyp; public int Year, South, Attacker; public string[] Nat, Gens, SideNames, No; public Rule Rule; public Sky Sky = Sky.Clear; public float Ax = 1; public Dictionary<string, int>[] Must = [null, null]; public JsonElement[] Units = new JsonElement[2];
+        public MapInfo Map => Skirmish.Map(MapId); public string When => (Year < 0 ? $"前 {-Year} 年" : $"{Year} 年") + (Hyp ? " · 推演" : "");
         public string SideName(int q) => SideNames[q] ?? GameDb.Get.Nat[Nat[q]].Name;
     }
     static Dictionary<string, Fame[]> _fame; static readonly object _fl = new();
@@ -21,7 +21,7 @@ public static partial class Skirmish
     static Fame ReadFame(string era, JsonElement e)
     {
         JsonElement At(string k, int i) { var v = J.E(e, k); return v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > i ? v[i] : default; } string[] Two(string k) => [At(k, 0) is { ValueKind: JsonValueKind.String } a ? a.GetString() : null, At(k, 1) is { ValueKind: JsonValueKind.String } b ? b.GetString() : null];
-        var f = new Fame { Era = era, Name = J.S(e, "n"), MapId = J.S(e, "mapId"), Year = J.I(e, "y"), South = J.I(e, "me"), Attacker = J.S(e, "att") == "foe" ? 1 : 0, Nat = Two("nat"), Gens = Two("g"), SideNames = Two("sn"), No = J.Ss(e, "no"), Rule = J.S(e, "rule") == "hold" ? Rule.Hold : Rule.Meet, Sky = J.S(e, "wx") switch { "sun" => Sky.Sun, "dull" => Sky.Dull, "mist" => Sky.Mist, "rain" => Sky.Rain, "snow" => Sky.Snow, _ => Sky.Clear }, Ax = J.F(e, "ax", 1) };
+        var f = new Fame { Era = era, Name = J.S(e, "n"), Hyp = J.I(e, "hyp") == 1, Brief = J.S(e, "brief"), MapId = J.S(e, "mapId"), Year = J.I(e, "y"), South = J.I(e, "me"), Attacker = J.S(e, "att") == "foe" ? 1 : 0, Nat = Two("nat"), Gens = Two("g"), SideNames = Two("sn"), No = J.Ss(e, "no"), Rule = J.S(e, "rule") == "hold" ? Rule.Hold : Rule.Meet, Sky = J.S(e, "wx") switch { "sun" => Sky.Sun, "dull" => Sky.Dull, "mist" => Sky.Mist, "rain" => Sky.Rain, "snow" => Sky.Snow, _ => Sky.Clear }, Ax = J.F(e, "ax", 1) };
         for (int i = 0; i < 2; i++) { f.Units[i] = At("hs", i); if (At("add", i) is { ValueKind: JsonValueKind.Object } a) f.Must[i] = a.EnumerateObject().ToDictionary(q => q.Name, q => q.Value.GetInt32()); } return f;
     }
     // 这个年代的名仗，按年份先后
@@ -46,7 +46,7 @@ public static partial class Skirmish
 
     // 界面列表
     public static Era[] Eras => GameDb.Get.Eras; public static IEnumerable<Nation> Nations(string era) => GameDb.Get.Nations(era);
-    static readonly Dictionary<string, (string a, string b)> Duo = new() { ["bz"] = ("eg", "ht"), ["ia"] = ("ji", "cu"), ["gp"] = ("gk", "pe"), ["rr"] = ("ro", "ca"), ["re"] = ("ri", "de"), ["dis"] = ("es", "az"), ["tyw"] = ("sw", "hr"), ["syw"] = ("px", "au"), ["nap"] = ("fr", "gb"), ["em"] = ("nm", "ag"), ["hm"] = ("cr", "ay"), ["lm"] = ("en", "fq"), ["in"] = ("us", "cs"), ["bx"] = ("bx", "zu"), ["ww"] = ("wb", "wd"), ["w2"] = ("xb", "xd"), ["c6"] = ("va", "vn"), ["c8"] = ("za", "zr") };
+    static readonly Dictionary<string, (string a, string b)> Duo = new() { ["bz"] = ("eg", "ht"), ["ia"] = ("ji", "cu"), ["gp"] = ("gk", "pe"), ["rr"] = ("ro", "ca"), ["re"] = ("ri", "de"), ["dis"] = ("es", "az"), ["tyw"] = ("sw", "hr"), ["syw"] = ("px", "au"), ["nap"] = ("fr", "gb"), ["em"] = ("nm", "ag"), ["hm"] = ("cr", "ay"), ["lm"] = ("en", "fq"), ["in"] = ("us", "cs"), ["bx"] = ("bx", "zu"), ["ww"] = ("wb", "wd"), ["w2"] = ("xb", "xd"), ["c6"] = ("va", "vn"), ["c8"] = ("za", "zr"), ["m0"] = ("ua", "ur") };
     public static (string a, string b) DefaultPair(string era) => Duo.TryGetValue(era, out var d) ? d : (GameDb.Get.Nations(era).First().Key, GameDb.Get.Nations(era).Last().Key);
 
     // 军队的账

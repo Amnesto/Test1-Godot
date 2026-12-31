@@ -1,0 +1,252 @@
+// 单独的手持武器网格。站在仓库根目录，从现有模型和新增几何重建三档。无需修改原包。
+// Add-Type -Path sim/Io/Pak.cs,sim/Io/MeshCodec.cs,tools/modern/ArmBake.cs
+// [ModernArmBake]::Run("$PWD/data/proc")
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Numerics;
+using System.Text.Json;
+using Era.Io;
+using V = System.Numerics.Vector3;
+
+public static class ModernArmBake
+{
+    // 维持原版枪托抵肩、握把、枪管的骨骼局部坐标。Y 朝前，Z 朝上。
+    sealed class Model
+    {
+        readonly List<float> p = new();
+        readonly List<ushort> n = new(), x = new();
+        readonly List<byte> b = new();
+        readonly List<int> t = new();
+        readonly int lod, sides;
+        const int dark=0x171819, black=0x0c0c0b, steel=0x303238, polymer=0x1e2022,
+            glass=0x233c4c, khaki=0x4e5135, green=0x2f3427, olive=0x414630;
+
+        public Model(RMesh m,string key,int level)
+        {
+            lod=level;
+            sides=level==0?16:level==1?10:6;
+            if (m.NX!=8 || m.NB!=4) throw new InvalidDataException(key);
+            bool ar=key is "m4car" or "m4gl", tube=key=="fgm148";
+            for (int i=0;i<m.Verts;i++) {
+                m.Pos(i,out float u,out float v,out float w);
+                int h=i*4;
+                int color=(m.B[h]<<16)|(m.B[h+1]<<8)|m.B[h+2];
+                byte mat=m.B[h+3];
+                if (ar) {
+                    // 改短护木和前段，前端消焰器保持原状。机匣上方压平，给导轨让出空间。
+                    if(v>.156f) v-=Math.Min(.132f,(v-.156f)*.345f);
+                    if(v<.152f && v>-.16f && w>.061f) w=.061f+(w-.061f)*.095f;
+                    if(v<-.084f) v+=Math.Min(.028f,(-v-.084f)*.14f);
+                    if(mat!=4 && v<-.104f && v>-.204f && w<-.033f) w=-.033f+(w+.033f)*.41f;
+                } else if(tube) {
+                    // 肩扛筒沿原来轴线增长。缩回原型号前端支脚，另加制导组件。
+                    if(v<-.05f) v*=1.12f;
+                    if(v>.32f) v+=Math.Min(.071f,(v-.32f)*.39f);
+                    if(v>.30f && w<.06f && mat==1) { u=.13f+(u-.13f)*.12f; w=.095f+(w+.01f)*.09f; }
+                    if(v<-.529f) { u=.13f+(u-.13f)*.76f; w=.115f+(w-.115f)*.76f; }
+                    if(mat==15 && color==0x272b1b) color=olive;
+                } else {
+                    if (w>.055f && v<.149f) w=.055f+(w-.055f)*.075f;
+                    if (mat==15 || color==0x24291e) color=polymer;
+                    // 机枪弹鼓和狙击步枪的短弹匣，缩短原长匣。同时保留腰部握把和脚架。
+                    if(key!="qbz95" && mat!=4 && mat!=7 && v<-.06f && v>-.235f && w<-.055f)
+                        w=-.055f+(w+.055f)*(key=="qbb95"?.39f:.46f);
+                    if(key=="qbu88" && v>.276f) v+=Math.Min(.106f,(v-.276f)*.58f);
+                    if(key=="qbz95" && v>.207f) v-=Math.Min(.067f,(v-.207f)*.31f);
+                    if(key=="qbb95" && v>.187f) v-=Math.Min(.168f,(v-.187f)*.40f);
+                }
+                p.Add(u); p.Add(v); p.Add(w); Color(color,mat);
+            }
+            n.AddRange(m.N); x.AddRange(m.X); t.AddRange(m.I);
+            if(ar) Carbine(key=="m4gl"); else if(tube) Launcher(); else Bullpup(key);
+        }
+
+        void Color(int c,byte mat)
+        {
+            b.Add((byte)(c>>16)); b.Add((byte)(c>>8)); b.Add((byte)c); b.Add(mat);
+        }
+        int Vert(V v,V norm,int c,byte mat)
+        {
+            int idx=p.Count/3;
+            p.Add(v.X); p.Add(v.Y); p.Add(v.Z);
+            var oct=MeshTier.Oct(norm.X,norm.Y,norm.Z,10);
+            n.Add(oct.x); n.Add(oct.y);
+            x.AddRange([0,0,48128,48128,0,0,0,0]); Color(c,mat);
+            return idx;
+        }
+        void Face(V a,V b,V c,V d,V outer,int col,byte mat)
+        {
+            var norm=V.Cross(b-a,c-a);
+            if(norm.LengthSquared()<1e-18f) return;
+            if(V.Dot(norm,outer)<0){(b,d)=(d,b);norm=-norm;}
+            norm=V.Normalize(norm);
+            int i=Vert(a,norm,col,mat);
+            t.Add(i); t.Add(Vert(b,norm,col,mat)); t.Add(Vert(c,norm,col,mat));
+            t.Add(i); t.Add(i+2); t.Add(Vert(d,norm,col,mat));
+        }
+        void Bar(V start,V end,float width,float height,int c,byte mat=1)
+        {
+            var axis=V.Normalize(end-start);
+            var l=V.Normalize(V.Cross(axis,Math.Abs(axis.Z)<.94f?V.UnitZ:V.UnitY))*(width/2);
+            var h=V.Normalize(V.Cross(l,axis))*(height/2);
+            V[] v=[l+h,l-h,-l-h,-l+h];
+            for(int j=0;j<4;j++){
+                var e=v[j];var f=v[(j+1)%4];
+                Face(start+e,start+f,end+f,end+e,e+f,c,mat);
+            }
+            Face(start+v[0],start+v[1],start+v[2],start+v[3],-axis,c,mat);
+            Face(end+v[0],end+v[1],end+v[2],end+v[3],axis,c,mat);
+        }
+        void Box(float u,float v,float w,float dx,float dy,float dz,int c,byte mat=1)
+            =>Bar(new(u,v-dy/2,w),new(u,v+dy/2,w),dx,dz,c,mat);
+        void Round(float u,float v,float w,float radius,float length,int c,byte mat=1,bool across=false)
+        {
+            V h=across?V.UnitX:V.UnitY, mid=new(u,v,w), left=mid-h*length/2, right=mid+h*length/2;
+            V E(int i){float a=i*MathF.Tau/sides;return radius*(MathF.Cos(a)*(across?V.UnitY:V.UnitX)+MathF.Sin(a)*V.UnitZ);}
+            void Cap(V a,V b,V center,V normal) {
+                if(V.Dot(V.Cross(b-a,center-a),normal)<0)(a,b)=(b,a);
+                t.Add(Vert(a,normal,c,mat));t.Add(Vert(b,normal,c,mat));t.Add(Vert(center,normal,c,mat));
+            }
+            for(int i=0;i<sides;i++){
+                V e=E(i), f=E(i+1);
+                Face(left+e,left+f,right+f,right+e,e+f,c,mat);
+                Cap(left+e,left+f,left,-h); Cap(right+e,right+f,right,h);
+            }
+        }
+        void Sight(float y,float z,float length,float r)
+        {
+            Round(0,y,z,r*.74f,length,dark);
+            Round(0,y+.37f*length,z,r,length*.28f,polymer,15);
+            Round(0,y-.41f*length,z,r*.83f,length*.21f,polymer,15);
+            if(lod==2)return;
+            Round(0,y+.516f*length,z,r*.78f,.0025f,glass,6);
+            Round(0,y-.519f*length,z,r*.66f,.003f,black,10);
+            Box(0,y,z+r*.78f,r*.95f,r*.9f,r*.81f,steel);
+            if(lod==0) {
+                Round(0,y-.26f*length,z,r*.88f,.009f,steel);
+                Round(0,y+.19f*length,z,r*.89f,.011f,steel);
+                Round(r*.8f,y,z,r*.44f,r*.77f,steel,1,true);
+            }
+        }
+        void Carbine(bool grenade)
+        {
+            Box(0,.025f,.063f,.025f,.208f,.013f,dark);
+            Box(0,.012f,.076f,.026f,.068f,.022f,steel);
+            Sight(.01f,.098f,.124f,.022f);
+            Box(0,-.213f,-.014f,.052f,.086f,.096f,polymer,15);
+            Round(0,-.138f,.016f,.02f,.128f,steel);
+            if(lod>1)return;
+            Box(0,.251f,.059f,.021f,.174f,.01f,steel);
+            Box(.026f,.264f,.038f,.038f,.076f,.033f,0x605643,15);
+            Round(.03f,.305f,.039f,.009f,.011f,black,10);
+            if(!grenade) Bar(new(0,.245f,.017f),new(0,.233f,-.082f),.026f,.036f,polymer,15);
+            if(lod==0)for(int i=0;i<14;i++){
+                Box(0,.172f+i*.012f,.066f,.025f,.006f,.005f,dark);
+                Box(0,-.078f+i*.014f,.072f,.027f,.007f,.006f,polymer);
+            }
+        }
+        void Bullpup(string key)
+        {
+            Box(0,-.17f,.013f,.048f,.232f,.081f,polymer,15);
+            Box(0,.127f,.031f,.052f,.312f,.056f,polymer,15);
+            if(lod<2){
+                Box(0,-.171f,.055f,.049f,.212f,.011f,dark,15);
+                foreach(int sign in new[]{1,-1}){
+                    Box(.025f*sign,-.18f,-.018f,.002f,.126f,.006f,dark,15);
+                    Box(.025f*sign,-.211f,.036f,.002f,.026f,.005f,steel);
+                }
+            }
+            if(key=="qbu88") {
+                Box(0,-.007f,.064f,.029f,.207f,.013f,steel);
+                foreach(float y in new[]{-.069f,.058f})Box(0,y,.09f,.033f,.018f,.048f,dark);
+                Sight(-.011f,.115f,.283f,.026f);
+                foreach(int sign in new[]{-1,1}){
+                    V foot=new(sign*.112f,.38f,-.216f);
+                    Bar(new(sign*.014f,.325f,.024f),foot,.01f,.011f,steel);
+                    Box(foot.X,foot.Y,foot.Z,.022f,.038f,.018f,black,15);
+                }
+                Round(0,.344f,.028f,.016f,.138f,steel);
+            } else {
+                // 95 式提把和护圈，侧面能透过提把看到背景。
+                Bar(new(0,-.089f,.045f),new(0,-.063f,.104f),.029f,.032f,polymer,15);
+                Bar(new(0,.14f,.049f),new(0,.108f,.105f),.03f,.032f,polymer,15);
+                Box(0,.023f,.102f,.032f,.206f,.022f,dark,15);
+                Box(0,-.053f,.119f,.02f,.035f,.017f,steel);
+                Bar(new(0,.108f,.004f),new(0,.069f,-.095f),.02f,.022f,polymer,15);
+                Bar(new(0,.069f,-.095f),new(0,-.014f,-.086f),.02f,.012f,polymer,15);
+                if(key=="qbb95") {
+                    Round(0,-.146f,-.098f,.081f,.099f,polymer,15,true);
+                    if(lod<2) {
+                        Round(0,-.146f,-.098f,.069f,.102f,dark,1,true);
+                        Round(0,-.146f,-.098f,.039f,.108f,steel,1,true);
+                        Round(0,-.146f,-.098f,.014f,.111f,black,1,true);
+                    }
+                }
+            }
+            if(lod<2)foreach(int sign in new[]{-1,1}){
+                Box(sign*.0245f,-.16f,.034f,.002f,.076f,.017f,steel);
+                for(int j=0;j<7;j++) Box(sign*.026f,.14f+j*.019f,.044f,.002f,.011f,.01f,black,10);
+                if(lod==0)for(int j=0;j<12;j++) Box(sign*.026f,.13f+j*.012f,.022f,.004f,.004f,.019f,0x282a2c,15);
+            }
+        }
+        void Launcher()
+        {
+            foreach(float y in new[]{-.514f,.534f}) {
+                Round(.13f,y,.115f,.153f,.088f,dark,15);
+                if(lod<2)Round(.13f,y,.115f,.156f,.029f,polymer,15);
+            }
+            // 大型热像观察窗、光学镜筒、目镜与把手的轮廓，保留筒口中心。
+            Box(-.016f,.151f,.129f,.158f,.192f,.216f,khaki,15);
+            Box(-.028f,.256f,.168f,.146f,.055f,.127f,olive,15);
+            Box(-.038f,.287f,.176f,.109f,.014f,.087f,dark);
+            Box(-.038f,.296f,.176f,.092f,.008f,.067f,glass,6);
+            Round(-.034f,.272f,.067f,.039f,.089f,dark);
+            Round(-.034f,.317f,.067f,.032f,.005f,glass,6);
+            Box(-.112f,.132f,.071f,.038f,.059f,.136f,polymer,15);
+            if(lod==2)return;
+            Round(-.025f,.035f,.152f,.052f,.063f,dark,15);
+            Round(-.025f,.002f,.152f,.058f,.017f,black,15);
+            Box(.124f,-.252f,.208f,.154f,.081f,.024f,0x777452,15);
+            for(int i=0;i<9;i++)Box(-.096f,.087f+i*.014f,.181f,.007f,.006f,.057f,green,15);
+            if(lod==0)foreach(float y in new[]{-.392f,-.332f,.438f})Round(.13f,y,.115f,.09f,.012f,green,15);
+        }
+
+        public RMesh Build()
+        {
+            var m=new RMesh {NX=8,NB=4,N=n.ToArray(),X=x.ToArray(),B=b.ToArray(),I=t.ToArray()};
+            m.SetPos(p.ToArray()); m.Weld();
+            return m;
+        }
+    }
+    public static void Run(string dir)
+    {
+        var parts=new List<object>(); var all=new List<RMesh>(); var entries=new Dictionary<(string key,int level),RMesh>();
+        foreach(int i in new[]{4,5}) {
+            var pak=Pak.Read(File.ReadAllBytes(Path.Combine(dir,$"arm_{i}.prc")));
+            var meshes=RMesh.Split(pak.Get("M"));
+            foreach(var e in pak.Json.GetProperty("parts").EnumerateArray()){
+                string k=e.GetProperty("k").GetString();
+                bool near=k.StartsWith("h_",StringComparison.Ordinal);
+                int q=e.GetProperty("q").GetInt32();
+                entries[(near?k[2..]:k,near?0:q+1)]=meshes[e.GetProperty("m").GetInt32()];
+            }
+        }
+        foreach(var (source,key) in new (string,string)[]{("l85","qbz95"),("l86","qbb95"),("l85","qbu88"),("m162","m4car"),("m203","m4gl"),("drg","fgm148")}) {
+            int prev=int.MaxValue;
+            for(int i=0;i<3;i++) {
+                var m=new Model(entries[(source,i)],key,i).Build();
+                if(m.Tris>=prev || m.Tris<1)throw new InvalidDataException(key);
+                prev=m.Tris;
+                var bb=new float[6]; for(int a=0;a<3;a++){bb[a]=m.Min[a];bb[a+3]=m.Min[a]+m.Ext[a];}
+                parts.Add(new{k=(i==0?"h_":"")+"m0_"+key,q=i==2?1:0,bb,m=all.Count,tris=m.Tris}); all.Add(m);
+                Console.WriteLine($"{key} {i} {m.Tris} {m.Ext[1]:F3} m");
+            }
+        }
+        string path=Path.Combine(dir,"arm_m0.prc");
+        Pak.Write(path,JsonSerializer.SerializeToUtf8Bytes(new{parts}),[new Pak.Seg("M",RMesh.Join(all))],7);
+        var result=RMesh.Split(Pak.Read(File.ReadAllBytes(path)).Get("M"));
+        if(result.Length!=18)throw new InvalidDataException(path);
+        foreach(var m in result)foreach(var i in m.I)if(i<0||i>=m.Verts)throw new InvalidDataException(path);
+    }
+}

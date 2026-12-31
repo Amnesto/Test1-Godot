@@ -45,7 +45,9 @@ public static partial class AirTest
         {
             ["sa7"] = (.42f, .16f), ["hn5"] = (.40f, .16f), ["stn"] = (.72f, .46f), ["igl"] = (.58f, .36f),
             ["blpm"] = (.10f, .03f), ["jvl"] = (.40f, .24f), ["rapm"] = (.62f, .42f), ["aim9"] = (.30f, .18f),
-            ["aim9l"] = (.72f, .62f), ["aa2"] = (.22f, .11f), ["r60"] = (.46f, .34f), ["r73"] = (.64f, .54f), ["pl2"] = (.22f, .11f)
+            ["aim9l"] = (.72f, .62f), ["aa2"] = (.22f, .11f), ["r60"] = (.46f, .34f), ["r73"] = (.64f, .54f), ["pl2"] = (.22f, .11f),
+            // m0 在原版之后新增。记录初版模拟基准，检验射程、角度、近炸与失效，不能当作实弹命中率。
+            ["hvm"] = (.65f, .43f), ["pl8"] = (.72f, .62f)
         };
         const int n = 256; uint seed = 17; int rows = 0;
         var dir = Vector3.Normalize(new Vector3(1, 0, 1));
@@ -59,7 +61,7 @@ public static partial class AirTest
             p.X = at.X; p.Y = at.Y; p.Z = at.Z; p.H = C.PI * (jet ? 1.25f : .25f); p.Gear = p.Gone = false; p.Flr = 0; p.Frame();
             p.Vel = jet ? -dir * e.Air.Ty.D.V : Vector3.Zero;
             float aspect = m.G != "ir" ? 1 : m.Asp ? (jet ? .55f : 1.1f) : (jet ? .55f : 1.05f);
-            if (!pk.TryGetValue(m.Key, out var basis)) { Ok(false, $"{m.Key} 缺网页版基准"); continue; }
+            if (!pk.TryGetValue(m.Key, out var basis)) { Ok(false, $"{m.Key} 缺独立基准"); continue; }
             float web = (jet ? basis.Jet : basis.Hel) * (1 - .35f * d * d / (m.R1 * m.R1)) * aspect;
             float chance = Missiles.Chance(m, e.Air.Ty, p, from, u.Sup);
             var ammo = b.Ph.Missile(m.Key); if (ammo == null) { Ok(false, $"{m.Key} 无对应弹药"); continue; }
@@ -75,7 +77,7 @@ public static partial class AirTest
             var tally = ms.Tally.GetValueOrDefault(m.Key);
             float tol = 4 * MathF.Sqrt(n * web * (1 - web)) + 1;
             bool ok = MathF.Abs(chance - web) < 1e-5f && tally.Shot == n && MathF.Abs(locked - n * web) <= tol && tally.Hit >= locked - failed && tally.Hit <= locked;
-            rows++; Ok(ok, $"{m.Key} {(jet ? "喷气" : "直升")} {d:0} 米，网页 Pk {web:P1}，咬住 {locked}/{n}，其中可能失效 {failed}，近炸命中 {tally.Hit}/{tally.Shot} ({tally.Hit / (float)n:P1})");
+            rows++; Ok(ok, $"{m.Key} {(jet ? "喷气" : "直升")} {d:0} 米，基准 Pk {web:P1}，咬住 {locked}/{n}，其中可能失效 {failed}，近炸命中 {tally.Hit}/{tally.Shot} ({tally.Hit / (float)n:P1})");
         }
         Ok(rows == pk.Count * 6, $"对空导弹共测 {rows} 组，每组 {n} 发");
     }

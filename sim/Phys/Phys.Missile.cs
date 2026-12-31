@@ -9,7 +9,7 @@ namespace Era.Sim;
 // 哪一刻不 Steer，它就成了没人管的弹，自己掉下去。Find 返回 −1 表示已经炸了或者飞丢了
 public sealed partial class Phys
 {
-    public readonly List<(int Id, Shot S)> Born = [];                                                  // 这一刻出膛的有制导的弹（AmmoDef.Guide 不是 None）
+    public readonly List<(int Id, Shot S)> Born = [];                                                  // 本刻发射的导弹及需要分配跟踪编号的弹体（Track 非零）
     public int Find(int id) { var s = Fl; int a = 0, b = s.Length - 1; while (a <= b) { int m = (a + b) >> 1; int k = s[m].Id; if (k == id) return s[m].State is 0 or 4 ? -1 : m; if (k < id) a = m + 1; else b = m - 1; } return -1; }     // Live 按编号从小到大
     public bool Steer(int id, Vector3 v) { int i = Find(id); if (i < 0) return false; Fl[i].V = v; _ax[i].Steer = true; return true; }
     public bool Aimed(int id, int tgt) { int i = Find(id); if (i < 0) return false; Fl[i].Tgt = tgt; return true; }                                                                   // 换目标：近炸引信认的是 Tgt

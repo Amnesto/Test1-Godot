@@ -86,7 +86,7 @@ public static partial class SeaDataTest
     static void MapsT(SeaDb d)
     {
         Ok(d.Maps.Length >= 106, "海图 " + d.Maps.Length); Ok(d.Maps[0].Land.Length == 0 && d.Maps[0].Base >= 200, "默认海图应当是没有陆地的深水"); var want = "bz2 ia2 gp4 rr4 re4 em5 hm4 lm4 dis9 tyw2 syw3 nap9 in4 bx3 ww10 w214 c68 c810";
-        foreach (var e in GameDb.Get.Eras) { int n = d.Maps.Count(m => m.Eras.Length == 1 && m.Eras[0] == e.Key); Ok(want.Split(' ').Any(w => w == e.Key + n), $"{e.Key} 有 {n} 张海图"); }
+        foreach (var e in GameDb.Get.SeaEras) { int n = d.Maps.Count(m => m.Eras.Length == 1 && m.Eras[0] == e.Key); Ok(want.Split(' ').Any(w => w == e.Key + n), $"{e.Key} 有 {n} 张海图"); }
         foreach (var m in d.Maps)
         {
             string w = m.Key + " " + m.Name; Ok(!string.IsNullOrEmpty(m.Name) && m.Base > 5 && m.Base < 6000, w + " 名字或水深"); Ok(m.WindKt is >= 0 and <= 45 && m.SwellH is >= 0 and <= 9 && m.SwellL is >= 10 and <= 260, $"{w} 风浪 {m.WindKt} {m.SwellH} {m.SwellL}"); Ok(m.Hour is >= 0 and < 24, w + " 钟点"); Ok(m.Vis == 0 || m.Vis is >= 3000 and <= 30000, $"{w} 能见度 {m.Vis}"); Ok(m.Nats.Length == 2 && m.Nats.All(n => n == "" || m.Eras.Length > 1 || d.NavyOf(n, m.Eras[0]) != null), $"{w} 的国家 {string.Join("、", m.Nats)}"); foreach (string s in (m.No0 + "," + m.No1).Split(',', StringSplitOptions.RemoveEmptyEntries)) Ok(d.Ship.ContainsKey(s) || s is "~" or "-" or "+", $"{w} 不许带的船 {s}");
@@ -97,7 +97,7 @@ public static partial class SeaDataTest
     // ---------- 跨年代：任意两个年代各一方都开得起来 ----------
     static void Pairs(SeaDb d)
     {
-        var E = GameDb.Get.Eras.Select(e => e.Key).ToArray(); int n = 0; for (int i = 0; i < E.Length; i++) for (int j = i; j < E.Length; j++)
+        var E = GameDb.Get.SeaEras.Select(e => e.Key).ToArray(); int n = 0; for (int i = 0; i < E.Length; i++) for (int j = i; j < E.Length; j++)
             { // 每一对挑几条船，看开火参数、测距误差是不是自己年代的，不许落回默认
                 n++; foreach (var (e, k) in new[] { (E[i], 0), (E[j], 1) }) { string nat = SeaField.Nat(e, k); var L = d.ShipsOf(nat, e).Where(t => !t.OwnOnly && !t.LocalOnly).Take(3).ToArray(); Ok(L.Length > 0, $"{e} {nat} 没有船"); foreach (var t in L) { var q = d.KitOf(t, nat, e, 1); Ok(q.Era == e && q.N != null && q.N.Nat == nat && q.N.Era == e, $"{t.Key} 的年代参数不是自己的"); } }
             }

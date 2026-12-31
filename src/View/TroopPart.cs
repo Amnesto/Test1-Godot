@@ -74,7 +74,7 @@ public sealed partial class TroopPart : IPart
     }
 
     // 两支敌对的队伍穿一样的军服时给他们戴上阵营颜色的臂章
-    static bool Clash(Stage s) { var by = new Dictionary<string, int>(); foreach (var u in s.Units) { var f = s.Setup.Factions[u.Fac]; int team = f.Team < 0 ? 100 + u.Fac : f.Team; var key = u.K.Id[..Math.Min(2, u.K.Id.Length)]; if (by.TryGetValue(key, out int t) && t != team) return true; by[key] = team; } return false; }
+    static bool Clash(Stage s) { var by = new Dictionary<string, int>(); foreach (var u in s.Units) { var f = s.Setup.Factions[u.Fac]; int team = f.Team < 0 ? 100 + u.Fac : f.Team; var model = u.K.Modern && u.K.Cls is Cls.Inf or Cls.Gen or Cls.Art ? u.K.Model : u.K.Id; var key = model[..Math.Min(2, model.Length)]; if (by.TryGetValue(key, out int t) && t != team) return true; by[key] = team; } return false; }
 
     // 这个人手里现在拿的是什么。物理表没有写明时按编制表轮着发
     void ArmFor(Uv u, int i, ref Mv m)

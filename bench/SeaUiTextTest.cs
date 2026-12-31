@@ -17,7 +17,7 @@ public static class SeaUiTextTest
     static void Eq<T>(T a, T b, string s) => Ok(EqualityComparer<T>.Default.Equals(a, b), $"{s}：得到 {a}，应当是 {b}"); static void Near(float a, float b, float e, string s) => Ok(MathF.Abs(a - b) <= e, $"{s}：得到 {a}，应当是 {b}");
     // 给玩家看的字：不许空、不许有 NaN、没填的占位、连着的标点、别的语言漏进来的词
     static readonly Regex BadS = new(@"\||NaN|∞|Infinity|undefined|null|\{|\}|，，|、、|。。|，$|、$|^，|^、|\(\)|（）|  |  "); static void Say(string s, string at) => Ok(!string.IsNullOrWhiteSpace(s) && !BadS.IsMatch(s), $"{at}：「{s}」");
-    static SeaDb Db => SeaDb.Get; static IEnumerable<(string nat, string era)> All() { foreach (var e in GameDb.Get.Eras) foreach (var n in SeaShop.Nations(e.Key)) if (SeaShop.Has(n, e.Key)) yield return (n, e.Key); }
+    static SeaDb Db => SeaDb.Get; static IEnumerable<(string nat, string era)> All() { foreach (var e in GameDb.Get.SeaEras) foreach (var n in SeaShop.Nations(e.Key)) if (SeaShop.Has(n, e.Key)) yield return (n, e.Key); }
 
     public static int Run(string[] a)
     {
@@ -28,10 +28,17 @@ public static class SeaUiTextTest
 
     static void Count()
     {
-        Eq(GameDb.Get.Eras.Length, 18, "年代"); Eq(SeaBtns.All.Length, (int)SeaBtn.Count, "命令按钮"); Eq(SeaBtns.Wing.Length, (int)WingBtn.Count, "机群命令"); for (int i = 0; i < SeaBtns.All.Length; i++) Eq((int)SeaBtns.All[i].B, i, "按钮次序"); Ok(SeaBtns.All.Select(d => d.Hot).Distinct().Count() == SeaBtns.All.Length, "两个按钮一个键"); Ok(SeaBtns.Wing.Select(d => d.Hot).Distinct().Count() == 4, "两个机群命令一个键");
+        Eq(GameDb.Get.SeaEras.Length, 18, "海战年代");
+        foreach (var e in GameDb.Get.Eras.Where(e => J.B(e.Raw, "landOnly")))
+        {
+            Ok(!GameDb.Get.SeaEras.Contains(e), $"{e.Name} 混入海战选项");
+            Ok(!Db.Maps.Any(m => m.Eras.Contains(e.Key)), $"{e.Name} 混入海图");
+            Ok(!Db.Navies.Any(n => n.Era == e.Key), $"{e.Name} 混入舰队");
+        }
+        Eq(SeaBtns.All.Length, (int)SeaBtn.Count, "命令按钮"); Eq(SeaBtns.Wing.Length, (int)WingBtn.Count, "机群命令"); for (int i = 0; i < SeaBtns.All.Length; i++) Eq((int)SeaBtns.All[i].B, i, "按钮次序"); Ok(SeaBtns.All.Select(d => d.Hot).Distinct().Count() == SeaBtns.All.Length, "两个按钮一个键"); Ok(SeaBtns.Wing.Select(d => d.Hot).Distinct().Count() == 4, "两个机群命令一个键");
         foreach (var d in SeaBtns.All) Ok(!new[] { "Q", "E", "W", "A", "S", "D" }.Contains(d.Hot), $"{d.Name} 占了镜头的键 {d.Hot}"); foreach (var (n, l) in new[] { (4, SeaOpt.Funds.Length), (3, SeaOpt.Dist.Length), (4, SeaOpt.Wind.Length), (5, SeaOpt.Hours.Length), (7, SeaOpt.Skies.Length), (3, SeaOpt.Times.Length), (3, SeaOpt.Skills.Length), (5, SeaOpt.Forms.Length) }) Eq(l, n, "选项个数");
         Ok(SeaOpt.Times.Select(q => q.v * 60f).SequenceEqual(SeaC.Limits), "时限和合同里的不一样"); Ok(SeaC.Speeds.SequenceEqual([1, 5, 10, 20, 30]), "倍速"); foreach (var q in SeaOpt.Skies.Skip(1)) Ok(Enum.TryParse<Sky>(q.v, out _), "天气 " + q.v);
-        if (!Db.Real) return; (string e, int n)[] M = [("bz", 2), ("ia", 2), ("gp", 4), ("rr", 4), ("re", 4), ("em", 5), ("hm", 4), ("lm", 4), ("dis", 9), ("tyw", 2), ("syw", 3), ("nap", 9), ("in", 4), ("bx", 3), ("ww", 10), ("w2", 14), ("c6", 8), ("c8", 10)]; Ok(Db.Maps.Length >= 101, $"海图 {Db.Maps.Length} 张，网页版 101"); foreach (var e in GameDb.Get.Eras) { var m = M.FirstOrDefault(q => q.e == e.Key); int k = SeaOpt.Maps(e.Key).Length; Ok(k > 0, $"{e.Name} 没有海图"); if (m.n > 0) Ok(k >= m.n, $"{e.Name} 海图 {k} 张，网页版 {m.n}"); }
+        if (!Db.Real) return; (string e, int n)[] M = [("bz", 2), ("ia", 2), ("gp", 4), ("rr", 4), ("re", 4), ("em", 5), ("hm", 4), ("lm", 4), ("dis", 9), ("tyw", 2), ("syw", 3), ("nap", 9), ("in", 4), ("bx", 3), ("ww", 10), ("w2", 14), ("c6", 8), ("c8", 10)]; Ok(Db.Maps.Length >= 101, $"海图 {Db.Maps.Length} 张，网页版 101"); foreach (var e in GameDb.Get.SeaEras) { var m = M.FirstOrDefault(q => q.e == e.Key); int k = SeaOpt.Maps(e.Key).Length; Ok(k > 0, $"{e.Name} 没有海图"); if (m.n > 0) Ok(k >= m.n, $"{e.Name} 海图 {k} 张，网页版 {m.n}"); }
     }
     // 代码里写到的字，表里都有。写错键时会悄悄用备用的词，所以直接扫源码
     static void Keys()
@@ -47,13 +54,13 @@ public static class SeaUiTextTest
     {
         using var d = JsonDocument.Parse(File.ReadAllText(Path.Combine(Paths.Data, "sea", "text_ui.json"))); foreach (var p in d.RootElement.EnumerateObject()) { string s = p.Value.GetString(); Say(s, p.Name); Ok(Regex.Matches(s, @"\[b\]").Count == Regex.Matches(s, @"\[/b\]").Count, p.Name + " 粗体没配对"); }
         foreach (var t in Db.Ships) { Say(SeaShop.Name(t), t.Key + " 名"); Say(SeaShop.Row(t), t.Key + " 小字"); if (t.Nats.Length > 0) Say(SeaShop.About(t), t.Key + " 说明"); Say(SeaShop.Title(SeaShop.Of(t), t), t.Key + " 组"); if (t.Mounts.Length > 0 || t.Bats.Length > 0 || t.Torp != null) Say(SeaShop.Arms(t), t.Key + " 武器"); if (t.Air.Length > 0) Say(SeaShop.AirOf(t), t.Key + " 飞机"); foreach (string e in new[] { "" }.Concat(t.Eras)) foreach (var b in SeaShop.Bars(t, e)) { Say(b.Name + b.Val, $"{t.Key} {e} 条"); Ok(b.K is >= 0 and <= 1, $"{t.Key} {b.Name} 条长 {b.K}"); } Ok(SeaShop.Max(t) >= 1, t.Key + " 上限"); }
-        foreach (var m in Db.Maps) { Say(SeaOpt.Sum(m, "", -1, -1, 120), m.Key); Say(SeaOpt.Tip(m), m.Key + " 说明"); Say(m.Name, m.Key); } foreach (var e in GameDb.Get.Eras) foreach (var n in SeaShop.Nations(e.Key)) { Say(SeaShop.NatName(n, e.Key), n + e.Key); if (!SeaShop.Has(n, e.Key)) Say(SeaShop.NoFleet(n, e.Key), n + " 没有海军"); }
+        foreach (var m in Db.Maps) { Say(SeaOpt.Sum(m, "", -1, -1, 120), m.Key); Say(SeaOpt.Tip(m), m.Key + " 说明"); Say(m.Name, m.Key); } foreach (var e in GameDb.Get.SeaEras) foreach (var n in SeaShop.Nations(e.Key)) { Say(SeaShop.NatName(n, e.Key), n + e.Key); if (!SeaShop.Has(n, e.Key)) Say(SeaShop.NoFleet(n, e.Key), n + " 没有海军"); }
         foreach (SeaForm f in Enum.GetValues<SeaForm>()) { Say(SeaTxt.FormName(f), "队形"); Say(SeaTxt.FormTip(f, false), "队形"); Say(SeaTxt.FormTip(f, true), "队形"); } foreach (Fate f in Enum.GetValues<Fate>()) foreach (SState s in Enum.GetValues<SState>()) Say(SeaTxt.Fated(s, f, false, "", false), "结局"); foreach (Weap w in Enum.GetValues<Weap>()) if (w != Weap.None) Say(SeaTxt.Arm(w), "兵器");
     }
     // 说法按装备分（SeaShop.Old、Ww2、Cold），不看年代。这里拿船型写的年代来对：对不上的要么是资料漏了装备，要么是分法不对。六十年代还有不少只带火炮的驱逐舰（鞍山级、快速级），所以只要求它有高炮
     static void Gen()
     {
-        int R(string k) => Array.FindIndex(GameDb.Get.Eras, e => e.Key == k); int w2 = R("w2"), c6 = R("c6"), tyw = R("tyw"); int miss = 0; foreach (var t in Db.Ships) { if (t.Eras.Length == 0) continue; int lo = t.Eras.Min(R), hi = t.Eras.Max(R); if (SeaShop.Cold(t) && hi < c6 || SeaShop.Ww2(t) && hi < w2 - 1 || SeaShop.Old(t) && lo > tyw && t.L > 20 || !SeaShop.Ww2(t) && lo >= c6 && t.L > 60) { miss++; if (Db.Real) Ok(false, $"{t.Key} {t.Name}（{string.Join(" ", t.Eras)}）古 {SeaShop.Old(t)} 高炮 {SeaShop.Ww2(t)} 导弹 {SeaShop.Cold(t)}"); } } Console.WriteLine($"    {Db.Ships.Length} 种船，和年代对不上的 {miss}");
+        int R(string k) => Array.FindIndex(GameDb.Get.SeaEras, e => e.Key == k); int w2 = R("w2"), c6 = R("c6"), tyw = R("tyw"); int miss = 0; foreach (var t in Db.Ships) { if (t.Eras.Length == 0) continue; int lo = t.Eras.Min(R), hi = t.Eras.Max(R); if (SeaShop.Cold(t) && hi < c6 || SeaShop.Ww2(t) && hi < w2 - 1 || SeaShop.Old(t) && lo > tyw && t.L > 20 || !SeaShop.Ww2(t) && lo >= c6 && t.L > 60) { miss++; if (Db.Real) Ok(false, $"{t.Key} {t.Name}（{string.Join(" ", t.Eras)}）古 {SeaShop.Old(t)} 高炮 {SeaShop.Ww2(t)} 导弹 {SeaShop.Cold(t)}"); } } Console.WriteLine($"    {Db.Ships.Length} 种船，和年代对不上的 {miss}");
     }
     static void Buy()
     {
@@ -143,7 +150,7 @@ public static class SeaUiTextTest
     {
         int n = 0, bad = 0; foreach (var side in Sample()) { var b = SeaField.Make(side); for (int i = 0; i < 30; i++) b.Step(); var ids = b.Ships.Where(s => s.Fac == 0).GroupBy(s => s.T).Select(g => g.First().Id).ToList(); foreach (var a in SeaFan.Of(b, 0, ids)) { var s = b.Ships[a.Ship]; if (!s.Gun.Armed) { Ok(a.Far.All(f => f == a.Far[0]), $"{s.T.Key} 没有炮，弓箭四面都一样远"); continue; } for (int i = 0; i < SeaFan.N; i++) { n++; bool can = false; float dir = SeaFan.Dir(i); for (int j = 0; j < s.MN; j++) { ref readonly var m = ref s.H.Mounts[j]; if (m.Gun >= 0 && s.Mounts[j].S == MState.Ok && s.Mounts[j].Left > 0 && m.Can(dir) && s.Gun.Bats.Any(q => q.Far > 0 && Array.IndexOf(s.Gun.List, (short)j, q.At, q.N) >= 0)) can = true; } if (can != a.Far[i] > 0 && !s.Under) { if (bad++ < 3) Console.WriteLine($"    {side} {s.T.Key} {dir * 57.3f:0} 度：炮位说{(can ? "能" : "不能")}，射程 {a.Far[i]:0}"); } Ok(float.IsFinite(a.Far[i] + a.Load[i]) && a.Good[i] <= a.Far[i] + .01f && a.Load[i] is >= 0 and <= 1, $"{s.T.Key} 射界 {i}"); } } } Eq(bad, 0, "射界和炮位对不上的方向"); Console.WriteLine($"    {n} 个方向");
     }
-    static IEnumerable<string> Sample() { foreach (var e in GameDb.Get.Eras) { var L = SeaShop.Nations(e.Key).Where(k => SeaShop.Has(k, e.Key)).ToArray(); if (L.Length == 0) continue; yield return $"{L[0]}:{e.Key},{L[^1]}:{e.Key}"; } }
+    static IEnumerable<string> Sample() { foreach (var e in GameDb.Get.SeaEras) { var L = SeaShop.Nations(e.Key).Where(k => SeaShop.Has(k, e.Key)).ToArray(); if (L.Length == 0) continue; yield return $"{L[0]}:{e.Key},{L[^1]}:{e.Key}"; } }
     static void Tips()
     {
         int n = 0; foreach (var side in Sample().Concat(["gb:nap,wd:ww", "za:c8,my:bz", "xb:w2,va:c6,fr:nap"])) { var b = SeaField.Make(side, sep: 900); foreach (int t in new[] { 0, 60, 240 }) { while (b.T < t && !b.Over) { b.Step(); b.Events.Clear(); } var mine = b.Ships.Where(s => s.Fac == 0 && s.Fights).Select(s => s.Id).Take(6).ToList(); foreach (var s in b.Ships) foreach (int me in new[] { 0, -1 }) { var o = SeaTip.Of(b, me, s.Id, me < 0 ? [] : mine, me < 0); n++; Say(o.Name, side + " 名"); if (o.Sub != "") Say(o.Sub, side + " 二行"); foreach (var (l, _) in o.L) Say(l, $"{side} {s.T.Key}"); if (me == 0) Ok(o.Mine == (s.Own == 0), "是不是我的"); } } } Console.WriteLine($"    {n} 张提示");

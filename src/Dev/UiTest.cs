@@ -72,6 +72,7 @@ public partial class UiTest : Node, IDev
             case "peel": Sh.Begin(Mk(M.Arg("map2", "m095"), Rule.Meet, 0, ("xb", "w2", -1), ("xd", "w2", -1))); foreach (var x in Loaded()) yield return x; foreach (var x in Peel()) yield return x; break;
             case "marks": Sh.Begin(Mk(M.Arg("map2", "埃劳"), M.Args.ContainsKey("hold") ? Rule.Hold : Rule.Meet, 0, (M.Arg("a", "fr"), M.Arg("ea", "nap"), -1), (M.Arg("b", "ru"), M.Arg("eb", M.Arg("ea", "nap")), -1))); foreach (var x in Loaded()) yield return x; foreach (var x in Marks(M.Arg("tag", "m"))) yield return x; break;
             case "cam": Sh.Begin(Mk(M.Arg("map2", "斯大林格勒"), Rule.Meet, 0, ("xr", "w2", -1), ("xd", "w2", -1))); foreach (var x in Loaded()) yield return x; foreach (var x in Fly()) yield return x; break;
+            case "modern": foreach (var x in ModernDrill()) yield return x; break;
             case "missiles": foreach (var x in Missiles()) yield return x; break;
             case "session": foreach (var x in Session()) yield return x; break;
             case "flow": foreach (var x in Flow()) yield return x; break; default: Ok(false, "没有这个场景 " + scene); break;

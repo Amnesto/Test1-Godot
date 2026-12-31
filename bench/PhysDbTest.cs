@@ -138,7 +138,7 @@ public static class PhysDbTest
     }
 
     // ---- 7 拟合出来的命中率。每个年代挑一个有代表性的兵种
-    static readonly (string era, string kind)[] Rep = [("bz", "eg_arc"), ("ia", "nv_arc"), ("gp", "pe_arc"), ("rr", "ro_has"), ("re", "ha_xb"), ("em", "um_bow"), ("hm", "cr_xbow"), ("lm", "en_long"), ("dis", "es_arq"), ("tyw", "sw_musk"), ("syw", "px_line"), ("nap", "fr_line"), ("in", "us_line"), ("bx", "bw_line"), ("ww", "wb_rif"), ("w2", "xu_rif"), ("c6", "va_rif"), ("c8", "zr_rif")];
+    static readonly (string era, string kind)[] Rep = [("bz", "eg_arc"), ("ia", "nv_arc"), ("gp", "pe_arc"), ("rr", "ro_has"), ("re", "ha_xb"), ("em", "um_bow"), ("hm", "cr_xbow"), ("lm", "en_long"), ("dis", "es_arq"), ("tyw", "sw_musk"), ("syw", "px_line"), ("nap", "fr_line"), ("in", "us_line"), ("bx", "bw_line"), ("ww", "wb_rif"), ("w2", "xu_rif"), ("c6", "va_rif"), ("c8", "zr_rif"), ("m0", "uc_rif")];
     static void Rates()
     {
         H("命中率：每次扣扳机平均放倒几个人，我们/网页版（各年代一个代表兵种，都乘了兵种自己的 acc）"); var seen = new HashSet<string>(); foreach (var (era, id) in Rep)
@@ -180,7 +180,7 @@ public static class PhysDbTest
                 && launchers[0].Ammo is { Key: "msl_drg", Guide: Guide.Saclos, P0: 610 } a && a.Name.Contains("Dragon II"),
                 $"{id} 应配一具龙Ⅱ，武器和实际飞行弹都要换型");
         }
-        H("发装备：几张图、几个年代各开一仗"); (string map, string era, string x, string y)[] t = [("m001", "gp", "mk", "pe"), ("m030", "hm", "cr", "mo"), ("m060", "nap", "fr", "gb"), ("m080", "ww", "wb", "wd"), ("m100", "c8", "za", "zr")];
+        H("发装备：几张图、几个年代各开一仗"); (string map, string era, string x, string y)[] t = [("m001", "gp", "mk", "pe"), ("m030", "hm", "cr", "mo"), ("m060", "nap", "fr", "gb"), ("m080", "ww", "wb", "wd"), ("m100", "c8", "za", "zr"), ("m095", "m0", "uc", "ua")];
         foreach (var (map, era, x, y) in t)
         {
             string f = Path.Combine(Paths.Data, "land", map + ".land"); if (!File.Exists(f)) { Ok(false, $"没有地图 {map}"); continue; } var s = new BattleSetup { MapFile = f, Seed = 7 }; foreach (string nt in new[] { x, y }) { var q = new FactionSetup { Nation = nt, Era = era }; int i = 0; foreach (var k in G.KindsOf(nt, era)) q.Units.Add(new UnitSetup { Kind = k.Id, Men = Skirmish.MenOf(k, .3f), X = (i % 8 - 4) * 60, Z = (nt == x ? -1 : 1) * (80 + i++ / 8 * 40) }); s.Factions.Add(q); }
@@ -199,7 +199,7 @@ public static class PhysDbTest
     {
         H("坏数、重复加载、多线程、查不到"); string a = All(Db), b = All(new PhysDb(G)); Ok(a == b, "同一份数据读两遍结果不一样"); var gs = G.Nat.Keys.ToArray(); int off = 0; Parallel.For(0, 64, i => { var d = PhysDb.Get; if (d != Db) System.Threading.Interlocked.Increment(ref off); foreach (string n in gs) if (d.Grenade(n) != Db.Grenade(n) || d.Tube(n) != Db.Tube(n) || d.ArmWeapon("snp", n) != Db.ArmWeapon("snp", n)) System.Threading.Interlocked.Increment(ref off); }); Ok(off == 0, $"多线程拿到的不一样 {off} 次");
         foreach (string n in new[] { null, "", "没有这国", "fr" }) Ok(Db.ThrowKey(n) == null && Db.Grenade(n) == null && Db.AtGrenade(n) == null && Db.RifleGrenade(n) == null && Db.Tube(n) == null, $"国家“{n}”不该有近现代的投掷物"); Ok(Db.ArmWeapon(null) == null && Db.ArmWeapon("没有") == null && Db.ArmWeapon("snp", "没有") == Db.WeaponBy["snp"], "查单兵武器"); Ok(Db.Gun(null) == null && Db.Gun("没有") == null && Db.Missile(null) == null && Db.VehGuns(null).Length == 0 && Db.VehGuns("没有").Length == 0 && Db.VehAa(null) == null && Db.AirOf(null) == null && Db.GunOf(null) == null && Db.AaOf(null) == null && Db.MinRange(null) == 0 && Db.Tnt(null) == 0, "查不到的应当是空的");
-        foreach (string n in gs) { bool m = G.Nat[n].Eras.Any(e => e is "ww" or "w2" or "c6" or "c8"); Ok(!m || Db.Grenade(n) != null, $"近现代的 {n} 没有手榴弹"); } Console.WriteLine($"  {a.Length / 1024} KB 的表读两遍逐字相同，{gs.Length} 国查了 64 遍");
+        foreach (string n in gs) { bool m = G.Nat[n].Eras.Any(e => G.Era[e].Modern); Ok(!m || Db.Grenade(n) != null, $"近现代的 {n} 没有手榴弹"); } Console.WriteLine($"  {a.Length / 1024} KB 的表读两遍逐字相同，{gs.Length} 国查了 64 遍");
     }
 
     // ---- 12 打停的节奏、散布：网页版的规则折成 MagN、Reload、Cycle；曲射标记和引擎的规矩一致
@@ -216,7 +216,7 @@ public static class PhysDbTest
     // ---- 13 八方混战：古代、近现代混在一起，同一国出现两次，人数从 1 到几十；标枪兵带几枝
     static void Mixed()
     {
-        H("八方混战发装备"); string f = Path.Combine(Paths.Data, "land", "m010.land"); if (!File.Exists(f)) { Ok(false, "没有地图 m010"); return; } var s = new BattleSetup { MapFile = f, Seed = 3 }; (string n, string e)[] t = [("eg", "bz"), ("ro", "rr"), ("mo", "hm"), ("fr", "nap"), ("wd", "ww"), ("xu", "w2"), ("zr", "c8"), ("ro", "rr")]; int fi = 0;
+        H("八方混战发装备"); string f = Path.Combine(Paths.Data, "land", "m010.land"); if (!File.Exists(f)) { Ok(false, "没有地图 m010"); return; } var s = new BattleSetup { MapFile = f, Seed = 3 }; (string n, string e)[] t = [("eg", "bz"), ("ro", "rr"), ("mo", "hm"), ("fr", "nap"), ("wd", "ww"), ("xu", "w2"), ("zr", "c8"), ("ub", "m0")]; int fi = 0;
         foreach (var (n, e) in t) { var q = new FactionSetup { Nation = n, Era = e }; int i = 0; foreach (var k in G.KindsOf(n, e)) q.Units.Add(new UnitSetup { Kind = k.Id, Men = i % 3 == 0 ? 1 : i % 3 == 1 ? 2 : Skirmish.MenOf(k, .3f), X = (i % 8 - 4) * 40 + (fi % 4 - 1.5f) * 350, Z = (fi / 4 * 2 - 1) * (120 + i++ / 8 * 30) }); Ok(q.Units.Count > 0, $"{n} {e} 没有兵种"); s.Factions.Add(q); fi++; }
         var b = new Battle(s); var M = b.M; int men = 0, bad = 0, jav = 0; foreach (var u in b.Units) { var p = b.Ph.Of(u.K); for (int i = u.O; i < u.O + u.N0; i++) { men++; if (M.Body[i] != p.Body || M.Hp[i] != 1 || M.Arm[i] >= b.Ph.Weapons.Length || M.Mel[i] >= b.Ph.Melees.Length || M.Arm[i] >= 0 && M.Mag[i] < 1) bad++; if (M.Arm[i] >= 0 && !u.K.Modern && (u.K.Pil > 0 || u.K.Jn > 0)) { jav++; if (M.Mag[i] != (u.K.Pil > 0 ? u.K.Pil : u.K.Jn)) bad++; } } } Ok(bad == 0, $"{bad} 个兵的装备不对"); Ok(jav > 0, "没有带标枪的兵"); Console.WriteLine($"  {b.Units.Count} 队 {men} 人，其中 {jav} 个带标枪的按兵种的枝数发");
     }

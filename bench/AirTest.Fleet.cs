@@ -92,6 +92,7 @@ public static partial class AirTest
                 }, () => a.Phase == 2);
                 bool done = go && a.Sorties == 1 && a.Phase == 2 && a.Left == u.N0;
                 if (!done || count != full || dist.Count - before != full) Ok(false, $"{k.Id} 起飞 {go}，投下 {count}/{full}，爆炸 {dist.Count - before}，返航 {done}，耗时 {b.T:0.0} 秒");
+                if (group.Key == "战斗机") Console.WriteLine($"    {k.Id} 落点误差（米） {string.Join(',', dist.Skip(before).Select(x => (int)x))}");
                 kinds++; up += u.N0; drop += count; if (done) back += a.Left;
             }
             dist.Sort(); float Q(float x) => dist.Count == 0 ? float.NaN : dist[(int)((dist.Count - 1) * x)];

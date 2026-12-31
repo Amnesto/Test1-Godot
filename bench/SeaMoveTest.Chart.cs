@@ -11,7 +11,7 @@ namespace Era.Bench;
 // 在 101 张真海图上问路、开船
 public static partial class SeaMoveTest
 {
-    static readonly string[] EraKeys = [.. GameDb.Get.Eras.Select(e => e.Key)];
+    static readonly string[] EraKeys = [.. GameDb.Get.SeaEras.Select(e => e.Key)];
     static string ShipFor(string era, int k) { int i = Array.IndexOf(EraKeys, era), nap = Array.IndexOf(EraKeys, "nap"), acw = Array.IndexOf(EraKeys, "acw"), ww = Array.IndexOf(EraKeys, "ww"), w2 = Array.IndexOf(EraKeys, "w2"), in_ = Array.IndexOf(EraKeys, "in"); return i < 0 ? "t_74" : i < in_ && i < 9 && i < nap - 4 ? "t_olym" : i <= nap ? "t_74" : i <= acw + 1 ? "t_war" : i <= ww ? k % 2 == 0 ? "t_yash" : "t_tbd" : k % 3 == 0 ? "t_iowa" : "t_flet"; }
 
     // 一张图上从 a 出发，照格子一格一格漫过去，到每一格最少几米（只走水深够的）

@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace Era.Sim;
 
-public enum Gen : byte { Classic, Ww1, Ww2, Cw60, Cw80 }    // 只给界面、指挥官和编制用，物理里不许看
+public enum Gen : byte { Classic, Ww1, Ww2, Cw60, Cw80, Modern00 }    // 只给界面、指挥官和编制用，物理里不许看
 
 public sealed class Era { public string Key, Name, Yr, Tip; public int I; public Gen Gen; public bool Modern => Gen != Gen.Classic; public JsonElement Raw; }
 public sealed class Nation { public string Key, Name, Short; public float[] Rgb; public string[] Kinds, Gens, Eras; public JsonElement Raw; public string[] Names(string kind) => J.Strs(Raw.TryGetProperty("names", out var n) && n.TryGetProperty(kind, out var k) ? k : default); }
@@ -15,7 +15,7 @@ public sealed class Nation { public string Key, Name, Short; public float[] Rgb;
 public sealed class Kind
 {
     public string Id, Label, Tip, Nat, Card, Model, Set, Crew, Pilot, Tow, Proj, GunKey, ArmKey, Vh, Ac; public string[] Arms, Eras, Vs, Not, Sq; public int I; public Cls Cls; public Gen Gen; public JsonElement Raw;
-    public int Men, Cost, Ranks, Fd, Skirm, Gr, Rg, Fst, Pil, Nb, Mn, Rk, Tubes; public float? W; public float Range, Reload, Acc, Atk, Def, Mor, Spd, RunK, Parr, Pbul, Pen, Plate, Hp, CrewAtk, Rel, Nsh, Jn, Near, R, Kp, Kg, Cal, Fill, Fe, Tf, Dud, Can, Su, Ns, Rc, Cn;
+    public int Men, Cost, Ranks, Fd, Skirm, Gr, Rg, Fst, Pil, Nb, Mn, Rk, Tubes, Nv; public float? W; public float Range, Reload, Acc, Atk, Def, Mor, Spd, RunK, Parr, Pbul, Pen, Plate, Hp, CrewAtk, Rel, Nsh, Jn, Near, R, Kp, Kg, Cal, Fill, Fe, Tf, Dud, Can, Su, Ns, Rc, Cn;
     public bool Pike, Sar, Spear, Lance, Wall, Shd, Steel, Acav, Fury, Stake, NoSq, Bolt, Walk, NoFlag, Scy, Chis, Mg, Mo, Lob, Bl, At, Aa, Rl, Hand, Aag, Ags, Sto, Snp, FoeV, Aam, Hill, Sm, Hel; public BigK Big; public string Msl, Q, Snd; public float Slow;
     public (float ball, float shell, float shr, float he) Mix; public float Ap;
     public float[] PenMm; public float Ht; public float[] Ph;         // PenMm [毫米, 衰减米]；Ph [千克, 口径米, 初速, 装药, 长弹]
@@ -26,7 +26,7 @@ public sealed class ArmDef { public string Key, Name, T, Snd, Msl, Aam; public f
 public sealed class GunDef { public string Key, Name; public float Cal, P0, Decay, V, Ht, Kg, R, Kp; public bool HasHe; }                       // Decay 无穷大：破甲弹
 public sealed class VehGun { public char K; public string G, M, Sd; public float X, Y, Z, A, H, R, C, Q, Ap, Cn, Iv, Cal; public int Tur, Nb, N; public bool Tie, Still; public GunDef Gun; public JsonElement Raw; } // K：g 炮 m 机枪 r 导弹
 public sealed class VehDef { public string Key, Name; public float Len, Wid, Hgt, V, Vr, Tr, Turn, Hp, Wt, Brk = 1, Fc = 1; public float[] Arm, Ah; public bool Trk, Whl, Ht, W2, Cw, Am, Blow; public int Crew, Nv, Stab, Cap; public VehGun[] W; public JsonElement Raw, Aa, Box, Lay; }
-public sealed class AirDef { public string Key, Name; public JsonElement Raw, Box, Lay; public float V, Turn, Hp, Span, Len, Alt; public bool Hel, Jet, Big, Bm, Hv, Atk, Dive, Low, Nap, W2, Cw; public int Cap, Count; }
+public sealed class AirDef { public string Model => J.S(Raw, "model") ?? Key; public string Key, Name; public JsonElement Raw, Box, Lay; public float V, Turn, Hp, Span, Len, Alt; public bool Hel, Jet, Big, Bm, Hv, Atk, Dive, Low, Nap, W2, Cw; public int Cap, Count; }
 public sealed class MslDef { public string Key, Name, G, S; public float Ca, R0, R1, V, Pen, Kg, R, Sg, F, D; public bool Top, Asp; public float[] Pk; }
 
 // 容错地从 JSON 里取值
@@ -49,11 +49,12 @@ public sealed class GameDb
     public JsonElement Raw; public Era[] Eras; public readonly Dictionary<string, Era> Era = []; public Kind[] Kinds; public readonly Dictionary<string, Kind> Kind = []; public readonly Dictionary<string, Nation> Nat = []; public string[] NatOrder;
     public readonly Dictionary<string, ArmDef> Arm = []; public readonly Dictionary<string, GunDef> Gun = []; public readonly Dictionary<string, VehDef> Veh = []; public readonly Dictionary<string, AirDef> Air = []; public readonly Dictionary<string, MslDef> Msl = [];
     static GameDb _g; static readonly object _lk = new(); public static GameDb Get { get { lock (_lk) return _g ??= new GameDb(Path.Combine(Paths.Data, "db", "game.json")); } }
-    static readonly HashSet<string> W1 = ["ww"], W2 = ["w2"], C6 = ["c6"], C8 = ["c8"];
+    public Era[] SeaEras { get; }
 
     public GameDb(string file)
     {
-        Raw = JsonDocument.Parse(File.ReadAllBytes(file)).RootElement; var ord = J.E(Raw, "order"); int n = 0; Eras = J.Ss(ord, "era").Select(k => { var e = J.E(J.E(Raw, "ERA"), k); return new Era { Key = k, I = n++, Name = J.S(e, "name"), Yr = J.S(e, "yr"), Tip = J.S(e, "tip"), Raw = e, Gen = k switch { "ww" => Gen.Ww1, "w2" => Gen.Ww2, "c6" => Gen.Cw60, "c8" => Gen.Cw80, _ => Gen.Classic } }; }).ToArray(); foreach (var e in Eras) Era[e.Key] = e;
+        Raw = JsonDocument.Parse(File.ReadAllBytes(file)).RootElement; var ord = J.E(Raw, "order"); int n = 0; Eras = J.Ss(ord, "era").Select(k => { var e = J.E(J.E(Raw, "ERA"), k); return new Era { Key = k, I = n++, Name = J.S(e, "name"), Yr = J.S(e, "yr"), Tip = J.S(e, "tip"), Raw = e, Gen = k switch { "ww" => Gen.Ww1, "w2" => Gen.Ww2, "c6" => Gen.Cw60, "c8" => Gen.Cw80, "m0" => Gen.Modern00, _ => Gen.Classic } }; }).ToArray(); foreach (var e in Eras) Era[e.Key] = e;
+        SeaEras = Eras.Where(e => !J.B(e.Raw, "landOnly")).ToArray();
         NatOrder = J.Ss(ord, "nat"); foreach (var p in J.E(Raw, "NAT").EnumerateObject()) { var e = p.Value; Nat[p.Name] = new Nation { Key = p.Name, Name = J.S(e, "name"), Short = J.S(e, "short"), Rgb = J.Fs(e, "rgb"), Kinds = J.Ss(e, "kinds"), Gens = J.Ss(e, "gen"), Eras = J.Ss(e, "era"), Raw = e }; }
         foreach (var p in J.E(Raw, "GUN").EnumerateObject()) { var e = p.Value; var ap = J.Fs(e, "ap") ?? [0, 1]; var he = J.Fs(e, "he"); Gun[p.Name] = new GunDef { Key = p.Name, Name = J.S(e, "n"), Cal = J.F(e, "cal"), P0 = ap[0], Decay = ap.Length > 1 ? ap[1] > 1e8f ? float.PositiveInfinity : ap[1] : float.PositiveInfinity, V = J.F(e, "v"), Ht = J.F(e, "ht"), Kg = J.F(e, "kg"), R = J.F(e, "R"), Kp = J.F(e, "kp"), HasHe = he is { Length: > 1 } }; }
         foreach (var p in J.E(Raw, "ARM").EnumerateObject()) { var e = p.Value; Arm[p.Name] = new ArmDef { Key = p.Name, Name = J.S(e, "n"), T = J.S(e, "t"), Snd = J.S(e, "snd"), Msl = J.S(e, "msl"), Aam = J.S(e, "aam"), R = J.F(e, "r"), C = J.F(e, "c", 1), Ml = J.F(e, "ml"), P = J.F(e, "p"), L = J.F(e, "L", 1), Q = J.F(e, "q"), Sp = J.F(e, "sp"), Mv = J.F(e, "mv"), CanWalk = J.B(e, "mv"), Ap = J.F(e, "ap"), Dm = J.F(e, "dm"), Jam = J.F(e, "jam"), Heat = J.F(e, "heat"), V = J.F(e, "v"), Kg = J.F(e, "kg"), Rad = J.F(e, "R"), Sd = J.F(e, "sd"), Mag = J.I(e, "mag", 1), Nb = J.I(e, "nb", 1), Raw = e }; }
@@ -74,13 +75,21 @@ public sealed class GameDb
         var k = new Kind
         {
             Id = id, Raw = e, Label = J.S(e, "label"), Tip = J.S(e, "tip"), Nat = J.S(e, "nat"), Card = J.S(e, "cd"), Model = J.S(r, "model") ?? id, Set = J.S(r, "set") ?? J.S(e, "set") ?? "inf", Crew = J.S(r, "crew"), Pilot = J.S(r, "pilot"), Tow = tw.ValueKind == JsonValueKind.String ? tw.GetString() : null, Arms = J.Strs(ma), Proj = J.S(e, "proj"), GunKey = J.S(e, "gun"), ArmKey = J.S(e, "arm"), Vh = J.S(e, "vh"), Ac = J.S(e, "ac"), Eras = J.Ss(e, "eras"), Vs = J.Ss(e, "vs"), Not = J.Ss(e, "not"), Sq = J.Ss(e, "sq"),
-            Cls = J.S(e, "cls") switch { "cav" => Cls.Cav, "art" => Cls.Art, "gen" => Cls.Gen, "veh" => Cls.Veh, "air" => Cls.Air, _ => Cls.Inf }, Gen = J.I(e, "cw") == 8 ? Gen.Cw80 : J.B(e, "cw") ? Gen.Cw60 : J.B(e, "w2") ? Gen.Ww2 : J.B(e, "ww") ? Gen.Ww1 : Gen.Classic,
-            Men = J.I(e, "n"), Cost = J.I(e, "cost"), Ranks = J.I(e, "ranks", 3), Fd = J.I(e, "fd"), Skirm = J.I(e, "skirm"), Gr = J.I(e, "gr"), Rg = J.I(e, "rg"), Fst = J.I(e, "fst"), Pil = J.I(e, "pil"), Nb = J.I(e, "nb"), Mn = J.I(e, "mn"), Rk = J.I(e, "rk"), W = J.E(e, "w").ValueKind == JsonValueKind.Number ? J.F(e, "w") : null, Range = J.F(e, "range"), Reload = J.F(e, "reload"), Acc = J.F(e, "acc", 1), Atk = J.F(e, "atk", 1), Def = J.F(e, "def", 1), Mor = J.F(e, "mor", 80), Spd = J.F(e, "spd", 1), RunK = J.F(e, "run", 1), Parr = J.F(e, "parr", 1), Pbul = J.F(e, "pbul", 1), Pen = pen.ValueKind == JsonValueKind.Number ? pen.GetSingle() : 1, PenMm = pen.ValueKind == JsonValueKind.Array ? J.Fs(pen) : null, Plate = J.F(e, "plate", 1), Hp = J.F(e, "hp"), CrewAtk = J.F(e, "crew"), Rel = J.F(e, "rel"), Nsh = J.F(e, "nsh", 1), Jn = J.F(e, "jn"), Near = J.F(e, "near"),
+            Cls = J.S(e, "cls") switch { "cav" => Cls.Cav, "art" => Cls.Art, "gen" => Cls.Gen, "veh" => Cls.Veh, "air" => Cls.Air, _ => Cls.Inf }, Gen = J.I(e, "cw") switch { 10 => Gen.Modern00, 8 => Gen.Cw80, _ => J.B(e, "cw") ? Gen.Cw60 : J.B(e, "w2") ? Gen.Ww2 : J.B(e, "ww") ? Gen.Ww1 : Gen.Classic },
+            Men = J.I(e, "n"), Cost = J.I(e, "cost"), Ranks = J.I(e, "ranks", 3), Fd = J.I(e, "fd"), Skirm = J.I(e, "skirm"), Gr = J.I(e, "gr"), Rg = J.I(e, "rg"), Fst = J.I(e, "fst"), Nv = J.I(e, "nv"), Pil = J.I(e, "pil"), Nb = J.I(e, "nb"), Mn = J.I(e, "mn"), Rk = J.I(e, "rk"), W = J.E(e, "w").ValueKind == JsonValueKind.Number ? J.F(e, "w") : null, Range = J.F(e, "range"), Reload = J.F(e, "reload"), Acc = J.F(e, "acc", 1), Atk = J.F(e, "atk", 1), Def = J.F(e, "def", 1), Mor = J.F(e, "mor", 80), Spd = J.F(e, "spd", 1), RunK = J.F(e, "run", 1), Parr = J.F(e, "parr", 1), Pbul = J.F(e, "pbul", 1), Pen = pen.ValueKind == JsonValueKind.Number ? pen.GetSingle() : 1, PenMm = pen.ValueKind == JsonValueKind.Array ? J.Fs(pen) : null, Plate = J.F(e, "plate", 1), Hp = J.F(e, "hp"), CrewAtk = J.F(e, "crew"), Rel = J.F(e, "rel"), Nsh = J.F(e, "nsh", 1), Jn = J.F(e, "jn"), Near = J.F(e, "near"),
             R = J.F(e, "R", mod ? 0 : 4.6f), Kp = J.F(e, "kp", mod ? 0 : .36f), Kg = J.F(e, "kg"), Cal = J.F(e, "cal"), Fill = J.F(e, "W"), Fe = J.F(e, "fe", 12), Tf = J.F(e, "tf"), Dud = J.F(e, "dud"), Can = J.F(e, "can", gun && !mod ? 175 : 0), Su = J.F(e, "su"), Ns = J.F(e, "ns"), Rc = J.F(e, "rc"), Cn = J.F(e, "cn"), Ap = J.F(e, "ap"), Ht = J.F(e, "ht"), Ph = J.Fs(e, "ph"), Slow = J.F(e, "slow", 1), Mix = am.ValueKind == JsonValueKind.Object ? (J.F(am, "ball"), J.F(am, "shell"), J.F(am, "shr"), J.F(am, "he")) : (1, 0, 0, 0), Msl = J.S(e, "msl"), Q = J.S(e, "q"), Snd = J.S(e, "snd"),
             Pike = J.B(e, "pike"), Sar = J.B(e, "sar"), Spear = J.B(e, "spear"), Lance = J.B(e, "lance"), Wall = J.B(e, "wall"), Shd = J.B(e, "shd"), Steel = J.B(e, "steel"), Acav = J.B(e, "acav"), Fury = J.B(e, "fury"), Stake = J.B(e, "stake"), NoSq = J.B(e, "nosq"), Bolt = J.B(e, "bolt"), Walk = J.B(e, "walk"), NoFlag = J.B(e, "noflag"), Scy = J.B(e, "scy"), Chis = J.B(e, "chis"), Mg = J.B(e, "mg"), Mo = J.B(e, "mo"), Lob = J.B(e, "lob"), Bl = J.B(e, "bl"), At = J.B(e, "at"), Aa = J.B(e, "aa"), Rl = J.B(e, "rl"), Hand = J.B(e, "hand"), Aag = J.B(e, "aag"), Ags = J.B(e, "ags"), Sto = J.B(e, "sto"), Snp = J.B(e, "snp"), FoeV = J.B(e, "foeV"), Aam = J.B(e, "aam"), Hill = J.B(e, "hill"), Sm = J.B(e, "sm"), Hel = J.B(e, "hel"),
             Big = J.S(e, "big") switch { "ele" => BigK.Elephant, "ch" => BigK.Chariot, _ => BigK.No }
         };
         return k;
+    }
+
+    // 夜视器材随观察者的装备走，车组与机组用所在平台的设备。
+    public int NightOptic(Kind k)
+    {
+        if (k.Cls == Cls.Veh && k.Vh != null && Veh.TryGetValue(k.Vh, out var v)) return v.Nv;
+        if (k.Cls == Cls.Air && k.Ac != null && Air.TryGetValue(k.Ac, out var a)) return J.I(a.Raw, "nv");
+        return k.Nv;
     }
 
     // 这个国家在这个年代能买什么（大乱斗：不看对手，只看年代）
