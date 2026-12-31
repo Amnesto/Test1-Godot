@@ -19,7 +19,7 @@ public enum Way2 : byte { None, Ram, Board, Shoot }                             
 // 一条船的舰长心里记着的事。第一行开局定；第二行司令写（逐个的段里）；其余舰长自己写（并行段，只写自己这条）
 [StructLayout(LayoutKind.Auto)] public struct MindS
 {
-    public Job Job; public Trade Trade; public Act Told; public byte Div; public short Seat; public bool Powder, Asw; public float Heft, Near, Best, Quick, Gap, AswR; // Told 玩家下的是哪条命令；分量（排水量）；有没有火炮、反潜武器；想打的距离；哪个舷角火力最足；自己全速（米每秒）；和前船隔多远（船头船尾之间）
+    public Job Job; public Trade Trade; public Act Told; public byte Div; public short Seat; public bool Powder, Asw, Beam; public float Heft, Near, Best, Quick, Gap, AswR; // Told 玩家下的是哪条命令；分量（排水量）；有没有火炮、反潜武器；想打的距离；哪个舷角火力最足；自己全速（米每秒）；和前船隔多远（船头船尾之间）
     public byte Mode; public int Lead, StrikeAt, OffAt; public float U, V, Pace, Want; public bool Quit, Strike, Loose, Screen; // OffAt 哪一步开始撤的；0 自主 1 领头 2 跟着走纵列 3 守着相对领头船的位置（U 左 V 前）；领头的走多快、想在多远上打；Quit 奉命或者伤重退出；Strike 奉命去放雷；Loose 玩家叫它自主，司令不管；Screen 该放烟
     public sbyte Side; public Way2 How; public bool Run, Smoke, Deep, Tired, Out; public int SideTill, HowAt, HowOf, RunAt, Rest, DeepTill, WaitTill, Fail; // 拿哪一舷对着敌人，守到哪一步；怎么打、对谁的、几时重想；冲锋；Rest 到哪一步以前不再冲；Deep 深浅是玩家定的；躲在深处到哪一步；Tired 桨手没力气了，先歇着；Out 正往外划，拉开距离；Fail 想撞、一直没找到机会，有几回了
 }

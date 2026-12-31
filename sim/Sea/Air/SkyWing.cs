@@ -14,7 +14,7 @@ public sealed partial class SeaSky
         internal int LeaderId, Flying, Climbing, Joining;
         internal float LastLaunch, Gap, HeightGap, Slow, Waiting, Formed, TurnRate;
         internal Vector3 Rally, Target;
-        internal bool Regroup, Strike, Attacking;
+        internal bool Regroup, Strike, Attacking, Opening;
         public int Id, Home, Tgt = -1, Foe = -1, Mate = -1, N, Ask, Up, Load, Lead = -1, Grp; public byte Fac, Role; public Job Do; public short Def; public bool Live, Own, Go, Heli, Hold; public float X, Z, Alt, Born, First, R; public Vector3 P, V; public bool Fixed;    // N 一共几架（含还在甲板上的）；Ask 还差几架没从机库出来；Up 飞起来的；Own 玩家点过名，自动的不改它；Go 集合好了；Fixed 守在 X Z，不跟着母舰走
     }
     readonly List<SkyWing> _w = []; int[] _onP = new int[256]; float[] _cap; float[] _hel, _strike; readonly float[] _scout = new float[SeaC.MaxFac]; public IReadOnlyList<SkyWing> WingList => _w;
@@ -27,7 +27,7 @@ public sealed partial class SeaSky
     {
         SkyWing w = null; foreach (var q in _w) if (!q.Live && B.T - q.Born > 20 || !q.Live && q.Born == 0) { w = q; break; } if (w == null) { w = new SkyWing { Id = _w.Count }; _w.Add(w); } ref var g = ref k.G[grp]; var d = B.Db.Planes[g.Def];
         w.Home = k.S.Id; w.Fac = k.S.Own; w.Role = g.Role; w.Def = g.Def; w.Grp = grp; w.Do = job; w.Tgt = w.Foe = w.Mate = -1; w.N = w.Up = w.Load = 0; w.Ask = n; w.Lead = -1; w.Live = true; w.Own = w.Go = w.Hold = w.Fixed = false; w.Heli = d.Heli; w.Born = MathF.Max(.1f, B.T); w.First = w.LastLaunch = w.Waiting = w.Formed = w.Slow = 0;
-        w.LeaderId = -1; w.Strike = w.Attacking = w.Regroup = false; w.X = k.S.P.X; w.Z = k.S.P.Z; w.P = k.S.A.O;
+        w.LeaderId = -1; w.Strike = w.Attacking = w.Regroup = w.Opening = false; w.X = k.S.P.X; w.Z = k.S.P.Z; w.P = k.S.A.O;
         w.Alt = d.Heli ? 120 : d.Jet ? g.Role == 0 ? 5000 : _pf[g.Def].Asm >= 0 ? 150 : 90 : g.Role == 0 ? 4200 : g.Role == 1 ? 3900 : 900; w.Alt = MathF.Min(w.Alt, d.Ceil * .7f); w.R = d.Heli ? 900 : d.Jet ? 5200 : 2600;
         for (int j = 0; j < B.Planes.N && w.Ask > 0; j++) { ref var c = ref B.Planes.A[j]; if (c.Dead || c.Home != w.Home || c.S != PlaneS.Deck || c.Wing >= 0 || c.Leg == 7 || c.Grp != grp) continue; c.Wing = (short)w.Id; w.Ask--; w.N++; } return w;
     }
@@ -138,17 +138,48 @@ public sealed partial class SeaSky
                 float near = g.Asm >= 0 ? MathF.Min(.88f * B.Db.Msls[g.Asm].Range, 27000)
                     : g.Jet ? 12500 : g.Torp >= 0 && w.Role == 2 ? 9500 : w.P.Y * .5f + 4500;
                 float x = SeaM.Dist(w.P.X, w.P.Z, w.Target.X, w.Target.Z);
-                w.Strike = x < near && x > 1500;
+                if (g.Asm < 0) w.Strike = x < near && x > 1500;
+                else
+                {
+                    // 机群离船太近时先一起拉开，转回目标后再散开攻击。给齐射间隔和一次平飞转弯留出距离。
+                    var m = B.Db.Msls[g.Asm];
+                    int load = B.Planes.A[w.Lead].Load;
+                    float run = g.Vc * (1 + Math.Max(0, load - 1) * AsmInterval(m));
+                    float turn = g.Vc * g.Vc / (C.Grav * MathF.Sqrt(2.5f * 2.5f - 1));
+                    float min = MathF.Min(m.Min + run, (m.Min + near) * .5f);
+                    w.Opening = x < (w.Opening ? min + turn : min);
+                    float forward = (w.Target.X - w.P.X) * w.V.X + (w.Target.Z - w.P.Z) * w.V.Z;
+                    w.Strike = !w.Opening && x < near && forward > .94f * x * Flat(w.V);
+                }
             }
         }
         foreach (int i in _decks) if (B.Due(i, 20) && _dk[i].Ok) { var s = B.Ships[i]; if (s.Plan.Fly) { if (!_dk[i].Pad) Ops(_dk[i]); Helis(_dk[i]); } }
+    }
+    // 沿最后一次水面报告搜索的期限。临发前再查一次敌我和报告，不能等下一轮机群决策。
+    const float SurfaceAge = 900;
+    bool SurfaceTarget(byte fac, int ship, float age)
+    {
+        if ((uint)ship >= _n || !B.Ships[ship].Fights || !B.Foe(fac, B.Ships[ship].Own)) return false;
+        ref var c = ref B.Of(B.Fac[fac].Team, ship);
+        return c.At >= 0 && c.Known != 0 && !c.Sub && B.Fresh(c, age);
     }
     // 一队飞机的主意：集合好了没、目标还在不在
     void Mind(SkyWing w)
     {
         int t = B.Fac[w.Fac].Team; var d = B.Db.Planes[w.Def];
         if (w.Heli && w.Up > 0 && (w.Ask == 0 && w.Up >= w.N && w.Lead >= 0 || B.T - w.First > 540)) w.Go = true;
-        if (w.Do == Job.Hit) { if (w.Tgt < 0 || !B.Ships[w.Tgt].Fights || B.Foe(w.Fac, B.Ships[w.Tgt].Own) == false || B.Of(t, w.Tgt).At < 0 || !B.Fresh(t, w.Tgt, 1500)) { w.Tgt = Mark(w.Fac, w.P, w.Role, d, w.Home, w.Heli); if (w.Tgt < 0) { if (w.Own || w.Go && B.T - w.First > 900) w.Do = Job.Home; } } if (w.Go && w.Load == 0 && w.Role != 0 && w.Up > 0 && !w.Heli) w.Do = Job.Home; }
+        if (w.Do == Job.Hit)
+        {
+            bool lost = _pf[w.Def].Asm >= 0 ? !SurfaceTarget(w.Fac, w.Tgt, SurfaceAge)
+                : w.Tgt < 0 || !B.Ships[w.Tgt].Fights || !B.Foe(w.Fac, B.Ships[w.Tgt].Own) || B.Of(t, w.Tgt).At < 0 || !B.Fresh(t, w.Tgt, 1500);
+            if (lost)
+            {
+                w.Opening = false;
+                w.Tgt = Mark(w.Fac, w.P, w.Role, d, w.Home, w.Heli);
+                if (w.Tgt < 0 && (w.Own || w.Go && B.T - w.First > 900)) w.Do = Job.Home;
+            }
+            if (w.Go && w.Load == 0 && w.Role != 0 && w.Up > 0 && !w.Heli) w.Do = Job.Home;
+        }
         if (w.Do == Job.Guard && w.Mate >= 0 && (!_w[w.Mate].Live || _w[w.Mate].Do == Job.Home)) w.Do = Job.Home; if (w.Do == Job.Guard && w.Mate < 0 && (w.Tgt < 0 || !B.Ships[w.Tgt].Alive)) w.Do = Job.Patrol;
         if (w.Do == Job.Scout && w.Lead >= 0 && w.Go) { ref var c = ref B.Planes.A[w.Lead]; if (SeaM.Dist(c.P.X, c.P.Z, w.X, w.Z) < 1500) w.Do = Job.Home; } if (w.Do == Job.Air) { int j = B.Planes.Find(w.Foe); if (j < 0 || B.Planes.A[j].Dead || B.Planes.A[j].S == PlaneS.Fall) { w.Do = Job.Patrol; w.Foe = -1; } } if (!w.Fixed && w.Do == Job.Patrol) { var s = B.Ships[w.Home]; if (s.Here) { w.X = s.P.X + MathF.Sin(s.P.Dir) * 600; w.Z = s.P.Z + MathF.Cos(s.P.Dir) * 600; } }
     }
@@ -157,7 +188,8 @@ public sealed partial class SeaSky
     {
         int t = B.Fac[fac].Team, best = -1; float bs = 0, max = .36f * d.V * d.Fuel; for (int j = 0; j < _n; j++)
         {
-            var o = B.Ships[j]; ref var c = ref B.Of(t, j); if (!o.Fights || !B.Foe(fac, o.Own) || c.At < 0 || c.Sub || c.Known == 0 || !B.Fresh(c, 900)) continue; float x = SeaM.Dist(from.X, from.Z, c.X, c.Z), x0 = SeaM.Dist(B.Ships[home].P.X, B.Ships[home].P.Z, c.X, c.Z); bool what = c.Known >= 2; if (x0 > max || heli && (x0 > 42000 || !what || o.T.L > 100)) continue;                    // 只看见一个影子的时候不知道是多大的船，按中不溜的算
+            if (!SurfaceTarget(fac, j, SurfaceAge)) continue;
+            var o = B.Ships[j]; ref var c = ref B.Of(t, j); float x = SeaM.Dist(from.X, from.Z, c.X, c.Z), x0 = SeaM.Dist(B.Ships[home].P.X, B.Ships[home].P.Z, c.X, c.Z); bool what = c.Known >= 2; if (x0 > max || heli && (x0 > 42000 || !what || o.T.L > 100)) continue;                    // 只看见一个影子的时候不知道是多大的船，按中不溜的算
             int oth = 0; foreach (var w in _w) if (w.Live && w.Do == Job.Hit && w.Tgt == j && B.Fac[w.Fac].Team == t) oth += w.N; float v = (!what ? .6f : o.T.Carrier ? 3.2f : o.T.Cost > 900 || o.T.Disp > 24000 ? 1.7f : o.T.L > 150 ? .95f : .3f) * (what && o.Str < .7f ? 1.25f : 1) / (1 + x / 26000) / (1 + .3f * oth / 6); if (what && o.T.L < 60 && !heli) v *= .3f; if (B.Fac[fac].Ships.Length > 0 && B.Ships[home].Plan is { ByPlayer: false } p && p.Tgt == j) v *= 1.15f; if (v > bs) { bs = v; best = j; }
         }
         return best;
@@ -169,8 +201,24 @@ public sealed partial class SeaSky
         var s = k.S; int fight = 0, cap = 0; bool jet = false; for (int g = 0; g < k.G.Length; g++) if (k.G[g].Role == 0) { fight += k.G[g].All - k.G[g].Lost - k.G[g].Moved; jet |= B.Db.Planes[k.G[g].Def].Jet; } foreach (var w in _w) if (w.Live && w.Home == s.Id && w.Role == 0 && w.Do is Job.Patrol or Job.Air) cap += w.Ask + w.N; int want = fight == 0 ? 0 : jet ? Math.Clamp(fight / 4, 2, 4) : Math.Min(8, (int)MathF.Round(.34f * fight));
         if (cap * 2 < want + 1 && B.T >= _cap[s.Id]) for (int g = 0; g < k.G.Length; g++) { if (k.G[g].Role != 0 || !Flyable(k.G[g].Def)) continue; int n = Math.Min(want - cap, Avail(k, g)); if (n <= 0) continue; Want(k, g, n, Job.Patrol); _cap[s.Id] = B.T + 120; break; }
         // 攻击波：几种攻击机一起放，战斗机跟着护航
-        if (B.T < _strike[s.Id]) return; foreach (var w in _w) if (w.Live && w.Home == s.Id && w.Role is 1 or 2 && w.Do == Job.Hit && !w.Go) return; int all = 0, can = 0; for (int g = 0; g < k.G.Length; g++) if (k.G[g].Role is 1 or 2 && !B.Db.Planes[k.G[g].Def].Heli) { all += k.G[g].All - k.G[g].Lost - k.G[g].Moved; if (Flyable(k.G[g].Def)) can += Avail(k, g); } if (all == 0) { _strike[s.Id] = B.T + 30; return; } if (can < Math.Min(12, MathF.Max(1, .55f * all))) return; int fs = -1; for (int g = 0; g < k.G.Length; g++) if (k.G[g].Role is 1 or 2) { fs = g; break; }
-        var d0 = B.Db.Planes[k.G[fs].Def]; int tgt = Mark(s.Own, s.A.O, k.G[fs].Role, d0, s.Id, false); if (tgt < 0) { _strike[s.Id] = B.T + 6; Look(k, fs, d0); return; } SkyWing first = null; for (int g = 0; g < k.G.Length; g++) { ref var q = ref k.G[g]; if (q.Role is not (1 or 2) || B.Db.Planes[q.Def].Heli || !Flyable(q.Def)) continue; int n = Math.Min(d0.Jet ? 8 : 12, Avail(k, g)); if (n <= 0) continue; var w = Want(k, g, n, Job.Hit); w.Tgt = tgt; first ??= w; }
+        if (B.T < _strike[s.Id]) return; foreach (var w in _w) if (w.Live && w.Home == s.Id && w.Role is 1 or 2 && w.Do == Job.Hit && !w.Go) return;
+        int all = 0, can = 0, fs = -1;
+        for (int g = 0; g < k.G.Length; g++)
+        {
+            ref var group = ref k.G[g];
+            if (group.Role is not (1 or 2) || B.Db.Planes[group.Def].Heli) continue;
+            all += group.All - group.Lost - group.Moved;
+            if (!Flyable(group.Def)) continue;
+            int n = Avail(k, g);
+            if (n > 0 && fs < 0) fs = g;
+            can += n;
+        }
+        if (all == 0) { _strike[s.Id] = B.T + 30; return; }
+        if (fs < 0) return;
+        var d0 = B.Db.Planes[k.G[fs].Def]; int tgt = Mark(s.Own, s.A.O, k.G[fs].Role, d0, s.Id, false); if (tgt < 0) { _strike[s.Id] = B.T + 6; Look(k, fs, d0); return; }
+        // 开场已升空的攻击机也要靠侦察机找船。等齐整波飞机的门槛只用于增派攻击波。
+        if (can < Math.Min(12, MathF.Max(1, .55f * all))) return;
+        SkyWing first = null; for (int g = 0; g < k.G.Length; g++) { ref var q = ref k.G[g]; if (q.Role is not (1 or 2) || B.Db.Planes[q.Def].Heli || !Flyable(q.Def)) continue; int n = Math.Min(d0.Jet ? 8 : 12, Avail(k, g)); if (n <= 0) continue; var w = Want(k, g, n, Job.Hit); w.Tgt = tgt; first ??= w; }
         if (first != null) for (int g = 0; g < k.G.Length; g++) { if (k.G[g].Role != 0 || !Flyable(k.G[g].Def)) continue; int n = Math.Min(8, Avail(k, g) - want / 2); if (n < 2) continue; var w = Want(k, g, n, Job.Guard); w.Mate = first.Id; w.Tgt = tgt; w.Alt = MathF.Min(first.Alt + 500, B.Db.Planes[w.Def].Ceil * .7f); if (B.Db.Planes[w.Def].Jet) w.Alt = 3000; break; } _strike[s.Id] = B.T + 90;
     }
     // 不知道敌人在哪：放两三架单机扇面搜。朝哪边搜只看海图：往海区中间、往对面去；有旧情报就朝那儿去
@@ -200,7 +248,7 @@ public sealed partial class SeaSky
             }
             if (sent == 0) No(o, dark ? "天黑或者能见度太差，这种飞机飞不了" : "这种飞机没有备好的，都在整备或者还没回来"); static Job w0(int role) => role == 0 ? Job.Hit : Job.Hit; return;
         }
-        if ((uint)o.Wing >= _w.Count) return; var a = _w[o.Wing]; if (!a.Live || a.Fac != o.Fac) return; a.Own = true; a.Hold = false; switch (o.C)
+        if ((uint)o.Wing >= _w.Count) return; var a = _w[o.Wing]; if (!a.Live || a.Fac != o.Fac) return; a.Own = true; a.Hold = a.Opening = false; switch (o.C)
         {
             case SeaCmd.WingHit: if ((uint)o.Tgt >= _n || !B.Foe(o.Fac, B.Ships[o.Tgt].Own)) return; if (a.Role != 0 && !a.Heli && a.Up > 0 && a.Load == 0) { No(o, "这队飞机的弹已经扔完了"); return; } a.Do = B.Of(B.Fac[a.Fac].Team, o.Tgt).Sub && a.Heli ? Job.Hunt : Job.Hit; a.Tgt = o.Tgt; Again(a); break;
             case SeaCmd.WingGuard: if ((uint)o.Tgt >= _n) return; a.Do = Job.Guard; a.Mate = -1; a.Tgt = o.Tgt; Again(a); break; case SeaCmd.WingAir: if (a.Role != 0) { No(o, "只有战斗机能打飞机"); return; } if (B.Planes.Find(o.Tgt) is not (>= 0 and var p1) || !B.Foe(o.Fac, B.Planes.A[p1].Fac)) return; a.Do = Job.Air; a.Foe = o.Tgt; Again(a); break;

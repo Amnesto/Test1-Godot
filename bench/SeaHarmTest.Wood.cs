@@ -29,6 +29,7 @@ public static partial class SeaHarmTest
     static void Woods()
     {
         PlankMarks();
+        SideGuns();
         HeavyShot();
         MixedTurret();
         HullLoads();
@@ -71,6 +72,12 @@ public static partial class SeaHarmTest
         var shot = Hit("qb_hon", "B12_ap", 400, 1);
         Ok(shot.Length == 2 && shot.All(e => e.PlankKind == PlankKind.Shot && e.PlankArea < .7f * e.F * e.G),
             "红单船顺纹裂损两端仍有木料，不应整条挖空");
+        var ball = Hit("qb_hon", "s68_ball", 500, 1);
+        var common = Hit("qb_hon", "s68_hol", 500, 1);
+        Ok(ball.Length == 2 && ball.All(e => e.PlankKind == PlankKind.Shot)
+            && common.Any(e => e.PlankKind == PlankKind.Blast)
+            && common.Sum(e => e.PlankArea) > ball.Sum(e => e.PlankArea),
+            "同距同一段木板，实心弹贯穿两舷，碰炸弹应在飞出船体前起爆");
         var blast = Hit("qb_hon", "a110_rsh", 400, 1.9f);
         Ok(blast.Length == 2 && blast[0].PlankKind == PlankKind.Shot && blast[1].PlankKind == PlankKind.Blast
             && blast[1].PlankArea < blast[1].F * blast[1].G, "榴弹穿孔和爆炸脱板应分开记录，掀开的板只占包围框的一部分");

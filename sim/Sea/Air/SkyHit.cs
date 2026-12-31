@@ -62,7 +62,7 @@ public sealed partial class SeaSky
     // 目标在哪：离得近、这会儿看得见，飞行员自己盯着；不然照报来的位置推
     bool Where(in Craft c, int ship, out Vector3 p, out Vector3 v)
     {
-        p = v = default; if ((uint)ship >= _n) return false; int t = B.Fac[c.Fac].Team; ref var q = ref B.Of(t, ship); if (q.At < 0) return false; var o = B.Ships[ship]; if (B.Fresh(q, 4) && SeaM.Dist(c.P.X, c.P.Z, o.P.X, o.P.Z) < 9000 && !o.Under) { p = new Vector3(o.P.X, 0, o.P.Z); v = o.Vel; return true; } var (sn, cs) = MathF.SinCos(q.Dir); p = new Vector3(q.X, 0, q.Z); v = new Vector3(sn * q.V, 0, cs * q.V); return B.Fresh(q, 900);
+        p = v = default; if ((uint)ship >= _n) return false; int t = B.Fac[c.Fac].Team; ref var q = ref B.Of(t, ship); if (q.At < 0) return false; var o = B.Ships[ship]; if (B.Fresh(q, 4) && SeaM.Dist(c.P.X, c.P.Z, o.P.X, o.P.Z) < 9000 && !o.Under) { p = new Vector3(o.P.X, 0, o.P.Z); v = o.Vel; return true; } var (sn, cs) = MathF.SinCos(q.Dir); p = new Vector3(q.X, 0, q.Z); v = new Vector3(sn * q.V, 0, cs * q.V); return B.Fresh(q, SurfaceAge);
     }
 
     void Cruise(ref Craft c, int i, PlaneDef d, in Pf g, SkyWing w, SeaShip h)
@@ -90,7 +90,22 @@ public sealed partial class SeaSky
         }
         switch (w.Do)
         {
-            case Job.Hit: if (Where(c, w.Tgt, out var p, out var v)) { var e = p - c.P; float x = Flat(e), t = x / d.V; if (c.Role == 0) { Orbit(ref c, g, p.X, p.Z, 3500, w.Alt, pace); break; } To(ref c, g, p + v * MathF.Min(t, 900), w.Alt, pace, 2.5f); } else Orbit(ref c, g, c.P.X + 100, c.P.Z, 3000, w.Alt, pace); break;
+            case Job.Hit:
+                if (!Where(c, w.Tgt, out var p, out var v))
+                {
+                    // 以母舰为中心待命。若每步把中心放在飞机旁边，飞机实际会朝固定方向一直飞远。
+                    Orbit(ref c, g, h.P.X, h.P.Z, w.R, w.Alt, pace);
+                    break;
+                }
+                if (c.Role == 0) { Orbit(ref c, g, p.X, p.Z, 3500, w.Alt, pace); break; }
+                if (g.Asm >= 0 && w.Opening)
+                {
+                    var away = new Vector3(c.P.X - p.X, 0, c.P.Z - p.Z);
+                    if (away.LengthSquared() < 1) away = Heading(c.Dir);
+                    To(ref c, g, c.P + away, w.Alt, pace, 2.5f);
+                }
+                else To(ref c, g, p + v * MathF.Min(Flat(p - c.P) / d.V, 900), w.Alt, pace, 2.5f);
+                break;
             case Job.Guard: if (w.Mate >= 0 && _w[w.Mate] is { Live: true } m && (m.Lead >= 0 || m.Attacking)) { var q = m.P + m.V * 6 + new Vector3(0, d.Jet ? 600 : 450, 0); if (!m.Go) { Orbit(ref c, g, h.P.X, h.P.Z, 2600, w.Alt, MathF.Min(pace, d.V * .9f)); break; } float off = Vector3.Distance(q, c.P), mv = m.V.Length(); if (off < 900) Orbit(ref c, g, q.X, q.Z, 700, q.Y, MathF.Min(pace, MathF.Max(d.V * .85f, mv))); else To(ref c, g, q, q.Y, MathF.Min(g.Vx * .8f, MathF.Max(mv * 1.25f, d.V)) * (1 - .23f * w.Slow), 3); } else if (w.Tgt >= 0 && w.Mate < 0) { var s = B.Ships[w.Tgt].P; Orbit(ref c, g, s.X, s.Z, w.R, w.Alt, MathF.Min(pace, d.V * .9f)); } else Orbit(ref c, g, h.P.X, h.P.Z, w.R, w.Alt, MathF.Min(pace, d.V * .9f)); break;
             case Job.Scout: To(ref c, g, new Vector3(w.X, 0, w.Z), w.Alt, pace, 2.5f); break;
             default: Orbit(ref c, g, w.X, w.Z, w.R, w.Alt, MathF.Min(pace, d.V * .85f)); break;
@@ -145,16 +160,37 @@ public sealed partial class SeaSky
     }
 
     // ---- 机载反舰导弹：低空摸到射程里，一枚接一枚放出去就回头；要人盯着的跟着飞一会儿 ----
+    static float AsmInterval(SeaMsl m) => m.Seek <= 0 ? 4 : 1.1f;
     void Asm(ref Craft c, PlaneDef d, in Pf g, SkyWing w)
     {
-        if (!Where(c, w.Tgt, out var tp, out var tv)) { c.S = PlaneS.Cruise; return; } var m = B.Db.Msls[g.Asm]; float x = SeaM.Dist(c.P.X, c.P.Z, tp.X, tp.Z); bool led = m.Seek <= 0; To(ref c, g, tp, led ? 600 : 120, d.V, 3); c.Aim = tp; if (c.Wait > 0 || x > MathF.Min(.88f * m.Range, 27000) || x < m.Min) { if (x < m.Min) { c.S = PlaneS.Away; c.T = 0; } return; }
-        ref var q = ref B.Of(B.Fac[c.Fac].Team, w.Tgt); if (!B.Fresh(q, 60)) return; float off = MathF.Abs(M0.Wrap(MathF.Atan2(tp.X - c.P.X, tp.Z - c.P.Z) - c.Dir)); if (off > .35f || Behind(c.P, tp, m)) return; Fire(ref c, m, g.Asm, w.Tgt, tp + tv * (x / m.V), x); c.Load--; c.Wait = led ? 4 : 1.1f; if (c.Load <= 0 && !led) { c.S = PlaneS.Away; c.T = 0; }
+        if (w.Do != Job.Hit || !Where(c, w.Tgt, out var tp, out var tv)) { c.S = PlaneS.Cruise; return; }
+        var m = B.Db.Msls[g.Asm];
+        To(ref c, g, tp, m.Seek <= 0 ? 600 : 120, d.V, 3);
+        c.Aim = tp;
+        float x = SeaM.Dist(c.P.X, c.P.Z, tp.X, tp.Z);
+        if (x < m.Min)
+        {
+            // 僚机切弯、射线被岛遮住或跟踪中断，错过了发射窗口。仍带弹的飞机重组再进一次。
+            c.S = c.Drops++ == 0 ? PlaneS.Cruise : PlaneS.Away;
+            c.T = 0;
+            return;
+        }
+        if (c.Wait > 0 || x > MathF.Min(.88f * m.Range, 27000)) return;
+        if (!SurfaceTarget(c.Fac, w.Tgt, 60)) return;
+        float off = MathF.Abs(M0.Wrap(MathF.Atan2(tp.X - c.P.X, tp.Z - c.P.Z) - c.Dir));
+        if (off > .35f || Behind(c.P, tp, m)) return;
+        Fire(ref c, m, g.Asm, w.Tgt, tp + tv * (x / m.V), x);
+        c.Load--; c.Wait = AsmInterval(m);
+        if (c.Load <= 0 && m.Seek > 0) { c.S = PlaneS.Away; c.T = 0; }
     }
     // 照海图看，从这儿贴着水面打过去中间有没有岛挡着。飞得高的从上头过
     bool Behind(Vector3 p, Vector3 to, SeaMsl m) => B.Map.Any && B.Map.Hit(new Vector3(p.X, MathF.Max(m.Cruise, 6), p.Z), new Vector3(to.X, MathF.Max(m.Cruise, 6), to.Z), out _);
     void Fire(ref Craft c, SeaMsl m, short def, int tgt, Vector3 aim, float x)
     {
-        var u = Norm(c.V.LengthSquared() > 100 ? c.V : aim - c.P); var sx = Norm(new Vector3(u.Z, 0, -u.X)); var N = B.Fac[c.Fac].Navy; ref var q = ref B.Msls.Add(Make(m, def, c.P + sx * ((c.Load & 1) == 0 ? 2.4f : -2.4f) + new Vector3(0, -1.5f, 0), c.V + u * 15, MathF.Atan2(aim.X - c.P.X, aim.Z - c.P.Z), new Vector3(aim.X, 0, aim.Z), c.Fac, -1, c.Id, -1, tgt, B.Rng(c.Id, Use.SeaMsl, 8), x, N?.MslOk ?? 1)); q.T = 2; ref var e = ref Told(EvT.MslGo, c.P, -1, q.Id, def, c.Fac); e.V = u * m.V;
+        var u = Norm(c.V.LengthSquared() > 100 ? c.V : aim - c.P); var sx = Norm(new Vector3(u.Z, 0, -u.X)); var N = B.Fac[c.Fac].Navy; ref var q = ref B.Msls.Add(Make(m, def, c.P + sx * ((c.Load & 1) == 0 ? 2.4f : -2.4f) + new Vector3(0, -1.5f, 0), c.V + u * 15, MathF.Atan2(aim.X - c.P.X, aim.Z - c.P.Z), new Vector3(aim.X, 0, aim.Z), c.Fac, -1, c.Id, -1, tgt, B.Rng(c.Id, Use.SeaMsl, 8), x, N?.MslOk ?? 1)); q.T = 2;
+        // 飞机发射时事件没有舰号。感知系统下一步才更新，首帧也要让己方看到发射。
+        q.Seen = (byte)(1 << B.Fac[c.Fac].Team);
+        ref var e = ref Told(EvT.MslGo, c.P, -1, q.Id, def, c.Fac); e.V = u * m.V;
     }
     ref Ev Told(EvT t, Vector3 p, int a, int b, int c, byte fac, float f = 0, float g = 0) { B.Say(t, p, a, b, c, f, g, fac: fac); return ref System.Runtime.InteropServices.CollectionsMarshal.AsSpan(B.Events)[^1]; }
 
@@ -192,7 +228,7 @@ public sealed partial class SeaSky
     bool Aam(ref Craft c, short def, ref Fl f, int fi, float x, Vector3 u)
     {
         if (def < 0 || _on[fi] >= 2) return false; var m = B.Db.Msls[def]; float tail = Vector3.Dot(Norm(f.V), u), reach = m.Range * (tail > 0 ? .75f - .4f * tail : .75f - .1f * tail); if (x > reach || x < MathF.Max(520, m.Min * .6f) || m.Tail && tail < .5f || tail < .1f && NeedsHot(m) && f.V.LengthSquared() < 330 * 330) return false; var r = B.Rng(c.Id, Use.SeaMsl, 9 + def); c.Wait = 3 + 2 * r.F(); _on[fi]++; var fw = Norm(c.V);
-        ref var q = ref B.Msls.Add(new Msl { Sam = true, P = c.P + new Vector3(0, -1.5f, 0), V = c.V + fw * 20, Def = def, Fac = c.Fac, Ship = -1, Plane = c.Id, Mount = -1, Tgt = -1, TgtMsl = -1, TgtPlane = f.Id, Aim = f.P, Fuel = m.Burn, Far = 1.3f * m.Range, Dir = c.Dir, Hp = 1, Dud = !r.P(m.Reli) }); ref var e = ref Told(EvT.MslGo, c.P, -1, q.Id, def, c.Fac, 1); e.V = fw * m.V; return true;
+        ref var q = ref B.Msls.Add(new Msl { Sam = true, Seen = (byte)(1 << B.Fac[c.Fac].Team), P = c.P + new Vector3(0, -1.5f, 0), V = c.V + fw * 20, Def = def, Fac = c.Fac, Ship = -1, Plane = c.Id, Mount = -1, Tgt = -1, TgtMsl = -1, TgtPlane = f.Id, Aim = f.P, Fuel = m.Burn, Far = 1.3f * m.Range, Dir = c.Dir, Hp = 1, Dud = !r.P(m.Reli) }); ref var e = ref Told(EvT.MslGo, c.P, -1, q.Id, def, c.Fac, 1); e.V = fw * m.V; return true;
     }
 
     // 这块甲板收不收得下这种飞机：直升机、垂直起降的要有落点；滑着落的要有拦阻索（直升机母舰、垂直起降母舰没有）；喷气机要本来就收喷气机的甲板
@@ -256,7 +292,7 @@ public sealed partial class SeaSky
             case PlaneS.Land: LandUp(ref c, d, _dk[c.Home]); return;
         }
         if (w == null || w.Do == Job.Home || c.Fuel < 500) { c.S = PlaneS.Home; c.Leg = 0; Hover(ref c, d, c.P + new Vector3(0, 20, 0), default, 10); return; }
-        int t = B.Fac[c.Fac].Team; if (w.Do == Job.Hit && c.A1 > 0 && g.Asm >= 0) { if (Where(c, w.Tgt, out var tp, out var tv)) { var m = B.Db.Msls[g.Asm]; float x = SeaM.Dist(c.P.X, c.P.Z, tp.X, tp.Z); var u = Norm(new Vector3(tp.X - c.P.X, 0, tp.Z - c.P.Z)); Hover(ref c, d, tp - u * (.75f * m.Range) + new Vector3(0, 70, 0), default, d.V, MathF.Atan2(u.X, u.Z)); if (c.Wait <= 0 && x < .85f * m.Range && x > m.Min && B.Fresh(B.Of(t, w.Tgt), 20) && MathF.Abs(M0.Wrap(MathF.Atan2(u.X, u.Z) - c.Dir)) < .4f) { Fire(ref c, m, g.Asm, w.Tgt, tp + tv * (x / m.V), x); c.A1--; c.Wait = 6; } return; } w.Do = Job.Hunt; w.Tgt = -1; }
+        int t = B.Fac[c.Fac].Team; if (w.Do == Job.Hit && c.A1 > 0 && g.Asm >= 0) { if (Where(c, w.Tgt, out var tp, out var tv)) { var m = B.Db.Msls[g.Asm]; float x = SeaM.Dist(c.P.X, c.P.Z, tp.X, tp.Z); var u = Norm(new Vector3(tp.X - c.P.X, 0, tp.Z - c.P.Z)); Hover(ref c, d, tp - u * (.75f * m.Range) + new Vector3(0, 70, 0), default, d.V, MathF.Atan2(u.X, u.Z)); if (c.Wait <= 0 && x < .85f * m.Range && x > m.Min && SurfaceTarget(c.Fac, w.Tgt, 20) && MathF.Abs(M0.Wrap(MathF.Atan2(u.X, u.Z) - c.Dir)) < .4f) { Fire(ref c, m, g.Asm, w.Tgt, tp + tv * (x / m.V), x); c.A1--; c.Wait = 6; } return; } w.Do = Job.Hunt; w.Tgt = -1; }
         if (w.Do == Job.Hit && (c.A1 == 0 || g.Asm < 0)) { bool busy = false; for (int i = 0; i < B.Msls.N; i++) if (B.Msls.A[i].Plane == c.Id && !B.Msls.A[i].Dead) busy = true; if (busy) { Hover(ref c, d, c.P, default, 5); return; } c.S = PlaneS.Home; Hover(ref c, d, c.P, default, 5); return; }
         if (w.Do is Job.Guard or Job.Patrol) { float a = B.T * .012f + c.Slot * 2, r = 1200; var o = w.Do == Job.Guard && w.Tgt >= 0 ? new Vector3(B.Ships[w.Tgt].P.X, 0, B.Ships[w.Tgt].P.Z) : new Vector3(w.X, 0, w.Z); Hover(ref c, d, o + new Vector3(MathF.Sin(a) * r, 110, MathF.Cos(a) * r), default, d.V); return; }
         if (w.Do == Job.Hunt && !w.Own && w.Tgt < 0 && c.A1 > 0 && g.Asm >= 0 && (B.Tick + c.Id * 3) % 30 == 0 && c.S != PlaneS.Dip && Mark(c.Fac, c.P, 3, d, c.Home, true) is >= 0 and var boat) { w.Do = Job.Hit; w.Tgt = boat; Hover(ref c, d, c.P, default, d.V); return; }                         // 没有潜艇、看见了小艇：带着小导弹就去打

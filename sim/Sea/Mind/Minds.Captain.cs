@@ -83,7 +83,7 @@ public sealed partial class Minds
     void Lead(SeaShip s, ref View e)
     {
         ref var p = ref s.Plan; ref var m = ref s.M; p.Tgt = e.Tgt; if (e.Near < 0) { Where(s, out float x, out float z); float d0 = SeaM.Dist(s.P.X, s.P.Z, x, z); Go(ref p, Act.Loose, d0 < 1000 ? s.P.Dir + .3f : SeaM.Head(s.P.X, s.P.Z, x, z), m.Pace); return; }
-        bool big = e.Big >= 0 && e.BD < 1.6f * e.ND + 800; ref readonly var c = ref big ? ref e.BC : ref e.NC; float d = big ? e.BD : e.ND, dd = MathF.Max(40, m.Want), off = LeadOff(d, dd), to = SeaM.Head(s.P.X, s.P.Z, c.X, c.Z); Go(ref p, B.Fac[s.Own].Form is SeaForm.Abreast or SeaForm.Wedge or SeaForm.Ring ? Act.Follow : Act.Fight, off < .2f ? to : Sided(s, to, off, c, .3f, 240), m.Pace); p.Mate = -1; // 横队的领头也算在队形里：左右挨得近，不必处处让着自己人
+        bool big = e.Big >= 0 && e.BD < 1.6f * e.ND + 800; ref readonly var c = ref big ? ref e.BC : ref e.NC; float d = big ? e.BD : e.ND, dd = MathF.Max(40, m.Want), off = FireAngle(s, big ? e.Big : e.Near, c, d, dd, true), to = SeaM.Head(s.P.X, s.P.Z, c.X, c.Z); Go(ref p, B.Fac[s.Own].Form is SeaForm.Abreast or SeaForm.Wedge or SeaForm.Ring ? Act.Follow : Act.Fight, off < .2f ? to : Sided(s, to, off, c, .3f, 240), m.Pace); p.Mate = -1; // 横队的领头也算在队形里：左右挨得近，不必处处让着自己人
     }
 
     // ---------- 各打各的 ----------
@@ -131,10 +131,33 @@ public sealed partial class Minds
     }
 
     // ---- 蒸汽舰、战列舰：到了想打的距离，把火力最足的舷角对过去 ----
+    // 蒸汽舷炮舰在到达交战距离前就要转向。按舵效滞后和转弯进距预留空间，领舰和脱离队列后都适用。
+    // Best 是火力足够的最前射界，一直贴着这条边追会让目标穿过船首，近舷整排炮都开不了火。
+    float FireAngle(SeaShip s, int target, in Contact c, float d, float dd, bool lead)
+    {
+        ref var m = ref s.M;
+        if (m.Trade != Trade.Steam || !m.Beam)
+            return lead ? LeadOff(d, dd) : Duel(d, dd, m.Best > 0 ? m.Best : .3f);
+        var k = s.Keel;
+        float speed = MathF.Max(0, s.Way.V), radius = B.Sys.Motion.TurnR(s, speed);
+        float ahead = MathF.Max(0, MathF.Cos(s.Bearing(c.X, c.Z)));
+        float advance = k.Lag * k.L + .5f * speed * k.RudMax / k.RudRate + radius;
+        dd = MathF.Max(dd, MathF.Min(radius, .5f * s.Gun.Far));
+        // 小艇的舷高还小于瞄具的角误差时，驶近横切一次，避免在打不准的距离上绕圈。
+        if (c.Known > 0 && s.K.AimErr > 0)
+        {
+            var t = B.Ships[target];
+            float range = MathF.Max(t.H.Fb, t.Gun.Tall) / s.K.AimErr;
+            dd = MathF.Min(dd, MathF.Max(range, s.H.L + .5f * t.H.L));
+        }
+        if (d > dd) d = MathF.Max(dd, d - advance * ahead);
+        return lead ? LeadOff(d, dd) : Duel(d, dd, .5f * C.PI);
+    }
+
     void Turrets(SeaShip s, ref View e, float dd)
     {
         ref var p = ref s.Plan; ref var m = ref s.M; if (RamTry(s, ref e)) return; var q = B.Ships[e.Tgt]; if (s.M.Heft > 0 && !s.K.Radio) { if (s.T.Armour.Length > 0 && q.T.Armour.Length == 0) dd *= .75f; else if (q.M.Heft > 1.5f * m.Heft) dd *= 1.15f; } if (q.T.Small && dd > 2000) dd *= .6f; if (q.Str < .4f) dd *= .7f;
-        float off = Duel(e.TD, dd, m.Best > 0 ? m.Best : .3f), to = off < .3f ? Meet(s.P.X, s.P.Z, e.TC, m.Quick) : SeaM.Head(s.P.X, s.P.Z, e.TC.X, e.TC.Z), v = e.TD > 1.5f * dd ? 99 : e.TC.V < .8f && dd < 400 ? .55f * m.Quick : .85f * m.Quick; Go(ref p, Act.Fight, off < .1f ? to : Sided(s, to, off, e.TC, .35f, 90), v);
+        float off = FireAngle(s, e.Tgt, e.TC, e.TD, dd, false), to = off < .3f ? Meet(s.P.X, s.P.Z, e.TC, m.Quick) : SeaM.Head(s.P.X, s.P.Z, e.TC.X, e.TC.Z), v = e.TD > 1.5f * dd ? 99 : e.TC.V < .8f && dd < 400 ? .55f * m.Quick : .85f * m.Quick; Go(ref p, Act.Fight, off < .1f ? to : Sided(s, to, off, e.TC, .35f, 90), v);
     }
     // 铁甲舰的撞角：近了、对着它、它横着或者慢，舰长一咬牙就撞
     bool RamTry(SeaShip s, ref View e)

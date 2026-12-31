@@ -25,7 +25,19 @@ public sealed partial class SeaRounds
         float side = H.L * H.Fb * sb * cf, end = H.B * H.Fb * cb * cf, deck = H.Deck * sf, all = MathF.Max(1, side + end + deck), kg = a.Burst >= 0 ? B.Db.BurstOf(a.Burst).W : 0, fire = a.Burst >= 0 ? B.Db.BurstOf(a.Burst).Fire : 0;
         float Open(float r) => Math.Clamp((1.12f - r) * 4, 0, 1); float pen = 0, sum = 0; void Side(float area, byte place, float cos) { float left = area; foreach (ref readonly var p in H.Plates.AsSpan()) { bool deckP = p.Place == ArmourAt.Deck; if (p.Place != place && !(place == ArmourAt.Side && p.Place == ArmourAt.Upper)) continue; float k = place == ArmourAt.Bulk ? 1 : MathF.Min(1, (p.Z1 - p.Z0) / H.L) * (deckP ? 1 : Math.Clamp((MathF.Min(p.Y1, H.Fb) - MathF.Max(p.Y0, 0)) / H.Fb, 0, 1)), q = MathF.Min(left, area * k); left -= q; pen += q * Open(Resist(th, a, p.Steel, B.Db.Steels[p.Steel].Wood, p.Mm, p.Back, B.Db.Steels[p.Steel].S, cos) + (deckP ? 0 : Resist(th, a, -1, wood, skin, 0, ps, cos) * .5f)); sum += q; } if (left > 0) { pen += left * Open(Resist(th, a, -1, wood, place == ArmourAt.Deck ? MathF.Min(skin, wood ? 100 : 12) : skin, 0, ps, cos)); sum += left; } }
         Side(side, ArmourAt.Side, MathF.Max(.05f, sb * cf)); Side(end, ArmourAt.Bulk, MathF.Max(.05f, cb * cf)); Side(deck, ArmourAt.Deck, MathF.Max(.02f, sf)); float p = sum > 0 ? pen / sum : 0, big = MathF.Pow(MathF.Max(1, T.Disp), .6667f);
-        // 打进去的：炸药加上弹自己的能量；木船还要加上木片。打不进去的：只有露在外面的东西受罪，要有炸药才行
-        float mj = kg * 4.2f + th.E * 1e-6f * (wood && kg <= 0 ? 2.2f : 1), inside = .55f * mj / big, outside = .55f * kg * 4.2f * .12f / big; float hot = fire * .02f * (wood ? 1 : .25f) / MathF.Sqrt(big); return Math.Clamp(p * inside + (1 - p) * outside + hot, 0, 1);
+        // 穿透木舷的实心弹会带着余速飞出去。只给留在两舷的功算木刺，不能连出舷后的动能也算进去。
+        // 与 Through 的木板阻力共用一条曲线。只估算普通木壳，带装甲的部分仍按原先各层的覆盖率来算。
+        float work = th.E * 1e-6f;
+        if (wood && th.Kind is Contact2.Ball or Contact2.Shot)
+        {
+            float depth = Terminal.Depth(a.M, a.Dc, v, _oak.a, _oak.b);
+            float Used(float thickness, float cos) => MathF.Min(1, thickness / (MathF.Max(.25f, cos) * MathF.Max(.001f, depth)));
+            float sideLoss = Used(2 * H.Skin, sb * cf), endLoss = Used(2 * H.Skin, cb * cf);
+            float deckLoss = Used(MathF.Min(.11f, H.Skin) + H.Skin, sf);
+            work *= 2.2f * (side * sideLoss + end * endLoss + deck * deckLoss) / all;
+        }
+        float inside = .55f * (kg * 4.2f + work) / big, outside = .55f * kg * 4.2f * .12f / big;
+        float hot = fire * .02f * (wood ? 1 : .25f) / MathF.Sqrt(big);
+        return Math.Clamp(p * inside + (1 - p) * outside + hot, 0, 1);
     }
 }
