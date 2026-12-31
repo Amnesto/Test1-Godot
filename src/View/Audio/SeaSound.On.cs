@@ -45,7 +45,8 @@ public sealed partial class SeaSound
             case EvT.Fire: Say("flam", P, Cl(.35f + .5f * e.F, .35f, .9f), 34, .62f); break;
             case EvT.FireOut: Say("n_vent", P, .28f, 26, .8f); break;
             case EvT.Magazine: Magazine(P, e.F, id); break;
-            case EvT.Breakup: if (id < 0) break; if (Wood(S.Ships[id])) { Say("n_crack", P, 1.5f, 130, .8f, pri: true); Say("n_crack", P, 1.2f, 110, .66f, 1.1f, pri: true); } else { Say("n_groan", P, 1.7f, 190, .62f, pri: true, wet: .7f); Say("clang", P, 1.4f, 150, .34f, .5f, pri: true); Say("n_groan", P, 1.5f, 170, .5f, 1.8f, pri: true, wet: .7f); Say("debr", P, 1.2f, 90, .5f, 1.2f); } Say("n_vent", P, 1.1f, 90, .6f, 2.4f, pri: true); break;
+            case EvT.Planks: if (id >= 0 && e.F > 1.8f) Say("n_crack", P, 1.1f, 90, .7f, pri: e.F > 3); break;
+            case EvT.Breakup or EvT.Split: if (id < 0) break; if (Wood(S.Ships[id])) { Say("n_crack", P, 1.5f, 130, .8f, pri: true); Say("n_crack", P, 1.2f, 110, .66f, 1.1f, pri: true); } else { Say("n_groan", P, 1.7f, 190, .62f, pri: true, wet: .7f); Say("clang", P, 1.4f, 150, .34f, .5f, pri: true); Say("n_groan", P, 1.5f, 170, .5f, 1.8f, pri: true, wet: .7f); Say("debr", P, 1.2f, 90, .5f, 1.2f); } Say("n_vent", P, 1.1f, 90, .6f, 2.4f, pri: true); break;
             case EvT.Sinking: if (id >= 0) { Moan(id, .9f); Say("n_vent", P, .9f, 80, .7f, 1.5f); Cries(id, 4, .5f); } break;
             case EvT.Scuttle: for (int i = 0; i < 3; i++) Say("shell", P, .8f, 110, .55f, i * 1.3f, f: 900, pri: true); break;
             case EvT.Sunk: if (id < 0) break; _gone[id] = _bt + 80; Say("splash", new Vector3(P.X, 0, P.Z), 1.2f, 120, .42f, pri: true); Say("n_vent", new Vector3(P.X, 0, P.Z), 1.1f, 90, .55f, .4f, pri: true); break;

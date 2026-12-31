@@ -5,34 +5,38 @@
 varying vec3 vL; varying vec3 vC; varying vec2 vS; varying flat vec4 vK; varying flat vec4 vI; varying float vX;
 // vK：材质、烧黑几成、是不是舱里、种类；vI：漆、船艉图第几层、潮湿、灯
 #ifdef HURT
-varying flat vec4 vH; // 破洞从第几格起、断口在哪、留哪一边、桅断在多高（没断就很大）
+varying flat vec4 vH; // 破洞从第几格起、这一截从哪到哪（两个数一样就是没断）、桅断在多高（没断就很大）
 #endif
 
 void vertex() {
 	int o = int(INSTANCE_CUSTOM.x + .5), k = int(CUSTOM0.x * 255. + .5), w = int(CUSTOM0.y * 255. + .5) + 256 * int(CUSTOM0.z * 255. + .5), fl = int(CUSTOM0.w * 255. + .5), part = int(CUSTOM1.x * 255. + .5) + 256 * int(CUSTOM1.y * 255. + .5), mt = int(CUSTOM1.z * 255. + .5);
-	vec4 h0 = pl(o), h1 = pl(o + 1), h2 = pl(o + 2); vec3 p = VERTEX, n = NORMAL; bool off = (fl & 8) != 0; float burn = 0.; vS = UV;
+	vec4 h0 = pl(o), h1 = pl(o + 1), h2 = pl(o + 2); vec3 p = VERTEX, n = NORMAL; bool off = (fl & 8) != 0; float burn = 0., az = 1e6; vS = UV; // az：活动部件装在船长的哪一处
 	if (part > 0 && part < 4095) { float s = pl(int(h0.z) + (part >> 2))[part & 3]; off = off || s > 1.5 && s < 900.; burn = min(s, 1.);
 		// 塌了的：压成一堆歪扭的废铁烂木头。整数部分是底下离水多高，小数是塌了几成
 		if (s > 900.) { float q = floor(s), t = (s - q) / .99, y0 = (q - 1000.) * .1 - 50., hh = max(p.y - y0, 0.), r1 = ph1(float(part) + 2.), r2 = ph1(float(part) * 1.7 + 9.); t *= t; vec3 j = vec3(ph1(floor(p.x * 1.3) + p.y * .7) - .5, ph1(floor(p.z * 1.1) + p.x) - .5, ph1(floor(p.y * 1.7) + p.z) - .5); p.y = mix(p.y, y0 + hh * (.05 + .05 * r1) + (j.y + .45) * min(hh, 1.6) * .7, t); p.xz += t * (vec2(r1 - .5, r2 - .5) * min(hh, 14.) * .55 + j.xz * min(hh, 2.) * .8); n = normalize(n + j * 1.4 * t + vec3(0., .5 * t, 0.)); }
 	}
 	if (k == 4 || k == 6) {
-		int q = int(h0.x) + w * 2; vec4 a = pl(q), b = pl(q + 1); vec3 r = p - a.xyz; off = off || b.w > 1.5; burn = max(burn, b.w);
+		int q = int(h0.x) + w * 2; vec4 a = pl(q), b = pl(q + 1); vec3 r = p - a.xyz; az = a.z; off = off || b.w > 1.5; burn = max(burn, b.w);
 		if (mt == 6) b.xyz = vec3(0.); // 炮门盖装在船壳上，不跟着炮后坐、转
 		if (b.z < 0.) r.z += b.z; if ((fl & 1) != 0) { r.z -= a.w + max(b.z, 0.); float c = cos(b.y), s = sin(b.y); r.yz = vec2(r.y * c + r.z * s, r.z * c - r.y * s); n.yz = vec2(n.y * c + n.z * s, n.z * c - n.y * s); r.z += a.w; }
 		turn2(r.xz, b.x); turn2(n.xz, b.x); p = a.xyz + r;
-	} else if (k == 1) { off = !mast(int(h0.y), w, (fl & 2) != 0, (fl & 4) != 0, p, n) || off; }
+	} else if (k == 1) { az = pl(int(h0.y) + w * 3).y; off = !mast(int(h0.y), w, (fl & 2) != 0, (fl & 4) != 0, p, n) || off; }
 	else if (k == 2) {
-		vec4 a = pl(int(h0.w) + w); float sd = sign(a.x), u = max(0., sd * (p.x - a.x)), am = a.x > 0. ? h2.y : h2.z, f = h2.x * sign(am) + a.w * 6.2832; am = abs(am);
+		vec4 a = pl(int(h0.w) + w); az = a.z; float sd = sign(a.x), u = max(0., sd * (p.x - a.x)), am = a.x > 0. ? h2.y : h2.z, f = h2.x * sign(am) + a.w * 6.2832; am = abs(am);
 		float brk = a.x > 0. ? floor(h2.w / 64.) : mod(h2.w, 64.); if (ph1(float(w) * .37 + 1.7) * 63. < brk) { float at = .3 + 1.2 * ph1(float(w) + 5.); if (u > at) p = a.xyz + (p - a.xyz) * at / u; }
 		float inb = pl(o + 3).z; inb = (a.x > 0. ? floor(inb / 64.) : mod(inb, 64.)) / 63.; vec3 r = p - a.xyz; r *= 1. - .96 * inb * smoothstep(0., .02, u); am *= 1. - inb; float sw = .42 * am * sin(f) * sd, up = (.05 + .13 * am * cos(f)) * sd; turn2(r.xz, -sw); float c = cos(up), s = sin(up); r.xy = vec2(c * r.x - s * r.y, s * r.x + c * r.y); turn2(n.xz, -sw); n.xy = vec2(c * n.x - s * n.y, s * n.x + c * n.y); p = a.xyz + r; vS = vec2(0.);
-	} else if (k == 3) { vec4 a = pl(int(h1.x) + w); vec2 r = p.xy - a.xy; float c = cos(a.w), s = sin(a.w); p.xy = a.xy + vec2(c * r.x - s * r.y, s * r.x + c * r.y); n.xy = vec2(c * n.x - s * n.y, s * n.x + c * n.y); vS = vec2(0.); }
-	else if (k == 7) { vec4 a = pl(int(h1.y) + w); vec2 r = p.xz - a.xz; turn2(r, a.w); p.xz = a.xz + r; turn2(n.xz, a.w); }
-	else if (k == 5) { vec4 a = pl(int(h1.z) + w * 2), b = pl(int(h1.z) + w * 2 + 1); vec2 r = p.xz - a.xz; turn2(r, a.w); p.xz = a.xz + r; turn2(n.xz, a.w); off = off || b.y > 1.5; burn = max(burn, b.y); if (b.x >= 0.) off = !mast(int(h0.y), int(b.x), false, true, p, n) || off; }
+	} else if (k == 3) { vec4 a = pl(int(h1.x) + w); az = a.z; vec2 r = p.xy - a.xy; float c = cos(a.w), s = sin(a.w); p.xy = a.xy + vec2(c * r.x - s * r.y, s * r.x + c * r.y); n.xy = vec2(c * n.x - s * n.y, s * n.x + c * n.y); vS = vec2(0.); }
+	else if (k == 7) { vec4 a = pl(int(h1.y) + w); az = a.z; vec2 r = p.xz - a.xz; turn2(r, a.w); p.xz = a.xz + r; turn2(n.xz, a.w); }
+	else if (k == 5) { vec4 a = pl(int(h1.z) + w * 2), b = pl(int(h1.z) + w * 2 + 1); az = a.z; vec2 r = p.xz - a.xz; turn2(r, a.w); p.xz = a.xz + r; turn2(n.xz, a.w); off = off || b.y > 1.5; burn = max(burn, b.y); if (b.x >= 0.) off = !mast(int(h0.y), int(b.x), false, true, p, n) || off; }
+#if defined(HURT) || defined(SHADOW)
+	if (INSTANCE_CUSTOM.y != INSTANCE_CUSTOM.z && az < 1e5 && (az < INSTANCE_CUSTOM.y || az > INSTANCE_CUSTOM.z)) off = true; // 断开以后，炮、桨、桅各跟各的那一截
+#endif
 	vL = VERTEX; vC = COLOR.rgb; vK = vec4(float(mt), burn, part == 4095 ? 1. : 0., float(k)); vI = INSTANCE_CUSTOM.wwww; vI.x = COLOR.a; vI = vec4(floor(INSTANCE_CUSTOM.w / 256.), mod(INSTANCE_CUSTOM.w, 256.), pl(o + 3).w, pl(o + 3).y);
 #ifdef HURT
 	vH = vec4(h1.w, INSTANCE_CUSTOM.y, INSTANCE_CUSTOM.z, 1e6); if (k == 1 && (fl & 6) == 0) { int q = int(h0.y) + w * 3; if (pl(q + 1).x != 0. && pl(q + 1).w < .5) vH.w = pl(q).z; }
 #endif
 #ifdef SHADOW
+	vI.xy = INSTANCE_CUSTOM.yz; // 影子用不上漆，借来放这一截从哪到哪
 	p -= transpose(mat3(MODEL_MATRIX)) * INV_VIEW_MATRIX[2].xyz * .08; // 投影子用的是粗一档的网格，往背光那边让八厘米，免得炮塔顶上一圈圈的假影子
 #endif
 	VERTEX = p; NORMAL = n; vec3 e = (MODELVIEW_MATRIX * vec4(p, 1.)).xyz; vX = length(e) * 2. / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y); if (off) VERTEX = vec3(0.);
@@ -59,13 +63,22 @@ vec3 grain(vec3 N, vec3 p, float h) { vec3 a = dFdx(p), b = dFdy(p), r = cross(b
 #ifdef HURT
 // 破洞按船长分了 32 段，每段记下碰得着的几个。一个洞两格：中心、半径；弹来的方向、熏黑多少。
 // 返回 x 在洞里 y 熏黑 z 露出茬口 w 离洞边多远
-vec4 holes(vec3 p, float jr) {
+vec4 holes(vec3 p, vec3 fn, float jr, out float raw) { // fn 这块板朝哪边；raw 新撕开的白茬有多重
+	raw = 0.; vec3 gt = fn.x * fn.x + fn.z * fn.z > .06 ? normalize(vec3(fn.z, 0., -fn.x)) : vec3(0., 0., 1.); if (gt.z < 0.) gt = -gt; vec3 gb = cross(fn, gt); if (gb.y + gb.x * sign(p.x) < 0.) gb = -gb; // 沿着板子的方向、横着板子的方向
 	vec4 r = vec4(0., 0., 0., 9.); int o = int(vH.x + .5); vec4 h = pl(o); if (h.x < .5) return r; int b = clamp(int((p.z / h.y * .5 + .5) * 32.), 0, 31), n = int(pl(o + 1 + b * 17).x + .5);
 	for (int i = 0; i < n; i++) {
-		vec4 c = pl(o + 2 + b * 17 + i * 2); vec3 d = p - c.xyz; float R = c.w; if (dot(d, d) > (R * 3.2 + .3) * (R * 3.2 + .3)) continue;
-		vec4 e = pl(o + 3 + b * 17 + i * 2); float al = dot(d, e.xyz); if (abs(al) > max(R * 1.2, .7)) continue; vec3 q = d - al * e.xyz; float l = length(q);
-		float rag = (nz(vec2(p.z + p.x, p.y) * .9 / max(R, .12) * .35 + c.xy).r - .5) * .75 * R + (h1(jr + float(i) * 7.) - .5) * .45 * R, s = l - R - rag;
-		r.w = min(r.w, s); if (s < 0.) r.x = 1.; r.z = max(r.z, 1. - smoothstep(0., .10 + R * .22, s)); r.y = max(r.y, e.w * (1. - smoothstep(R * .2, R * 2.1 + .1, s)));
+		vec4 c = pl(o + 2 + b * 17 + i * 2), e = pl(o + 3 + b * 17 + i * 2); vec3 d = p - c.xyz; float R = c.w, as = floor(e.w * .5) * .25, so = mod(e.w, 2.), far = R * max(as, 1.) * 3.2 + .3; if (dot(d, d) > far * far) continue;
+		float al = dot(d, e.xyz); if (abs(as > 0. ? dot(d, fn) : al) > max(R * 1.2, as > 0. ? .45 : .7)) continue; // 木板的口子按离板面多远算，斜着打进来的也不会被切出一道直边
+	 vec3 q = d - al * e.xyz; float l = length(q), s;
+		if (as > 0.) {
+			// 木板顺着木纹撕开：一条条九厘米宽的木条各在各的地方折断，断头是斜尖的茬子；再往两头还有细裂缝；没打断的肋骨露在口子里
+			float u = dot(d, gt), y = dot(d, gb), hy = R + .02, sh = .09, id = floor((y + hy) / sh), cy = (id + .5) * sh - hy, n1 = h1(id * 3.1 + floor(c.z * 9.) + floor(c.y * 23.)), n2 = h1(id * 5.7 + floor(c.z * 9.) * 1.7 + 4.), k = 1. - .6 * min(cy * cy / (hy * hy), 1.), side = u > 0. ? n1 : n2;
+			float la = R * as * k * (.55 + .8 * side), up = abs(y) - hy, tip = la * .55, w2 = .5 * sh * clamp((la - abs(u)) / max(la - tip, .01), 0., 1.), off = (side - .5) * sh * .7 * clamp((abs(u) - tip) / max(la - tip, .01), 0., 1.);
+			s = abs(u) < tip ? up : max(max(up, abs(y - cy - off) - w2), abs(u) - la); float cr = min(abs(y - hy * (.3 + .5 * n1) - .012 * sin(p.z * 3.)), abs(y + hy * 1.35 + .01 * sin(p.z * 4. + 2.))) - .010 * (1. - abs(u) / (R * as * 2.1)); if (abs(u) < R * as * 2.1) s = min(s, cr);
+			float fr = p.z / .85, rz = (floor(fr) + .5) * .85; if (s < -.004 && abs(p.z - rz) < .055 && abs(rz - c.z) > R * 1.5 + .05) { r.z = max(r.z, .35); r.y = max(r.y, .55); r.w = min(r.w, .02); continue; }
+			float fl = step(up, .04 + .10 * h1(id * 9.1 + floor(u * 6.) * 3.)) * step(abs(u), la * (1. + .5 * n2)); raw = max(raw, max(fl * .9, 1. - smoothstep(.01, .05 + R * .25, s))); r.z = max(r.z, fl * .8); r.w = min(r.w, s); if (s < 0.) r.x = 1.; r.z = max(r.z, 1. - smoothstep(0., .035 + R * .1, s)); r.y = max(r.y, so * (1. - smoothstep(0., .1, s))); continue;
+		} else { float rag = (nz(vec2(p.z + p.x, p.y) * .9 / max(R, .12) * .35 + c.xy).r - .5) * .75 * R + (h1(jr + float(i) * 7.) - .5) * .45 * R; s = l - R - rag; }
+		r.w = min(r.w, s); if (s < 0.) r.x = 1.; r.z = max(r.z, 1. - smoothstep(0., .10 + R * .22, s)); r.y = max(r.y, so * (1. - smoothstep(R * .2, R * 2.1 + .1, s)));
 	}
 	return r;
 }
@@ -74,8 +87,10 @@ vec4 holes(vec3 p, float jr) {
 void fragment() {
 	float D = length(VERTEX), px = vX, m = vK.w > 3.5 && vK.w < 4.5 && vK.x > 11.5 && vK.x < 12.5 ? 13. : vK.x; vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.)).xyz, N = NORMAL, c = vC; float ro = .72, me = 0., ao = 1., rl = 0., em = 0.; bool wood = m > .5 && m < 2.5 || m > 13.5;
 #ifdef HURT
-	float jag = (nz(vec2(vL.x, vL.y) * .11).r - .5) * 5. + (nz(vec2(vL.x, vL.y) * .63).g - .5) * 1.6; if (vH.z != 0. && vK.w < .5 && vH.z * (vL.z - vH.y - jag) < 0.) discard;
-	float jr = m > 1.5 && m < 2.5 ? floor(vS.x / .24) : floor(vS.y * 3.4); vec4 hl = vec4(0., 0., 0., 9.); if (vK.w < .5 && px < .6) { hl = holes(vL, wood ? jr : 0.); if (hl.x > .5) discard; } if (vH.z != 0. && vK.w < .5) { float e = abs(vL.z - vH.y - jag); hl.z = max(hl.z, 1. - smoothstep(.0, .9, e)); hl.y = max(hl.y, .7 * (1. - smoothstep(.2, 7., e))); }
+	float jr = m > 1.5 && m < 2.5 ? floor(vS.x / .24) : floor(vS.y * 3.4); bool cutv = vH.y != vH.z && vK.w < .5; float raw = 0.; vec3 nL = normalize(cross(dFdx(vL), dFdy(vL)) + vec3(1e-9));
+	// 断口：钢板撕得参差不齐；木船是一条条长短不一的断板
+	float jag = row.w > -.5 ? (nz(vec2(vL.x, vL.y) * .11).r - .5) * 5. + (nz(vec2(vL.x, vL.y) * .63).g - .5) * 1.6 : (h1(jr * 3.7 + 11. * step(0., vL.x)) - .5) * 1.7 + (nz(vec2(vL.y * 3.1, vL.x * 2.3)).r - .5) * .7; if (cutv && (vL.z < vH.y + jag || vL.z > vH.z + jag)) discard;
+	vec4 hl = vec4(0., 0., 0., 9.); if (vK.w < .5 && px < .6) { hl = holes(vL, nL, wood ? jr : 0., raw); if (hl.x > .5) discard; } if (cutv) { float e = min(abs(vL.z - vH.y - jag), abs(vL.z - vH.z - jag)); hl.z = max(hl.z, 1. - smoothstep(.0, .9, e)); if (row.w > -.5) hl.y = max(hl.y, .7 * (1. - smoothstep(.2, 7., e))); else raw = max(raw, 1. - smoothstep(.1, .9, e)); }
 	bool back = !FRONT_FACING; if (back) N = -N; float spl = 9.; if (vH.w < 1e5) { spl = abs(vL.y - vH.w) - .06 - .55 * pow(nz(vec2((vL.x + vL.z) * 1.7, vL.x - vL.z)).r, 2.); if (spl < 0.) discard; } // 断桅：断口两头都是长长短短的木茬
 #endif
 	if (m < .5) c *= .85 + .3 * nz(vL.zy * .31).r;
@@ -137,7 +152,7 @@ void fragment() {
 	bool snap = spl < 8. && (back || spl < .5); if (snap && back) { c = (m > 2.5 && m < 3.5 ? vec3(.42, .31, .18) : vec3(.05, .045, .04)) * (.6 + .7 * nz(vec2(vL.x * 3. + vL.z * 2., vL.y * .2)).r); ao = .5; ro = .95; me = 0.; em = 0.; }
 	else if (back) { float rb = smoothstep(.12, .16, abs(fract(vL.z / .85) - .5)); c = mix(vec3(.085, .06, .045), vec3(.10, .068, .04), wood ? 1. : 0.) * (.45 + .7 * nz(vL.zy * .21).r) * mix(1.4, .6, rb); ao = .28; ro = .92; me = 0.; em = 0.; }
 	if (!back && snap) c = mix((m > 2.5 && m < 3.5 ? vec3(.42, .31, .18) : vec3(.05, .045, .04)) * (.6 + .7 * nz(vec2(vL.x * 3. + vL.z * 2., vL.y * .2)).r), c, smoothstep(.05, .5, spl));
-	if (hl.z + hl.y > .001) { vec3 sp = wood ? mix(vec3(.24, .155, .08), vec3(.46, .34, .20), nz(vec2(vS.x * .4, jr * .31)).r) : mix(vec3(.05, .04, .035), vec3(.30, .27, .25), step(.62, nz(vL.zy * 2.3).r)); c = mix(c, sp, hl.z * .85); c = mix(c, vec3(.018, .015, .013), clamp(hl.y * .9, 0., .94)); ro = mix(ro, .95, max(hl.z, hl.y)); if (!wood) rl += .05 * smoothstep(.0, .25, hl.w) * hl.z; em *= 1. - hl.y; }
+	if (hl.z + hl.y > .001) { bool wd = wood || row.w < -.5; vec3 sp = wd ? mix(vec3(.24, .155, .08), vec3(.46, .34, .20), nz(vec2(vS.x * .4, jr * .31)).r) : mix(vec3(.05, .04, .035), vec3(.30, .27, .25), step(.62, nz(vL.zy * 2.3).r)); if (wd) sp = mix(sp, mix(vec3(.40, .29, .17), vec3(.66, .52, .34), nz(vec2(vL.z * .35, vL.y * 9. + vL.x * 5.)).r), raw); c = mix(c, sp, hl.z * .92); c = mix(c, vec3(.018, .015, .013), clamp(hl.y * .9, 0., .94)); ro = mix(ro, .95, max(hl.z, hl.y)); if (!wd) rl += .05 * smoothstep(.0, .25, hl.w) * hl.z; else ao = mix(ao, .8, raw * hl.z); em *= 1. - hl.y; }
 #endif
 	if (rl != 0. && D < 160.) N = normalize(mix(N, grain(N, VERTEX, rl), 1. - smoothstep(60., 160., D)));
 	float sn = g_snow * smoothstep(.55, .85, (INV_VIEW_MATRIX * vec4(N, 0.)).y) * step(1.2, w.y); c = mix(c, vec3(.75, .78, .82), sn * .8); ro = mix(ro, .85, sn);

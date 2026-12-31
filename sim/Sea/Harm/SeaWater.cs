@@ -83,7 +83,7 @@ public sealed partial class SeaDamage
         }
         // 正在沉：浮力少多少就往下掉多快，水的阻力挡着。沉着沉着翻过去的，算翻沉
         if (F.Why == Fate.Flood && MathF.Abs(F.List) > 1 && F.Sink < .5f) F.Why = Fate.Capsize;
-        if (d.Afloat && !F.Broken && sec < 1800) { d.D = MathF.Min(d.D, .98f * H.Dep); d.Slope *= .98f; d.DraftV = (d.D - F.Draft) / 6; return; }                                  // 木船灌满了漂着，人扒在上面；半个钟头以后才散
+        if (d.Afloat && !d.Blown && sec < 1800) { d.D = MathF.Min(d.D, .98f * H.Dep); d.Slope *= .98f; d.DraftV = (d.D - F.Draft) / 6; return; }                                  // 木船灌满了漂着，人扒在上面；半个钟头以后才散
         float over = M - room * SeaC.Water; if (over > 0 || d.Rise > 0) Under(s, over, dt, o); else if (sec > 1500) Under(s, .02f * M, dt, o);
     }
     const float Damp0 = .28f; // 弹药库只占那一段船的底下一小半：灌到这么满就全淹了

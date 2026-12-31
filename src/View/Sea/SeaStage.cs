@@ -45,7 +45,7 @@ public sealed partial class SeaStage : IScene
     public void LoadAll() { Lens(); foreach (var p in Parts) p.Load(this); Old = null; }
     public void Close() { Host?.Stop(); for (int i = Parts.Count - 1; i >= 0; i--) Parts[i].Unload(this); if (_far0 > 0) { Cam.Far = _far0; Cam.Near = .1f; _far0 = 0; } }
     public void Follow(SeaStage old) { while (old._late.Count > 0) _late.Enqueue(old._late.Dequeue()); Real = old.Real; Old = null; _far0 = old._far0; old._far0 = 0; }
-    static bool Marks(in Ev e) => e.T is EvT.ShipHole or EvT.ShipHurt or EvT.MountOut or EvT.MastFall or EvT.SailTear or EvT.OarShear or EvT.Breakup or EvT.Magazine or EvT.Sunk or EvT.Strike or EvT.Taken or EvT.Ram;
+    static bool Marks(in Ev e) => e.T is EvT.ShipHole or EvT.ShipHurt or EvT.MountOut or EvT.MastFall or EvT.SailTear or EvT.OarShear or EvT.Breakup or EvT.Planks or EvT.Split or EvT.Magazine or EvT.Sunk or EvT.Strike or EvT.Taken or EvT.Ram;
     // 倍速和画面时间：1 倍照旧，倍速越高压得越多
     public static float Pace(float speed) => speed <= 1 ? speed : 1 + .18f * MathF.Log2(speed);
 
@@ -75,7 +75,7 @@ public sealed partial class SeaStage : IScene
     public int TeamOf(int fac) => _team[fac]; byte[] _team => _tm ??= [.. Host.Battle.Fac.Select(f => f.Team)]; byte[] _tm;
     public bool Mate(int fac) => TeamOf(fac) == TeamOf(Me); public bool Shown(int ship) => SeeAll || Mate(B.S[ship].Own) || (B.S[ship].SeenBy >> TeamOf(Me) & 1) != 0;
     // 事件在世界里的哪一点。ShipHole、HullHit 的 P 和 V 是船坐标（船开走了、换了画质，洞还在船上），其余的本来就是世界坐标
-    public Vector3 Where(in Ev e) => e.T is EvT.ShipHole or EvT.HullHit && (uint)e.A < (uint)At.Length ? At[e.A] * G(e.P) : G(e.P);
+    public Vector3 Where(in Ev e) => e.T is EvT.ShipHole or EvT.HullHit or EvT.Planks && (uint)e.A < (uint)At.Length ? At[e.A] * G(e.P) : G(e.P);
     // 这件事我方看不看得见（声音、画面、战报都先问它）。各类事件看谁，见 teams.md 事件表“谁看得见”一列；编号先查范围，A 不一定是船
     public bool Show(in Ev e)
     {
