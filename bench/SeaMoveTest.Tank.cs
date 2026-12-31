@@ -72,9 +72,12 @@ public static partial class SeaMoveTest
     }
 
     // 甲以 kt 节撞乙的船舷，乙停着。返回撞进去的相对速度、撞掉的动能（兆焦）、破口（平方米）、撞完两船的速度
-    static (float v, float mj, float hole, float va, float vb, float turn) Rammed(string a, string b, float kt, float at = 0, float ang = 90, float vb = 0)
+    static (float v, float mj, float hole, float va, float vb, float turn) Rammed(string a, string b, float kt, float at = 0, float ang = 90, float vb = 0) => Rammed(a, b, kt, at, ang, vb, out _);
+    // 撞完以后乙身上挨的伤，拿去给损伤那一组接着算
+    internal static List<Harm> RamHarm(string a, string b, float kt, float at, float ang) { Rammed(a, b, kt, at, ang, 0, out var t); return t.Harm.Where(h => h.Ship == 1).ToList(); }
+    static (float v, float mj, float hole, float va, float vb, float turn) Rammed(string a, string b, float kt, float at, float ang, float vb, out Tank t)
     {
-        var t = new Tank("t_calm", 0, a, b); var x = t.B.Ships[0]; var y = t.B.Ships[1]; float d = ang * C.PI / 180; y.P.X = 0; y.P.Z = 0; y.P.Dir = 0; y.Way.V = vb * SeaC.Knot; t.Helm(0, vb, 1); y.Way.Power = 0;
+        t = new Tank("t_calm", 0, a, b); var x = t.B.Ships[0]; var y = t.B.Ships[1]; float d = ang * C.PI / 180; y.P.X = 0; y.P.Z = 0; y.P.Dir = 0; y.Way.V = vb * SeaC.Knot; t.Helm(0, vb, 1); y.Way.Power = 0;
         x.P.Dir = d; x.P.X = -MathF.Sin(d) * (x.H.L * .5f + y.H.B * .5f / MathF.Max(.2f, MathF.Sin(d)) + 8); x.P.Z = at * y.H.L - MathF.Cos(d) * (x.H.L * .5f + 8); x.Way.V = kt * SeaC.Knot; x.Way.OarL = x.Way.OarR = 0; x.W.OarL = x.W.OarR = y.W.OarL = y.W.OarR = 0; x.W.Engine = y.W.Engine = 0; t.Helm(d, kt); foreach (var q in t.B.Ships) { q.A = new Axes(q.P); q.Vel = default; }
         t.Open(); t.Go(30, touch: true); float mj = 0, hole = 0, v = 0; foreach (var h in t.Harm) { if (h.K == HarmK.Hole) hole += h.A; if (h.K == HarmK.Shock && h.Ship == 1) mj += h.A * .001f; } foreach (var e in t.Ev) if (e.T is EvT.Ram or EvT.Bump) v = MathF.Max(v, e.F); return (v, mj, hole, x.Way.V, M0.Hyp(y.Way.V, y.Way.Side), y.Way.Turn);
     }

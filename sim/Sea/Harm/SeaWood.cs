@@ -36,8 +36,17 @@ public sealed class Timber
             W[i] = MathF.Max(.05f, s / Rows); girth = MathF.Max(girth, 2 * s); for (int j = 0; j < Rows; j++) { float want = (j + .5f) * s / Rows; int k = 0; while (k < 23 && gs[k + 1] < want) k++; Y[i * Rows + j] = want <= gs[0] ? gy[0] : M0Mix(gy[k], gy[k + 1], (want - gs[k]) / MathF.Max(1e-4f, gs[k + 1] - gs[k])); }
         }
         float load = t.Fixed ? 1 : h.Mass * 9810 * h.L / 35; for (int i = 0; i < N; i++) { M0[i] = Bend(i, null, out float c); float u = 2 * Z(i) / h.L; Safe[i] = Math.Clamp(M0[i] * mor * 1e6f * e / MathF.Max(1, load * MathF.Max(.15f, 1 - u * u)), 1.6f, 12); }   // 设计浪：船长二十分之一高的浪托着中间，弯矩约是排水量乘船长除以三十五（造船手册的老算法）；开得出海的船至少留六成余地
-        Sever = 1.5f * .5f * girth * 5e6f * T;                                                      // 沿船身一圈撕开半米宽的一条缝，龙骨、肋骨再添一半；每立方米木头撕碎要五百万焦，和 Keel.Tough 同一个数
+        Seats(); Sever = 1.5f * .5f * girth * 5e6f * T;                                                      // 沿船身一圈撕开半米宽的一条缝，龙骨、肋骨再添一半；每立方米木头撕碎要五百万焦，和 Keel.Tough 同一个数
     }
+    // 人坐在、站在多高的地方：桨手一支桨一个座位（一支桨几个人划的算几份），胸口和桨柄一样高，脚在下面七十五厘米；别的人站在甲板上，没有甲板的站在船舷里面
+    const float Bin = .1f; readonly float[] _wide = new float[64], _num = new float[64]; float _low; public float Tall { get; private set; } // 从最低的脚往上每十厘米一格：那个高度上一共多宽的身子、几个人；最高的头离水多高
+    void Seats()
+    {
+        var t = _h.T; int n = _h.OarP.Length; float each = n > 0 ? t.Rowers / (float)n : 0, rest = MathF.Max(0, t.Crew - each * n), deck = _h.DeckY(0), high = -9; _low = -_h.Dr; foreach (ref readonly var q in _h.OarP.AsSpan()) { Man(q.P.Y - .75f, each, true); high = MathF.Max(high, q.P.Y); }
+        Man(deck - high > .4f ? deck : deck - .85f, rest, false); float k = .8f / (.72f * _h.L * _h.B); for (int i = 0; i < _wide.Length; i++) { if (_num[i] > 0) Tall = _low + (i + 1) * Bin; _wide[i] *= k; _num[i] *= k; } // 八成：座位之间有空当，人不是一直挺直的
+        void Man(float foot, float men, bool sit) { for (int i = 0; i < _wide.Length; i++) { float h = _low + (i + .5f) * Bin - foot; if (h < 0 || h > (sit ? 1.3f : 1.7f)) continue; _num[i] += men; _wide[i] += men * (sit ? h < .35f ? .3f : h < 1 ? .45f : .3f : h < .8f ? .3f : h < 1.4f ? .45f : .2f); } }
+    }
+    public float Crowd(float y, float D) { int i = (int)MathF.Floor((y - _low) / Bin); return (uint)i < _wide.Length ? _wide[i] + _num[i] * D : 0; }
     static float M0Mix(float a, float b, float k) => a + (b - a) * Math.Clamp(k, 0, 1);
     public float Z(int i) => ((i + .5f) / N - .5f) * _h.L; public int At(float z) => Math.Clamp((int)((z / _h.L + .5f) * N), 0, N - 1);
     public int Row(int i, float y) { int b = 0; float d = 1e9f; for (int j = 0; j < Rows; j++) { float q = MathF.Abs(Y[i * Rows + j] - y); if (q < d) { d = q; b = j; } } return b; }
@@ -78,12 +87,8 @@ public sealed class Planking(Timber t)
 
 public sealed partial class SeaDamage
 {
-    // 敞口桨船里人挨着人坐，一层桨手一层座位。弹在离水 y 米高的地方走一米，碰到几个人：脚蹬在船舷下面八九十厘米，肩膀和船舷差不多高，头露在外面
-    static float Benches(SeaShip s, float y, float z, float D)
-    {
-        var H = s.H; int tier = Math.Clamp((int)MathF.Round(s.T.Rowers / (1.6f * H.L)), 1, 4); float foot = H.DeckY(z) - .85f, wide = 0; for (int k = 0; k < tier; k++) { float h = y - foot + .5f * k; if (h is >= 0 and < 1.35f) wide += (h < .4f ? .3f : h < 1 ? .45f : .3f) + D; }
-        return .8f * wide / tier * (s.Men.Fit + s.Deck.Sum()) / (.72f * H.L * H.B);                 // 八成：座位之间有空当，坐着的人不是一直挺直的
-    }
+    // 敞口桨船里，弹在离水 y 米高的地方走一米碰到几个人
+    static float Benches(SeaShip s, float y, float D) => s.Dmg.Shell.K.Crowd(y, D) * (s.Men.Fit + s.Deck.Sum()) / MathF.Max(1, s.Men.All);
     // 实心弹、石弹穿过木船壳。厚橡木会合拢，洞比弹还小；薄板的背面崩开一圈，板子顺着木纹劈开一截，两道裂口中间那条从当中折断、掀掉（两头还连着，算一半）。返回真正的洞多大（平方米）
     float Board(SeaShip s, in Harm h, int c, SeaOut o)
     {
@@ -113,6 +118,6 @@ public sealed partial class SeaDamage
             float z = 2 * k.Z(i) / L; if (!w.Free(z)) continue; float left = k.Bend(i, w, out _) / MathF.Max(1e-6f, k.M0[i]); low = MathF.Min(low, left); if (MathF.Abs(z) > .86f) continue;
             float load = .3f + .7f * MathF.Min(1.3f, hs / MathF.Max(.3f, L / 20)) + .3f * wet; if (w.Breaks > 0) load *= .5f; float m = left * k.Safe[i] / load; if (m < worst) { worst = m; at = i; }      // 静水里三成，其余看浪有多高；灌进来的水晃荡再加三成；断过的那几截短了，弯矩小一半
         }
-        w.Worst = low; if (at < 0 || worst >= 1) return; Snap(s, 2 * k.Z(at) / L, s.F.Why == Fate.Magazine ? Fate.Magazine : Fate.Break, o);
+        w.Worst = w.Breaks > 0 ? MathF.Min(.25f, low) : low; if (at < 0 || worst >= 1) return; Snap(s, 2 * k.Z(at) / L, s.F.Why == Fate.Magazine ? Fate.Magazine : Fate.Break, o);
     }
 }

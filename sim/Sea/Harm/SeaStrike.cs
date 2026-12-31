@@ -51,10 +51,10 @@ public sealed partial class SeaRounds
     }
 
     // 敞口的桨船，桨手的肩膀和头露在船舷上面：弹贴着船舷上沿飞过去，碰不到船板，碰得到人。Idx −3，Mm 借来记弹在人堆里走了几米
-    static bool Heads(HullDef H, Vector3 a, Vector3 b, out ShipHit x)
+    static bool Heads(HullDef H, Timber wood, Vector3 a, Vector3 b, out ShipHit x)
     {
         x = default; var d = b - a; float t0 = -9, t1 = 9; for (int k = 0; k < 2; k++) { float p = k == 0 ? a.X : a.Z, v = k == 0 ? d.X : d.Z, h = k == 0 ? H.B * .45f : H.L * .4f; if (MathF.Abs(v) < 1e-4f) { if (MathF.Abs(p) > h) return false; continue; } float u = (-h - p) / v, w = (h - p) / v; if (u > w) (u, w) = (w, u); t0 = MathF.Max(t0, u); t1 = MathF.Min(t1, w); }
-        if (t0 < 0 || t0 > 1 || t1 <= t0) return false; var m = a + d * ((t0 + t1) * .5f); float up = m.Y - H.DeckY(m.Z); if (up is < 0 or > .5f) return false; float len = d.Length(); x = new ShipHit { K = HitK.Skin, Place = ArmourAt.Upper, Idx = -3, Comp = -1, Steel = -1, T = t0, P = a + d * t0, N = -d / len, Cos = 1, Mm = (t1 - t0) * len }; return true;
+        if (t0 < 0 || t0 > 1 || t1 <= t0) return false; var m = a + d * ((t0 + t1) * .5f); if (m.Y < H.DeckY(m.Z) || m.Y > wood.Tall) return false; float len = d.Length(); x = new ShipHit { K = HitK.Skin, Place = ArmourAt.Upper, Idx = -3, Comp = -1, Steel = -1, T = t0, P = a + d * t0, N = -d / len, Cos = 1, Mm = (t1 - t0) * len }; return true;
     }
     // 模型上有的船尾是敞开的（一排窗户，没有面），弹从那里进来碰不到东西，头一下碰到的已经是船头的里面。从外面往里找到从哪里进的船，补一层薄板
     int Window(SeaShip o, Vector3 dir, in ShipHit first, ref Vector3 p0, ref float len, Span<ShipHit> hs)
