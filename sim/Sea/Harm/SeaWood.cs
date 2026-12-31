@@ -88,7 +88,8 @@ public sealed class Planking(Timber t)
 public sealed partial class SeaDamage
 {
     // 敞口桨船里，弹在离水 y 米高的地方走一米碰到几个人
-    static float Benches(SeaShip s, float y, float D) => s.Dmg.Shell.K.Crowd(y, D) * (s.Men.Fit + s.Deck.Sum()) / MathF.Max(1, s.Men.All);
+    // 弹从 p−v/2 飞到 p+v/2，一路上每米碰到几个人：高低差着几层人的，沿路取八处平均
+    static float Benches(SeaShip s, Vector3 p, Vector3 v, float D) { float k = 0; for (int i = 0; i < 8; i++) k += s.Dmg.Shell.K.Crowd(p.Y + v.Y * ((i + .5f) / 8 - .5f), D); return k / 8 * (s.Men.Fit + s.Deck.Sum()) / MathF.Max(1, s.Men.All); }
     // 实心弹、石弹穿过木船壳。厚橡木会合拢，洞比弹还小；薄板的背面崩开一圈，板子顺着木纹劈开一截，两道裂口中间那条从当中折断、掀掉（两头还连着，算一半）。返回真正的洞多大（平方米）
     float Board(SeaShip s, in Harm h, int c, SeaOut o)
     {

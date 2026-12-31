@@ -55,7 +55,6 @@
 
 - 近现代舰队撤退时会挤在一起：1424 条船各开 10 分钟，自家碰了 80 次，其中 29 次撞得重。
 - 尼米兹级甲板上滑行的飞机偶尔会叠在一起。
-- 迦太基五列桨船的弓箭 25 米外每分钟只打倒 0.19 人，偏低。
 - 女将级护卫舰的 4.5 英寸炮六公里命中率 25.6%，比定的上限高一点。
 - 小炮艇横摇大的时候，旋座重炮要等很久才打得出一炮。
 - 俯冲轰炸航母直走时命中 33%，史实是两到三成。
@@ -69,4 +68,4 @@ dotnet build bench/Bench.csproj -c Release
 dotnet bench/bin/Release/net10.0/Bench.dll seatest
 ```
 
-海战的检查有 `seatest`、`seahulltest`、`seaharmtest`、`seamovetest`、`seagunstest`、`seaundertest`、`seaairtest`、`seadatatest`、`seauitexttest`、`seamindtest`。上面列的前四项会让 `seamovetest`、`seaairtest`、`seagunstest` 报没过，这是有意留着的。平衡用 `seacalib` 测。
+海战的检查有 `seatest`、`seahulltest`、`seaharmtest`、`seamovetest`、`seagunstest`、`seaundertest`、`seaairtest`、`seadatatest`、`seauitexttest`、`seamindtest`。上面列的前三项会让 `seamovetest`、`seaairtest`、`seagunstest` 报没过，这是有意留着的。平衡用 `seacalib` 测。

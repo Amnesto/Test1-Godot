@@ -147,6 +147,12 @@ public sealed partial class SeaRounds
         Vector3 u = b - a, v = d - c, w = a - c; float A = Vector3.Dot(u, u), B1 = Vector3.Dot(u, v), C1 = Vector3.Dot(v, v), D = Vector3.Dot(u, w), E = Vector3.Dot(v, w), k = A * C1 - B1 * B1, s = k > 1e-9f ? Math.Clamp((B1 * E - C1 * D) / k, 0, 1) : 0, t = C1 > 1e-9f ? Math.Clamp((B1 * s + E) / C1, 0, 1) : 0; if (A > 1e-9f) s = Math.Clamp((B1 * t - D) / A, 0, 1); return (w + u * s - v * t).Length();
     }
 
+    // 一段线在船上坐人站人的那一块上空的部分（长八成、宽九成，和 Timber.Seats 的算法同一块）
+    static bool Over(HullDef H, ref Vector3 a, ref Vector3 b)
+    {
+        var d = b - a; float t0 = 0, t1 = 1; for (int k = 0; k < 2; k++) { float p = k == 0 ? a.X : a.Z, v = k == 0 ? d.X : d.Z, h = k == 0 ? H.B * .45f : H.L * .4f; if (MathF.Abs(v) < 1e-4f) { if (MathF.Abs(p) > h) return false; continue; } float u = (-h - p) / v, w = (h - p) / v; if (u > w) (u, w) = (w, u); t0 = MathF.Max(t0, u); t1 = MathF.Min(t1, w); }
+        if (t1 <= t0) return false; b = a + d * t1; a += d * t0; return true;
+    }
     // 一束小弹丸到了一条船跟前：抽几条线，每条代表几颗；从甲板上人高的地方扫过去的打人，打在船壳、帆、桨上的照单发算
     bool Bundle(ref SeaShot s, AmmoDef a, SeaShip o)
     {
@@ -155,7 +161,7 @@ public sealed partial class SeaRounds
         {
             var c = s.P + right * (r.Gauss() * sd) + up * (r.Gauss() * sd); int m = (int)(each + r.F()); if (m == 0) continue; Vector3 la = o.A.Local(c + dir * (mid - far)), lb = o.A.Local(c + dir * (mid + far)); bool on = B.Sys.Hulls.Ray(o, la, lb, out var x); if (on) { var g = o.World(x.P); if (g.Y < B.WaterY(g.X, g.Z)) on = false; }
             // 露天甲板上：从人高到船舷墙顶的那一段
-            float y0 = o.H.Fb + .3f, y1 = o.H.Fb + 1.75f; Vector3 pa = la, pb = on ? x.P : lb; Clip(ref pa, ref pb, y0, y1); var mm = (pa + pb) * .5f; float l = Vector3.Distance(pa, pb); if (l > .1f && MathF.Abs(mm.Z) < o.H.L * .5f) { float hw = o.H.HalfAt(mm.Z, o.H.Fb), w = MathF.Abs(u.X) > .05f ? MathF.Min(l, 2 * hw / MathF.Abs(u.X)) : MathF.Abs(mm.X) < hw ? l : 0; if (w > .1f) { ref var f = ref Hurt(o, HarmK.Frag, s, e, m, mm, u * w, -1); f.Flag = HarmF.Path | HarmF.Outside; } }
+            float y0 = o.H.Fb + .3f, y1 = o.H.Fb + 1.75f; Vector3 pa = la, pb = on ? x.P : lb; if (o.Dmg.Open && o.T.Rowers > 0 && o.Dmg.Shell != null) { if (Over(o.H, ref pa, ref pb) && Vector3.Distance(pa, pb) > .1f) Hurt(o, HarmK.Frag, s, e, m, (pa + pb) * .5f, pb - pa, -1).Flag = HarmF.Path | HarmF.Outside; } else { Clip(ref pa, ref pb, y0, y1); var mm = (pa + pb) * .5f; float l = Vector3.Distance(pa, pb); if (l > .1f && MathF.Abs(mm.Z) < o.H.L * .5f) { float hw = o.H.HalfAt(mm.Z, o.H.Fb), w = MathF.Abs(u.X) > .05f ? MathF.Min(l, 2 * hw / MathF.Abs(u.X)) : MathF.Abs(mm.X) < hw ? l : 0; if (w > .1f) { ref var f = ref Hurt(o, HarmK.Frag, s, e, m, mm, u * w, -1); f.Flag = HarmF.Path | HarmF.Outside; } } }
             if (!on) continue; hit += m; if (a.M < .04f && a.Burst < 0) continue; var q = s; q.N = 1; q.P = o.World(x.P); q.Past = 0; Strike(ref q, a, o, x, m, k + 1);
         }
         if ((uint)s.Ship < B.Ships.Length && a.M < .04f) B.Ships[s.Ship].Tally.Hits += hit; s.N -= hit; s.Past = o.Id + 1; return s.N > 0;
