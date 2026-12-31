@@ -13,11 +13,11 @@ class Pack{constructor(){this.p=[];this.o=0}add(a){const u=a instanceof Uint8Arr
  blob(h){const j=new TextEncoder().encode(JSON.stringify(h)),r=(4-j.length%4)%4,l=new Uint32Array([j.length+r]);return new Blob([l,j,new Uint8Array(r).fill(32),...this.p])}}
 const tier=(P,g,name)=>{const at={};for(const k in g.attributes){const a=g.attributes[k];at[k]=[...P.add(a.array),a.itemSize,a.normalized?1:0]}const i=g.index;return{name,at,ix:P.add(i.array),ud:g.userData||{}}};
 const web=async t=>{const im=t.image,c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0);const b=await new Promise(r=>c.toBlob(r,'image/webp',.95));return new Uint8Array(await b.arrayBuffer())};
-const L=new Loader();let BASE={};export const AS=o=>{BASE=o};
-export async function one(k,kit=true){const base=BASE[k]||k,u=await L.unit(k),set=setOf(base),a={meta:u.m,buf:u.b,c:u.c,n:u.n,set,cav:CV(set)||nag(k),big:!!BG[set],gun:GN(k)},P=new Pack,h={k,...(base!==k?{as:base}:{}),set,cav:a.cav?1:0,big:a.big?1:0,gun:a.gun?1:0,view:BG[set]||0,meta:{...u.m,lods:undefined},tiers:[]};
+const L=new Loader();let BASE={},KITN={},PRE={};export const AS=(o,n,p)=>{BASE=o;KITN=n;PRE=p};
+export async function one(k,kit=true){const base=BASE[k]||k,u=await L.unit(k),set=setOf(base),_=PRE[k]?.(u),a={meta:u.m,buf:u.b,c:u.c,n:u.n,set,cav:CV(set)||nag(k),big:!!BG[set],gun:GN(k)},P=new Pack,h={k,...(base!==k?{as:base}:{}),set,cav:a.cav?1:0,big:a.big?1:0,gun:a.gun?1:0,view:BG[set]||0,meta:{...u.m,lods:undefined},tiers:[]};
  const g=u.m.lods.map((e,l)=>{let g=geo(a.buf,e,true);if(!(a.gun||a.big))g=tidy(g);return a.cav&&l<2?hair(g,l):g});
  if(a.gun)h.tiers.push(tier(P,heroOf(a.buf,u.m.lods[0],()=>geo(a.buf,u.m.lods[0],true),2),'k0'));
- else if(kit)for(const t of[1,0]){let q=null;const t0=performance.now();while(!(q=want(base,a,t))){if(performance.now()-t0>60000)throw new Error('精细网格超时');await new Promise(r=>setTimeout(r,15))}h.tiers.push(tier(P,q,'k'+t))}
+ else if(kit)for(const t of[1,0]){let q=null;const t0=performance.now();while(!(q=want(KITN[k]||base,a,t))){if(performance.now()-t0>60000)throw new Error('精细网格超时');await new Promise(r=>setTimeout(r,15))}h.tiers.push(tier(P,q,'k'+t))}
  g.forEach((g,l)=>h.tiers.push(tier(P,g,'l'+l)));wipe(a);
  if(u.c){h.size=[u.c.image.width,u.c.image.height];if(DYE[k]||DYE[k.slice(0,2)]||!(u.c.image instanceof HTMLImageElement))h.dyed=P.add(await web(u.c))}
  const b=P.blob(h),r=await fetch('/__save/bake/'+k+'.bin',{method:'PUT',body:b});if(!r.ok)throw new Error('保存 '+r.status);u.c?.dispose();u.n?.dispose();S.bytes+=b.size;S.list.push([k,b.size,...h.tiers.map(t=>t.ix[1]/3|0)])}

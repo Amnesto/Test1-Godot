@@ -53,7 +53,7 @@ public sealed partial class SeaFleetView
         if (flag is not ("ukr" or "irn"))
         {
             var texture = new Image();
-            texture.LoadWebpFromBuffer(tx.FlagWebp(key));
+            if (tx.FlagPng(key) is { } png) texture.LoadPngFromBuffer(png); else texture.LoadWebpFromBuffer(tx.FlagWebp(key));
             return texture;
         }
         var (w, h, _) = tx.Flag(key);

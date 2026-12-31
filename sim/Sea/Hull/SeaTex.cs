@@ -27,7 +27,7 @@ public sealed class SeaTex
         // em 是字体里一个全身的大小，和古典时代的键同名而已；用 nameof 取，免得自检当成规则里写了年代
         var L = s.Json.GetProperty("letters"); _a = s.Get("letters"); _aw = L.GetProperty("w").GetInt32(); _ah = L.GetProperty("rows").GetInt32(); _gh = L.GetProperty("h").GetInt32(); _gb = L.GetProperty("base").GetInt32(); float em = L.GetProperty(nameof(em)).GetSingle(); _em = em; _mid = L.GetProperty("mid").GetSingle(); var C = L.GetProperty("chars").GetString(); int k = 0; foreach (var e in L.GetProperty("at").EnumerateArray()) _g[C[k++]] = (e[0].GetInt32(), e[1].GetInt32(), e[2].GetSingle());
         foreach (var e in f.Json.GetProperty("flag").EnumerateObject()) _flag[e.Name] = (e.Value[0].GetInt32(), e.Value[1].GetInt32(), e.Value[2].GetSingle());
-        _flag["ukr"] = (144, 96, 0); _flag["irn"] = (168, 96, 0);
+        foreach (var p in Directory.GetFiles(Path.Combine(Paths.Data, "sea", "tex"), "*.png")) _flag[Path.GetFileNameWithoutExtension(p)] = (768, 448, .84f); /* 后来补的旗，和 wuE 一个式样、一样大 */ _flag["ukr"] = (144, 96, 0); _flag["irn"] = (168, 96, 0);
         foreach (var e in f.Json.GetProperty("ens").EnumerateObject()) if (e.Value.GetString() is { } v && v != "-") _ens[e.Name] = v;
     }
 
@@ -40,12 +40,15 @@ public sealed class SeaTex
     public string Ensign(string nation) => _ens.GetValueOrDefault(nation) ?? (nation switch
     {
         "ua" or "ya" => "us50", "ub" or "yb" => "gbE", "ur" or "yr" => "ruE", "uc" or "yc" => "cnP",
-        "yk" => "ukr", "yp" => "irn", _ => null
+        "gw" => "wuE", "qi" => "qiE", "yk" => "ukr", "yp" => "irn", _ => null
     });   // 哪个国家挂哪面；空是不挂旗
     string Real(string k) => k.StartsWith("a:") ? _flag.ContainsKey(k[2..]) ? k[2..] : "burgE" : k;
     public bool HasFlag(string k) => _flag.ContainsKey(Real(k)); public IEnumerable<string> Flags => _flag.Keys;
     public (int w, int h, float zi) Flag(string k) => _flag[Real(k)];
     public byte[] FlagWebp(string k) => _f.Get(Real(k));
+
+    // 单独一张 PNG 的旗；在包里的返回空
+    public byte[] FlagPng(string k) { var f = Path.Combine(Paths.Data, "sea", "tex", Real(k) + ".png"); return File.Exists(f) ? File.ReadAllBytes(f) : null; }
 
     // "胜利|Victory" 取后一半；没有拉丁字母的名字不写（东方的船艉上不写名字）
     public static string Latin(string name) { if (name == null) return ""; var s = name[(name.LastIndexOf('|') + 1)..].ToUpperInvariant(); return s.Any(c => c is >= 'A' and <= 'Z') ? s : ""; }
