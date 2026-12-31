@@ -319,6 +319,9 @@
 "nv_spr":"arm=assyr sh=round mel=sp1", "nv_aux":"arm=capfe sh=rect mel=sp1", "nv_arc":"arm=capfe", "nv_gar":"arm=assyr sh=round mel=sw1", "nv_lan":"arm=assyr mel=spH mel2=spHC", "nv_hac":"arm=capfe", "nv_ch":"arm=assyr w=bow_char mel=sp2", "nv_gen":"arm=assyr",
 "el_spr":"arm=cloth sh=spara mel=sp1b", "el_axe":"arm=capbr sh=rect mel=ax1", "el_gar":"arm=quilt w=bow_comp mel=sp2b", "el_hac":"arm=cloth", "el_ch":"arm=capbr w=bow_char mel=sp2b", "el_gen":"arm=brzS mel=sw1",
 "ji_gdn":"arm=hide sh=rect mel=ge1", "ji_jit":"arm=hideL mel=ge", "ji_wng":"arm=hideH sh=rect mel=sw1", "ji_bu":"arm=hideL sh=rect mel=ge1", "ji_ch":"arm=hideH w=bow_char mel=ge", "ji_gen":"arm=hideH mel=sw1",
+ "gw_gdn":"arm=hide sh=rect mel=ge1", "gw_gou":"arm=hideL sh=rect mel=ge1", "gw_mao":"arm=cloth mel=sp2b", "gw_li":"arm=hideH sh=rect mel=sw1", "gw_ch":"arm=hideH w=bow_char mel=ge", "gw_gen":"arm=hideH mel=sw1",
+ "qi_gdn":"arm=hide sh=rect mel=ge1", "qi_jit":"arm=hideL mel=ge", "qi_wng":"arm=hideH sh=rect mel=sw1", "qi_lai":"arm=hideL mel=sp2b", "qi_ch":"arm=hideH w=bow_char mel=ge", "qi_gen":"arm=hideH mel=sw1",
+ "bb_spr":"arm=assyr sh=round mel=sp1", "bb_kal":"arm=cloth sh=spara mel=sp1b", "bb_arc":"arm=capfe", "bb_gar":"arm=assyr sh=round mel=sw1", "bb_med":"arm=quilt sh=spara mel=sp1", "bb_lan":"arm=assyr mel=spH mel2=spHC", "bb_hac":"arm=felt", "bb_ch":"arm=assyr w=bow_char mel=sp2", "bb_gen":"arm=assyr",
 "cu_gdn":"arm=hide sh=rect mel=ge1", "cu_jit":"arm=hideL mel=ge", "cu_wng":"arm=hideH sh=rect mel=sw1", "cu_man":"arm=cloth mel=sp2b", "cu_ch":"arm=hideH w=bow_char mel=ge", "cu_gen":"arm=hideH mel=sw1",
 
 "gk_hop":"arm=hopl sh=aspis", "gk_spa":"arm=hopl sh=aspis", "gk_ekd":"arm=capbr sh=aspis", "gk_cav":"arm=hopl", "gk_gen":"arm=hoplB", "gk_arc":"arm=cloth w=bow_self",

@@ -159,7 +159,7 @@ public static class Assets
         var u = a.U; var m = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(m, Sh(kind, near).GetRid()); void P(string n, Variant v) => RenderingServer.MaterialSetParam(m, n, v);
         P("bn", a.Anim.Tex); P("bones", kind == 0 && a.Base != null ? 22 : a.Anim.Bones); if (a.TA != null) { P("ta", a.TA.GetRid()); P("tb", a.TB.GetRid()); }
         if (kind == 0 && u.Skin != null) P("skin", new Vector3(u.Skin[0], u.Skin[1], u.Skin[2])); if (u.Plate != null) P("plate", new Vector4(u.Plate[0], u.Plate[1], u.Plate[2], u.Plate[3]));
-        P("moust", Bare.IsMatch(u.K) ? 0f : Mus.GetValueOrDefault(u.K[..2], .46f)); P("iron", Med.IsMatch(u.K) ? 1f : 0f); P("strap", stk ? 1f : 0f); P("trou", u.K == "fr_line" ? 1f : .45f); if (u.K == "xb_des") P("drill", true); if (u.Cav && !u.Big) P("horse", true);
+        string look = u.Meta.TryGetProperty("as", out var am) ? am.GetString() : u.K; /* 由别国兵种改出来的，长相规则跟母本 */ P("moust", Bare.IsMatch(look) ? 0f : Mus.GetValueOrDefault(look[..2], .46f)); P("iron", Med.IsMatch(look) ? 1f : 0f); P("strap", stk ? 1f : 0f); P("trou", u.K == "fr_line" ? 1f : .45f); if (u.K == "xb_des") P("drill", true); if (u.Cav && !u.Big) P("horse", true);
         if (u.Meta.TryGetProperty("field", out var field))
         {
             P("field", field.GetProperty("block").GetSingle());
