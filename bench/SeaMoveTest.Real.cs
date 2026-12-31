@@ -134,6 +134,33 @@ public static partial class SeaMoveTest
         {
             var t = new Tank("t_flat", 0, k, k); t.Wind = new Vector3(-6, 0, 0); t.B.Wind = t.Wind; var x = t.B.Ships[0]; var y = t.B.Ships[1]; float gap = far + x.H.L; x.P.Z = -gap / 2; y.P.Z = gap / 2; t.Run(kt, 0); t.Run(kt, C.PI, 1); x.Plan.Dir = 0; y.Plan.Dir = C.PI; foreach (var q in t.B.Ships) { q.Plan.Pace = SpeedP.Auto; q.Plan.Speed = kt * SeaC.Knot; q.Way.Brace = q.P.Dir > 1 ? .64f : -.64f; } t.Open(); float d2 = 0, e2 = 0, min = 1e9f; t.Go(60, q => { if (q.Id == 1 && t.B.Tick <= 20) { d2 = M0.Wrap(x.Helm.Dir); e2 = M0.Wrap(y.Helm.Dir - C.PI); } min = MathF.Min(min, x.To(y)); }, think: true, touch: true); Ok(d2 != 0 && d2 * e2 > 0, $"{Ty(k).Name} 对开，两秒后舵令 {d2 * 57:0} 和 {e2 * 57:0} 度，应当往同一侧让"); Ok(!t.Ev.Any(e => e.T is EvT.Bump or EvT.Ram), $"{Ty(k).Name} 对开还是碰上了，最近 {min:0} 米");
         }
+        // 两支友军保持各自队形，按当前速度会在 60 秒后垂直交叉。小舰要提早动舵或减速，随后两舰都应通过。
+        foreach (int sign in new[] { -1, 1 })
+        {
+            var t = new Tank("t_calm", 0, "t_nim", "t_flet"); t.B.Fac[1].Team = t.B.Fac[0].Team;
+            var carrier = t.S; var escort = t.B.Ships[1]; float due = 60, first = 1e9f;
+            t.Run(24, 0).Run(28, sign * C.PI / 2, 1); carrier.P.Z = -due * carrier.Way.V; escort.P.X = -sign * due * escort.Way.V;
+            foreach (var q in t.B.Ships)
+            {
+                q.Plan.Act = Act.Follow; q.Plan.Pace = SpeedP.Auto; q.Plan.Range = 0;
+                q.Plan.Dir = q.Wish = q.P.Dir; q.Plan.Speed = q.WishV = q.Way.V;
+            }
+            t.Open();
+            t.Go(150, q =>
+            {
+                if (q == escort && (MathF.Abs(M0.Wrap(q.Helm.Dir - q.Plan.Dir)) > .05f || q.Helm.Speed < q.Plan.Speed * .9f)) first = MathF.Min(first, t.B.T);
+            }, think: true, touch: true);
+            Ok(first < due / 2, $"跟队交叉 {sign}，护航舰第 {first:0.#} 秒才让路");
+            Ok(!t.Ev.Any(e => e.T is EvT.Bump or EvT.Ram), $"跟队交叉 {sign}，相撞");
+            Ok(carrier.P.Z > 0 && escort.P.X * sign > 0, $"跟队交叉 {sign}，未通过");
+        }
+        // 停车优先于补位
+        {
+            var t = new Tank("t_calm", 0, "t_iowa", "t_iowa", "t_pt"); var q = t.B.Ships[1];
+            t.Run(18, 0).Run(18, 0, 1); q.P.Z = -1200; t.B.Ships[2].P.X = 8000;
+            q.Plan.Act = Act.Follow; q.Plan.Mate = 0; q.Plan.Range = 200; q.Plan.Pace = SpeedP.Stop;
+            t.Open(); t.Go(2, think: true); Near(q.Helm.Speed, 0, .01, "跟队时明确停车应覆盖追赶航速");
+        }
         // 挤在一起乱走：很少碰
         foreach (var (k, kt, most) in new[] { ("t_olym", 5.5f, 1), ("t_74", 6f, 2), ("t_yash", 13f, 2), ("t_flet", 25f, 2), ("t_iowa", 25f, 2) }) { int n = 0; for (uint i = 1; i <= 4; i++) n += Crowd(k, kt, 6, 600, i).n; Ok(n <= most, $"六条{Ty(k).Name}在十四个船长见方里走四十分钟碰了 {n} 次"); }
         // 跟队：六条船一列，先直走再转八个罗经点

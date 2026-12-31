@@ -8,10 +8,12 @@ using Godot;
 using Sky = Era.Sim.Sky;
 
 using Report = Era.Ui.Report;
+using SeaPane = Era.Ui.Sea.SeaPane;
+using SeaMeet = Era.Sim.Sea.SeaMeet;
 
 namespace Era.Dev;
 
-// 界面测试：dev=UiTest scene=menu|setup|brawl|pages|input|old|ww|cw|brawl8|flow|words|bench out=目录。假的地面和脑子见 UiDemo.cs
+// 界面测试：dev=UiTest scene=menu|setup|clear|brawl|pages|input|old|ww|cw|brawl8|flow|words|bench out=目录。假的地面和脑子见 UiDemo.cs
 // 鼠标键盘全部用注入的事件，走的是和真人一样的路
 public partial class UiTest : Node, IDev
 {
@@ -53,6 +55,11 @@ public partial class UiTest : Node, IDev
         yield return .5f; switch (scene)
         {
             case "menu": yield return 1; Shot("u_menu0"); yield return M.Num("sec", 9); Shot("u_menu"); break;
+            case "clear":
+                if (!Prefs.Frozen) { Ok(false, "清空测试只能使用内存存档"); yield break; }
+                foreach (var x in ClearSides(false)) yield return x;
+                foreach (var x in ClearSides(true)) yield return x;
+                break;
             case "setup": foreach (var x in Push("遭遇战")) yield return x; yield return 1.5f; Ok(Sh.State == Shell.St.Skirmish, "进了配兵页"); Shot("u_setup"); { var c = Walk(Sh.Root).OfType<Button>().FirstOrDefault(b => b.ThemeTypeVariation == "Bare" && b.Size.X > 90 && b.GlobalPosition.Y > 200); if (c != null) foreach (var x in Tap(c.GetGlobalRect().GetCenter())) yield return x; } yield return .3f; Shot("u_setup_detail"); foreach (var x in Push("我攻敌守")) yield return x; yield return .4f; Shot("u_setup_hold"); foreach (var x in Push("全部\n地图")) yield return x; yield return 1.6f; Shot("u_maps"); Ky(Key.Escape); yield return .2f; foreach (var x in Push("第二次世界大战")) yield return x; yield return 1.2f; Shot("u_setup_w2"); foreach (var x in Push("进入部署")) yield return x; yield return .6f; Shot("u_load"); foreach (var x in Loaded()) yield return x; Shot("u_setup_deploy"); break;
             case "brawl": foreach (var x in Push("大乱斗")) yield return x; yield return 1.6f; Ok(Sh.State == Shell.St.Brawl, "进了乱斗页"); Ok(Walk(Sh.Root).OfType<ArmyPane>().Count() == 2, "头一回是一对一，两边都能配兵"); Shot("u_brawl"); foreach (var x in Push("我攻敌守")) yield return x; yield return .8f; Shot("u_brawl_hold"); foreach (var x in Push("2v2")) yield return x; yield return 1.2f; Ok(Rows() == 4 && Find("我攻敌守") != null, $"2v2 有四方，能选攻守（{Rows()}）"); Shot("u_brawl22"); foreach (var x in Push("4v4")) yield return x; yield return 1.2f; Ok(Rows() == 8, $"4v4 有八方（{Rows()}）"); Shot("u_brawl44"); foreach (var x in Push("5 方")) yield return x; yield return 1; Ok(Rows() == 5 && Find("我攻敌守") == null, $"各打各的五方，没有攻守（{Rows()}）"); foreach (var x in Push("8 方")) yield return x; yield return 1.2f; Ok(Rows() == 8, $"八方（{Rows()}）"); Shot("u_brawl8"); { var c = Walk(Sh.Root).OfType<Button>().FirstOrDefault(b => b.TooltipText == "换国家或年代"); foreach (var x in Tap(c.GetGlobalRect().GetCenter())) yield return x; } yield return .4f; Shot("u_nation"); Ky(Key.Escape); yield return .2f; { var c = Walk(Sh.Root).OfType<Button>().FirstOrDefault(b => b.TooltipText.StartsWith("看这一方")); foreach (var x in Tap(c.GetGlobalRect().GetCenter())) yield return x; } yield return .4f; Shot("u_army"); Ky(Key.Escape); yield return .2f; if (M.Args.ContainsKey("go")) { foreach (var x in Push(M.Arg("go", "1v1"))) yield return x; yield return 1; foreach (var x in Push("进入部署")) yield return x; foreach (var x in Loaded()) yield return x; Shot("u_brawl_deploy"); } break;
             case "pages": foreach (var x in Push("设置")) yield return x; yield return .4f; Shot("u_settings"); Ky(Key.Escape); yield return .2f; foreach (var x in Push("怎么操作")) yield return x; yield return .4f; Shot("u_help"); Sh.ClosePop(); foreach (var (n, k, s) in new[] { (2, 1, "u_result2"), (4, 2, "u_result22"), (8, 1, "u_result8"), (8, 2, "u_result2222") }) { Sh.DropReport(); Sh.Finish(Fake(n, k)); yield return .4f; Shot(s); } break;
@@ -67,6 +74,50 @@ public partial class UiTest : Node, IDev
             case "session": foreach (var x in Session()) yield return x; break;
             case "flow": foreach (var x in Flow()) yield return x; break; default: Ok(false, "没有这个场景 " + scene); break;
         }
+    }
+    // 遭遇战左右各有一套同名按钮，按所在栏找到实际按钮，点击后对照屏幕、配置和内存存档。
+    IEnumerable<float> ClearSides(bool sea)
+    {
+        string mode = sea ? "海战" : "陆战", prefix = sea ? "sea_" : "";
+        if (sea) Sh.SeaSetup(false); else Sh.Skirm();
+        yield return .6f;
+        Control[] Columns() => Walk(Sh.Root).Where(c => sea ? c is SeaPane : c is ArmyPane).OrderBy(c => c.GlobalPosition.X).ToArray();
+        Dictionary<string, int> Army(int side) => Columns()[side] is SeaPane p ? p.S.Army : ((ArmyPane)Columns()[side]).S.Army;
+        Dictionary<string, int>[] Saved() => sea ? Prefs.LoadLast<SeaMeet>("sea_meet").Army : Prefs.LoadLast<SkirmishCfg>("skirmish").Army;
+        string Key(Dictionary<string, int> a) => string.Join(",", a.OrderBy(q => q.Key).Select(q => $"{q.Key}={q.Value}"));
+        bool Synced() { var saved = Saved(); return saved.Length == 2 && saved[0] != null && saved[1] != null && Key(Army(0)) == Key(saved[0]) && Key(Army(1)) == Key(saved[1]); }
+        IEnumerable<float> Click(int side, string label)
+        {
+            var button = Walk(Columns()[side]).OfType<Button>().First(b => b.Text == label && !b.Disabled);
+            for (Node p = button.GetParent(); p != null; p = p.GetParent()) if (p is ScrollContainer sc) sc.EnsureControlVisible(button);
+            yield return .08f;
+            foreach (var t in Tap(button.GetGlobalRect().GetCenter())) yield return t;
+        }
+        if (Columns().Length != 2) { Ok(false, mode + "没有两栏选兵"); yield break; }
+        string right = Key(Army(1));
+        Ok(Army(0).Count > 0 && right != "" && Synced(), mode + "首次打开双方有默认部队");
+        foreach (var t in Click(0, "清空")) yield return t;
+        Ok(Army(0).Count == 0 && Key(Army(1)) == right && Synced(), mode + "清空我军不动敌军");
+        var move = Walk(Sh.Root).OfType<Button>().First(b => b.Text.StartsWith("我在") && !b.ButtonPressed);
+        foreach (var t in Tap(move.GetGlobalRect().GetCenter())) yield return t;
+        Ok(move.ButtonPressed && Army(0).Count == 0 && Key(Army(1)) == right && Synced(), mode + "换边仍为空");
+        foreach (var t in Push(sea ? "开战" : "进入部署")) yield return t;
+        if (Sh.State != Shell.St.Skirmish || Sh.OnSea != sea) { Ok(false, mode + "空名单不应开战"); yield break; }
+        Ok(Army(0).Count == 0 && Synced(), mode + "空名单拦截开局");
+        Sh.Rebuild(); yield return .6f;
+        Ok(Army(0).Count == 0 && Key(Army(1)) == right && Synced(), mode + "重新打开仍为空");
+        Shot(prefix + "clear");
+        foreach (var t in Click(0, "＋")) yield return t;
+        string left = Key(Army(0));
+        Ok(Army(0).Values.Sum() == 1 && Key(Army(1)) == right && Synced(), mode + "清空后能重新加一支");
+        foreach (var t in Click(1, "清空")) yield return t;
+        Ok(Army(1).Count == 0 && Key(Army(0)) == left && Synced(), mode + "清空敌军不动我军");
+        foreach (var t in Click(1, sea ? "轻舰" : "随机")) yield return t;
+        Ok(Army(1).Count > 0 && Key(Army(0)) == left && Synced(), mode + "重新选择敌军预设");
+        foreach (var t in Click(0, "均衡")) yield return t;
+        Ok(Army(0).Values.Sum() > 1 && Army(1).Count > 0 && Synced(), mode + "两栏预设同步");
+        yield return .5f;
+        Shot(prefix + "refill");
     }
     // 假战报：n 方，每队 k 家
     static Report Fake(int n, int k)

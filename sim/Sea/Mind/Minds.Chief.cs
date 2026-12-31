@@ -46,7 +46,7 @@ public sealed partial class Minds
             if (!line && t.Lead != lead) { L.M.U = L.M.V = 0; } t.Lead = lead; at = end;
         }
         // 舰幕、护航、快艇守着旗舰：位置按开场时相对旗舰的算
-        if (B.Tick <= 0 && f.Flag >= 0) { var l = B.Ships[f.Flag]; float sn = MathF.Sin(l.P.Dir), cs = MathF.Cos(l.P.Dir); foreach (int i in f.Ships) { var s = B.Ships[i]; if (s.M.Job is not (Job.Dd or Job.Arc or Job.Guard or Job.Boat)) continue; float h = f.HomeDir, a = MathF.Sin(h), b = MathF.Cos(h), dx = s.P.X - l.P.X, dz = s.P.Z - l.P.Z; s.M.U = dx * b - dz * a; s.M.V = dx * a + dz * b; if (s.M.Job == Job.Dd) s.M.V = MathF.Min(s.M.V, 1500 - s.M.Seat / 6 * 330); } }
+        if (B.Tick <= 0 && f.Flag >= 0) { var l = B.Ships[f.Flag]; float sn = MathF.Sin(l.P.Dir), cs = MathF.Cos(l.P.Dir); foreach (int i in f.Ships) { var s = B.Ships[i]; if (s.M.Job is not (Job.Dd or Job.Arc or Job.Guard or Job.Boat)) continue; float dx = s.P.X - l.P.X, dz = s.P.Z - l.P.Z; s.M.U = dx * cs - dz * sn; s.M.V = dx * sn + dz * cs; if (s.M.Job == Job.Dd) s.M.V = MathF.Min(s.M.V, 1500 - s.M.Seat / 6 * 330); } }
     }
     // 还走得动几成
     static float Going(SeaShip s) => s.T.Prop switch { Prop.Oar => .5f * (s.W.OarL + s.W.OarR), Prop.OarSail => MathF.Max(.5f * (s.W.OarL + s.W.OarR), .7f * s.W.SailK), Prop.Sail => s.W.SailK, _ => s.W.Engine } * (s.Way.Aground ? .2f : 1);

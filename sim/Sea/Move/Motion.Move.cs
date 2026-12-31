@@ -25,7 +25,7 @@ public sealed partial class Motion
         float my = m * 1.8f, hold = .5f * WaterRho * k.Lat * (s.F.Draft / MathF.Max(.1f, k.Dr)); float sd = w.Side + (fy - m * 1.05f * v * w.Turn) / my * H; sd /= 1 + H * hold * (k.C1 * MathF.Abs(v) + k.C2 * MathF.Abs(sd)) / my; w.Side = sd; w.Drift = MathF.Abs(v) > .05f || MathF.Abs(sd) > .05f ? MathF.Atan2(sd, MathF.Abs(v)) : 0;
 
         // 转：舵打过去要时间，船转起来也要时间
-        float lag = Math.Clamp(k.Lag * k.L / MathF.Max(MathF.Abs(v), .3f * MathF.Sqrt(k.L)), 1.5f, 60), good = s.W.Rudder, now = v < 0 ? -1 : 1, cmd = dead ? 0 : Math.Clamp((e - w.Turn * (lag * .55f + MathF.Abs(w.Rudder) / k.RudRate * .5f)) / .10f, -1, 1) * k.RudMax * now; if (s.W.RudderJam) cmd = s.W.RudderAt; w.Rudder += Math.Clamp(cmd - w.Rudder, -k.RudRate * H, k.RudRate * H);
+        float lag = Math.Clamp(k.Lag * k.L / MathF.Max(MathF.Abs(v), .3f * MathF.Sqrt(k.L)), 1.5f, 60), good = s.W.Rudder, now = v < 0 ? -1 : 1, cmd = dead ? 0 : RudderCommand(k, e, w.Turn, lag, w.Rudder) * now; if (s.W.RudderJam) cmd = s.W.RudderAt; w.Rudder += Math.Clamp(cmd - w.Rudder, -k.RudRate * H, k.RudRate * H);
         float r = v / circle * (w.Rudder / k.RudMax) * (s.W.RudderJam ? 1 : good) * (v < 0 ? .5f : 1) + k.Spin(spin, v, circle); w.Turn += (r - w.Turn) * MathF.Min(1, H / lag); w.V = v;
 
         s.Wish = dead || want == 0 && MathF.Abs(v) < .2f ? p.Dir : s.Helm.Dir; s.WishV = MathF.Max(0, s.Helm.Speed); Ground(s, m, ref v, ref sd, o); w.V = v; w.Side = sd;                    // Wish 给别的船的引水员下一步看
@@ -73,9 +73,12 @@ public sealed partial class Motion
     }
 
     // ---- 机器 ----
+    // 引水推演与每步行驶共用换车时间和舵令。
+    static float EngineSeconds(SeaShip s) => s.Under && !s.T.Nuke ? 6 : s.T.Prop switch { Prop.Diesel => 12, Prop.Steam => 25, _ => 35 };
+    static float RudderCommand(Keel k, float error, float turn, float lag, float rudder) => Math.Clamp((error - turn * (lag * .55f + MathF.Abs(rudder) / k.RudRate * .5f)) / .10f, -1, 1) * k.RudMax;
     void Engines(SeaShip s, bool dead, float need, float e, ref float fx, ref float spin)
     {
-        var k = s.Keel; ref var w = ref s.Way; float v = w.V, top = Ahead(s, v), astern = (s.Under ? k.PushSub : k.Push) * Back(s) * Alive(s) * (s.S == SState.Sinking ? 0 : 1), rate = H / (s.Under && !s.T.Nuke ? 6 : s.T.Prop switch { Prop.Diesel => 12, Prop.Steam => 25, _ => 35 }), want = dead || top <= 0 ? 0 : need >= 0 ? MathF.Min(1, need / top) : MathF.Max(-1, need / MathF.Max(1, astern));
+        var k = s.Keel; ref var w = ref s.Way; float v = w.V, top = Ahead(s, v), astern = (s.Under ? k.PushSub : k.Push) * Back(s) * Alive(s) * (s.S == SState.Sinking ? 0 : 1), rate = H / EngineSeconds(s), want = dead || top <= 0 ? 0 : need >= 0 ? MathF.Min(1, need / top) : MathF.Max(-1, need / MathF.Max(1, astern));
         w.Power += Math.Clamp(want - w.Power, -rate, rate); float f = w.Power >= 0 ? w.Power * top : w.Power * astern - .12f * k.Push * MathF.Min(1, v * MathF.Abs(v) / (k.Vm * k.Vm)); if (w.Power < 0 && v < 0 && MathF.Abs(v) > .4f * k.Vm) f = 0; fx += f;
         // 慢的时候两舷一进一退把船拧过去
         if (k.Arm > 0 && MathF.Abs(e) > .2f && MathF.Abs(v) < .22f * k.Vm && !dead) spin += Math.Clamp(e * 2, -1, 1) * (top + astern) * .25f * k.Arm;

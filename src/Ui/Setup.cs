@@ -18,13 +18,21 @@ public partial class SetupPage : Control
     public SetupPage(Shell sh)
     {
         _sh = sh; MouseFilter = MouseFilterEnum.Stop; C0 = Prefs.LoadLast<SkirmishCfg>("skirmish"); Check(); var m = this.Add(Look.Margin(14, Prefs.Fps ? 28 : 12, 14, 12)).Full(); var v = m.Add(Look.Col(10)); Head(v); var h = v.Add(Look.Row(12).Fill(true, true)); bool wide = sh.Rig.Size.X > 1700; float pw = wide ? 392 : 340;
-        for (int i = 0; i < 2; i++) { int k = i; var p = _p[i] = new ArmyPane(true) { Who = i == 0 ? "我军" : "敌军", Say = s => _sh.Say(s), Fill = pre => FillOf(k, pre), Changed = Sync, NatPicked = n => Nation(k, n) }; p.CustomMinimumSize = new Vector2(pw, 0); } h.AddChild(_p[0]); h.AddChild(Middle()); h.AddChild(_p[1]); Era(false);
+        for (int i = 0; i < 2; i++) { int k = i; var p = _p[i] = new ArmyPane(true) { Who = i == 0 ? "我军" : "敌军", Say = s => _sh.Say(s), Fill = pre => FillOf(k, pre), Changed = () => { C0.Army[k] = _p[k].S.Army; Sync(); }, NatPicked = n => Nation(k, n) }; p.CustomMinimumSize = new Vector2(pw, 0); } h.AddChild(_p[0]); h.AddChild(Middle()); h.AddChild(_p[1]); Era(false);
     }
     // 存档里的东西可能对不上现在的表：一样一样查
     void Check()
     {
         if (!Db.Era.ContainsKey(C0.Era)) C0.Era = "nap"; C0.Nat ??= new string[2]; if (C0.Nat.Length != 2) C0.Nat = new string[2]; for (int i = 0; i < 2; i++) if (C0.Nat[i] == null || !Db.Nat.TryGetValue(C0.Nat[i], out var n) || !n.Eras.Contains(C0.Era)) C0.Nat[i] = Duo(C0.Era)[i]; if (C0.Army is not { Length: 2 }) C0.Army = new Dictionary<string, int>[2]; if (C0.Rule is not ("open" or "me" or "foe")) C0.Rule = "open"; C0.Me = C0.Me == 1 ? 1 : 0; if (!Enum.TryParse<Sky>(C0.Sky, out _)) C0.Sky = "Clear"; if (!Match.Times.Any(t => t.v == C0.Minutes)) C0.Minutes = 20; if (!Match.FundsL.Any(t => t.v == C0.Funds)) C0.Funds = 10000; if (!Match.Sizes.Any(t => t.v == C0.Size)) C0.Size = 1; if (!Match.Hours.Any(t => t.v == C0.Hour)) C0.Hour = 12; if (!Match.Skills.Any(t => t.v == C0.Skill)) C0.Skill = 1;
-        if (!Skirmish.Maps.Any(q => q.Id == C0.Map)) First(); for (int i = 0; i < 2; i++) { var a = C0.Army[i]; var ok = Db.KindsOf(C0.Nat[i], C0.Era, C0.Nat[1 - i]).Select(k => k.Id).ToHashSet(); if (a != null) foreach (var k in a.Keys.ToArray()) if (!ok.Contains(k) || a[k] <= 0) a.Remove(k); if (a == null || a.Count == 0) C0.Army[i] = FillOf(i, "bal"); }
+        if (!Skirmish.Maps.Any(q => q.Id == C0.Map)) First();
+        for (int i = 0; i < 2; i++)
+        {
+            var a = C0.Army[i];
+            if (a is { Count: 0 }) continue; // 玩家清空了名单。只有未配兵或旧名单全部失效时才自动配兵。
+            var ok = Db.KindsOf(C0.Nat[i], C0.Era, C0.Nat[1 - i]).Select(k => k.Id).ToHashSet();
+            if (a != null) foreach (var k in a.Keys.ToArray()) if (!ok.Contains(k) || a[k] <= 0) a.Remove(k);
+            if (a == null || a.Count == 0) C0.Army[i] = FillOf(i, "bal");
+        }
     }
     static string[] Duo(string era) { var (a, b) = Skirmish.DefaultPair(era); return [a, b]; }
     Fame Now => Skirmish.Battles(C0.Era).FirstOrDefault(f => f.MapId == C0.Map);
@@ -59,7 +67,14 @@ public partial class SetupPage : Control
     public override void _Process(double dt) { if (++_tick % 5 != 0) return; foreach (var c in _cards) if (c.t.Texture == null) { var m = c.f.Map; if (!Plans.Failed(m.File)) c.t.Texture = Plans.Small(m.File); } }
     void Nation(int i, string n)
     {
-        C0.Nat[i] = n; C0.Army[i] = FillOf(i, "bal"); int j = 1 - i; var ok = Db.KindsOf(C0.Nat[j], C0.Era, n).Select(k => k.Id).ToHashSet(); var B = C0.Army[j]; foreach (var k in B.Keys.ToArray()) if (!ok.Contains(k)) B.Remove(k); if (B.Count == 0) C0.Army[j] = FillOf(j, "bal"); Sync();
+        C0.Nat[i] = n; C0.Army[i] = FillOf(i, "bal"); int j = 1 - i;
+        if (C0.Army[j] is { Count: > 0 } other)
+        {
+            var ok = Db.KindsOf(C0.Nat[j], C0.Era, n).Select(k => k.Id).ToHashSet();
+            foreach (var k in other.Keys.ToArray()) if (!ok.Contains(k)) other.Remove(k);
+            if (other.Count == 0) C0.Army[j] = FillOf(j, "bal");
+        }
+        Sync();
     }
     // 资金变少了：超支的那边重配
     void Trim() { for (int i = 0; i < 2; i++) if (Skirmish.CostOf(C0.Army[i]) > Budget(i)) C0.Army[i] = FillOf(i, "bal"); }
@@ -67,10 +82,10 @@ public partial class SetupPage : Control
     void AllMaps() { var L = new MapList(C0.Map); L.On = m => { C0.Map = m.Id; C0.Any = Now == null; _sh.ClosePop(); Trim(); Sync(); }; _sh.Pop("挑一张地图", L, 1180, 720); }
     void Sync()
     {
-        for (int i = 0; i < 2; i++) { var s = Cfg(i); s.Army = C0.Army[i]; _p[i].Unit = SizeK; _p[i].Fill = Bind(i); Skirmish.Side[] S = [Side(0), Side(1)]; _p[i].Set(s, Budget(i), Skirmish.Kinds(S[i], S).ToArray()); C0.Army[i] = s.Army; } var f = Now; var m = Skirmish.Map(C0.Map); foreach (var (b, v) in _rule) b.SetPressedNoSignal(v == C0.Rule); foreach (var (b, v) in _pos) b.SetPressedNoSignal(v == C0.Me.ToString()); foreach (var c in _cards) { bool on = c.f.MapId == C0.Map; c.b.SetPressedNoSignal(on); c.n.AddThemeColorOverride("font_color", on ? Look.Dark : Look.Ink); c.y.AddThemeColorOverride("font_color", on ? new Color("5a5547") : Look.Dim); } for (int i = 0; i < Match.Skies.Length; i++) if (Match.Skies[i].v == C0.Sky) _sky.Selected = i;
+        for (int i = 0; i < 2; i++) { var s = Cfg(i); _p[i].Unit = SizeK; Skirmish.Side[] S = [Side(0), Side(1)]; _p[i].Set(s, Budget(i), Skirmish.Kinds(S[i], S).ToArray()); } var f = Now; var m = Skirmish.Map(C0.Map); foreach (var (b, v) in _rule) b.SetPressedNoSignal(v == C0.Rule); foreach (var (b, v) in _pos) b.SetPressedNoSignal(v == C0.Me.ToString()); foreach (var c in _cards) { bool on = c.f.MapId == C0.Map; c.b.SetPressedNoSignal(on); c.n.AddThemeColorOverride("font_color", on ? Look.Dark : Look.Ink); c.y.AddThemeColorOverride("font_color", on ? new Color("5a5547") : Look.Dim); } for (int i = 0; i < Match.Skies.Length; i++) if (Match.Skies[i].v == C0.Sky) _sky.Selected = i;
         bool hold = C0.Rule != "open"; _hist.Visible = f != null; _desc.Text = Txt.Map(m.Id, f == null) + (f != null ? $"（{f.When}）" : "") + "。" + m.Text; var c2 = Colors2(); _mv.Show(Opts(), C0.Me == 0 ? [c2[0], c2[1]] : [c2[1], c2[0]], C0.Me == 0 ? ["我军", "敌军"] : ["敌军", "我军"], C0.Me); _goal.Text = Txt.Goal(Opts(), C0.Me, _mv.Now?.Point?.Name) + Txt.Dim(Opts()); Save();
     }
-    Func<string, Dictionary<string, int>> Bind(int i) => pre => C0.Army[i] = FillOf(i, pre);
+
     Color[] Colors2() => Match.Pair(ArmyPane.CssCol(Db.Nat[C0.Nat[0]]), ArmyPane.CssCol(Db.Nat[C0.Nat[1]]));
     void Save() => Prefs.SaveLast("skirmish", C0);
     public override void _ExitTree() => Save();

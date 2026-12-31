@@ -8,15 +8,19 @@ namespace Era.Sim.Sea;
 // 自己这会儿看得见的船按真位置躲（引水员就站在船头），队友报来的按报的位置躲，不知道在哪的敌船不躲
 public sealed partial class Motion
 {
-    struct Ob { public float X, Z, Vx, Vz, Dir, L, B, Turn, Till, Near, Give, Ease; }                      // 附近的一条船；Give 离得还远时我该让它几分（跟队的只管眼前）；Turn 正在转，估计再转 Till 秒；Near 最快几秒会碰上
+    struct Ob
+    {
+        public int Mate; // 友舰编号，敌舰为 -1。并行引水只读友舰上一步的 Wish 和 WishV。
+        public float X, Z, Vx, Vz, Dir, L, B, Turn, Till, Near, Give, Ease, Margin;
+    }
 
     public override void Think(SeaShip s, SeaOut o)
     {
         if (!B.Due(s.Id, SeaC.CaptainEvery)) return; ref var h = ref s.Helm; ref readonly var p = ref s.Plan; h.Block = false; if (!s.Fights || s.T.Fixed || s.Hands < 2 && s.Men.All > 8) { h.Dir = s.P.Dir; h.Speed = 0; s.SailTo = 0; return; }
         var k = s.Keel; if (s.Way.Aground) { Unstick(s); return; } if (s.BackTill > B.Tick) { h.Dir = s.P.Dir; h.Speed = -.4f * MathF.Max(k.Vm, k.VSail); return; }
         if (B.Tick - s.OffAt < 900 && !s.Under && B.Map.Depth(s.P.X, s.P.Z) < 1.6f * s.F.Draft + 1) { var to = B.Map.Deeper(s.P.X, s.P.Z); float away = MathF.Atan2(to.X, to.Y); if (s.T.Prop == Prop.Sail) away = Course(s, away); h.Dir = away; h.Speed = .5f * MathF.Max(k.Vm, k.VSail); if (s.T.Prop == Prop.Sail) s.SailTo = .6f; return; }   // 刚脱浅：先往深水里走一段，别又顶回原来的地方
-        float dir = p.Dir, v = p.Pace == SpeedP.Stop ? 0 : p.Pace == SpeedP.Full && p.Speed > .05f ? 99 : p.Speed; if (p.Act == Act.Follow && p.Range > 0 && p.Mate >= 0 && p.Mate != s.Id && B.Ships[p.Mate].Fights && !p.HasGo) Wake(s, B.Ships[p.Mate], p.Range, out dir, out v);
-        if (p.Pace == SpeedP.Battle) v = MathF.Min(v, .7f * MathF.Max(k.Vm, k.VSail)); if (k.Oar && !Hurry(s)) v = MathF.Min(v, k.Vm * .68f);                                       // 桨手不到要紧的时候不许拼命
+        float dir = p.Dir, v = p.Pace == SpeedP.Full && p.Speed > .05f ? 99 : p.Speed; if (p.Act == Act.Follow && p.Range > 0 && p.Mate >= 0 && p.Mate != s.Id && B.Ships[p.Mate].Fights && !p.HasGo) Wake(s, B.Ships[p.Mate], p.Range, out dir, out v);
+        if (p.Pace == SpeedP.Stop) v = 0; else if (p.Pace == SpeedP.Battle) v = MathF.Min(v, .7f * MathF.Max(k.Vm, k.VSail)); if (k.Oar && !Hurry(s)) v = MathF.Min(v, k.Vm * .68f);                                       // 桨手不到要紧的时候不许拼命
         // 浪大了自己收油：再急也不能把船头砸坏，说能走多快（Top）和真走多快要一致
         if (s.Under && s.Sub.Snort) v = MathF.Min(v, 4.2f); dir = Bend(s, Rim(s, dir), v); if (s.T.Prop == Prop.Sail) dir = Course(s, dir); else if (!k.Oar && !p.HasGo && v > .05f) { float was = dir; dir = Room(s, dir, v, out bool tight); if (dir != was || tight) v = MathF.Min(v, (tight ? .4f : .6f) * k.Vm); } if (k.Vm > 0) v = MathF.Min(v, MathF.Max(k.Vm, k.VSail) * Sea(s, dir)); Steer(s, dir, v, out h.Dir, out h.Speed, out h.Block); Canvass(s, h.Speed, dir);
     }
@@ -123,22 +127,40 @@ public sealed partial class Motion
     void Steer(SeaShip s, float want, float speed, out float dir, out float v, out bool block)
     {
         var k = s.Keel; dir = want; v = speed; block = false; float now = MathF.Abs(s.Way.V), go = MathF.Max(now, MathF.Min(MathF.Max(0, speed), 1.05f * MathF.Max(MathF.Max(k.Vm, k.VSail), k.VSub))); float hor = MathF.Min(240, 30 + 6 * k.L / MathF.Max(1, go)), look = MathF.Min(4200, go * hor * 1.8f + 2.2f * k.L + 60);
-        Span<int> id = stackalloc int[64]; Span<Ob> obs = stackalloc Ob[16]; int n = B.Near(s.P.X, s.P.Z, look, id), m = 0; bool grip = s.Plan.Act is Act.Ram or Act.Board; for (int i = 0; i < n; i++)
+        Span<int> id = stackalloc int[SeaC.MaxShips]; Span<Ob> obs = stackalloc Ob[16]; int n = B.Near(s.P.X, s.P.Z, look, id), m = 0; bool company = false, grip = s.Plan.Act is Act.Ram or Act.Board; for (int i = 0; i < n; i++)
         {
             var q = B.Ships[id[i]]; if (q == s || !q.Here || q.F.Sink > .45f || grip && q.Id == s.Plan.Tgt || Tied(s.Id, q.Id)) continue; bool mate = B.TeamOf(q) == B.TeamOf(s); Contact c = default; bool sees = mate || B.Sys.Sense.Sees(s, q.Id); if (!sees && !(B.Sys.Sense.Knows(s, q.Id, out c) && B.Fresh(c, 10))) continue; if (MathF.Abs(q.Sub.Depth - s.Sub.Depth) > MathF.Max(q.H.Dr, s.H.Dr) + 4) continue;
             float px = sees ? q.P.X : c.X, pz = sees ? q.P.Z : c.Z, d = SeaM.Dist(s.P.X, s.P.Z, px, pz), close = (d - (k.L + q.H.L) * .5f) / (go + MathF.Abs(q.Way.V) + .1f); if (close > hor) continue; int at = m; if (m == obs.Length) { at = 0; for (int j = 1; j < m; j++) if (obs[j].Near > obs[at].Near) at = j; if (obs[at].Near <= close) continue; } else m++;
-            float side = M0.Wrap(SeaM.Head(s.P.X, s.P.Z, px, pz) - s.P.Dir);
-            obs[at] = new Ob { X = px, Z = pz, Vx = sees ? q.Vel.X : MathF.Sin(c.Dir) * c.V, Vz = sees ? q.Vel.Z : MathF.Cos(c.Dir) * c.V, Dir = sees ? q.P.Dir : c.Dir, L = q.H.L, B = q.H.B + 2 * q.Keel.Reach, Give = !mate ? 1 : s.Plan.Act == Act.Follow ? MathF.Min(.15f, Yield(s, q, side)) : Yield(s, q, side), Turn = sees ? q.Way.Turn : 0, Till = MathF.Min(35, .6f / MathF.Max(.004f, MathF.Abs(q.Way.Turn))), Near = close };
-            if (mate) { float rest = M0.Wrap(q.Wish - q.P.Dir), rate = MathF.Max(MathF.Abs(q.Way.Turn), .7f * MathF.Abs(q.Way.V) / TurnR(q, q.Way.V)); obs[at].Ease = q.WishV < 90 ? Math.Clamp(q.WishV / MathF.Max(1, MathF.Abs(q.Way.V)), .2f, 1.6f) - 1 : 0; obs[at].Turn = MathF.Sign(rest) * rate; obs[at].Till = MathF.Abs(rest) < .04f || rate < .001f ? 0 : MathF.Min(90, MathF.Abs(rest) / rate); }   // 自己人打旗语、看得见他打的舵：知道他要转到哪个方向为止
+            // 跟队也要按相对位置和操纵能力分出谁先让。给动力舰留出下次下令之前还会逼近的距离。
+            company |= mate; float side = M0.Wrap(SeaM.Head(s.P.X, s.P.Z, px, pz) - s.P.Dir);
+            obs[at] = new Ob { X = px, Z = pz, Vx = sees ? q.Vel.X : MathF.Sin(c.Dir) * c.V, Vz = sees ? q.Vel.Z : MathF.Cos(c.Dir) * c.V, Dir = sees ? q.P.Dir : c.Dir, L = q.H.L, B = q.H.B + 2 * q.Keel.Reach, Mate = mate ? q.Id : -1,
+                Margin = mate && s.T.Prop >= Prop.Steam ? SeaC.CaptainEvery * H * MathF.Max(0, ((s.Vel.X - q.Vel.X) * (px - s.P.X) + (s.Vel.Z - q.Vel.Z) * (pz - s.P.Z)) / MathF.Max(1, d)) : 0, Give = !mate ? 1 : Yield(s, q, side), Turn = sees ? q.Way.Turn : 0, Till = MathF.Min(35, .6f / MathF.Max(.004f, MathF.Abs(q.Way.Turn))), Near = close };
+            if (mate && q.T.Prop < Prop.Steam) { float rest = M0.Wrap(q.Wish - q.P.Dir), rate = MathF.Max(MathF.Abs(q.Way.Turn), .7f * MathF.Abs(q.Way.V) / TurnR(q, q.Way.V)); obs[at].Ease = q.WishV < 90 ? Math.Clamp(q.WishV / MathF.Max(1, MathF.Abs(q.Way.V)), .2f, 1.6f) - 1 : 0; obs[at].Turn = MathF.Sign(rest) * rate; obs[at].Till = MathF.Abs(rest) < .04f || rate < .001f ? 0 : MathF.Min(90, MathF.Abs(rest) / rate); }   // 自己人打旗语、看得见他打的舵：知道他要转到哪个方向为止
         }
         bool shore = !s.Under && s.Roads is { Open: false } && s.Roads.Far(s.P.X, s.P.Z) < go * hor + 5 * k.L; if (m == 0 && !shore) return;
-        Span<float> ts = stackalloc float[NT]; for (int i = 0; i < NT; i++) ts[i] = hor * MathF.Pow(i / (NT - 1f), 1.35f); Span<Vector3> his = stackalloc Vector3[m * NT], my = stackalloc Vector3[NT]; for (int j = 0; j < m; j++) for (int i = 0; i < NT; i++) his[j * NT + i] = Later(obs[j], ts[i]);
+        Span<float> ts = stackalloc float[NT]; for (int i = 0; i < NT; i++) ts[i] = hor * MathF.Pow(i / (NT - 1f), 1.35f); Span<Vector3> his = stackalloc Vector3[m * NT], my = stackalloc Vector3[NT];
+        for (int j = 0; j < m; j++)
+        {
+            var friend = obs[j].Mate < 0 ? null : B.Ships[obs[j].Mate];
+            if (friend == null || friend.T.Prop < Prop.Steam || friend.Way.V < 0 || friend.T.Fixed || !friend.Fights)
+            {
+                for (int i = 0; i < NT; i++) his[j * NT + i] = Later(obs[j], ts[i]);
+                continue;
+            }
+            var fk = friend.Keel;
+            Powered(friend, friend.Wish, MathF.Min(friend.WishV, MathF.Max(fk.Vm, MathF.Max(fk.VSub, fk.VSail))), ts, his.Slice(j * NT, NT));
+        }
         float slow = (k.R(now) + .3f * MathF.Max(k.Push, k.R(k.VSail))) / (s.F.Mass * 1050), had = s.Helm.Dir, best = 1e9f, eye = s.T.Prop == Prop.Sail ? Eye() : 0; for (int g = 0; g < 3; g++)
         {
-            float vk = g == 0 ? 1 : g == 1 ? .45f : 0, vc = MathF.Max(speed, 0) * vk; if (g > 0 && (best < .9f || speed <= .05f)) break; for (int q = 0; q < Fan.Length + 4; q++)
+            float vk = g == 0 ? 1 : g == 1 ? .45f : 0, vc = MathF.Max(speed, 0) * vk;
+            // 友舰交会时，减速可能比绕行更合适。只有本档最小代价都不占优才跳过。
+            if (g > 0 && ((company ? best <= (1 - vk) * .9f : best < .9f) || speed <= .05f)) break;
+            for (int q = 0; q < Fan.Length + 4; q++)
             {
                 float a = q < Fan.Length ? Fan[q] : M0.Wrap((q - Fan.Length) switch { 0 => s.P.Dir, 1 => s.P.Dir - .5f, 2 => s.P.Dir + .5f, _ => had } - want), c = M0.Wrap(want + a), turn = M0.Wrap(c - s.P.Dir), cost = MathF.Abs(a) * .55f + .10f * MathF.Abs(turn) + .24f * MathF.Abs(M0.Wrap(c - had)) + (a > 0 ? .12f : 0) + (1 - vk) * .9f; if (cost >= best) continue;                 // 正对着来的，两条船都往右让
-                if (s.T.Prop == Prop.Sail && a != 0 && MathF.Abs(M0.Wrap(c - eye)) < s.NoGo * .93f) cost += 2.5f; Ahead(s, turn, now, vc, slow, ts, my); cost += Danger(s, obs[..m], his, my, ts, hor); if (shore && cost < best) cost += Shoals(s, my, ts, hor);
+                if (s.T.Prop == Prop.Sail && a != 0 && MathF.Abs(M0.Wrap(c - eye)) < s.NoGo * .93f) cost += 2.5f;
+                if (company && s.T.Prop >= Prop.Steam && s.Way.V >= 0) Powered(s, c, vc, ts, my); else Ahead(s, turn, now, vc, slow, ts, my);
+                cost += Danger(s, obs[..m], his, my, ts, hor); if (shore && cost < best) cost += Shoals(s, my, ts, hor);
                 if (cost < best) { best = cost; dir = c; v = g == 0 ? speed : vc; } if (a == 0 && g == 0 && cost < .5f) return;
             }
         }
@@ -177,6 +199,37 @@ public sealed partial class Motion
             if (d > 0) { float w = MathF.Min(a, d / r), e = w * r; a -= w; var (sn, cs) = MathF.SinCos(h + sg * w * .5f); x += sn * e; z += cs * e; h += sg * w; d -= e; if (d > 0) { x += MathF.Sin(h) * d; z += MathF.Cos(h) * d; } } at[i] = new Vector3(x, h, z);
         }
     }
+    // 机器船收到减速令后仍会冲出去一段。用较大的时间步推演换车、压舵与横漂，只读上一步船况。
+    void Powered(SeaShip s, float dir, float to, ReadOnlySpan<float> ts, Span<Vector3> at)
+    {
+        var k = s.Keel; ref readonly var w = ref s.Way;
+        float x = s.P.X, z = s.P.Z, h = s.P.Dir, v = w.V, side = w.Side, power = w.Power, rud = w.Rudder, turn = w.Turn;
+        float mass = MathF.Max(1, s.F.Mass) * 1000, push = (s.Under ? k.PushSub : k.Push) * Alive(s), back = push * Back(s);
+        float change = EngineSeconds(s);
+        float hold = .5f * WaterRho * k.Lat * (s.F.Draft / MathF.Max(.1f, k.Dr)) / (1.8f * mass), vm = MathF.Max(.1f, s.Under ? k.VSub : k.Vm);
+        at[0] = new Vector3(x, h, z);
+        for (int i = 1; i < NT; i++)
+        {
+            float span = ts[i] - ts[i - 1]; int n = 1 + (int)(span / 4); float dt = span / n;
+            for (int j = 0; j < n; j++)
+            {
+                float drag = s.Under ? k.RSub(v) : k.R(v), full = push * Kick(v / vm), need = drag + mass * 1.05f * (to - v) / (3 + .05f * k.L);
+                float set = Math.Clamp(need / MathF.Max(1, need < 0 ? back : full), -1, 1), dp = Math.Clamp(set - power, -dt / change, dt / change);
+                float avg = power + .5f * dp, force = avg >= 0 ? avg * full : avg * back - .12f * k.Push * MathF.Min(1, v * v / (vm * vm)); power += dp;
+                float next = Math.Clamp(v + (force - drag + 1.3f * mass * side * turn) * dt / (1.05f * mass), 0, 1.35f * vm), speed = .5f * (v + next); v = next;
+                float lag = Math.Clamp(k.Lag * k.L / MathF.Max(speed, .3f * MathF.Sqrt(k.L)), 1.5f, 60);
+                float cmd = s.W.RudderJam ? s.W.RudderAt : RudderCommand(k, M0.Wrap(dir - h), turn, lag, rud);
+                float dr = Math.Clamp(cmd - rud, -k.RudRate * dt, k.RudRate * dt);
+                float r = speed / k.Circle(speed, s.TurnK) * ((rud + .5f * dr) / k.RudMax) * (s.W.RudderJam ? 1 : s.W.Rudder); rud += dr;
+                float dw = (r - turn) * dt / (lag + .5f * dt), yaw = turn + .5f * dw; turn += dw;
+                float drift = (side - dt * speed * yaw * (1.05f / 1.8f)) / (1 + dt * hold * (k.C1 * speed + k.C2 * MathF.Abs(side)));
+                float across = .5f * (side + drift); side = drift;
+                var (sn, cs) = MathF.SinCos(h + .5f * yaw * dt); h += yaw * dt;
+                x += (sn * speed + cs * across) * dt; z += (cs * speed - sn * across) * dt;
+            }
+            at[i] = new Vector3(x, h, z);
+        }
+    }
     // 别的船 t 秒以后在哪：正在转的接着转一会儿，再直走
     static Vector3 Later(in Ob q, float t)
     {
@@ -188,10 +241,10 @@ public sealed partial class Motion
     {
         float wide = s.Keel.B + 2 * s.Keel.Reach, l = s.Keel.L, sum = 0; for (int j = 0; j < obs.Length; j++)
         {
-            ref readonly var q = ref obs[j]; float room = MathF.Min(60, 4 + .16f * (l + q.L)), far = (l + q.L) * .5f + room + .05f * l, bad = 0; for (int i = 1; i < NT; i++)
+            ref readonly var q = ref obs[j]; float room = MathF.Min(60, 4 + .16f * (l + q.L)) + q.Margin, far = (l + q.L) * .5f + room + .05f * l, bad = 0; for (int i = 1; i < NT; i++)
             {
                 var a = his[j * NT + i - 1] - my[i - 1]; var b = his[j * NT + i] - my[i]; float dx = b.X - a.X, dz = b.Z - a.Z, dd = dx * dx + dz * dz, u = dd < 1e-3f ? 0 : Math.Clamp(-(a.X * dx + a.Z * dz) / dd, 0, 1), x = a.X + dx * u, z = a.Z + dz * u, d = x * x + z * z; float t = ts[i - 1] + (ts[i] - ts[i - 1]) * u, w = 1.35f - t / hor, grow = 1 + .35f * t / hor; if (d > far * far * grow * grow) continue;
-                d = MathF.Sqrt(d); float line = MathF.Atan2(x, z), safe = (Half(line, my[i - 1].Y + (my[i].Y - my[i - 1].Y) * u, l, wide) + Half(line, his[j * NT + i - 1].Y, q.L, q.B) + room) * grow; if (d < safe) bad = MathF.Max(bad, (.5f + 2.6f * (safe - d) / safe) * w * M0.Mix(1.15f, q.Give, M0.Clamp01(q.Give < .2f ? (t / hor - .08f) / .2f : (t / hor - .2f) / .6f)));      // 该它让的，也只在还早的时候放宽；快碰上了谁都得躲
+                d = MathF.Sqrt(d); float line = MathF.Atan2(x, z), safe = (Half(line, my[i - 1].Y + (my[i].Y - my[i - 1].Y) * u, l, wide) + Half(line, q.Mate < 0 ? his[j * NT + i - 1].Y : M0.Mix(his[j * NT + i - 1].Y, his[j * NT + i].Y, u), q.L, q.B) + room) * grow; if (d < safe) bad = MathF.Max(bad, (.5f + 2.6f * (safe - d) / safe) * w * M0.Mix(1.15f, q.Give, M0.Clamp01((t / hor - .2f) / .6f)));      // 该它让的，也只在还早的时候放宽；快碰上了谁都得躲
             }
             sum += bad;
         }

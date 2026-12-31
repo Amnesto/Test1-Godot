@@ -66,6 +66,22 @@ public static class SeaUiTextTest
     }
     static void Saves()
     {
+        // 遭遇战：null 是未配兵，空字典是玩家清空。存读和海图预览都要分清两者。
+        var clear = new SeaMeet(); clear.Fix(5);
+        int foe = SeaShop.Ships(clear.Army[1]);
+        clear.Army[0] = [];
+        clear = JsonSerializer.Deserialize<SeaMeet>(JsonSerializer.Serialize(clear, Js), Js);
+        clear.Fix(5);
+        Ok(clear.Army[0].Count == 0 && foe > 0 && SeaShop.Ships(clear.Army[1]) == foe, "空舰队存读后不自动恢复，也不改动对方");
+        Eq(clear.Why(false), "我军还没有船", "空舰队不能开战");
+        var preview = SeaMini.Build(clear.Opt(1), 64, 64);
+        Ok(preview.Set.Fleets[0].Ships.Count == 0 && preview.Set.Fleets[1].Ships.Count == foe, "海图不会替空舰队随机买船");
+        clear.Army[1] = [];
+        Eq(SeaMini.Build(clear.Opt(1), 64, 64).Dots.Count, 0, "双方清空后海图没有船");
+        clear.Army[0] = clear.Fill(0, "bal", 7);
+        Eq(clear.Why(false), "敌军还没有船", "只恢复一边仍不能开战");
+        clear.Army[1] = clear.Fill(1, "lite", 8);
+        Eq(clear.Why(false), "", "两边重新选好船后可以开战");
         string[] bad = ["{}", """{"Era":"xx","Nat":["zz","qq"],"Funds":-5}""", """{"Era":"nap","Nat":["gb"],"Army":[{"zzz":1000}]}""", """{"Era":"nap","Nat":["gb","fr"],"Army":[{"b74":1000,"s_74":1000},null],"Hour":99,"Dist":-3}""", """{"Era":"w2","Map":"trafalgar","Me":7,"Form":[99,-4]}""", """{"Era":null,"Map":null,"Nat":null,"Army":null,"Form":null}""", """{"Era":"c8","Nat":["gb","gb"],"Minutes":1,"Wind":1e9,"Skill":0}""", """{"Era":"ww","Scene":"nothing","Sky":"Frogs"}""", """{"Era":"bz","Army":[{"s_tri":-7},{"s_tri":0}],"Funds":2147483647}""", """{"Era":"dis","Nat":["tk","tk"],"Skill":1.35,"Hour":22.5}"""];
         foreach (var s in bad) { var m = JsonSerializer.Deserialize<SeaMeet>(s, Js); m.Fix(5); Go("遭遇战 " + s, m.Opt(3), m.Why()); m.Fix(5); Eq(m.Nat.Length, 2, "两边"); m.Me = 1; Go("换边 " + s, m.Opt(3), m.Why()); }
         string[] badM = ["{}", """{"Sides":null,"Map":"x"}""", """{"Sides":[null,null,null]}""", """{"Sides":[{"Nat":"gb","Era":"nap"}]}""", """{"Sides":[{"Nat":"gb","Era":"nap","Team":2},{"Nat":"fr","Era":"nap","Team":2}]}""", """{"Sides":[{"Nat":"gb","Era":"nap","Human":true,"Color":3,"Funds":7},{"Nat":"fr","Era":"nap","Human":true,"Color":3,"Skill":9}]}""", """{"Sides":[{"Nat":"zz","Era":"nap"},{"Nat":"gb","Era":"qq"},{"Nat":"wd","Era":"ww","Army":{"s_bb":500}}]}""", $$"""{"Sides":[{{string.Join(",", Enumerable.Repeat("""{"Nat":"gb","Era":"nap"}""", 30))}}]}""", """{"Dist":-1,"Minutes":-9,"Hour":-7,"Sky":null}""", """{"Sides":[{"Nat":"us","Era":"c8","Form":77,"Pre":"zzz"},{"Nat":"us","Era":"w2","Team":-9}]}"""];
