@@ -18,7 +18,20 @@ public partial class Shell
     // ---- 大乱斗页顶上的陆战、海战两格 ---- 几方、怎么分队、谁指挥、多难、什么颜色跟着过去，国家和配兵各存各的
     public sealed class BrawlAt { public bool Sea; } List<SeaMelee.Seat> _seats; public List<SeaMelee.Seat> TakeSeats() { var q = _seats; _seats = null; return q; }
     public Control LandSea(bool sea, Func<List<SeaMelee.Seat>> seats) { var r = Look.Seg<bool>([(false, "陆战"), (true, "海战")], sea, to => { if (to == sea) return; _seats = seats(); Prefs.SaveLast("brawl_at", new BrawlAt { Sea = to }); if (to) SeaSetup(true); else Brawl(); if (OnSea != to) _seats = null; }); r.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter; return r; }
-    // 主菜单进大乱斗：上次在哪一格就开哪一格
+    // ---- 遭遇战页顶上也是这两格 ---- 年代、双方国家、难度跟着过去；那边没有这个年代或者这两家没有船，就照那边上次的
+    public sealed class MeetAt { public bool Sea; }
+    public Control LandSeaMeet(bool sea, Func<(string era, string[] nat, float skill)> now)
+    {
+        var r = Look.Seg<bool>([(false, "陆战"), (true, "海战")], sea, to =>
+        {
+            if (to == sea) return; var (era, nat, skill) = now(); Prefs.SaveLast("meet_at", new MeetAt { Sea = to });
+            if (to) { var c = Prefs.LoadLast<SeaMeet>("sea_meet"); bool ok = false; try { ok = nat.All(n => SeaShop.Has(n, era)); } catch (Exception e) { GD.PushError(e.ToString()); } c.Skill = skill; if (ok && (c.Era != era || !nat.SequenceEqual(c.Nat ?? []))) { if (c.Era != era) c.Map = ""; c.Era = era; c.Scene = ""; c.Nat = [.. nat]; c.Army = [null, null]; c.Form = [0, 0]; } Prefs.SaveLast("sea_meet", c); SeaSetup(false); }
+            else { var c = Prefs.LoadLast<SkirmishCfg>("skirmish"); var N = GameDb.Get.Nat; c.Skill = skill; if (nat.All(n => N.TryGetValue(n, out var q) && q.Eras.Contains(era)) && (c.Era != era || !nat.SequenceEqual(c.Nat ?? []))) { c.Era = era; c.Nat = [.. nat]; c.Map = ""; c.Rule = "open"; c.Army = new Dictionary<string, int>[2]; } Prefs.SaveLast("skirmish", c); Skirm(); }
+        });
+        r.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter; return r;
+    }
+    // 主菜单进遭遇战、大乱斗：上次在哪一格就开哪一格
+    public void SkirmLast() { if (Prefs.LoadLast<MeetAt>("meet_at").Sea) SeaSetup(false); else Skirm(); }
     public void BrawlLast() { if (Prefs.LoadLast<BrawlAt>("brawl_at").Sea) SeaSetup(true); else Brawl(); }
     public void BeginSea(SeaMatch q)
     {
