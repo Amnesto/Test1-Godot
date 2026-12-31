@@ -89,6 +89,11 @@ public sealed partial class SquadBrain
         bool can = U.Will && (e != null && e.N > 0 && eD < w.Range || area) && (!kv || k.Fire) && !(inT && !kv), calm = !U.Danger && e == null && !area && !_rush; float q = s.Q;
         Pose low = kv ? Mode == 3 && k.Hide < Pose.Prone && !inT ? Pose.Prone : k.Hide : Mode == 3 ? Pose.Prone : Mode == 2 ? Pose.Crouch : Mode == 1 ? U.Pinned ? Pose.Prone : Pose.Stand : U.Low ? Pose.Prone : U.Sup > 5 || q > .6f ? Pose.Crouch : Pose.Stand;
         Pose high = kv ? k.Shoot : Mode == 3 ? Pose.Prone : Mode == 2 ? Pose.Crouch : Mode == 1 ? U.Pinned ? Pose.Prone : Pose.Stand : U.Low ? Pose.Prone : U.TgtD > 70 || q < .4f ? Pose.Crouch : Pose.Stand; if (_rush && !kv) low = high = q < .5f ? Pose.Crouch : Pose.Stand;
+        if (i == _pilot)
+        {
+            M.Up[i] = 0; Pos(i, Mode == 0 && low == Pose.Stand ? Pose.Crouch : low);
+            Act(i, Do.Idle); return;
+        }
         if (s.G.Sky)
         {
             // 防空弹不占反坦克弹的库存；装填计时由发射时启动，平静时也照常完成。

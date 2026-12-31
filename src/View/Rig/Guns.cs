@@ -54,6 +54,7 @@ public sealed partial class RigPart
         else if (old) recoil = Lerp(a.Roll, b.Roll); float gx = X - MathF.Sin(d) * recoil, gz = Z - MathF.Cos(d) * recoil; var m = Lie(gx, gz, d, st.Mg ? .5f : old ? .74f : 1.0f, st.Mg ? .1f : .42f); if (!old || st.Mg) m.Oy = MathF.Max(m.Oy, Y(gx, gz)); if (st.Mg && !old && b.Set && MathF.Abs(Lerp(a.Y, b.Y) - Y(gx, gz)) > .08f) m.Oy = Lerp(a.Y, b.Y);
         float wr = 0; foreach (var B in M.Bones) if (B.K == Bone.Wheel) wr = B.R; if (st.Hook > 0 && st.Tow is { } tw) { float y0 = Y(X, Z), yh = y0 + .55f; if (st.T is { Init: true } T) yh = Y(T.X, T.Z) + .62f; float p = MathF.Asin(Math.Clamp((yh - y0 - .12f) / tw.Lg, -.35f, .5f)) * Sm(st.Hook); var q = M34.Pose(X, y0, Z, d) * M34.At(0, wr, 0) * M34.Pose(0, 0, 0, 0, -p) * M34.At(0, -wr, 0); m = q; } // 挂在前车后头：绕着轮轴把炮尾抬到挂钩那么高
         float el = b.Pitch != 0 || a.Pitch != 0 ? Lerp(a.Pitch, b.Pitch) : st.Mor ? 1.05f : st.Rk ? .45f : st.Lob ? .34f : .03f; if (lim || !b.Set && !st.Mor) el = MathF.Min(el, .03f); else if (b.Pitch != 0 || a.Pitch != 0) el -= MathF.Asin(Math.Clamp(m.Fwd.Y, -1, 1)); st.El = float.IsNaN(st.El) ? el : st.El + Math.Clamp(el - st.El, -dt * .6f, dt * .6f); if (!st.Mg) t = t < 0 ? 99 : t; bool tube = M.Find(Bone.Tube) >= 0, mod = !old;
+        bool howitzer = a.Set && b.Set && tube && SquadBrain.MountArc.For(st.K).Tube > 0;
         if (mod && !st.Mg && !st.Mor && tube && t < .4f && M.Find(Bone.Bog) < 0) m *= M34.At(0, 0, -.03f * MathF.Sin(t / .4f * MathF.PI)); // 整门炮跟着一顿
         bool hand = mod && (st.Mg && !st.K.Aag || st.Mor || st.K.Hand); float up2 = 0; M34 fold = M34.Id; if (hand) up2 = Tote(st, b, X, Z, d, ref m, out fold); if (hand && st.C is { Act: false } && !b.Set && b.Moving && M.R < 1.6f) m = M34.Pose(X, m.Oy + .42f, Z, d); // 抬着走：见 Haul.cs。照本子演的场景没记谁抬，就只把枪抬高
         if (hand && st.Mg && b.Set && !b.Dead && up2 <= 0 && st.C is { Style: 0 } pc) fold = Prop(pc, b, gx, gz, ref m, M.Find(Bone.Base) is >= 0 and var bi ? M.Hi2[bi].Y : .5f, dt);
@@ -69,7 +70,16 @@ public sealed partial class RigPart
                 case Bone.Top or Bone.Tube:
                     {
                         float kick = 0, up = 0, sx = 0; if (st.Mg) { if (t is >= 0 and < .3f) sx = .006f * MathF.Sin(_now * 97); } else if (st.Mor) up = t < .35f ? -.05f * (1 - t / .35f) : 0; else if (!tube && !st.Rk) kick = t < .3f ? -.05f * (1 - t / .3f) : 0;
-                        var top = B.Rest * M34.At(0, up, sx) * M34.Pose(0, 0, 0, 0, up2 > 0 ? st.El + (.05f - st.El) * up2 : st.Mg ? st.El : b.Set || !piv ? st.El : .02f) * M34.At(0, 0, kick); if (st.Mg) { var w = m * top; st.TipP = w.Pt(M.Tip[q]); st.TipD = w.Fwd; st.TipT = _now; } if (B.K == Bone.Tube) { float rc = t > 1.6f ? 0 : t < .16f ? Sm(t / .16f) : 1 - Sm((t - .3f) / 1.2f), rm = M.Json.GetProperty("meta").TryGetProperty("rec", out var r) ? r.GetSingle() : .6f; top *= M34.At(0, 0, -rm * rc); } bo[q] = top; break;
+                        M34 top;
+                        if (howitzer)
+                        {
+                            // 调炮速度已在模拟中限制。绕耳轴按世界方向瞄准，抵消炮架在斜坡上的纵横倾。
+                            var p = m.Pt(B.Rest.O);
+                            top = m.Inv() * M34.Pose(p.X, p.Y, p.Z, d, Lerp(a.Pitch, b.Pitch));
+                        }
+                        else top = B.Rest * M34.At(0, up, sx) * M34.Pose(0, 0, 0, 0, up2 > 0 ? st.El + (.05f - st.El) * up2 : st.Mg ? st.El : b.Set || !piv ? st.El : .02f) * M34.At(0, 0, kick);
+                        if (st.Mg) { var w = m * top; st.TipP = w.Pt(M.Tip[q]); st.TipD = w.Fwd; st.TipT = _now; }
+                        if (B.K == Bone.Tube) { float rc = t > 1.6f ? 0 : t < .16f ? Sm(t / .16f) : 1 - Sm((t - .3f) / 1.2f), rm = M.Json.GetProperty("meta").TryGetProperty("rec", out var r) ? r.GetSingle() : .6f; top *= M34.At(0, 0, -rm * rc); } bo[q] = top; break;
                     }
             }
         }

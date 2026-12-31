@@ -29,7 +29,7 @@ public sealed partial class Chief
         {
             if (!u.Here) continue; if (B.Same(u.Fac, F.I))
             {
-                bool own = u.Fac == F.I; if (own) Note1(u); if (u.Cls == Cls.Air) { HasAir |= own; continue; } if (u.RideIn >= 0 || u.N < 1 || u.Veh?.Dead == true) continue; Pals.Add(u); if (own && Ok(u) && !Hands[u.Id]) { M.Add(u); if (Foot(u)) I.Add(u); } continue;
+                bool own = u.Fac == F.I; if (own) Note1(u); if (u.Cls == Cls.Air) { HasAir |= own; continue; } if (u.RideIn >= 0 || u.N < 1 || u.Veh?.Dead == true) continue; Pals.Add(u); if (own && Ok(u) && !Hands[u.Id]) { M.Add(u); if (Foot(u) && !HasFpv(u)) I.Add(u); } continue;
             }
             float kn = B.Sight.Known(F.I, u); ref float f = ref _first[u.Id]; if (kn > 10) { if (kn > 40) f = -1; continue; } if (f < 0) f = first ? -99 : _t; if (_t - f < _lag) continue;                      // 刚冒出来的敌人要过一会儿才反应过来
             if (u.Cls == Cls.Air) Planes.Add(u); else if (u.RideIn < 0 && u.N > 0 && u.Veh?.Dead != true) (_old && u.Cls == Cls.Veh ? Steel : E).Add(u);

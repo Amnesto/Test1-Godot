@@ -32,13 +32,16 @@ public static class Txt
     // 番号缩短到卡片上写得下
     static readonly (Regex, string)[] Cut = [(new(@"^第(\d+)团 1营$"), "$1团"), (new(@"^第(\d+)团 (\d+)营$"), "$1团$2营"), (new(@"^第(\d+)胸甲骑兵团.*"), "$1胸甲"), (new(@"^第(\d+)近卫骑兵团"), "$1近卫骑"), (new(@"^近卫第(\d+)掷弹兵团 (\d)营$"), "近卫$1团$2营"), (new(@"^第(\d+)轻步兵团 (\d)营$"), "$1轻步$2营"), (new(@"^第(\d+)步兵团 (\d+)营$"), "$1团$2营"), (new(@"^第(\d+)(轻?龙骑|猎骑|骠骑)兵团"), "$1$2"), (new(@"^第(\d+)(重|轻)炮连"), "$1$2炮"), (new(@"(近卫)?团 (\d)营$"), "$1$2营"), (new(@"骑兵团$"), "骑兵"), (new(@"^第(\d+)团 .*"), "$1团"), (new(@"^第(\d+)炮连"), "$1炮连")]; static readonly Dictionary<string, string> _sh = [];
     public static string Map(string id, bool year = true) { int i = id.IndexOf('#'); return i < 0 ? id : year ? $"{id[..i]}（{id[(i + 1)..]}）" : id[..i]; } public static string Short(string n) { if (_sh.TryGetValue(n, out var s)) return s; s = n; foreach (var (r, t) in Cut) s = r.Replace(s, t); return _sh[n] = s; }
-    static readonly Dictionary<string, string> CardN = new() { ["w_mg"] = "重机枪", ["w_mor"] = "迫击炮", ["w_gun"] = "野炮", ["w_how"] = "榴弹炮", ["w_snp"] = "狙击组", ["w_atr"] = "反坦克枪", ["w_flm"] = "喷火器", ["w_hq"] = "连部" }; static readonly Dictionary<Kind, string> _cd = [];
+    static readonly Dictionary<string, string> CardN = new() { ["w_fpv"] = "FPV", ["w_mg"] = "重机枪", ["w_mor"] = "迫击炮", ["w_gun"] = "野炮", ["w_how"] = "榴弹炮", ["w_snp"] = "狙击组", ["w_atr"] = "反坦克枪", ["w_flm"] = "喷火器", ["w_hq"] = "连部" }; static readonly Dictionary<Kind, string> _cd = [];
     static readonly Regex CutM = new(@"(中型|重)?(坦克|轰炸机|战斗机|装甲车)$"), CutC = new("^缴获的"), CutQ = new("[“”]");
     // 近现代卡片只写兵种，番号在提示里
     public static string Card(Unit u) { if (!u.K.Modern) return Short(u.Name); if (_cd.TryGetValue(u.K, out var s)) return s; s = u.K.Card; if (string.IsNullOrEmpty(s) && !CardN.TryGetValue(Ico.Of(u.K), out s)) { s = CutM.Replace(CutQ.Replace(CutC.Replace(u.K.Label, ""), ""), "").Trim(); if (s == "") s = u.K.Label; } return _cd[u.K] = s; }
 
     // ---- 现在在干什么 ---- 类别：x 红 w 黄 z 灰（等着） ' ' 平常
-    public static (string t, char k) Stat(Stage s, int id, in Order o)
+    // 小组行动与无人机出动是两个状态。仅在友方兵卡和详情中显示余机、换机时间。
+    public static string FpvState(in USnap q, bool compact = false) => q.FpvMax == 0 ? "" : q.FpvBusy ? "操控中" :
+        q.FpvStock == 0 ? "已用完" : q.FpvSec <= 0 ? "" : compact ? $"{q.FpvSec}秒" : $"换机 {q.FpvSec}秒";
+    public static (string t, char k) Stat(Stage s, int id, in Order o, bool friendly = true)
     {
         var u = s.Units[id]; ref var q = ref s.B.U[id]; var K = u.K; float T = s.B.T; if (q.State == UState.Wait) return ("在路上", 'z');
         if (K.Cls == Cls.Air)
@@ -56,6 +59,7 @@ public static class Txt
         if (K.Modern)
         {
             if (q.Pinned) return ("被压制", 'x'); if (q.Charge) return ("冲锋", 'w'); if (q.Morale < 30) return ("动摇", 'x'); if (o.T == Ord.Bomb) return ("炮击", ' '); if (o.T == Ord.Load) return ("上车", 'w'); if (q.GunN > 0) { var g = s.B.Guns[q.GunO]; if (g.Limbered) return ("牵引", ' '); if (!g.Set) return (g.Moving ? "推炮" : "架设", ' '); }
+            if (friendly && q.FpvBusy) return ("操控中", 'w');
             if (q.Speed > .3f) return (q.Run ? "突进" : "前进", ' '); if (T - q.ShotT < 3.5f) return ("交火", ' '); int h = InHouse(s, id); return h >= 0 ? ("守在屋里", ' ') : q.Cover > .5f ? ("在掩体后", ' ') : ("待命", ' ');
         }
         if (q.Charge) return ("冲锋", 'w'); if (q.Morale < 34) return ("动摇", 'x'); if (q.GunN > 0) { var g = s.B.Guns[q.GunO]; if (g.Limbered) return (q.Run ? "快步牵引" : "马拉牵引", ' '); } if (T - q.ShotT < 2.5f || q.CanFire) return (o.T == Ord.Bomb ? "炮击" : "射击", ' ');
@@ -93,6 +97,8 @@ public static class Txt
         if (K.Modern && K.Cls == Cls.Art) { b.Append($"一{(K.Mo ? "门迫击炮" : K.Mg ? "挺机枪" : "门炮")}，{K.Men} 人，射程 {K.Range:0} 米"); if (K.Near > 0) b.Append($"，{K.Near:0} 米内打不了"); if (K.Kg > 0 && !K.Mg) b.Append($"，弹重 {K.Kg:0.#} 公斤"); return b.ToString(); }
         if (K.Modern && K.Sq.Length > 0)
         {
+            int fpv = J.I(K.Raw, "fpv");
+            if (fpv > 0) b.Append($"携带 {fpv} 架 FPV 无人机。室外停稳后自动攻击已发现的地面敌军，右键可指定目标。");
             var c = new Dictionary<string, int>(); var walk = new HashSet<string>(); for (int i = 0; i < K.Men; i++) { var a = Db.Arm.GetValueOrDefault(K.Sq[i % K.Sq.Length]); if (a == null) continue; c[a.Name] = c.GetValueOrDefault(a.Name) + 1; if (a.CanWalk) walk.Add(a.Name); }
             b.Append($"{K.Men} 人：{Join(c.OrderByDescending(q => q.Value).Select(q => $"{q.Key} {q.Value}"))}。"); if (K.Gr > 0) b.Append($"每人带 {K.Gr} 枚手榴弹，打完就没了。"); b.Append(walk.Count == 0 ? "停下来才开枪" : walk.Count == c.Count ? "全班能边走边打" : $"能边走边打的：{Join(walk)}"); return b.ToString();
         }
@@ -113,6 +119,12 @@ public static class Txt
         }
         if (K.Cls == Cls.Air) { var A = Db.Air[K.Ac]; float Q(string k) => J.Fs(A.Raw, k) is { Length: > 1 } q ? q[0] * q[1] : 0; if (K.Hel) { L.Add(("载人", A.Cap / 33f)); L.Add(("火箭弹", (J.Fs(A.Raw, "rk") is { Length: > 1 } r ? r[1] : 0) / 76)); L.Add(("速度", (A.V - 20) / 32)); L.Add(("结实", A.Hp / 85)); return Cl(L); } float t = (Q("bomb") + Q("b2") + Q("rk") * 1.4f) * K.Men; L.Add(("扫射", J.F(A.Raw, "gun") * J.F(A.Raw, "am") * K.Men / 170)); L.Add(("炸弹", MathF.Sqrt(t) / 50)); L.Add(("速度", (A.V - 20) / 200)); L.Add(("结实", A.Hp / 90)); return Cl(L); }
         if (K.Modern && K.Cls == Cls.Art) { if (K.Mg) { L.Add(("火力", MathF.Max(1, K.Nb) * K.Acc / MathF.Max(.2f, K.Reload) / 3.6f)); L.Add(("压制", K.Su / 4.8f)); L.Add(("射程", K.Range / 700)); } else { L.Add(("威力", MathF.Cbrt(K.Kg) / 3.55f)); L.Add(("射速", 4.2f / MathF.Max(.5f, K.Reload))); L.Add(("射程", K.Range / 1150)); } L.Add(("士气", K.Mor / 120)); return Cl(L); }
+        int fpv = K.Modern ? J.I(K.Raw, "fpv") : 0;
+        if (fpv > 0)
+        {
+            L.Add(("架数", fpv / 8f)); L.Add(("换机速度", 5f / MathF.Max(1, K.Reload)));
+            L.Add(("射程", K.Range / 1200f)); L.Add(("士气", K.Mor / 120)); return Cl(L);
+        }
         if (K.Modern) { float f = 0; for (int i = 0; i < K.Men && K.Sq.Length > 0; i++) if (Db.Arm.TryGetValue(K.Sq[i % K.Sq.Length], out var a)) f += a.Nb * a.P / a.C * (a.R > 100 ? 1 : .35f); L.Add(("火力", f * K.Acc / 2.6f)); L.Add(("近战", K.Atk * K.Men / 19)); L.Add(("手榴弹", K.Gr * K.Men / 80f)); L.Add(("士气", K.Mor / 120)); L.Add(("机动", .55f * MathF.Pow(K.RunK, 2.5f))); return Cl(L); }
         if (K.Big != BigK.No) { bool e = K.Big == BigK.Elephant; if (K.Range > 0) L.Add(("火力", K.Acc * K.Nsh * K.Men / K.Reload / 9)); L.Add(("冲击", e ? .8f + .2f * K.CrewAtk : K.Scy ? 1 : .5f)); L.Add(("耐力", K.Hp * K.Men * K.Def / 500)); L.Add(("士气", K.Mor / 120)); L.Add(("机动", e ? .42f : .8f)); return Cl(L); }
         bool art = K.Cls == Cls.Art, cav = K.Cls == Cls.Cav; if (K.Range > 0) L.Add(("火力", art ? K.Acc / K.Reload / (K.Mg ? .09f : .072f) * MathF.Pow(K.Range / 700, .3f) : K.Acc / K.Reload * K.Men / 12.6f)); if (!art) { L.Add(("白刃", K.Atk * K.Men / (cav ? 130 : 205))); L.Add(("防护", K.Def / (cav ? 2 : 1.32f))); } L.Add(("士气", K.Mor / 120)); L.Add(("机动", (cav ? .8f : art ? .12f : .36f) * K.Spd)); return Cl(L);
@@ -132,6 +144,8 @@ public static class Txt
     static IEnumerable<string> Real_(Kind K)
     {
         var P = PhysDb.Get; var q = P.Of(K); var seen = new HashSet<string>(); int n = 0; string Wd(WeaponDef w, string nm = null) { if (w?.Ammo == null) return null; nm ??= w.Name ?? w.Ammo.Name; if (K.Vh != null && nm.StartsWith(K.Vh + " ")) nm = nm[(K.Vh.Length + 1)..]; if (!seen.Add(nm)) return null; n++; return Line(P, nm, w.Ammo, w.Reload, w.Auto); }
+        if (J.I(K.Raw, "fpv") > 0)
+            yield return $"FPV 无人机攻击距离 {K.Near:0}–{K.Range:0} 米，每次操控一架，结束后需 {K.Reload:0} 秒准备下一架";
         if (K.Cls == Cls.Air && P.AirOf(K.Ac) is { } af)
         {
             string Air(string nm, int c, string u, AmmoDef a) => Line(P, c > 1 ? $"{nm}（{c} {u}）" : nm, a, 0, true); foreach (var (ap, he, c) in af.Guns) if ((he ?? ap)?.Ammo is { } a) yield return a.DRef is > 0 and < .019f ? Air("机枪", c, "挺", a) : Air("机炮", c, "门", a);

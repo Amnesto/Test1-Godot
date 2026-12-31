@@ -50,7 +50,15 @@ public sealed partial class Play
     }
     public void Attack(int foe, bool charge)
     {
-        var G = Ground_(); if (G.Count == 0) return; if (Deploy) { Msg("先摆好部队，开战后再下这道命令", ' '); return; } foreach (var i in G) { if (charge && U[i].Cls == Cls.Art) continue; Send(i, Order.Attack(foe, charge, charge || RunPref[i])); } Did(charge ? "charge" : "attack"); Ping(S.B.U[foe].X, S.B.U[foe].Z, true); Flush("够不着，也过不去");
+        var G = Ground_(); if (G.Count == 0) return; if (Deploy) { Msg("先摆好部队，开战后再下这道命令", ' '); return; }
+        int sent = 0;
+        foreach (var i in G)
+        {
+            if (charge && U[i].Cls == Cls.Art || U[foe].Cls == Cls.Air && UsesFpv(i)) continue;
+            Send(i, Order.Attack(foe, charge, charge || RunPref[i])); sent++;
+        }
+        if (sent == 0 && G.Exists(UsesFpv)) { Msg("FPV 无人机只能攻击地面部队", ' '); return; }
+        Did(charge ? "charge" : "attack"); Ping(S.B.U[foe].X, S.B.U[foe].Z, true); Flush("够不着，也过不去");
     }
     public bool Gunner(int i) { var K = U[i].K; if (K.Cls == Cls.Art) return !K.Mg; if (K.Cls == Cls.Veh) return Array.Exists(S.Db.Veh[K.Vh].W, w => w.K == 'g'); return K.Hel && S.Db.Air[K.Ac].Atk; }
     bool SelectedPlane(int i) => Mine(i) && Live(i) && Plane(U[i].K);

@@ -79,7 +79,7 @@ public partial class Hud : Control
         {
             int men = 0, veh = 0, air = 0, kills = 0; float mor = 0; int mc = 0; foreach (var i in P.Sel) { if (!P.Live(i)) continue; ref var a = ref S.B.U[i]; var c = P.U[i].Cls; if (c == Cls.Veh) veh++; else if (c == Cls.Air) air++; else { men += a.N; mor += a.Morale; mc++; } kills += P.InfoOf(i).Kills; } Set(_name, $"已选 {n} 支部队"); Set(_sub, "共 " + string.Join("、", new[] { men > 0 ? $"{men} 人" : "", veh > 0 ? $"{veh} 辆战车" : "", air > 0 ? $"{air} 队飞机" : "" }.Where(s => s != ""))); Rich(_num, ref _numS, mc > 0 ? N("平均士气", $"{mor / mc:0}", Look.Morale(mor / mc)) + N("战果", kills.ToString()) : ""); Rich(_why, ref _whyS, ""); Kind k = null; bool same = true; foreach (var i in P.Sel) { if (k == null) k = P.U[i].K; else if (k != P.U[i].K) same = false; } Data(same ? k : null); return;
         }
-        var u = P.U[one]; var K = u.K; ref var q = ref S.B.U[one]; ref var I = ref P.InfoOf(one); var (st, sk) = Txt.Stat(S, one, P.OrderOf(one)); string f = K.Modern ? "" : Txt.FormName(q.Form, K); if (q.Veh >= 0 && P.Friend(one))
+        var u = P.U[one]; var K = u.K; ref var q = ref S.B.U[one]; ref var I = ref P.InfoOf(one); var (st, sk) = Txt.Stat(S, one, P.OrderOf(one), P.Friend(one)); string f = K.Modern ? "" : Txt.FormName(q.Form, K); if (q.Veh >= 0 && P.Friend(one))
         {
             var v = S.B.Vehs[q.Veh];
             if (v.Opt || v.Gun || v.Ring)
@@ -96,7 +96,8 @@ public partial class Hud : Control
         else if (K.Cls == Cls.Air) { int b = 0, r = 0; for (int i = q.AirO; i < q.AirO + q.AirN; i++) { b += S.B.Planes[i].Bombs; r += S.B.Planes[i].Rockets; } t = N("架数", Txt.Count(S, one)) + (b > 0 ? N("炸弹", b.ToString()) : "") + (r > 0 ? N("火箭弹", r.ToString()) : "") + N("战果", I.Kills.ToString()) + (S.Db.Air[K.Ac].Cap > 0 ? N("机上", $"{Riding(one)}/{S.Db.Air[K.Ac].Cap}") : ""); }
         else { t = N("兵力", $"{q.N}/{q.N0}") + N("士气", $"{MathF.Max(0, q.Morale):0}", Look.Morale(q.Morale)); t += K.Modern ? N("压制", $"{q.Sup:0}", q.Sup > 60 ? Look.BadT : null) : N("体力", $"{(1 - q.Fat) * 100:0}", q.Fat > .7f ? Look.Warn : null); t += N("战果", I.Kills.ToString()); if (K.Range > 0 || K.Modern) {
                 bool belts = K.Cls == Cls.Art && PhysDb.Get.GunOf(K)?.InfiniteBelts == true;
-                t += N("弹药", belts ? "无限" : K.Cls == Cls.Art && !K.Mg ? $"{MathF.Max(0, q.Ammo):0} 发" : $"{MathF.Max(0, q.Ammo):0}", !belts && q.Low ? Look.BadT : null);
+                if (q.FpvMax > 0 && P.Friend(one)) t += N("余机", $"{q.FpvStock}/{q.FpvMax}", q.FpvStock == 0 ? Look.Warn : null);
+                else t += N("弹药", belts ? "无限" : K.Cls == Cls.Art && !K.Mg ? $"{MathF.Max(0, q.Ammo):0} 发" : $"{MathF.Max(0, q.Ammo):0}", !belts && q.Low ? Look.BadT : null);
             } }
         Rich(_num, ref _numS, t); if (!P.Friend(one)) { Rich(_why, ref _whyS, ""); Data(K); return; } string w = P.FireWhy(one);
         if (q.Veh >= 0 && S.B.Vehs[q.Veh] is { Impact: true } hit)

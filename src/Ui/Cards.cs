@@ -45,7 +45,12 @@ public partial class CardBar : Control
     {
         readonly CardBar B; public readonly int U; public int Key = -1; Play P => B.P; string _st = ""; char _sk; public Card(CardBar b, int u) { B = b; U = u; MouseFilter = MouseFilterEnum.Stop; MouseEntered += () => B.Hov = u; MouseExited += () => { if (B.Hov == u) B.Hov = -1; }; }
         public override void _GuiInput(InputEvent e) { if (e is InputEventMouseButton b) { B.Down(U, b, Position + b.Position); if (b.ButtonIndex is MouseButton.Left or MouseButton.Right) AcceptEvent(); } else if (e is InputEventMouseMotion m) B.Move_(Position + m.Position); }
-        public void Look_() { ref var q = ref P.S.B.U[U]; var o = P.OrderOf(U); (_st, _sk) = Txt.Stat(P.S, U, o); int k = q.N * 31 + (int)(Math.Clamp(q.Morale / 100, 0, 1.3f) * 40); k = k * 31 + _st.GetHashCode(); k = k * 5 + (P.Sel.Contains(U) ? 1 : 0) + (B.Hov == U ? 2 : 0); if (q.Veh >= 0) k = k * 31 + (int)(P.S.B.Vehs[q.Veh].Hp * 50); k = k * 3 + (q.Charge || q.Danger ? 1 : 0) & 0x7fffffff; if (k == Key) return; Key = k; QueueRedraw(); }
+        public void Look_()
+        {
+            ref var q = ref P.S.B.U[U]; var o = P.OrderOf(U); (_st, _sk) = Txt.Stat(P.S, U, o);
+            if (q.FpvMax > 0 && q.State == UState.Ok && q.RideIn < 0 && _sk == ' ' && Txt.FpvState(q, Size.X < 64) is { Length: > 0 } state)
+                (_st, _sk) = (state, 'w');
+            int k = q.N * 31 + (int)(Math.Clamp(q.Morale / 100, 0, 1.3f) * 40); k = k * 31 + _st.GetHashCode(); if (q.FpvMax > 0) k = k * 31 + q.FpvStock; k = k * 5 + (P.Sel.Contains(U) ? 1 : 0) + (B.Hov == U ? 2 : 0); if (q.Veh >= 0) k = k * 31 + (int)(P.S.B.Vehs[q.Veh].Hp * 50); k = k * 3 + (q.Charge || q.Danger ? 1 : 0) & 0x7fffffff; if (k == Key) return; Key = k; QueueRedraw(); }
         public override void _Draw()
         {
             var u = P.U[U]; ref var q = ref P.S.B.U[U]; bool on = P.Sel.Contains(U), live = P.Live(U); float w = Size.X, h = Size.Y; var bg = on ? Look.CardOn : B.Hov == U ? new Color("35322a") : Look.Pan with { A = .90f }; var ink = on ? Look.Dark : Look.Ink; var dim = on ? new Color("5a5547") : Look.Dim; if (!live) { ink.A = .4f; dim.A = .5f; bg.A *= .7f; } DrawRect(new Rect2(0, 0, w, h), bg); var col = P.Col(u.Fac); if (!live) col.A = .35f; string n = u.Cls is Cls.Veh ? "" : Txt.Count(P.S, U), name = Txt.Card(u); var t = Ico.Get(Ico.Of(u.K), B._two ? 16 : 22); var sc = _sk == 'x' ? on ? new Color("b3341f") : Look.StX : _sk == 'w' ? on ? new Color("94600b") : Look.StW : dim; bool warn = live && _sk is 'x' or 'w';
@@ -54,6 +59,12 @@ public partial class CardBar : Control
             bool split = q.RearmSec > 0 && Look.Sans.GetStringSize(_st, HorizontalAlignment.Left, -1, small ? 11 : 12).X > w - (small ? 6 : 9);
             string status = split ? "补弹中" : _st;
             if (split) n = Txt.Sec(q.RearmSec);
+            if (live && q.FpvMax > 0)
+            {
+                // 双排最窄只有 40 像素，保留图标、剩余架数和秒数。
+                n = small && w < 48 ? $"{q.FpvStock}" : $"{q.FpvStock}架";
+                if (small && w < 55) name = "FPV";
+            }
             float left = small ? 20 : 28, space = w - left - (small ? 5 : 7), yTop = small ? 16 : 21;
             int size = split ? small ? 11 : 12 : small ? 13 : 15;
             if (split && Look.Bold.GetStringSize(n, HorizontalAlignment.Left, -1, size).X > space)

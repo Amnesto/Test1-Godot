@@ -101,6 +101,21 @@ public sealed partial class SquadBrain
             int h = HomeOf(e); if (h >= 0 && !_hq && Storm(h, e)) return; R = h >= 0 && Burning(h) ? 40 : Stand(e, true);         // 着了火的房子不往里冲，守在外头打跑出来的
             if (R <= 0) { Go(e.X, e.Z, float.NaN, true, true); return; } if (d <= R + 4 && Sees(e)) { if (_path != null || first) { _path = null; Post(U.X, U.Z, MathF.Atan2(e.X - U.X, e.Z - U.Z), false, 6, false); Start(.3f); } return; } Toward(e, d, R, out float cx, out float cz); Go(cx, cz, MathF.Atan2(e.X - cx, e.Z - cz), true, false, false, 6, false); return;
         }
+        if (FpvBusy || FpvStock > 0)
+        {
+            if (FpvBusy) return;
+            d = M0.Hyp(e.X - U.X, e.Z - U.Z);
+            if (d > K.Range)
+            {
+                Toward(e, d, K.Range * .95f, out float px, out float pz);
+                Go(px, pz, MathF.Atan2(e.X - px, e.Z - pz), U.Order.Run, false, false, 6, false);
+            }
+            else if (_path != null || first && _hin >= 0)
+            {
+                _path = null; Post(U.X, U.Z, MathF.Atan2(e.X - U.X, e.Z - U.Z), false, 6, false); Start(.3f);
+            }
+            return;
+        }
         R = Stand(e, false); bool l = Sees(e); if (d <= R && l) { if (first && _path == null) { Post(U.X, U.Z, MathF.Atan2(e.X - U.X, e.Z - U.Z), false, 10); Start(.4f); } return; }
         Toward(e, d, l ? R * .92f : MathF.Max(MathF.Min(20, R), MathF.Min(R, d - 30)), out float x, out float z); Go(x, z, MathF.Atan2(e.X - x, e.Z - z), U.Order.Run);
     }

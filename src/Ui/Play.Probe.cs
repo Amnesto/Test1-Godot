@@ -34,9 +34,14 @@ public sealed partial class Play
 
     // ---- 射程 ----
     readonly Dictionary<Kind, (float r, float near)> _rg = [];
+    // 末架退出前仍由无人机组操控，之后恢复普通步枪射界。
+    bool UsesFpv(int i) => S.B.U[i].FpvStock > 0 || S.B.U[i].FpvBusy;
     public float RangeOf(int i, out float near)
     {
-        var K = U[i].K; if (!_rg.TryGetValue(K, out var q)) { float r = K.Range; if (K.Cls == Cls.Veh) { r = PhysDb.Get.VehAa(K.Vh)?.Main?.Range ?? 0; foreach (var w in S.Db.Veh[K.Vh].W) r = MathF.Max(r, w.K == 'r' && S.Db.Msl.TryGetValue(w.M ?? "", out var m) ? m.R1 : MathF.Max(w.R, w.Gun?.R ?? 0)); } else if (K.Cls == Cls.Air) r = K.Hel ? 700 : 0; else if (K.Msl != null && S.Db.Msl.TryGetValue(K.Msl, out var m)) r = m.R1; else if (K.Modern && r <= 0) foreach (var a in K.Sq) if (S.Db.Arm.TryGetValue(a, out var A)) r = MathF.Max(r, A.R); q = _rg[K] = (r, K.Near); } near = q.near; return q.r + (S.B.U[i].Form == Form.Garrison && !K.Modern && q.r > 0 ? 40 : 0);
+        var K = U[i].K;
+        // 只缓存步枪射程。同一兵种的各组可能分别还有无人机或已全部用完。
+        if (UsesFpv(i)) { near = K.Near; return K.Range; }
+        if (!_rg.TryGetValue(K, out var q)) { bool rifle = S.B.U[i].FpvMax > 0; float r = rifle ? 0 : K.Range; if (K.Cls == Cls.Veh) { r = PhysDb.Get.VehAa(K.Vh)?.Main?.Range ?? 0; foreach (var w in S.Db.Veh[K.Vh].W) r = MathF.Max(r, w.K == 'r' && S.Db.Msl.TryGetValue(w.M ?? "", out var m) ? m.R1 : MathF.Max(w.R, w.Gun?.R ?? 0)); } else if (K.Cls == Cls.Air) r = K.Hel ? 700 : 0; else if (K.Msl != null && S.Db.Msl.TryGetValue(K.Msl, out var m)) r = m.R1; else if (K.Modern && r <= 0) foreach (var a in K.Sq) if (S.Db.Arm.TryGetValue(a, out var A)) r = MathF.Max(r, A.R); q = _rg[K] = (r, rifle ? 0 : K.Near); } near = q.near; return q.r + (S.B.U[i].Form == Form.Garrison && !K.Modern && q.r > 0 ? 40 : 0);
     }
     // 开火的半张角；近现代的班组和战车朝哪边都能打
     public float ArcOf(int i) { var K = U[i].K; if (S.B.U[i].Form is Form.Square or Form.Garrison) return MathF.PI; return K.Modern ? K.Cls == Cls.Art && !K.Mg && !K.Mo && K.Msl == null ? 1.25f : MathF.PI : K.Cls == Cls.Art ? .62f : K.Skirm > 0 ? 1.2f : .75f; }
@@ -49,7 +54,10 @@ public sealed partial class Play
     // 打不打得着：0 能打 1 太远 2 太近 3 看不见 4 自己人挡着 5 不在正面 6 打不了
     public int Reach(int a, int e, out float d, bool los = true)
     {
-        ref var p = ref S.B.U[a]; ref var q = ref S.B.U[e]; float dx = q.X - p.X, dz = q.Z - p.Z; d = M0.Hyp(dx, dz); float r = RangeOf(a, out float near); var K = U[a].K; if (r <= 0 || U[e].Cls == Cls.Air && !(K.Aa || K.Mg || K.Cls is Cls.Veh or Cls.Air || K.Sq?.Length > 0)) return 6; float edge = K.Modern ? 0 : MathF.Min(q.Hw, q.Hd) + p.Hd; if (d - edge > r) return 1; if (d < near) return 2; if (los && !Lobs(K) && !S.Ground.Los(p.X, p.Z, Eye(a), q.X, q.Z, Eye(e))) return 3; if (!K.Modern && MathF.Abs(M0.Wrap(MathF.Atan2(dx, dz) - p.Dir)) > ArcOf(a) + MathF.Atan2(q.Hw, MathF.Max(1, d))) return 5; if (!K.Modern && !Lobs(K) && Wall(a, q.X, q.Z, 1 - (q.Hd + 6) / MathF.Max(1, d)) >= 0) return 4; return 0;
+        ref var p = ref S.B.U[a]; ref var q = ref S.B.U[e]; float dx = q.X - p.X, dz = q.Z - p.Z; d = M0.Hyp(dx, dz); float r = RangeOf(a, out float near); var K = U[a].K;
+        // 依靠全队侦察起飞，射程不受单兵直视距离截断。飞行途中仍可能撞上障碍物。
+        if (UsesFpv(a)) return U[e].Cls == Cls.Air ? 6 : d > r ? 1 : d < near ? 2 : 0;
+        if (r <= 0 || U[e].Cls == Cls.Air && !(K.Aa || K.Mg || K.Cls is Cls.Veh or Cls.Air || K.Sq?.Length > 0)) return 6; float edge = K.Modern ? 0 : MathF.Min(q.Hw, q.Hd) + p.Hd; if (d - edge > r) return 1; if (d < near) return 2; if (los && !Lobs(K) && !S.Ground.Los(p.X, p.Z, Eye(a), q.X, q.Z, Eye(e))) return 3; if (!K.Modern && MathF.Abs(M0.Wrap(MathF.Atan2(dx, dz) - p.Dir)) > ArcOf(a) + MathF.Atan2(q.Hw, MathF.Max(1, d))) return 5; if (!K.Modern && !Lobs(K) && Wall(a, q.X, q.Z, 1 - (q.Hd + 6) / MathF.Max(1, d)) >= 0) return 4; return 0;
     }
     // 正面 0、侧翼 1、背后 2：从 a 打 e 会打在哪一面
     public int Face(int a, int e) { ref var q = ref S.B.U[e]; if (U[e].K.Modern && U[e].Cls != Cls.Veh || q.Form is Form.Square or Form.Garrison) return 0; float dir = q.Veh >= 0 ? S.B.Vehs[q.Veh].Dir : q.Dir, w = MathF.Abs(M0.Wrap(MathF.Atan2(S.B.U[a].X - q.X, S.B.U[a].Z - q.Z) - dir)); return w < 1.05f ? 0 : w < 2.36f ? 1 : 2; }
@@ -63,8 +71,8 @@ public sealed partial class Play
     // 近现代四面都能打、处处被地形挡，几个班叠在一起就成了乱线，所以只选一支时才画
     void Fans()
     {
-        int s = 0; foreach (var i in Sel) { if (s >= 3 || Sel.Count > 3) break; if (!Live(i) || !Mine(i) && !Obs || U[i].Cls == Cls.Air || S.B.U[i].RideIn >= 0 || RangeOf(i, out _) <= 0 || U[i].K.Modern && Sel.Count > 1) continue; ref var q = ref S.B.U[i]; var f = FanL[s++]; float dir = q.Veh >= 0 ? S.B.Vehs[q.Veh].Dir : q.Dir; if (f.U != i || f.Done && (Now - f.T > 1 && (MathF.Abs(f.X - q.X) + MathF.Abs(f.Z - q.Z) > 1.5f || MathF.Abs(M0.Wrap(f.Dir - dir)) > .03f) || Now - f.T > 2.5)) { if (f.U != i) Array.Clear(f.Len); f.U = i; f.K = 0; f.Done = false; f.X = q.X; f.Z = q.Z; f.Dir = dir; f.R = RangeOf(i, out f.Near); f.Arc = ArcOf(i); f.N = U[i].K.Modern ? 44 : 18; } }
-        for (int k = s; k < 3; k++) FanL[k].U = -1; int left = 26; foreach (var f in FanL) while (f.U >= 0 && !f.Done && left > 0) { bool full = f.Arc > 3.1f; float a = full ? f.Dir + MathF.Tau * f.K / f.N : f.Dir - f.Arc + 2 * f.Arc * f.K / f.N; var (sn, cs) = MathF.SinCos(a); var K = U[f.U].K; float e = Eye(f.U); if (Lobs(K)) { f.Len[f.K] = 1; f.St[f.K] = 0; left--; } else if (K.Modern) { float l = .06f; foreach (var c in Cuts) { left--; float r = f.R * c; if (S.Ground.Los(f.X, f.Z, e, f.X + sn * r, f.Z + cs * r, 1.1f)) { l = c; break; } } f.Len[f.K] = l; f.St[f.K] = 0; } else { left--; float r = f.R, x = f.X + sn * r, z = f.Z + cs * r; f.Len[f.K] = 1; f.St[f.K] = Wall(f.U, x, z, .92f) >= 0 ? (byte)1 : S.Ground.Los(f.X, f.Z, e, x, z, 1.6f) ? (byte)0 : (byte)2; } if (++f.K > f.N) { f.Done = true; f.T = (float)Now; } }
+        int s = 0; foreach (var i in Sel) { if (s >= 3 || Sel.Count > 3) break; if (!Live(i) || !Mine(i) && !Obs || U[i].Cls == Cls.Air || S.B.U[i].RideIn >= 0 || RangeOf(i, out _) <= 0 || U[i].K.Modern && Sel.Count > 1) continue; ref var q = ref S.B.U[i]; var f = FanL[s++]; float dir = q.Veh >= 0 ? S.B.Vehs[q.Veh].Dir : q.Dir; if (f.U != i || q.FpvMax > 0 && f.R != RangeOf(i, out _) || f.Done && (Now - f.T > 1 && (MathF.Abs(f.X - q.X) + MathF.Abs(f.Z - q.Z) > 1.5f || MathF.Abs(M0.Wrap(f.Dir - dir)) > .03f) || Now - f.T > 2.5)) { if (f.U != i) Array.Clear(f.Len); f.U = i; f.K = 0; f.Done = false; f.X = q.X; f.Z = q.Z; f.Dir = dir; f.R = RangeOf(i, out f.Near); f.Arc = ArcOf(i); f.N = U[i].K.Modern ? 44 : 18; } }
+        for (int k = s; k < 3; k++) FanL[k].U = -1; int left = 26; foreach (var f in FanL) while (f.U >= 0 && !f.Done && left > 0) { bool full = f.Arc > 3.1f; float a = full ? f.Dir + MathF.Tau * f.K / f.N : f.Dir - f.Arc + 2 * f.Arc * f.K / f.N; var (sn, cs) = MathF.SinCos(a); var K = U[f.U].K; float e = Eye(f.U); if (Lobs(K) || UsesFpv(f.U)) { f.Len[f.K] = 1; f.St[f.K] = 0; left--; } else if (K.Modern) { float l = .06f; foreach (var c in Cuts) { left--; float r = f.R * c; if (S.Ground.Los(f.X, f.Z, e, f.X + sn * r, f.Z + cs * r, 1.1f)) { l = c; break; } } f.Len[f.K] = l; f.St[f.K] = 0; } else { left--; float r = f.R, x = f.X + sn * r, z = f.Z + cs * r; f.Len[f.K] = 1; f.St[f.K] = Wall(f.U, x, z, .92f) >= 0 ? (byte)1 : S.Ground.Los(f.X, f.Z, e, x, z, 1.6f) ? (byte)0 : (byte)2; } if (++f.K > f.N) { f.Done = true; f.T = (float)Now; } }
     }
 
     // ---- 小队落点：每个人会占哪个掩体 ----

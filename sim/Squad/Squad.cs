@@ -48,7 +48,7 @@ public sealed partial class SquadBrain : Brain
         int rg = key == null ? 0 : J.I(J.E(J.E(raw, "RG"), key), "m", 3), left = K.Rg; for (int j = 0; j < N0; j++) { var s = S[j]; s.Q = M.Rnd[O + j] * 13.7f % 1; int wid = Kp.Squad.Length > 0 ? Kp.Squad[j % Kp.Squad.Length] : Kp.Weapon; s.G = wid >= 0 ? g[wid] : null; }
         for (int w = 0; w < 2; w++) for (int j = N0 - 1; j >= 0 && left > 0; j--) if (S[j].Rg == 0 && S[j].G != null && _rgW != null && (w == 0 ? S[j].G.T == Arms.Launcher : S[j].G.T == Arms.Rifle)) { S[j].Rg = rg; left--; }                       // 榴弹先给扛发射器的，剩下的给排在后面的步枪手
         foreach (var s in S) s.Gr = _hg == null ? 0 : Math.Min(K.Gr, s.G?.T is Arms.Lmg or Arms.Tube ? 1 : 99);                             // 扛机枪、火箭筒的手里腾不开，少带
-        Issue();
+        Issue(); FpvStock = FpvMax = J.I(K.Raw, "fpv");
     }
     bool Up(int i) => M.Alive[i] == 1; WeaponDef Wp(int i) => M.Arm[i] >= 0 ? Db.Weapons[M.Arm[i]] : null;
     bool Open(int c)                                                                             // 这个位置能不能占：别人占着、碉堡里有敌人都不行

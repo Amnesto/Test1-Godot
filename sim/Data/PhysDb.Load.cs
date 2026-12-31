@@ -112,7 +112,7 @@ public sealed partial class PhysDb
         var t = J.E(_gun, "msl"); foreach (var m in _db.Msl.Values)
         {
             var e = J.E(t, m.Key); if (e.ValueKind != JsonValueKind.Array) { Bad($"导弹 {m.Key} 在 guns.json 里没有"); continue; } bool sam = m.Pen <= 0; var a = Round("msl_" + m.Key, m.Name, new Row(default, J.E(_tpl, sam ? "sam" : "msl")), e[1].GetSingle(), m.Pen, e[0].GetSingle(), e[2].GetString()); if (a == null) continue;
-            a.Guide = m.G switch { "mclos" => Guide.Mclos, "saclos" => Guide.Saclos, "las" => Guide.Laser, "fnf" => Guide.Fire, "ir" => Guide.Ir, "cmd" => Guide.Cmd, _ => Guide.None }; if (a.Guide == Guide.None) Bad($"导弹 {m.Key} 的制导 {m.G} 不认识"); a.V0 = m.V; a.Thrust = Est.Kb(a) * a.M * m.V * m.V; a.BurnT = m.R1 / m.V * 1.1f; _msl[m.Key] = Add(a);     // 发动机刚好抵消阻力，按表里的速度匀速飞
+            a.Guide = m.G switch { "mclos" => Guide.Mclos, "saclos" => Guide.Saclos, "las" => Guide.Laser, "fnf" => Guide.Fire, "ir" => Guide.Ir, "cmd" or "fpv" => Guide.Cmd, _ => Guide.None }; if (a.Guide == Guide.None) Bad($"导弹 {m.Key} 的制导 {m.G} 不认识"); a.V0 = m.V; a.Thrust = Est.Kb(a) * a.M * m.V * m.V; a.BurnT = m.R1 / m.V * 1.1f; _msl[m.Key] = Add(a);     // 发动机刚好抵消阻力，按表里的速度匀速飞
         }
         foreach (var p in Each(t)) if (!_db.Msl.ContainsKey(p.Name)) Bad($"guns.json 的导弹 {p.Name} 在 game.json 里没有");
     }

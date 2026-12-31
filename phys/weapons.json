@@ -145,7 +145,10 @@
 "hn6":{"msl":"hn6"},
 "g3a6":{"a":"m80"},
 "kl762":{"a":"m43"},
-"misagh2":{"msl":"misagh2"}
+"misagh2":{"msl":"misagh2"},
+"mk12":{"a":"m855"},
+"m82a1":{"a":"m2ap","sm":0.25,"er":0.02},
+"m107":{"a":"m2ap","sm":0.25,"er":0.02}
 },
 "armDefNote": "按 ARM 的类别给默认值；auto 是连发枪每发另加的散布已经包在 sm 里",
 "armDef": {

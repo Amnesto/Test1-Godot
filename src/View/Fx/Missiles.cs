@@ -39,6 +39,7 @@ public sealed partial class FxPart
         Own("jav", new MB().Tube(-.70f, .008f, 0, .011f, 6, ash).Tube(0, .011f, .55f, .010f, 6, ash).Tube(.54f, .013f, .60f, .015f, 6, iron).Tube(.60f, .018f, .75f, .0008f, 4, iron)); Own("pil", new MB().Tube(-1.0f, .012f, .15f, .014f, 6, ash).Tube(.12f, .028f, .24f, .022f, 4, wood).Tube(.24f, .0055f, .82f, .0045f, 5, iron).Tube(.82f, .010f, .90f, .0006f, 4, iron)); Own("bal", new MB().Tube(-.34f, .017f, .16f, .019f, 7, wood).Fins(-.33f, -.10f, .060f, 3, ash).Tube(.15f, .023f, .20f, .025f, 7, iron).Tube(.20f, .025f, .36f, .001f, 4, iron));
         { var b = new MB(); for (int i = 0; i < 3; i++) { float x = MathF.Cos(i * 2.0944f) * .26f, y = MathF.Sin(i * 2.0944f) * .26f; int o = b.V.Count; b.Ball(.045f, 5, stone); for (int k = o; k < b.V.Count; k++) b.V[k] += new Vector3(x, y, 0); o = b.V.Count; b.Tube(0, .006f, .26f, .006f, 4, wood); for (int k = o; k < b.V.Count; k++) { var q = b.V[k]; b.V[k] = new Vector3(x, y, 0).Normalized() * q.Z + new Vector3(-y, x, 0).Normalized() * q.X + new Vector3(0, 0, q.Y); } } Own("bola", b); }   // 流星索：三个石球用绳子连着，飞起来打转
         Own("ball", new MB().Ball(1, 7, cast)); Own("lead", new MB().Ball(1, 5, lead)); Own("stone", new MB().Ball(1, 6, stone)); Own("shell", new MB().Tube(-1.9f, .42f, -1.7f, .5f, 10, paint).Tube(-1.7f, .5f, -1.35f, .5f, 10, paint).Tube(-1.35f, .515f, -1.22f, .515f, 10, brass).Tube(-1.22f, .5f, .6f, .5f, 10, paint).Tube(.6f, .5f, 1.5f, .30f, 10, paint).Tube(1.5f, .30f, 2.2f, .06f, 10, iron)); Own("rod", new MB().Tube(-3.2f, .12f, 3, .12f, 6, iron).Tube(3, .12f, 3.4f, .01f, 6, iron).Fins(-3.2f, -2.4f, .5f, 6, iron, .1f));
+        Own("fpv", FpvMesh()); _fpv = _mesh["fpv"];
         _nBase = _raw.Count; var f = Assets.D("proc/shell.prc"); if (!File.Exists(f)) return; var pk = Pak.Read(File.ReadAllBytes(f)); var M = RMesh.Split(pk.Get("M"));
         foreach (var e in pk.Json.GetProperty("parts").EnumerateArray())
         {
@@ -52,6 +53,7 @@ public sealed partial class FxPart
     Look Of(AmmoDef a)
     {
         string k = a.Look ?? "", key = a.Key ?? ""; var L = new Look { Cal = MathF.Max(a.DRef, .004f), Motor = a.Thrust > 0 || a.Guide != Guide.None }; Look Me(string n, float scale, float half, float thick) { L.Mesh = _mesh[n]; L.Scale = scale; L.Half = half; L.Thick = thick; L.K = 1; return L; }
+        if (key == "msl_fpv") { L.Motor = false; return Me("fpv", 1, 0, 0); }
         if (k is "none" or "flame") return L;                                    // 霰弹出膛就散成弹丸了；火焰由 Jet 画
         if (k == "bola") { L.Spin = true; return Me("bola", 1, 0, -.0011f); }
         string z = Alias.TryGetValue(key, out var z0) ? z0 : key.StartsWith("msl_") && _s.Db.Msl.TryGetValue(key[4..], out var ms) && ms.S != null ? ms.S : _mesh.TryGetValue(key, out int q0) && q0 >= _nBase ? key : Alias.GetValueOrDefault(k, k);
@@ -69,10 +71,11 @@ public sealed partial class FxPart
     void LoadProj(Stage s)
     {
         var A = PhysDb.Get.Ammo; _look = new Look[A.Length]; for (int i = 0; i < A.Length; i++) _look[i] = Of(A[i]); _psh = Assets.Gd("fx_proj"); _pmat = RenderingServer.MaterialCreate(); RenderingServer.MaterialSetShader(_pmat, _psh.GetRid()); _pm = new Rid[_raw.Count]; _proj = new Row16<Row>[_raw.Count]; foreach (var l in _look) if (l.Mesh >= 0) Need(l.Mesh);
+        LoadFpv(s);
         int n = Lv(1200, 3000, 6000, 12000); _stk = new Stk[n]; _sh = _sn = 0; for (int i = 0; i < _trk.Length; i++) _trk[i].Id = -1;
     }
     void Need(int m) { if (_proj[m] != null) return; var (v, n, c, i) = _raw[m]; _pm[m] = FxMesh.Make(v, i, null, n, c); _proj[m] = new Row16<Row>(_pm[m], _pmat, _s.Scenario, 64); RenderingServer.InstanceGeometrySetCastShadowsSetting(_proj[m].Ins, _raw[m].i.Length > 300 ? RenderingServer.ShadowCastingSetting.Off : RenderingServer.ShadowCastingSetting.On); }
-    void FreeProj() { for (int i = 0; i < _proj.Length; i++) if (_proj[i] != null) { _proj[i].Free(); RenderingServer.FreeRid(_pm[i]); _proj[i] = null; } RenderingServer.FreeRid(_pmat); }
+    void FreeProj() { FreeFpv(); for (int i = 0; i < _proj.Length; i++) if (_proj[i] != null) { _proj[i].Free(); RenderingServer.FreeRid(_pm[i]); _proj[i] = null; } RenderingServer.FreeRid(_pmat); }
 
     void Draw(Look l, Vector3 p, Vector3 d, float roll, float scale = 1) { ref var q = ref _proj[l.Mesh].Add(); q.A = new V4(p.X, p.Y, p.Z, l.Scale * scale); q.B = new V4(d.X, d.Y, d.Z, roll); q.C = new V4(1, 1, 1, l.Thick); q.D = default; }
 
@@ -80,19 +83,26 @@ public sealed partial class FxPart
     internal readonly List<(Vector3 P, byte Fac)> MissileMarks = [];
     void Fly(Stage s)
     {
-        MissileMarks.Clear();
+        MissileMarks.Clear(); if (_rotors != null) _rotors.N = 0;
         foreach (var b in _proj) if (b != null) b.N = 0; float T = s.T, u = (T - (s.B.T - Era.Sim.C.DT)) / Era.Sim.C.DT; var F = s.B.Fly; int n = s.B.NFly;
         if (s.B.Tick != _tick) { _tick = s.B.Tick; for (int i = 0; i < n; i++) _has[F[i].Id & 65535] = (ulong)(uint)_tick << 32 | (uint)F[i].Id; }
         for (int i = 0; i < n; i++) { ref var f = ref F[i]; if (f.State == 0 || f.T0 > T || (uint)f.Ammo >= _look.Length) continue; Vector3 p = f.State == 4 ? Stage.G(f.P) : u >= 0 ? Stage.G(f.Pp).Lerp(Stage.G(f.P), Math.Min(u, 1)) : Stage.G(f.Pp) + Stage.G(f.V) * (u * Era.Sim.C.DT); One(s, f, p, T, true); }
         var G = s.A.Fly; ulong now = (ulong)(uint)_tick << 32; float da = T - s.A.T;                                           // 上一份快照里还有、这一份已经没了的：接着飞到撞上为止
         if (s.A.Tick != _tick) for (int i = 0; i < s.A.NFly; i++) { ref var f = ref G[i]; if (f.State is 0 or 4 || (uint)f.Ammo >= _look.Length || _has[f.Id & 65535] == (now | (uint)f.Id)) continue; var p = Stage.G(f.P) + Stage.G(f.V) * da; if (p.Y < s.Ground.Y(p.X, p.Z)) continue; if (da > .03f && s.Ground.InBox(p.X, p.Z) >= 0) continue; One(s, f, p, T, false); }
         for (int i = 0; i < _sn; i++) Stuck(s, ref _stk[i], T);
-        foreach (var b in _proj) b?.Flush();
+        foreach (var b in _proj) b?.Flush(); _rotors?.Flush();
     }
     void One(Stage s, in Flying f, Vector3 p, float T, bool current)
     {
         var l = _look[f.Ammo]; if (l.K == 0) return; var a = PhysDb.Get.Ammo[f.Ammo]; var V = Stage.G(f.V); float v = V.Length(); var d = v > .1f ? V / v : Vector3.Forward; if (f.State == 4 && a.Sticks) { Stick(p, V, a, -1); return; }
-        float age = T - f.T0; bool rocket = a.Look is "rocket" or "missile" or "shell"; var k = Vector3.Zero; float q = 99; if (f.Man >= 0 && age < .6f && f.State == 1 && v > 40 && (rocket || l.K == 2)) k = Join(f, p, d, rocket, out q);
+        float age = T - f.T0;
+        if (l.Mesh == _fpv)
+        {
+            if (!current || f.State != 1 || !s.Sees(p, 1)) return;
+            if ((uint)f.Un < s.Units.Length && s.Shown(f.Un)) MissileMarks.Add((p, f.Fac));
+            Quad(l, p, V, f.Id, age); return;
+        }
+        bool rocket = a.Look is "rocket" or "missile" or "shell"; var k = Vector3.Zero; float q = 99; if (f.Man >= 0 && age < .6f && f.State == 1 && v > 40 && (rocket || l.K == 2)) k = Join(f, p, d, rocket, out q);
         if ((l.K & 2) != 0 && f.State == 1 && v > 60 && (!l.Every || Traced(s, f, l))) { float L = MathF.Min(l.Cal > .03f ? 14 : 9, v * age * .8f + .5f); if (q < L) L = MathF.Max(q, 0); if (L > .05f && s.Sees(p, 12)) Lamps.Streak(p + k, k * (L / MathF.Max(30 - q, 1)) - d * L, l.Cal > .03f ? .06f : l.Cal > .0145f ? .035f : .018f, l.Cal > .0145f ? 1.5f : 1, l.Tr); }
         p += k; if (l.Motor) Motor(s, f, p, d, age, a); if ((l.K & 1) == 0 || !s.Sees(p, 2)) return;
         if (current && a.Guide != Guide.None && f.State == 1 && (uint)f.Un < s.Units.Length && s.Shown(f.Un))

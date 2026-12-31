@@ -44,7 +44,7 @@ public sealed class Missiles : ISystem
     {
         foreach (var (id, s) in B.Phys.Born) Adopt(id, s); _want.Clear(); for (int k = Live.Count - 1; k >= 0; k--) { var m = Live[k]; int i = B.Phys.Find(m.Id); if (i < 0) { End(m); Live.RemoveAt(k); continue; } if (!Guide_(m, B.Phys.Live[i])) { B.Phys.Drop(m.Id); Count(m, false); Live.RemoveAt(k); } }
     }
-    void Count(Round m, bool hit) { var q = Tally.GetValueOrDefault(m.M.Key); Tally[m.M.Key] = (q.Shot + 1, q.Hit + (hit ? 1 : 0), q.Wild + (m.Wild ? 1 : 0)); if (m.Arm >= 0 && B.Units[m.Un].Veh is { } v) v.Wp[m.Arm].Left = 0; }
+    void Count(Round m, bool hit) { if (m.M.G == "fpv" && B.Units[m.Un].Brain is SquadBrain sq) sq.FpvDone(); var q = Tally.GetValueOrDefault(m.M.Key); Tally[m.M.Key] = (q.Shot + 1, q.Hit + (hit ? 1 : 0), q.Wild + (m.Wild ? 1 : 0)); if (m.Arm >= 0 && B.Units[m.Un].Veh is { } v) v.Wp[m.Arm].Left = 0; }
     // 弹没了：离目标够近就算命中
     void End(Round m)
     {
@@ -78,7 +78,28 @@ public sealed class Missiles : ISystem
     bool Guide_(Round m, in Flying f)
     {
         const float dt = C.DT; var M = m.M; float t = B.T - m.T0, run = M.R1 / M.V; m.Wx = f.P.X; m.Wy = f.P.Y; m.Wz = f.P.Z; if (t > run * 1.7f + 2.5f || MathF.Max(MathF.Abs(f.P.X), MathF.Abs(f.P.Z)) > B.Half + 100) return false; m.V += t < run * 1.05f ? (M.V - m.V) * MathF.Min(1, dt * (m.Air ? 2.6f : 1.9f)) : -m.V * .22f * dt; if (!m.Ok && t > m.FailT) m.Wild = true;
+        if (M.G == "fpv") return FlyFpv(m, f);
         if (m.Air ? !Sky(m, f, t) : !Ground(m, f, t)) return false; float c = MathF.Cos(m.El); B.Phys.Steer(m.Id, new Vector3(MathF.Sin(m.H) * c, MathF.Sin(m.El), MathF.Cos(m.H) * c) * m.V); return true;
+    }
+    // 四旋翼也逐刻扫过场景。观察中断后只去最后已知位置，失控后由重力接管。
+    bool FlyFpv(Round m, in Flying f)
+    {
+        var u = B.Units[m.Un];
+        if (m.Wild || u.Brain is not SquadBrain { Operating: true })
+        {
+            if (m.See) { m.See = false; B.Phys.Aimed(m.Id, -1); }
+            m.Wild = true; return true;
+        }
+        var e = B.Units[m.Tgt];
+        if (e.Here && e.RideIn < 0 && e.Veh?.Dead != true && B.Sight.Known(u.Fac, e) <= 1) Aim(m, e);
+        float x = m.Ax + m.Ex, z = m.Az + m.Ey;
+        float dx = x - f.P.X, dz = z - f.P.Z, d = M0.Hyp(dx, dz);
+        float floor = B.L.Y(x, z) - .25f;
+        float y = d > 24 ? MathF.Max(B.L.Y(f.P.X, f.P.Z), floor) + 12 : floor;
+        Turn(m, MathF.Atan2(dx, dz), MathF.Atan2(y - f.P.Y, d > 24 ? 12 : d), 2.6f);
+        float v = m.V * MathF.Cos(m.El);
+        B.Phys.Steer(m.Id, new Vector3(v * MathF.Sin(m.H), m.V * MathF.Sin(m.El), v * MathF.Cos(m.H)));
+        return true;
     }
     void Stray(Round m, float t, float k) { if (m.Wa == 0) { var r = B.Rng(m.Id, Use.Missile, 1); m.Wa = (r.F() - .5f) * 1.6f; m.Wb = -.25f - r.F() * .5f; } m.H = M0.Wrap(m.H + m.Wa * C.DT * k); m.El = MathF.Max(-1.1f, m.El + m.Wb * C.DT * k * (.6f + .6f * MathF.Sin(t * 5 + m.B))); }
     void Turn(Round m, float h, float el, float k) { k *= C.DT; m.H = M0.Wrap(m.H + Math.Clamp(M0.Wrap(h - m.H), -k, k)); m.El = Math.Clamp(m.El + Math.Clamp(el - m.El, -k, k), -1.4f, 1.4f); }

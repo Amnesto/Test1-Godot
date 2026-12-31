@@ -26,10 +26,11 @@ public static class ModernArmBake
         {
             lod=level;
             sides=level==0?16:level==1?10:6;
+            if(key is "m82a1" or "m107") { Barrett(key=="m107"); return; }
             if (m.NX!=8 || m.NB!=4) throw new InvalidDataException(key);
             bool ar=key is "m4car" or "m4gl" or "m4sd" or "m4sg", tube=key=="fgm148";
-            bool modern=key is "m16a4" or "m16gl" or "m27" or "m7" or "m250" or "m110" or "ak12" or "l85a3" or "l129" or "qbz191" or "qbu191";
-            float end=key switch { "m27" => .585f, "m7" => .49f, "m250" => .608f, "m110" => .713f, "l129" => .596f, "qbz191" => .584f, "qbu191" => .682f, _ => m.Min[1]+m.Ext[1] };
+            bool modern=key is "m16a4" or "m16gl" or "m27" or "m7" or "m250" or "m110" or "mk12" or "ak12" or "l85a3" or "l129" or "qbz191" or "qbu191";
+            float end=key switch { "m27" => .585f, "m7" => .49f, "m250" => .608f, "m110" => .713f, "mk12" => .656f, "l129" => .596f, "qbz191" => .584f, "qbu191" => .682f, _ => m.Min[1]+m.Ext[1] };
             for (int i=0;i<m.Verts;i++) {
                 m.Pos(i,out float u,out float v,out float w);
                 int h=i*4;
@@ -50,6 +51,7 @@ public static class ModernArmBake
                 } else if(modern) {
                     if(v>.22f) v=.22f+(v-.22f)*(end-.22f)/(m.Min[1]+m.Ext[1]-.22f);
                     if(w>.055f && v<.17f && v>-.20f)w=.055f+(w-.055f)*.075f;
+                    if(key=="mk12" && v<-.065f && v>-.225f && w<-.05f) w=-.05f+(w+.05f)*.6f;
                     if(key is "m7" or "m250" or "l85a3" or "m110" or "l129") {
                         if(mat!=4 && mat!=7 && v<end-.145f && w>-.077f)color=mat==1?0x6e6149:0x867254;
                     }
@@ -199,7 +201,7 @@ public static class ModernArmBake
         }
         void Rails(string key,float end)
         {
-            bool longScope=key is "m110" or "qbu191" or "l129" or "m7" or "m250";
+            bool longScope=key is "m110" or "mk12" or "qbu191" or "l129" or "m7" or "m250";
             bool brit=key=="l85a3", ak=key=="ak12", gl=key=="m16gl";
             bool tan=key is "m7" or "m250" or "l85a3" or "m110" or "l129";
             int shell=tan?0x7e704e:0x242725;
@@ -218,7 +220,7 @@ public static class ModernArmBake
                 Box(0,y,h+.075f,.047f,.105f,.025f,0x8a7e58);
                 Round(0,y+.054f,h+.075f,.009f,.005f,glass,6);
             }
-            if(key is not ("m16a4" or "m16gl" or "l85a3" or "m110")){
+            if(key is not ("m16a4" or "m16gl" or "l85a3" or "m110" or "mk12")){
                 Box(0,-.229f,-.005f,.047f,.123f,.081f,shell,15);
                 Box(0,-.28f,-.018f,.05f,.019f,.117f,dark,15);
             }
@@ -234,6 +236,52 @@ public static class ModernArmBake
                 for(float v=.157f;v<front-.014f;v+=.029f)foreach(int sign in new[]{1,-1}){
                     Box(sign*.027f,v,.042f,.003f,.019f,.008f,black,10);
                     Box(sign*.027f,v,.024f,.003f,.019f,.008f,dark,10);
+                }
+            }
+        }
+        // 反器材步枪的长机匣、外露重枪管和双室制退器。肩托与握把对齐普通步枪骨架。
+        void Barrett(bool newer)
+        {
+            int body=newer?0x806f4b:0x353838, edge=newer?0x5c523f:0x26292a;
+            Box(0,.138f,.035f,.057f,.863f,.077f,body);
+            Box(0,-.285f,.011f,.064f,.049f,.125f,black,15);
+            Box(0,-.185f,.074f,.056f,.159f,.021f,edge,15);
+            Bar(new(0,-.012f,.002f),new(0,-.048f,-.103f),.036f,.049f,polymer,15);
+            Box(0,.087f,-.025f,.061f,.151f,.069f,edge);
+            Bar(new(0,.115f,-.044f),new(0,.135f,-.177f),.041f,.123f,dark);
+            Box(0,.12f,.082f,.031f,newer?.48f:.29f,.015f,steel);
+            foreach(float y in new[]{-.021f,.12f})Box(0,y,.107f,.024f,.025f,.038f,dark);
+            Sight(.041f,.136f,.344f,.034f);
+            Round(0,.777f,.037f,.019f,.5f,steel);
+            Round(0,.568f,.037f,.034f,.064f,edge);
+            // 最前面的圆孔供枪口火光定位。
+            Round(0,1.05f,.037f,.022f,.124f,dark);
+            Round(0,1.114f,.037f,.007f,.005f,black,10);
+            foreach(int sign in new[]{-1,1}) {
+                foreach(float z in new[]{.012f,.062f}) Box(sign*.024f,1.05f,z,.053f,.107f,.007f,steel);
+                foreach(float y in new[]{1.048f,1.099f})
+                    Bar(new(0,y,.037f),new(sign*.047f,y-.019f,.037f),.01f,.051f,steel);
+                var foot=new V(sign*.135f,.57f,-.222f);
+                Bar(new(sign*.022f,.490f,.019f),foot,.015f,.017f,steel);
+                Box(foot.X,foot.Y,foot.Z,.031f,.045f,.017f,black,15);
+                if(lod==2)continue;
+                Round(sign*.03f,.49f,.012f,.027f,.035f,dark,1,true);
+                Box(sign*.03f,.296f,.064f,.006f,.535f,.011f,edge);
+                for(int j=0;j<9;j++) Box(sign*.029f,.224f+j*.035f,.035f,.003f,.022f,.018f,black,10);
+                for(int j=0;j<3;j++) Bar(new(sign*.021f,.087f+j*.032f,-.066f),new(sign*.021f,.099f+j*.032f,-.16f),.003f,.006f,steel);
+                if(lod==0)for(int j=0;j<7;j++)Round(sign*.03f,.011f+j*.082f,.053f,.004f,.005f,dark,1,true);
+            }
+            if(lod==2)return;
+            Box(0,.024f,-.044f,.014f,.072f,.008f,dark);
+            Box(-.03f,.078f,.036f,.004f,.118f,.023f,black,10);
+            Round(-.049f,.096f,.037f,.008f,.05f,steel,1,true);
+            Round(-.073f,.096f,.037f,.014f,.014f,polymer,15,true);
+            if(newer)Bar(new(0,-.188f,.004f),new(0,-.246f,-.085f),.019f,.027f,edge);
+            if(lod==0) {
+                for(float y=newer?-.102f:-.018f;y<(newer?.35f:.26f);y+=.012f) Box(0,y,.092f,.033f,.006f,.006f,edge);
+                for(int i=0;i<8;i++) {
+                    float t=MathF.Tau*i/8;
+                    Round(.017f*MathF.Cos(t),.777f,.037f+.017f*MathF.Sin(t),.003f,.321f,dark);
                 }
             }
         }
@@ -327,12 +375,13 @@ public static class ModernArmBake
             ("l85","qbz95"),("l86","qbb95"),("l85","qbu88"),("m162","m4car"),("m203","m4gl"),("drg","fgm148"),
             ("m162","m4sd"),("m203","m4sg"),("m162","m16a4"),("m203","m16gl"),("m162","m27"),
             ("m162","m7"),("m249","m250"),("m162","m110"),("l85","l85a3"),("m162","l129"),
-            ("ak74","ak12"),("m162","qbz191"),("m162","qbu191"),("slr","g3a6")
+            ("ak74","ak12"),("m162","qbz191"),("m162","qbu191"),("slr","g3a6"),
+            ("m162","mk12"),(null,"m82a1"),(null,"m107")
         };
         foreach(var (source,key) in variants) {
             int prev=int.MaxValue;
             for(int i=0;i<3;i++) {
-                var m=new Model(entries[(source,i)],key,i).Build();
+                var m=new Model(source==null?null:entries[(source,i)],key,i).Build();
                 if(m.Tris>=prev || m.Tris<1)throw new InvalidDataException(key);
                 prev=m.Tris;
                 var bb=new float[6]; for(int a=0;a<3;a++){bb[a]=m.Min[a];bb[a+3]=m.Min[a]+m.Ext[a];}

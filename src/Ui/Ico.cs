@@ -32,6 +32,7 @@ public static class Ico
         ["o_bomb"] = "<path fill-rule='evenodd' d='M12 6a8 8 0 1 1 0 16 8 8 0 0 1 0-16m0 2.200a5.800 5.800 0 1 0 0 11.600 5.800 5.800 0 0 0 0-11.600'/><path d='M11 1h2v8h-2zM11 19h2v4h-2zM1 13h6v2H1zM17 13h6v2h-6z'/><circle cx='12' cy='14' r='2'/>",
         ["w_rif"] = "<path d='M3 13.500C3 7.500 7 4 12 4s9 3.500 9 9.500l1.500 2H1.500z'/><path d='M5 17h14v2.200H5z'/>",
         ["w_lmg"] = "<path d='M1 9.500h13V7h3.500v2.500H23v4h-4.500L17 18h-2.600l1-4.500H9L6.500 19H4.300L6 13.500H1z'/><path fill-rule='evenodd' d='M10.500 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6m0 1.600a1.400 1.400 0 1 0 0 2.800 1.400 1.400 0 0 0 0-2.800'/>",
+        ["w_fpv"] = "<g fill='none' stroke='#fff' stroke-width='2'><circle cx='5' cy='5' r='3.6'/><circle cx='19' cy='5' r='3.6'/><circle cx='5' cy='19' r='3.6'/><circle cx='19' cy='19' r='3.6'/><path d='M5 5l14 14M5 19L19 5'/></g><rect x='9' y='8' width='6' height='8' rx='1.5'/>",
         ["w_sto"] = "<path d='M9 1.500h6v5H9zM10.800 6.500h2.400V17h-2.400z'/><path d='M9.500 17h5v5.500h-5z'/><path d='m3 5 3 2-3 2zM21 5l-3 2 3 2z'/>",
         ["w_snp"] = "<path fill-rule='evenodd' d='M12 3.500a8.500 8.500 0 1 1 0 17 8.500 8.500 0 0 1 0-17m0 2a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13'/><path d='M11.200 1h1.600v8h-1.600zM11.200 15h1.600v8h-1.600zM1 11.200h8v1.600H1zM15 11.200h8v1.600h-8z'/>",
         ["w_flm"] = "<path d='M12.500 1.500c1 4-4.500 6.500-4.500 11 0 1.500.7 2.600 1.500 3.300-.3-2.600 1.500-4.300 2.800-5.600.3 2.700 2.700 3.600 2.700 6.300 0 1.700-.8 2.900-1.900 3.600 3.300-.4 5.900-2.900 5.900-6.700 0-5.200-5-7-6.500-11.900M8.300 16.300C6.500 15.500 5.500 14 5.300 12 3.600 16.500 6 20.700 10.500 21c-1.400-1-2.200-2.600-2.200-4.700'/>",
@@ -133,6 +134,7 @@ public static class Ico
     {
         var db = GameDb.Get; if (K.Hel) return db.Air[K.Ac].Atk ? "w_atk" : "w_hel"; if (K.Cls == Cls.Gen) return "w_hq"; if (K.Cls == Cls.Air) { var a = db.Air[K.Ac]; return (a.W2 || a.Cw ? a.Bm : K.Label.Contains("轰炸") || K.Label.Contains("强击")) ? "w_bmb" : "w_ftr"; }
         if (K.Cls == Cls.Veh) { var v = db.Veh[K.Vh]; if (v.Cap > 0) return "w_apc"; if (v.Aa.ValueKind == System.Text.Json.JsonValueKind.Object) return "w_aa"; return K.Vh is "ft" or "ftm" ? "w_ft" : v.Whl || v.Ht ? "w_car" : "w_tnk"; }
+        if (J.I(K.Raw, "fpv") > 0) return "w_fpv";
         if (K.Msl != null) return "w_msl"; if (K.Aam) return "w_sam"; if (K.Rl) return "w_rl"; if (K.Cls == Cls.Art) return K.Mg ? "w_mg" : K.Mo ? "w_mor" : K.Lob ? "w_how" : "w_gun"; if (K.Snp) return "w_snp"; if (K.FoeV) return "w_atr"; bool lmg = false; foreach (var a in K.Sq) { if (a == "flm") return "w_flm"; if (a == "vil" || db.Arm.TryGetValue(a, out var q) && q.T == "lmg") lmg = true; }
         return K.Sto ? "w_sto" : lmg ? "w_lmg" : "w_rif";
     }

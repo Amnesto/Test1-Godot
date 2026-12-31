@@ -51,7 +51,7 @@ public sealed partial class TroopPart
             case EvT.Trumpet: { int i = e.B >= 0 && e.B < _m.Length && _u[_un[e.B]].Ele ? e.B : e.A >= 0 && e.A < _u.Length && _u[e.A].Ele ? _u[e.A].O : -1; if (i >= 0) { _m[i].Ov = 4; _m[i].OvT = _now; } break; }
             case EvT.Impact: Scare(e.P, 2.5f, .35f); break;
             case EvT.Boom or EvT.Airburst: Scare(e.P, MathF.Min(24, 6 + MathF.Cbrt(MathF.Max(e.F, 0)) * 5), .5f); break;
-            case EvT.Throw or EvT.Launch: if (e.B >= 0 && e.B < _m.Length && e.T == EvT.Launch) _m[e.B].RgT = _now; break;
+            case EvT.Launch: if (e.B >= 0 && e.B < _m.Length && PhysDb.Get.Ammo[e.C].Key != "msl_fpv") _m[e.B].RgT = _now; break;
             case EvT.Break: if (e.A >= 0 && e.A < _u.Length) { ref var b = ref _B.U[e.A]; foreach (var u in _u) if (!u.Skip && u.Cls == Cls.Inf && _B.U[u.I].State == UState.Ok && Foes(_B.U[u.I].Fac, b.Fac) && Hyp(_B.U[u.I].X - b.X, _B.U[u.I].Z - b.Z) < 150) u.CheerT = _now; } break;
             case EvT.Cheer: if (e.A >= 0 && e.A < _u.Length) _u[e.A].CheerT = _now; break;
             case EvT.Crater: Resettle(e.P, e.F + 1.5f); break;

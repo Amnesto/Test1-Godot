@@ -71,7 +71,7 @@ public sealed partial class FxPart
     void GunFx(in Ev e, Vector3 P, Vector3 d, bool unit)
     {
         var a = Ammo(e.C); bool black = a?.Smoke ?? unit && _s.Units[e.A].Era.Gen == Gen.Classic, veh = unit && _s.Units[e.A].Cls == Cls.Veh, air = unit && _s.Units[e.A].Cls == Cls.Air; float cal = a?.DRef ?? .1f, m = a?.M ?? 6; if (a is { V0: < 90, Sticks: true } || a is { V0: < 80, Thrust: 0, Smoke: false, DRef: > .12f }) return;   // 弩炮、投石机
-        if (a?.Look == "flame") { Jet(P, d, 0); return; } if (a is { Thrust: > 0 } or { Look: "rocket" or "missile" }) { Launch(P, d, a); return; } bool mortar = !black && d.Y > .70f;
+        if (a?.Look == "flame") { Jet(P, d, 0); return; } if (a is { Thrust: > 0 } or { Look: "rocket" or "missile" }) { Launch(P, d, a); return; } bool mortar = !black && (unit && _s.Units[e.A].Cls == Cls.Art ? _s.Units[e.A].K.Mo : d.Y > .70f);
         if (mortar) { float q = Math.Clamp(cal / .081f, .7f, 2.2f); Lamps.Flash(P, d, 1.2f * q, 16, _t); for (int i = 0; i < 7; i++) Smoke.Add(P, d * (3 + R() * 4) + new Vector3(C() * 2, 0, C() * 2), 1.6f + R() * 1.6f, .18f, 1.0f * q, Puffs.White, .26f, _t); Skirt(P, d, 4, .6f * q); Quake(P, .04f * q, 25); return; }
         if (cal < .026f && !black) { Mg(P, d, 0, 1.6f, Eye(P) > 220); return; }
         if (veh || air) { bool big = cal > .05f; Lamps.Flash(P, d, big ? 2.3f : 1.4f, 15, _t); int n = big ? 11 : 5; for (int i = 0; i < n; i++) Smoke.Add(P + d * (.3f + i * .1f), d * (3 + R() * 8) + new Vector3(C() * 1.4f, .4f + R(), C() * 1.4f), 2 + R() * 2, .25f, 1.3f + R() * .8f, Puffs.White, .26f, _t); if (big && !air) Skirt(P, d, 14, 1.2f); Quake(P, big ? .12f : .05f, 45); return; }
@@ -92,6 +92,7 @@ public sealed partial class FxPart
     // 火箭筒、无后坐力炮、导弹离架：前面一闪，尾焰往后喷，扬起一片尘。肩扛的（man 是扛的人）从画出来的筒子两头喷；一次性的筒子没画出来，按扛在肩上估；PIAT 是弹簧顶出去的，后面不冒火
     void Launch(Vector3 p, Vector3 d, AmmoDef a, int man = -1)
     {
+        if (a?.Key == "msl_fpv") return; // 旋翼起飞，没有喷焰和尾烟
         if (a is { Look: "grenade" or "mortar" } || a?.Key == "piat") { Pop(p, d, man); return; } float q = a is { DRef: > .1f } ? 1.5f : 1; var aim = d; var b = p - d * 2 * q; var f = d; int m = -1;
         if (man >= 0) { if (Held(man, p, aim, out var g, out var gd, out var tail) && tail != g) { p = g; f = gd; b = tail; m = man; } else { p -= d * .3f; b = p - d * .9f; } }
         Lamps.Flash(p, f, .9f * q, 12, _t, m, aim); for (int i = 0; i < 3; i++) Lamps.Flash(b, -f, 1.3f * q, 16, _t + i * .02f);

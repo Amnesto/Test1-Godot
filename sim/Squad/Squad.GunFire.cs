@@ -45,7 +45,7 @@ public sealed partial class SquadBrain
         int j = a.J; if (bomb || lost) { a.J = j = -1; if (!a.Has) { float x = bomb ? _ax : _lx, z = bomb ? _az : _lz, y = bomb ? _ay : L.Y(x, z) + .5f, q = r.F() * C.TAU, l = MathF.Sqrt(r.F()) * (bomb && U.Order.House < 0 ? Math.Clamp(U.Order.R, 2, 40) : 4); a.Aim = U.Order.House >= 0 && bomb ? new(x + r.Tri() * 3, L.D.Houses[U.Order.House].By + .6f + r.F() * L.D.Houses[U.Order.House].H * .8f, z + r.Tri() * 3) : new(x + MathF.Sin(q) * l, y, z + MathF.Cos(q) * l); if (U.Order.House < 0 || !bomb) a.Aim.Y = L.Y(a.Aim.X, a.Aim.Z) + .3f; a.Has = true; } }
         else { if (j < 0 || M.Un[j] != e.Id || e.Cls != Cls.Veh && !M.Here(j) || (B.Tick + U.Id) % 30 == 0 && !a.Lob && !Looks(_g0, j)) { if ((B.Tick + U.Id) % 4 != 0) { Bear(MathF.Atan2(e.X - g.X, e.Z - g.Z)); g.Tm -= DT; return; } a.J = j = Choose(e, ref r); if (j < 0) { Bear(MathF.Atan2(e.X - g.X, e.Z - g.Z)); g.Tm = MathF.Max(g.Tm - DT, .4f); return; } } a.Aim = Spot(j); a.Has = true; }
         float ang = MathF.Atan2(a.Aim.X - g.X, a.Aim.Z - g.Z), da = MathF.Abs(M0.Wrap(ang - g.Dir)), d = M0.Hyp(a.Aim.X - g.X, a.Aim.Z - g.Z); if (a.Slot >= 0 && !Cv.Bears(a.Slot, MathF.Sin(ang), MathF.Cos(ang)) || a.Slot >= 0 && da > .9f && MathF.Abs(M0.Wrap(ang - MathF.Atan2(a.Nx, a.Nz))) > 1.25f) { if (!bomb && a.Mg) { a.Swing = true; a.SwingA = ang; } a.J = -1; a.Has = false; g.Tm = MathF.Max(g.Tm - DT, .3f); return; }                                                   // 射界外：重新架
-        da = Bear(ang); int hands = 0; for (int k = 0; k < N0; k++) if (S[k].Job >= 0 && Up(O + k) && !M.Stunned(O + k, t) && (S[k].On || S[k].Job > 1)) hands++; float eff = MathF.Min(1, .3f + .18f * hands) * (1 - MathF.Min(.8f, MathF.Max(0, U.Sup - 35) / 70)) * (a.Own == this ? 1 : .75f); g.Tm -= DT * eff; if (g.Tm > 0 || da > (a.Mg || a.Aag ? .12f : .04f) || a.Rounds <= 0 || !U.Will && !bomb || M.Up[_g0] == 0) return; if (U.Sup > 80 && r.P(.85f)) { g.Tm = .6f; return; }
+        da = Bear(ang); int hands = 0; for (int k = 0; k < N0; k++) if (S[k].Job >= 0 && Up(O + k) && !M.Stunned(O + k, t) && (S[k].On || S[k].Job > 1)) hands++; float eff = MathF.Min(1, .3f + .18f * hands) * (1 - MathF.Min(.8f, MathF.Max(0, U.Sup - 35) / 70)) * (a.Own == this ? 1 : .75f); g.Tm -= DT * eff; if (!Elevate(d) || g.Tm > 0 || da > (a.Mg || a.Aag ? .12f : .04f) || a.Rounds <= 0 || !U.Will && !bomb || M.Up[_g0] == 0) return; if (U.Sup > 80 && r.P(.85f)) { g.Tm = .6f; return; }
         if (d > a.Range * 1.02f || d < a.Near * .9f) { a.Has = false; a.J = -1; g.Tm = .5f; return; } if (a.Mg || a.Aag) Rake(bomb || lost ? null : e, d, ref r); else if (a.Msl) Guided(e, j, ref r); else if (a.K.Rk > 0) { if (e != null && Pals(a.Aim.X, a.Aim.Z, a.K.R * 2.4f)) { g.Tm = 1; a.J = -1; return; } a.Sv = a.K.Rk; a.SvT = 0; a.Rounds--; } else Shell(bomb || lost ? null : e, j, ref r);
     }
     float Bear(float ang) { var g = A.P; g.Dir = M0.Wrap(M0.To(g.Dir, ang, A.Turn * DT)); return MathF.Abs(M0.Wrap(ang - g.Dir)); }
@@ -98,11 +98,19 @@ public sealed partial class SquadBrain
         float scale = correct ? .5f : 1;
         float err = same ? a.Er * scale : er * r.Gauss(), lat = same ? a.El * scale : sa * r.Gauss();
         float ex = (to.X - g.X) / d, ez = (to.Z - g.Z) / d, q = err + .4f * er * r.Gauss(), l = lat + .5f * sa * r.Gauss(), fuse = 0; var at = new Vector3(to.X + ex * q + ez * l, to.Y, to.Z + ez * q - ex * l); if (!veh && !house) at.Y = L.Y(at.X, at.Z) + .1f; else at.Y += .5f * sa * r.Gauss(); if (shr) { B.Phys.At(w.Ammo, d, out _, out float sl, out _); float go = Math.Clamp(d * .1f, 10, 34); at.X -= ex * go; at.Z -= ez * go; at.Y = L.Y(at.X, at.Z) + 1 + go * MathF.Max(.05f, sl); }          // 榴霰弹在前头炸开，钢珠往前泼
-        Out1(w, at, out var p, out _); if (!B.Phys.Aim(w.Ammo, p, at, vt * (.85f + .3f * r.F()), high, out var v, out float tof) || !high && !B.Phys.Clear(_g0, p, to, .04f, MathF.Min(d, 90))) { g.Tm = 1; a.J = -1; a.Has = false; return; } if (shr) fuse = tof * (1 + .012f * r.Gauss());
+        if (!AimShell(w, at, vt * (.85f + .3f * r.F()), d, out var p, out var v, out float tof) || !high && !B.Phys.Clear(_g0, p, to, .04f, MathF.Min(d, 90))) { g.Tm = 1; a.J = -1; a.Has = false; return; } if (shr) fuse = tof * (1 + .012f * r.Gauss());
         if (!same || !high) a.Series = high ? t - C.DT : float.PositiveInfinity;
         if (!same) a.Adj = 0; else if (correct) a.Adj = Math.Min(4, a.Adj + 1);
         a.Er = err; a.El = lat; a.Lx = to.X; a.Lz = to.Z;
-        v = Off(v, w.Sm * r.Gauss(), w.Sm * r.Gauss()); a.Rounds--; g.T0 = t; g.Roll = a.Mo ? 0 : .5f; g.Tm = w.Reload * (.88f + .24f * r.F()) * (a.Mo ? 1 : 1.35f) * a.Kp.ReloadK; U.ShotT = M.ShotT[_g0] = t; g.Pitch = MathF.Atan2(v.Y, M0.Hyp(v.X, v.Z)); a.J = -1; a.Has = false; U.Out.Evs.Add(new Ev { T = EvT.Gun, P = p, V = v, A = U.Id, B = 0, C = w.Ammo.Id, F = w.Ammo.DRef, G = high ? tof : 0, Fac = U.Fac }); U.Out.Shots.Add(new Shot { P = p, V = v, Ammo = (short)w.Ammo.Id, Man = -1, Un = U.Id, Fac = U.Fac, Tgt = e?.Id ?? -1, Fuse = fuse });
+        v = Off(v, w.Sm * r.Gauss(), w.Sm * r.Gauss());
+        if (high && a.Mount.Tube > 0)
+        {
+            float pitch = MathF.Atan2(v.Y, M0.Hyp(v.X, v.Z));
+            if (pitch > a.Mount.Limit) v = Off(v, 0, a.Mount.Limit - pitch);
+            g.Dir = MathF.Atan2(v.X, v.Z);
+            p = new Vector3(g.X, g.Y + a.Mount.Pivot, g.Z) + Vector3.Normalize(v) * a.Mount.Tube;
+        }
+        a.Rounds--; g.T0 = t; g.Roll = a.Mo || a.Mount.Tube > 0 ? 0 : .5f; g.Tm = w.Reload * (.88f + .24f * r.F()) * (a.Mo ? 1 : 1.35f) * a.Kp.ReloadK; U.ShotT = M.ShotT[_g0] = t; g.Pitch = MathF.Atan2(v.Y, M0.Hyp(v.X, v.Z)); a.J = -1; a.Has = false; U.Out.Evs.Add(new Ev { T = EvT.Gun, P = p, V = v, A = U.Id, B = 0, C = w.Ammo.Id, F = w.Ammo.DRef, G = high ? tof : 0, Fac = U.Fac }); U.Out.Shots.Add(new Shot { P = p, V = v, Ammo = (short)w.Ammo.Id, Man = -1, Un = U.Id, Fac = U.Fac, Tgt = e?.Id ?? -1, Fuse = fuse });
     }
 
     // ---- 火箭炮：半秒一管，十二管一口气打完 ----

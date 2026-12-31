@@ -58,6 +58,25 @@ public sealed partial class Syn
     float[] mslS() { int sr = LO; float T = 2.6f; var d = mk(T, sr); add(d, slp(nz(.4f, sr, t => 1.3f * exp(-t / .007f) + .4f * exp(-t / .05f)), sr, t => 600 + 3600 * exp(-t / .03f)), 0, 1.4f); tone(d, sr, 190, 72, .03f, .10f, 1.2f, 0, .001f); var k = nz(T - .12f, sr, t => sw(t / .05f) * (.35f * exp(-t / .9f) + .8f * exp(-t / .22f))); wob(k, 150, .6f, 1.35f, .03f); slp(k, sr, t => 900 + 3200 * exp(-t / .6f)); bq(k, sr, 'p', 520, .8f, 6); add(d, k, .12f * sr, 1.1f); return fade(norm(sat(norm(d), 1.8f)), sr, .0008f, .6f); }
     float[] hissS() { int sr = LO; return rmsTo(lp(bq(nz(1.8f, sr), sr, 'b', 1500, .55f), sr, .2f), .13f); }
 
+    // 四个略微失谐的电机，叠上桨叶切风和高频电流声。整段转数取整数，循环接缝处相位连续。
+    float[] FpvHum()
+    {
+        const float duration = 2;
+        var d = bq(nz(duration, LO), LO, 'b', 1440, .84f);
+        for (int i = 0; i < d.Length; i++)
+        {
+            float t = (float)i / d.Length, air = .68f + .14f * sin(W2 * 7 * t) + .12f * sin(W2 * 19 * t);
+            float a = d[i] * air;
+            for (int j = 0; j < 4; j++)
+            {
+                float p = (424 + 5 * j) * t + .23f * j + .12f * sin(W2 * (j + 3) * t + j);
+                a += .095f * S(p) + .165f * S(3 * p) + .084f * S(6 * p + .3f) + .034f * S(11 * p);
+            }
+            d[i] = a;
+        }
+        return rmsTo(d, .135f);
+    }
+
     // ---------- 金属 ----------
     float[] ring(int sr, float T, (float f, float k, float a)[] L, float g, float at = .0006f) { var d = mk(T, sr); foreach (var (f, k, a) in L) { double p = R(); for (int i = 0; i < d.Length; i++) { float t = (float)i / sr, e = exp(-t / k); if (e < 1e-4f) break; p += f / sr; d[i] += S(p) * e * a * min(1, t / at); } } return norm(d, g); }
     float[] ping() { int sr = HI; float f = rr(1700, 2700); var d = ring(sr, .5f, [(f, .05f, 1), (f * 1.47f, .035f, .7f), (f * 2.13f, .02f, .5f), (f * .56f, .03f, .5f)], .7f); add(d, nz(.03f, sr, t => exp(-t / .0016f)), 0); if (R() < .7f) { double p = 0; float s = rr(3600, 2600); int n = (int)(sr * .36f), o = (int)(sr * .02f); for (int i = 0; i < n; i++) { float u = (float)i / n; p += s * (1 - .62f * u) / sr; d[o + i] += S(p) * .18f * sin(PI * min(1, u * 3)) * (1 - u) * (1 + .5f * (R() - .5f)); } } return fade(norm(d), sr, .0003f, .06f); }   // 子弹打在钢板上，弹飞
@@ -122,5 +141,6 @@ public sealed partial class Syn
         // 新音效接在旧清单后，保持旧音效按序号使用的随机种子。
         q("m4sd", HI, 3, s => s.QuietBurst("m4sd", false)), q("m4sdF", LO, 2, s => s.QuietBurst("m4sd", true)),
         q("m250sd", HI, 3, s => s.QuietBurst("m250sd", false)), q("m250sdF", LO, 2, s => s.QuietBurst("m250sd", true)),
+        q("fpv", LO, 1, s => s.FpvHum(), true),
     ];
 }

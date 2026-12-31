@@ -18,11 +18,17 @@ public sealed partial class SquadBrain
         public Unit Tgt; public float TgtD; public bool Seen; public int J = -1; public Vector3 Aim; public bool Has;                    // Seen 自己看得见（不然是别人报的）；J 瞄着的兵；Aim 这一发打哪儿
         public float Lx = float.NaN, Lz, Er, El; public int Adj, Hot, Bn, Bj = -1, Sv; public float SvT, Az; public WeaponDef Bw; public Vector3 Bp;    // 上一发瞄的点、弹着偏了多少（远近、左右，米）；校了几发；打了几梭子；这一梭子还剩几颗；火箭还剩几管
         internal float Series = float.PositiveInfinity; // 本轮曲射首发的出膛时刻，换炮组或重新架炮时失效
-        internal void ResetAim() { Lx = float.NaN; Series = float.PositiveInfinity; Adj = 0; }
+        internal readonly MountArc Mount;
+        internal Vector3 SightPoint = new(float.NaN);
+        internal float SightPitch;
+        internal bool HighArc;
+        internal void ResetAim() { Lx = SightPoint.X = float.NaN; Series = float.PositiveInfinity; Adj = 0; }
         // 对地、对空和接管别人的机枪都从同一件武器取弹。保留有限初值，战斗快照无需存储无穷大。
         public void Spend(float n) { if (!F.InfiniteBelts) Rounds = MathF.Max(0, Rounds - n); }
         public Arty(SquadBrain own, Kind k, PhysDb db)
         {
+            Mount = MountArc.For(k);
+            if (Mount.Tube > 0) P.Pitch = .34f;
             Own = own; K = k; F = db.GunOf(k); Kp = db.Of(k); P.Model = k.GunKey ?? k.Model; Ags = k.Ags; Aag = k.Aag; Mg = k.Mg && !Aag; Mo = k.Mo; Lob = k.Lob || Mo; Msl = k.Msl != null; Heavy = Aag || !k.Mg && !Mo && !k.Hand; Nest = Mg || Msl; Range = Msl && F?.Msl != null ? F.Msl.R1 * 1.02f : k.Range; Near = Msl && F?.Msl != null ? F.Msl.R0 : k.Near;
             Turn = Mg ? 1.1f : Mo ? .5f : k.Hand ? .6f : .28f; Setup = Mg ? 2.2f : Mo ? 3 : 3.5f; Pack = Mg ? 1.2f : Mo ? 1.8f : 2; Walk = Mg ? 1.5f : Mo ? 1.6f : k.Lob ? .85f : 1.05f; Run = Mg ? 2.3f : Mo ? 2.4f : k.Hand ? 1.5f : Walk * 1.3f; Rounds = k.Mn > 0 ? k.Mn : k.Rk > 0 ? 6 : Ags ? 50 : Mg || Aag ? 160 : Mo ? 60 : 48; P.Light = !Heavy; if (Heavy) P.Team = T = Team.Of(k, F);
         }

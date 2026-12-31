@@ -112,7 +112,7 @@ public sealed partial class AudioPart
     // 火箭、导弹、火箭筒、枪榴弹
     void LaunchSnd(in Ev e)
     {
-        int u = e.A; var P = Stage.G(e.P); var a = Ammo(e.C); var K = (uint)u < (uint)_n ? _u[u].K : null; if (a == null) return; _last = _now; if (Busy(_busy, e.B, .15f)) return;                    // Shot 和 Launch 都报了的只响一次
+        int u = e.A; var P = Stage.G(e.P); var a = Ammo(e.C); var K = (uint)u < (uint)_n ? _u[u].K : null; if (a == null || a.Key == "msl_fpv") return; _last = _now; if (Busy(_busy, e.B, .15f)) return;                    // Shot 和 Launch 都报了的只响一次
         if (a.Guide != Guide.None || a.Look == "missile") Play("mslS", P, 1.25f, 55, .95f + R() * .1f, pri: true, wet: .45f, un: u, loud: 60);
         else if (a.Look is "mortar") Play("tube", P, 1, 36, Cl(1.15f - a.M * .02f, .8f, 1.15f), pri: true, un: u, loud: 60);
         else if (K is { Cls: Cls.Air } or { Rl: true }) Play("rktS", P, 1.1f, 60, pri: true, wet: .4f, un: u, loud: 60);
@@ -141,16 +141,37 @@ public sealed partial class AudioPart
         Passing();
     }
     int _tick = -1;
+    Near _fpvSound = new(3);
     // 实心弹、炮弹掠过镜头的呼啸，快落下来的炮弹的哨音，子弹从耳边过的一声尖响，导弹的嘶嘶声
     void Passing()
     {
+        _fpvSound.N = 0;
         var F = _s.B.Fly; int n = _s.B.NFly, hiss = 0; bool fresh = _s.B.Tick != _tick; _tick = _s.B.Tick; var am = _db.Ammo; for (int i = 0; i < n; i++)
         {
-            ref var f = ref F[i]; if (f.State is 0 or 4 || (uint)f.Ammo >= (uint)am.Length) continue; var a = am[f.Ammo]; if (a.Guide != Guide.None) { if (hiss < 2) { var h = Stage.G(f.P); if (D(h) < 220) { hiss++; Loop(Key('s', f.Id), "hiss", h, .6f, 1, 22); } } continue; }
+            ref var f = ref F[i]; if (f.State is 0 or 4 || (uint)f.Ammo >= (uint)am.Length) continue; var a = am[f.Ammo];
+            if (a.Key == "msl_fpv")
+            {
+                if (!_s.Host.Paused && f.State == 1 && f.T0 <= _s.T)
+                {
+                    float dist = D(Stage.G(f.P));
+                    if (dist < 140) _fpvSound.Put(i, dist);
+                }
+                continue;
+            }
+            if (a.Guide != Guide.None) { if (hiss < 2) { var h = Stage.G(f.P); if (D(h) < 220) { hiss++; Loop(Key('s', f.Id), "hiss", h, .6f, 1, 22); } } continue; }
             if (!fresh || a.Sticks) continue; int q = f.Id & 8191; if (_seen[q] == f.Id) continue; var v = Stage.G(f.V); float sp = v.Length(); if (sp < 25) continue; var p = Stage.G(f.P); float mm = Mm(a), T0 = (_eye - p).Dot(v) / (sp * sp);
             if (mm < 26) { if (sp > 200 && T0 > -.06f && T0 < .06f && _now > _nZip) { float d = (p + v * T0).DistanceTo(_eye); if (d < 7) { _seen[q] = f.Id; _nZip = _now + .05f; Play("zip", p + v * T0, .3f, 9, nd: true); } } continue; }
             bool lob = v.Y < -.35f * sp || a.Look is "bomb" or "mortar"; if (!lob) { if (T0 < 0 || T0 > .7f || sp < 60) continue; var c = p + v * T0; float d = D(c); if (d > 46) continue; _seen[q] = f.Id; Play("ball", c, .55f, 13, sp > 480 ? 1.35f : 1, .2f, MathF.Max(0, T0 - .55f), nd: true); continue; }
             if (v.Y > 0) continue; float gy = p.Y - _s.Ground.Y(p.X, p.Z), T1 = (v.Y + MathF.Sqrt(MathF.Max(0, v.Y * v.Y + 19.6f * MathF.Max(0, gy)))) / 9.8f; if (T1 > 1.35f || T1 < .2f) continue; var L = p + v * T1; L.Y = _s.Ground.Y(L.X, L.Z); _seen[q] = f.Id; if (D(L) > 230) continue; bool mo = a.Look == "mortar"; Play(mo ? "flut" : "whis", L, mo ? .42f : .55f, 40, (mo ? 1.15f : 1.45f) / MathF.Max(.7f, T1), .1f, nd: true, pri: true);
+        }
+        // 飞行物的位置和速度决定声像及掠过时的音高，飞行结束或暂停时混音器自动淡出。
+        for (int j = 0; j < _fpvSound.N; j++)
+        {
+            ref var f = ref F[_fpvSound.Id[j]];
+            var v = Stage.G(f.V); var p = Stage.G(f.P) - v * (_s.B.T - _s.T);
+            float spin = Cl((_s.T - f.T0) / .34f, 0, 1), vr = v.Dot((p - _eye).Normalized());
+            float rate = (.58f + .37f * spin + .002f * v.Length() + (f.Id & 3) * .018f) * Cl(340 / (340 + vr), .82f, 1.18f);
+            Loop(Key('d', f.Id), "fpv", p, .52f * spin * Cl((140 - D(p)) / 38, 0, 1), rate, 11);
         }
     }
 }

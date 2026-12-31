@@ -14,7 +14,11 @@ public sealed partial class Phys
     Tab Table(int ammo, int c)
     {
         if (_tab == null) Interlocked.CompareExchange(ref _tab, new Tab[_am.Length * Chg.Length], null); ref var o = ref _tab[ammo * Chg.Length + c]; var t = Volatile.Read(ref o); if (t != null) return t;                    // 两个线程同时算也没关系，结果一样
-        t = new Tab { V = Db.Ammo[ammo].V0 * Chg[c] }; ref readonly var m = ref _am[ammo]; bool far = false;
+        return BuildTable(ref o, ammo, Db.Ammo[ammo].V0 * Chg[c]);
+    }
+    Tab BuildTable(ref Tab o, int ammo, float speed)
+    {
+        var t = new Tab { V = speed }; ref readonly var m = ref _am[ammo]; bool far = false;
         for (int k = 0; k < NE; k++) { float e = t.El[k] = MathF.Pow(k / (NE - 1f), 1.7f) * 1.45f; if (k == 0) { t.Ve[0] = t.V; continue; } if (far && e < .7f) { t.R[k] = Far; t.T[k] = t.T[k - 1]; t.Ds[k] = t.Ds[k - 1]; t.Ve[k] = t.Ve[k - 1]; continue; } Fall(m, Db.Ammo[ammo].BurnT, new(0, MathF.Sin(e) * t.V, MathF.Cos(e) * t.V), out t.R[k], out t.T[k], out t.Ds[k], out t.Ve[k]); far = t.R[k] >= Far; if (t.R[k] > t.Rmax) { t.Rmax = t.R[k]; t.Top = k; t.Best = e; } }
         Volatile.Write(ref o, t); return t;
     }
@@ -50,8 +54,13 @@ public sealed partial class Phys
 
     partial void AimX(AmmoDef a, Vector3 from, Vector3 to, Vector3 vTgt, bool high, ref bool ok, ref Vector3 v, ref float tof)
     {
-        if (a.V0 <= 1) return; ref readonly var m = ref _am[a.Id];
-        var g = to - from; float d = M0.Hyp(g.X, g.Z), dy = g.Y, th = 0, T = 0; var tab = Charge(a, d, dy, ref high);
+        if (a.V0 <= 1) return;
+        var g = to - from; var tab = Charge(a, M0.Hyp(g.X, g.Z), g.Y, ref high);
+        AimTab(a, tab, g, vTgt, high, ref ok, ref v, ref tof);
+    }
+    void AimTab(AmmoDef a, Tab tab, Vector3 g, Vector3 vTgt, bool high, ref bool ok, ref Vector3 v, ref float tof)
+    {
+        ref readonly var m = ref _am[a.Id]; float d, dy, th = 0, T = 0;
         float V = tab.V, psi = 0, thp = 0, yp = 0, dp = 0; bool prev = false;
         for (int k = 0; k < 2; k++) { var q = g + vTgt * T; d = M0.Hyp(q.X, q.Z); dy = q.Y; if (d < .5f) { float L = q.Length(); if (L < .05f) return; v = q / L * V; tof = L / V; ok = true; return; } if (!Look(tab, high ? d + dy / MathF.Max(.5f, Ds(tab, d)) : MathF.Sqrt(d * d + dy * dy), high, out th, out T, out _, out _)) { if (high || dy >= 0 || d > tab.Rmax * 1.6f) return; } if (!high) th += MathF.Atan2(dy, d); }
         for (int n = 0; n < 14; n++)
@@ -64,6 +73,32 @@ public sealed partial class Phys
         }
     }
     static float Ds(Tab t, float d) { Look(t, d, true, out _, out _, out float s, out _); return s; }
+
+    // 牵引榴弹炮的地图缩距档。单独缓存，避免同时改变迫击炮、步枪、舰炮等的常规射表。
+    // 按未散布的瞄准距离定档，炮口移动或落点微调时不会在临界处反复切换装药。
+    static readonly float[] ShortSpeed = [48, 55, 63, 72, 82, 94, 107, 122, 139, 158, 180, 205];
+    Tab[] _shortTab;
+    internal bool AimHowitzer(AmmoDef a, Vector3 from, Vector3 to, Vector3 motion, float nominal, bool high, float limit, out Vector3 v, out float tof)
+    {
+        if (_shortTab == null) Interlocked.CompareExchange(ref _shortTab, new Tab[_am.Length * ShortSpeed.Length], null);
+        var g = to - from; float need = Math.Min(Far, (nominal + Math.Max(0, g.Y)) * 1.15f + 2);
+        v = default; tof = 0;
+        for (int i = 0; i < ShortSpeed.Length; i++)
+        {
+            float speed = ShortSpeed[i]; if (speed * speed < C.Grav * need) continue;
+            ref var entry = ref _shortTab[a.Id * ShortSpeed.Length + i];
+            var tab = Volatile.Read(ref entry) ?? BuildTable(ref entry, a.Id, speed);
+            if (tab.Rmax < need) continue;
+            // 高弧越过炮架极限时求同档低弧。截掉初速向量的仰角会让弹着点跑远。
+            for (int arc = high && limit > C.PI * .25f ? 1 : 0; arc >= 0; arc--)
+            {
+                bool ok = false;
+                AimTab(a, tab, g, motion, arc != 0, ref ok, ref v, ref tof);
+                if (ok && MathF.Atan2(v.Y, M0.Hyp(v.X, v.Z)) <= limit) return true;
+            }
+        }
+        return false;
+    }
 
     // 平射到 d 米时还有多快、落得多陡（正切）、飞多久。装甲毁伤估计、界面显示穿深用
     public bool At(AmmoDef a, float d, out float speed, out float slope, out float tof) => Look(Table(a.Id, Chg.Length - 1), d, false, out _, out tof, out slope, out speed);

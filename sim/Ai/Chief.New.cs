@@ -32,13 +32,13 @@ public sealed partial class Chief
         Houses();
         if (_dorm.Count == 0) return;
         bool defend = B.Defends(F);
-        foreach (var u in F.Units) if (u.Fights && Foot(u)) I.Add(u);
+        foreach (var u in F.Units) if (u.Fights && Foot(u) && !HasFpv(u)) I.Add(u);
         int front = Waves(I);
         I.Clear();
         for (int i = 0; i < F.Units.Count; i++)
         {
             var u = F.Units[i];
-            if (u.Brain is not SquadBrain squad || !u.Fights || u.RideIn >= 0 || !(Foot(u) || u.K.Mg) ||
+            if (u.Brain is not SquadBrain squad || !u.Fights || u.RideIn >= 0 || HasFpv(u) || !(Foot(u) || u.K.Mg) ||
                 spec.Units[i].Fort >= 0 || spec.Units[i].House >= 0) continue;
             bool rear = _tmp.IndexOf(u) >= front;
             if (!defend && !rear && !u.K.Mg && !u.K.Snp) continue;
@@ -67,7 +67,8 @@ public sealed partial class Chief
         _mode = m; Aim(); if (_st % 3 == 0 || _st < 3) Guns(m); if (HasAir) { Fly(m); Hover(m); } if (_mow && _st % 4 == 0) Escort();
         foreach (var u in M)
         {
-            if (Dull(u)) continue; var a = _a[u.Id]; if (u.K.Aam) Sam(u); else if (Foot(u)) Inf(u, m); else if (u.K.Msl != null && Crew(u) || u.K.Ags) Atm(u, m); else if (u.K.Mg) Nest(u, m); else if (u.Cls == Cls.Veh) { if (!(Seats(u) > 0 && Taxi(u, m))) Tank(u, m); } else if (u.Cls == Cls.Gen) Hq(u);
+            if (Dull(u)) continue; if (HasFpv(u)) { Fpv(u, m); continue; }
+            var a = _a[u.Id]; if (u.K.Aam) Sam(u); else if (Foot(u)) Inf(u, m); else if (u.K.Msl != null && Crew(u) || u.K.Ags) Atm(u, m); else if (u.K.Mg) Nest(u, m); else if (u.Cls == Cls.Veh) { if (!(Seats(u) > 0 && Taxi(u, m))) Tank(u, m); } else if (u.Cls == Cls.Gen) Hq(u);
         }
     }
     // 往哪儿打
@@ -88,7 +89,7 @@ public sealed partial class Chief
         float sx = Fx * .004f, sz = Fz * .004f; foreach (var e in E) { if (!Ok(e)) continue; float dx = e.X - x, dz = e.Z - z, d = M0.Hyp(dx, dz); if (d > 420 || d < 4) continue; float k = 1 / (d + 25) * (e.Cls == Cls.Gen ? .12f : e.Cls is Cls.Art or Cls.Veh ? 1.5f : 1); sx += dx / d * k; sz += dz / d * k; }
         float l = MathF.Max(1e-6f, M0.Hyp(sx, sz)); tx = sx / l; tz = sz / l;
     }
-    static bool Roofed(Unit u) => Foot(u) || u.Cls == Cls.Gen || u.K.Mg;
+    static bool Roofed(Unit u) => Foot(u) && !HasFpv(u) || u.Cls == Cls.Gen || u.K.Mg;
     bool Held(int h) { foreach (var e in E) if (House(e) == h) return true; return false; } bool Burning(int h) => L.Houses[h]?.Fire is > .12f and < 1.9f;
     // 这栋房子值多少：装得下几个、有没有朝着那边的窗、墙结不结实。住不了返回 −1
     float Dwell(Unit u, int h, float tx, float tz)
@@ -132,6 +133,28 @@ public sealed partial class Chief
     void Mv(Unit u, float x, float z, int house, bool run) { var o = Order.Move(Cl(x, 15 - B.Half, B.Half - 15), Cl(z, 15 - B.Half, B.Half - 15), run); o.House = house; var a = _a[u.Id]; a.House = house; if (u.Order.T == Ord.Move && Near(u.Order, o, 9)) return; Send(u, o); }
     bool Quick(Unit u) => u.Danger || _role == Role.Att && T < 75;
     bool Lodge(Unit u, float R, float lim, int cd) { int h = Den(u, R, lim); if (h < 0) return false; Mv(u, L.D.Houses[h].X, L.D.Houses[h].Z, h, false); _a[u.Id].Cd = cd; return true; }
+
+    // 还有无人机时不编入一线步兵 I，免得被调去乘车、攻楼或护炮。最后一架落地后恢复步兵任务。
+    static bool HasFpv(Unit u) => u.Brain is SquadBrain s && (s.FpvBusy || s.FpvStock > 0);
+    void Fpv(Unit u, Mode m)
+    {
+        if (u.Brain is SquadBrain { FpvBusy: true }) return;
+        foreach (var e in E)
+        {
+            float d = D(u, e);
+            if (d < u.K.Near || d > u.K.Range || B.Sight.Known(F.I, e) > 1) continue;
+            // 停下后交给小组按自由开火规则选目标。已进屋的须先出屋。
+            if (House(u) >= 0) Shoot(u, e);
+            else if (u.Order.T != Ord.Attack || u.Order.Target != e.Id || u.Charge) Halt(u);
+            return;
+        }
+        if (u.Order.T == Ord.Attack) Halt(u);
+        if (m is not (Mode.Adv or Mode.Back)) return;
+        if (I.Count > 0) { Sam(u); return; } // 和防空组一样跟在步兵后面
+        var a = _a[u.Id]; if (Moving(u) || a.Cd > 0 || u.Sup > 45) return;
+        float x = m == Mode.Back ? _pt.X : _gx, z = m == Mode.Back ? _pt.Z : _gz;
+        if (D(u, x, z) > 25 && Next(u, x, z, 70, out float nx, out float nz, out _)) { Mv(u, nx, nz, -1, false); a.Cd = 8; }
+    }
 
     // ---------- 步兵班 ----------
     // 敌人占着房子：人手够就分两路去夺，留一个班在外头压着窗口；不够就先打，叫炮和坦克轰

@@ -91,6 +91,10 @@ Add-ModernGround20
 Add-ModernVehicles20
 if (!$GroundOnly){ Add-Air2020 }
 Add-Exercises20
+. "$PSScriptRoot/us-infantry.ps1"
+. "$PSScriptRoot/fpv.ps1"
+Add-USInfantry
+Add-FpvTeams
 
 # 原有 JSON 保留排版和数值精度。大表只在末尾追加新记录。
 function Add-ModernRows($f,$next){

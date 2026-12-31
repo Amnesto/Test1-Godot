@@ -22,6 +22,7 @@ public sealed partial class SquadBrain
         if (_mv == 0 && U.Engaged <= 0 && !U.Charge && _meT > 0 && (_meT -= DT) <= 0) { Post(U.X, U.Z, Face); Start(.3f); } U.Engaged = MathF.Max(0, U.Engaged - DT * 5);
         Doors(); for (int j = 0; j < N0; j++) if (S[j].Ask && Up(O + j)) { var s = S[j]; s.Ask = false; s.Mp = Detour(O + j, s); s.Mi = 0; break; }          // 绕路的一刻只算一个人的
         if (float.IsFinite(Face)) U.Dir = Face;
+        if (FpvStock > 0 && !FpvBusy && slow % 5 == 0 && t >= FpvReady) TryFpv();
     }
     List<Vector2> Detour(int i, Sol s) { float x = s.Gx, z = s.Gz; if (Bound(s) is { } g) Rooms.Out(L.D.Houses[_gH], g, 0, out x, out z); return B.Nav.Path(NavC.Foot, M.X[i], M.Z[i], x, z); }
 
