@@ -20,7 +20,14 @@ public sealed partial class Vehicles : ICarrier
         public void Sync() { if (V != null) { X = V.X; Y = V.Y; Z = V.Z; Dir = V.Dir; return; } if (P == null || !P.On) { P = A.Planes[0]; foreach (var q in A.Planes) if (q.On) { P = q; break; } } X = P.X; Y = P.Y; Z = P.Z; Dir = P.H; }
     }
     readonly Dictionary<int, Ferry> _fer = [];
-    Ferry Car(Unit u) { if (u == null || u.Veh == null && u.Air?.Ty is not { D.Hel: true }) return null; if (!_fer.TryGetValue(u.Id, out var f)) _fer[u.Id] = f = new Ferry(u); f.Sync(); return f; }
+    Ferry Car(Unit u)
+    {
+        // 界面演示只有车辆外观和位姿。没有车型数据就不能派人登车，也不能缓存成运输车。
+        if (u == null || (u.Veh != null ? u.Veh.Ty == null : u.Air?.Ty is not { D.Hel: true })) return null;
+        if (!_fer.TryGetValue(u.Id, out var f)) _fer[u.Id] = f = new Ferry(u);
+        f.Sync();
+        return f;
+    }
     sealed class Lift { public Unit U; public Ferry V; public int St; public float T0, GoT = -99; public bool Has; public Order Next; }     // St 0 正在上 1 坐着 2 正在下；Next 下来以后去哪
     readonly List<Lift> _lifts = [];
     Lift Of(Unit u) { foreach (var l in _lifts) if (l.U == u) return l; return null; }

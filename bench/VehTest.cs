@@ -290,7 +290,12 @@ public static class VehTest
     {
         var db = GameDb.Get; foreach (string v in Have(["m113", "b60", "bmp1", "war"])) for (int tw = 0; tw < 1; tw++)
             {
-                string car = Of(v); string sq = db.Kinds.First(k => k.Cls == Cls.Inf && k.Modern && k.Nat == db.Kind[car].Nat && k.Men <= db.Veh[v].Cap + 2 && k.Men > 4 && k.Gen == db.Kind[car].Gen).Id; var b = Mk(Desert, 6, new Who(car, 0, OX, OZ, 0), new Who(sq, 0, OX + 9, OZ - 12, 0), new Who(Of("t34"), 1, -500, 500, 0)); var S = Vehicles.Of(b); var c = b.Units[0]; var u = b.Units[1]; int room = S.Room(c); var o = Order.Of(Ord.Load); o.V = o.Target = 0; bool ok = b.Cmd(u, o); float t1 = -1; Steps(b, 60, () => { if (t1 < 0 && u.RideIn == 0) t1 = b.T; }); int left = S.Room(c); b.Cmd(c, Order.Move(OX, OZ + 150)); Steps(b, 60); float dd = M0.Hyp(u.X - c.X, u.Z - c.Z); bool riding = u.RideIn == 0 && M0.Hyp(c.X - OX, c.Z - OZ - 150) < 5; float t0 = b.T, t2 = -1; b.Cmd(c, Order.Of(Ord.Unload));
+                string car = Of(v); string sq = db.Kinds.First(k => k.Cls == Cls.Inf && k.Modern && k.Nat == db.Kind[car].Nat && k.Men <= db.Veh[v].Cap + 2 && k.Men > 4 && k.Gen == db.Kind[car].Gen).Id; var b = Mk(Desert, 6, new Who(car, 0, OX, OZ, 0), new Who(sq, 0, OX + 9, OZ - 12, 0), new Who(Of("t34"), 1, -500, 500, 0)); var S = Vehicles.Of(b); var c = b.Units[0]; var u = b.Units[1];
+                var real = c.Veh;
+                c.Veh = new VehRec { Key = v };
+                Ok(S.Room(c) == 0 && !S.Fits(u, c), $"{v} 只有外观的车辆不能接人");
+                c.Veh = real;
+                int room = S.Room(c); var o = Order.Of(Ord.Load); o.V = o.Target = 0; bool ok = b.Cmd(u, o); float t1 = -1; Steps(b, 60, () => { if (t1 < 0 && u.RideIn == 0) t1 = b.T; }); int left = S.Room(c); b.Cmd(c, Order.Move(OX, OZ + 150)); Steps(b, 60); float dd = M0.Hyp(u.X - c.X, u.Z - c.Z); bool riding = u.RideIn == 0 && M0.Hyp(c.X - OX, c.Z - OZ - 150) < 5; float t0 = b.T, t2 = -1; b.Cmd(c, Order.Of(Ord.Unload));
                 // 各人刚下车时量一次；再过几秒小队已经散开寻找掩体。
                 var off = new bool[u.N0]; int here = 0; float far = 0;
                 Steps(b, 30, () =>
