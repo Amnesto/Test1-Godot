@@ -14,7 +14,7 @@ public sealed class Timber
     static readonly ConditionalWeakTable<HullDef, Timber> _all = []; public static Timber Of(HullDef h) => _all.GetValue(h, q => new Timber(q));
 
     // 造法。肋骨间距、宽（米），接缝的恢复长度，接头效率，密度（千克每立方米），湿木头的抗弯（兆帕，约是干木头的六成五）
-    static (float sf, float wf, float rec, float e, float rho, float mor) Built(ShipType t, float skin) => (t.Fam == Fam.Long && t.Eras[0] is "bz" or "ia" ? Fam.Ancient : t.Fam) switch
+    static (float sf, float wf, float rec, float e, float rho, float mor) Built(ShipType t, float skin) => (t.Pegged ? Fam.Ancient : t.Fam) switch
     {
         Fam.Reed => (9, 0, 2.5f, .5f, 250, 8),                                                     // 苇捆：没有肋骨，靠绳子扎紧；抗弯是估的
         Fam.Canoe => (9, 0, .6f, .9f, 500, 45), Fam.Raft => (1.5f, .15f, 1.5f, .3f, 450, 45),            // 独木舟是整根木头

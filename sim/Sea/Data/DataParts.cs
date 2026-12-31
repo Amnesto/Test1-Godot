@@ -21,6 +21,7 @@ public sealed partial class ShipType
 {
     public float Skin, DispSub;                                                                    // 没有装甲的地方船壳有多厚（毫米，钢种看 SkinSteel；潜艇是耐压壳）；潜艇水下排水量（吨）
     public short SkinSteel = -1;                                                                   // −1 是普通船用钢（mild）
+    public bool Pegged;                                                                            // 船壳是榫片拼的或者绳子缝的薄板（铁钉搭接的长船以前），受力时接缝先张开
     public int Wheels;                                                                             // 车船：一边几个踩的桨轮（0 是划桨或挂帆的）；踩轮子的人算在 Rowers 里，Oars 空着
     public int Max => Web.max;                                                                     // 自动配兵时一方最多几份
     public string[] Origs = [];                                                                    // 舰名的原文，和 Names 一一对应（没有原文的重复中文名）
