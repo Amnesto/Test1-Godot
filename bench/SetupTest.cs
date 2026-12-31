@@ -9,8 +9,8 @@ using Era.Sim;
 
 namespace Era.Bench;
 
-// 开战前后的规矩：买兵、摆阵和网页版录下来的对不对得上；127 张地图上有没有站不得的地方；胜负。
-// setuptest [gold] [maps] [mixed] [many] [rules] [war] [-v]，不写就全跑：gold 和网页版的记录比；maps 127 张图的名仗；mixed 127 张图上两支随机年代的军队；many 127 张图上 2 对 2、1 对 3、4 对 4、三队、八方混战；rules 占点、胜负、战果、给界面的查询；war 用替身打完整场
+// 开战前后的规矩：买兵、摆阵和网页版录下来的对不对得上；131 张地图上有没有站不得的地方；胜负。
+// setuptest [gold] [maps] [mixed] [many] [rules] [war] [-v]，不写就全跑：gold 和网页版的记录比；maps 131 张图的名仗；mixed 131 张图上两支随机年代的军队；many 131 张图上 2 对 2、1 对 3、4 对 4、三队、八方混战；rules 占点、胜负、战果、给界面的查询；war 用替身打完整场
 public static partial class SetupTest
 {
     static readonly ParallelOptions P4 = new() { MaxDegreeOfParallelism = 4 }; static int _bad; static void Ok(bool ok, string s) { if (!ok) _bad++; Console.WriteLine((ok ? "  行  " : "  错  ") + s); }
@@ -91,7 +91,7 @@ public static partial class SetupTest
         Ok(r.Bad == 0 && r.Out == 0 && r.Cut == 0, $"站在水里、屋里、石头上、场外的 {r.Bad} 支，出了布阵区的 {r.Out} 支，走不到敌人那边的 {r.Cut} 支"); Ok(r.Lap == 0, $"叠在一起的 {r.Lap} 对，其中和别家叠着的 {r.Ally} 对{(r.LapWeb > 0 ? $"（网页版的位置 {r.LapWeb} 对）" : "")}"); if (r.Notes.Any(s => s.Contains("不合规矩") || s.Contains("超过"))) Ok(false, "主将、名字、番号或人数不合规矩");
     }
     static long Hash(BattleSetup b) { long h = 17; foreach (var f in b.Factions) { h = h * 31 + BitConverter.SingleToInt32Bits(f.HomeDir); foreach (var u in f.Units) h = h * 31 + ((long)BitConverter.SingleToInt32Bits(u.X) << 32 ^ (uint)BitConverter.SingleToInt32Bits(u.Z)) + u.Men * 7 + u.Kind.Length; } return h; }
-    // 127 张地图，照当年的双方
+    // 131 张地图，照当年的双方
     static void Maps(bool v)
     {
         var r = new Look(); var lk = new object(); string dir = Path.Combine(Paths.Data, "local", "stat"); var web = Directory.Exists(dir) ? Directory.GetFiles(dir, "setup_*.json").SelectMany(f => JsonDocument.Parse(File.ReadAllBytes(f)).RootElement.EnumerateArray()).Where(e => J.I(e, "seed") == 1).ToLookup(e => J.S(e, "id")) : null; int none = 0;
@@ -104,7 +104,7 @@ public static partial class SetupTest
                 int lap = 0, see = 0; foreach (var S in P) for (int a = 0; a < S.Length; a++) for (int c = 0; c < a; c++) if (Skirmish.Overlap(S[a], S[c], -.02f)) lap++; for (int i = 0; i < 2; i++) foreach (var u in P[i]) if (P[1 - i].Any(q => M0.Hyp(u.X - q.X, u.Z - q.Z) < b.Sight && W.Los(u.X, u.Z, 1.7f, q.X, q.Z, 1.6f))) see++; lock (lk) { r.LapWeb += lap; r.SeeWeb += see; r.SeeWebN += P[0].Length + P[1].Length; }
             }
         });
-        Ok(none == 0, $"127 张地图里没有名仗的 {none} 张"); Tell("当年的双方", r, v);
+        Ok(none == 0, $"131 张地图里没有名仗的 {none} 张"); Tell("当年的双方", r, v);
     }
     static Skirmish.Side Any(ref Rand g, Sim.Era[] E, int team, int funds) { var e = E[g.I(E.Length)]; var N = Skirmish.Nations(e.Key).ToArray(); var n = N[g.I(N.Length)]; var P = Skirmish.Presets(n.Key).ToArray(); return new Skirmish.Side { Nation = n.Key, Era = e.Key, Preset = P[g.I(P.Length)].key, Team = team, Size = g.P(.3f) ? 1.4f : 1, Funds = funds }; }
     static readonly Sim.Era[] Old = Skirmish.Eras.Where(e => !e.Modern).ToArray(), Late = Skirmish.Eras.Where(e => e.Modern).ToArray();
@@ -114,7 +114,7 @@ public static partial class SetupTest
     {
         for (int i = 0; i < o.Sides.Count; i++) { var s = o.Sides[i]; s.Army = Skirmish.Fill(s, o.Sides, o.Seed * 31 + (uint)i); string w = Skirmish.WrongArmy(s, o.Sides); if (w != null) lock (lk) r.Notes.Add($"{Who(o)} {s.Nation}:{s.Era} 自动买的军队不合规矩：{w}"); s.Army = null; } if (Hash(b) == Hash(Skirmish.Build(o))) lock (lk) same++;
     }
-    // 127 张地图，1 对 1，年代、国家、方子都随机，一半是古对今；遭遇、攻守各一场
+    // 131 张地图，1 对 1，年代、国家、方子都随机，一半是古对今；遭遇、攻守各一场
     static void Mixed(bool v)
     {
         var r = new Look[4]; for (int i = 0; i < 4; i++) r[i] = new Look(); var lk = new object(); int same = 0;
@@ -128,7 +128,7 @@ public static partial class SetupTest
         });
         Tell("1 对 1，古对今，遭遇", r[0], v); Tell("1 对 1，古对今，攻守", r[1], v); Tell("1 对 1，都是古、都是今，遭遇", r[2], v); Tell("1 对 1，都是古、都是今，攻守", r[3], v); Ok(same == Skirmish.Maps.Length * 2, $"同样的设置摆两次一模一样：{same}/{Skirmish.Maps.Length * 2}"); Ok(r[0].Sets + r[1].Sets >= 85, $"古对今 {r[0].Sets + r[1].Sets} 场，共 {r.Sum(q => q.Sets)} 场");
     }
-    // 127 张地图，每张图五种分法，年代、国家随机
+    // 131 张地图，每张图五种分法，年代、国家随机
     static readonly (string n, int[] t)[] Splits = [("2 对 2", [0, 0, 1, 1]), ("1 对 3", [0, 1, 1, 1]), ("4 对 4", [0, 1, 0, 1, 0, 1, 0, 1]), ("三队（2、2、1 家）", [0, 1, 2, 0, 1]), ("八方混战", [-1, -1, -1, -1, -1, -1, -1, -1]), ("三方混战", [-1, -1, -1]), ("四方混战", [-1, -1, -1, -1])];
     static void Many(bool v)
     {
