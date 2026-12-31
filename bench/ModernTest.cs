@@ -19,7 +19,7 @@ public static partial class ModernTest
         var gen = recent ? Gen.Modern20 : Gen.Modern00;
         var nations = recent ? new[] { "ya", "yb", "yr", "yc", "yk", "yp" } : new[] { "ua", "ub", "ur", "uc" };
         var plays = Skirmish.Battles(era);
-        Check(db.Era[era].Gen == gen && db.SeaEras.All(e => e.Key != era), "陆海年代");
+        Check(db.Era[era].Gen == gen && db.SeaEras.Any(e => e.Key == era) == !recent, "陆海年代");
         Check(nations.SequenceEqual(db.Nations(era).Select(n => n.Key)) && plays.Count == (recent ? 8 : 6), "参战国与推演数量");
         Check(db.Msl["fgm148"].Top && db.Msl["fgm148"].G == "fnf" && db.Arm["jvl"].Aam == "jvl" &&
             db.Arm["drg"].Msl == "drg" && db.Kind["za_rif"].Arms.Contains("drg"), "两种标枪与龙Ⅱ不得混用");

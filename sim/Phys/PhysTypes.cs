@@ -7,7 +7,7 @@ public enum DragShape : byte { Sphere, G1, G7, Const }
 public enum Contact2 : byte { Point, Edge, Blunt, Ball, Shot, Rod, Jet, Fragment }       // 怎么碰到护甲：尖、刃、钝、铅丸、实心弹、长杆、射流、破片
 public enum Zone : byte { Head, Neck, Thorax, Abdomen, Arms, Legs }
 public enum Outcome : byte { None, Stunned, Wounded, Disabled, Dead }                     // Disabled 和 Dead 都算倒下
-public enum Guide : byte { None, Mclos, Saclos, Laser, Fire, Ir, Cmd }
+public enum Guide : byte { None, Mclos, Saclos, Laser, Fire, Ir, Cmd, Fpv }
 
 public sealed class AmmoDef
 {

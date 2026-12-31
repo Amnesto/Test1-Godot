@@ -36,7 +36,10 @@ public sealed class SeaTex
     public byte[] Webp(Pic p) => _s.Get(p.File);
 
     // 旗：k 是旗号（gbE jpN…，"p:gbE" 是长旒，"pen penF penS" 是老帆船的英法西长旒，"a:gbE" 将旗和国旗同一张）。zi 不是 0 的旗上有字，字块左右的中线在图宽的这个位置，从背面看要绕它翻回来
-    public string Ensign(string nation) => _ens.GetValueOrDefault(nation);   // 哪个国家挂哪面；空是不挂旗
+    public string Ensign(string nation) => _ens.GetValueOrDefault(nation) ?? (nation switch
+    {
+        "ua" => "us50", "ub" => "gbE", "ur" => "ruE", "uc" => "cnP", _ => null
+    });   // 哪个国家挂哪面；空是不挂旗
     string Real(string k) => k.StartsWith("a:") ? _flag.ContainsKey(k[2..]) ? k[2..] : "burgE" : k;
     public bool HasFlag(string k) => _flag.ContainsKey(Real(k)); public IEnumerable<string> Flags => _flag.Keys;
     public (int w, int h, float zi) Flag(string k) => _flag[Real(k)];

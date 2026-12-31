@@ -68,7 +68,19 @@ public sealed partial class SeaPlanes : ISeaPart
                 if (b.Cell <= -2) p.Y = fly.Y - SeaFleetView.LiftDepth(s, b.Home, -2 - b.Cell);
                 if (b.S == PlaneS.Deck || b.Leg is 0 or 6 or 7) p.Z += fly.LiftOffset(d.Look, p.X, p.Z);
             }
-            t = Home(s, b.Home) * new Transform3D(Bas(dir, sit, 0), SeaStage.G(p) + Vector3.Up * m.SitUp);
+            var attitude = Bas(dir, sit, 0); var stand = Vector3.Up * m.SitUp;
+            if (s.Ships[b.Home].H.Fly is { Ski: true } ramp && b.Cell is not (<= -2 and > -20))
+            {
+                // 用插值后的位置重新求坡度，将机身和起落架的离地偏移一起绕舰体横轴转。
+                float rise = ramp.RampRise(p.X, p.Z, out float slope);
+                if (slope > 0)
+                {
+                    p.Y = ramp.Y + rise;
+                    var tilt = new Basis(Vector3.Right, -MathF.Atan(slope));
+                    attitude = tilt * attitude; stand = tilt * stand;
+                }
+            }
+            t = Home(s, b.Home) * new Transform3D(attitude, SeaStage.G(p) + stand);
         }
         else { var p = same ? System.Numerics.Vector3.Lerp(a.P, b.P, s.Al) : b.P; float k = same ? s.Al : 1, dir = a.Dir + M0.Wrap(b.Dir - a.Dir) * k, up = a.Pitch + M0.Wrap(b.Pitch - a.Pitch) * k, bank = a.Bank + M0.Wrap(b.Bank - a.Bank) * k; if (b.S == PlaneS.Fall) { up = b.Pitch; } float w = d.Heli ? .02f : .012f; t = new Transform3D(Bas(dir + w * MathF.Sin(s.T * .7f + o.Seed * 30), up + w * MathF.Sin(s.T * .9f + o.Seed * 17) + (d.Heli ? 0 : Math.Clamp((d.VStall * 1.6f - Flat(b.V)) * .004f, 0, .16f)), -bank + w * MathF.Sin(s.T * 1.1f + o.Seed * 9)), SeaStage.G(p)); }
         if (o.Init && o.Deck != deck) { var was = o.At; was.Origin += o.Vel * dt; if (was.Origin.DistanceTo(t.Origin) < 25) { o.Off = new Transform3D(was.Basis * t.Basis.Inverse(), was.Origin - t.Origin); o.OffK = 1; } } if (o.OffK > 0) { o.OffK = MathF.Max(0, o.OffK - dt * (deck ? 2.2f : .9f)); float e = o.OffK * o.OffK * (3 - 2 * o.OffK); t = new Transform3D(new Basis(Quaternion.Identity.Slerp(o.Off.Basis.Orthonormalized().GetRotationQuaternion(), e)) * t.Basis, t.Origin + o.Off.Origin * e); }

@@ -30,7 +30,7 @@ public sealed partial class Play
         {
             var state = Txt.FpvState(q);
             Ln($"FPV 余机 {q.FpvStock}/{q.FpvMax} 架" + (state == "" || state == st ? "" : $"，{state}"), 'n');
-            if (q.FpvStock > 0) Ln($"攻击距离 {K.Near:0}–{K.Range:0} 米。室外停稳后右键指定地面敌军，或开启自由开火。");
+            if (q.FpvStock > 0) Ln($"攻击距离 {K.Near:0}–{K.Range:0} 米。停稳后右键指定地面敌军，或开启自由开火。");
         }
         if (q.State == UState.Ok && K.Cls is not (Cls.Veh or Cls.Air)) { var w = foe ? "" : Whys(i, 2); Ln($"士气 [color={Look.Hex(Look.Morale(q.Morale))}]{Txt.Mood(q.Morale)}[/color]{(w != "" ? $"（{w}）" : "")}"); } if (foe && q.State != UState.Rout && !Obs) Judge(i); else if (!foe && q.Low && q.FpvMax == 0) Ln(K.Cls == Cls.Art ? "炮弹快打光了" : "子弹不多了", 'b');
     }
@@ -80,7 +80,7 @@ public sealed partial class Play
     void HouseTip(int h, List<int> G)
     {
         var H = S.Land.Houses[h]; var P = H.Rooms; var hurt = S.Ground.Houses[h]; Ln($"[b]{(H.Ruined ? "断墙" : P != null ? "房子" : "房屋")}[/b]"); if (P == null) { Ln(H.Ruined ? "只剩断墙，可以躲在墙后" : G.Exists(i => U[i].K.Modern) ? "这栋进不去，只能守在外头" : "要绕过去，挡视线和弹道", 'n'); return; } int nf = 1; foreach (var r in P.Rm) nf = Math.Max(nf, r.F + 1); int nw = P.Wins?.Length ?? 0; Ln($"{nf} 层 {P.Rm.Length} 间，{nw} 个窗口", 'n'); int me = 0, he = 0; for (int i = 0; i < S.B.In.Length; i++) if (S.B.In[i] == h && S.B.Alive[i] != 0) { int u = OwnerOf(i); if (Friend(u)) me++; else if (S.Shown(u)) he++; } if (me > 0) Ln($"里头有我方 {me} 人", 'g'); if (he > 0) Ln($"看得见的敌人 {he} 个", 'b'); if (me > 0 && he > 0) Ln("正在逐屋争夺，两边都有人，谁也不算占住", 'b'); if (hurt != null && hurt.Fire > .12f) Ln(hurt.Fire > .26f ? "烧起来了，里头待不住人" : "着火了，火再大人就得撤出来", 'b');
-        if (G.Exists(UsesFpv)) Ln(he > 0 ? "FPV 小组会攻击已发现的守军，墙体可能挡住无人机" : "FPV 小组进屋后无法起飞", 'n');
+        if (G.Exists(UsesFpv)) Ln(he > 0 ? "FPV 小组会攻击已发现的守军，墙体可能挡住无人机" : "FPV 小组可从房屋窗口放飞", 'n');
         int n = 0, storm = 0; bool all = true; foreach (var i in G) if (U[i].K.Modern && OnFoot(U[i].K)) { n += S.B.U[i].N; if (U[i].Cls == Cls.Inf && !U[i].K.Snp && !U[i].K.FoeV && !UsesFpv(i)) storm += S.B.U[i].N; if (_p[i].InH != h) all = false; } if (n == 0) { if (he > 0) Ln("右键：朝它开火；炮能把墙轰开、把楼打塌", 'n'); return; } if (he > 0) { if (storm > 0) Ln($"右键：贴墙、破门、扔手榴弹，冲进去逐屋夺。{storm} 人对看得见的 {he} 人{(storm >= he * 2.5f ? "，够了" : "，人手偏少，最好三倍")}", storm >= he * 2.5f ? 'g' : 'b'); else Ln("右键：朝它开火", 'n'); } else if (all) Ln(nf > 1 ? "已经守在里头。G 选守楼上还是底层" : "已经守在里头", 'g'); else { int c = Room(h); if (c <= 0) Ln("里头已经站满了", 'b'); else Ln($"右键进驻：{n} 人里能站下 {Math.Min(n, c)} 人。G 选守楼上还是底层", c >= n ? 'g' : 'n'); }
     }
     void BombTip()
@@ -106,10 +106,7 @@ public sealed partial class Play
             if (q.FpvStock == 0) return "无人机已用完，只剩小组自卫武器";
             if (q.FpvSec > 0) return $"正在准备下一架，还需 {Txt.Sec(q.FpvSec)}";
             if (q.Pinned || q.Sup >= 72) return "小组被压制，无法起飞";
-            bool outside = false;
-            for (int j = q.O; j < q.O + q.N0; j++)
-                if (S.B.Alive[j] != 0 && S.B.In[j] < 0) { outside = true; break; }
-            if (!outside) return "请移至室外起飞";
+            if (q.FpvBlocked) return "附近起飞受阻，正在寻找空位或窗口";
             if (o.T == Ord.Attack && o.Target >= 0 && o.Target < U.Length)
             {
                 if (!S.Shown(o.Target)) return "目标脱离视野";

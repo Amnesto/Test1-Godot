@@ -12,7 +12,7 @@ namespace Era.Bench;
 
 // 批量打仗。一个进程里几场并排跑，每场单线程，结果和多线程的一样
 //   seacalib [eras=nap,syw] [n=2] [seed=1] [par=6] [limit=120] [maps] [say]   同年代：照网页版那 101 张图、那两家打，每图 n 个种子，和 docs/spec/naval/baseline.md 比
-//   seacalib pairs [seeds=2] [part=0/4] [funds=2000]                   171 对年代，每对都要打得完
+//   seacalib pairs [seeds=2] [part=0/4] [funds=2000]                   190 对年代，每对都要打得完
 //   seacalib many [n=50] [from=1] [serial]                             2 到 8 方乱凑，查出错、非数、上岸
 public static partial class SeaCalib
 {
@@ -57,17 +57,17 @@ public static partial class SeaCalib
 
     static int Pairs(string[] a)
     {
-        var eras = Base.Keys.ToArray(); int seeds = (int)SeaField.Num(a, "seeds", 2), par = (int)SeaField.Num(a, "par", 6); uint s0 = (uint)SeaField.Num(a, "seed", 1); var part = SeaField.Arg(a, "part", "0/1").Split('/').Select(int.Parse).ToArray(); float limit = SeaField.Num(a, "limit", 120); int funds = (int)SeaField.Num(a, "funds", 0); var jobs = new List<Func<Res>>(); int k = 0;
-        for (int i = 0; i < 18; i++) for (int j = i; j < 18; j++) { int me = k++; if (me % part[1] != part[0]) continue; for (int q = 0; q < seeds; q++) { uint seed = s0 + (uint)(q * 1000 + me); string f = funds > 0 ? ":" + funds : "", sides = $"{SeaField.Nat(eras[i], (int)seed)}:{eras[i]}{f},{SeaField.Nat(eras[j], (int)seed / 3 + 1)}:{eras[j]}{f}"; jobs.Add(() => Play(() => SeaField.Opt(sides, null, seed, limit), seed, sides, true, true)); } }
+        var eras = GameDb.Get.SeaEras.Select(e => e.Key).ToArray(); int seeds = (int)SeaField.Num(a, "seeds", 2), par = (int)SeaField.Num(a, "par", 6); uint s0 = (uint)SeaField.Num(a, "seed", 1); var part = SeaField.Arg(a, "part", "0/1").Split('/').Select(int.Parse).ToArray(); float limit = SeaField.Num(a, "limit", 120); int funds = (int)SeaField.Num(a, "funds", 0); var jobs = new List<Func<Res>>(); int k = 0;
+        for (int i = 0; i < eras.Length; i++) for (int j = i; j < eras.Length; j++) { int me = k++; if (me % part[1] != part[0]) continue; for (int q = 0; q < seeds; q++) { uint seed = s0 + (uint)(q * 1000 + me); string f = funds > 0 ? ":" + funds : "", sides = $"{SeaField.Nat(eras[i], (int)seed)}:{eras[i]}{f},{SeaField.Nat(eras[j], (int)seed / 3 + 1)}:{eras[j]}{f}"; jobs.Add(() => Play(() => SeaField.Opt(sides, null, seed, limit), seed, sides, true, true)); } }
         var sw = Stopwatch.StartNew(); var R = All(jobs, par); int bad = 0; foreach (var r in R) if (r.Err != null) { bad++; Console.WriteLine($"出错 {r.Who} 种子 {r.Seed}：{r.Err}"); } else if (a.Contains("say")) Console.WriteLine($"{r.Who,-22} {r.T,5:0} 秒  损失 {r.Loss[0]:0%}/{r.Loss[1]:0%}  {string.Join("/", r.End)}  {r.Why}"); var ok = R.Where(r => r.Err == null).ToList(); Console.WriteLine($"{R.Count} 场 {sw.Elapsed.TotalSeconds:0} 秒，出错 {bad}；分出胜负 {ok.Count(r => r.Win >= 0)}，到时限 {ok.Count(r => r.Why.Contains("时间到"))}，各自脱离 {ok.Count(r => r.Why.Contains("各自脱离"))}"); return bad;
     }
 
     static int Many(string[] a)
     {
-        var db = SeaDb.Get; int n = (int)SeaField.Num(a, "n", 50), from = (int)SeaField.Num(a, "from", 1), par = (int)SeaField.Num(a, "par", 6); float limit = SeaField.Num(a, "limit", 60); bool two = a.Contains("serial"); var eras = Base.Keys.ToArray(); var jobs = new List<Func<Res>>(); for (int i = from; i < from + n; i++) { uint seed = (uint)i; jobs.Add(() => One(seed)); }
+        var db = SeaDb.Get; int n = (int)SeaField.Num(a, "n", 50), from = (int)SeaField.Num(a, "from", 1), par = (int)SeaField.Num(a, "par", 6); float limit = SeaField.Num(a, "limit", 60); bool two = a.Contains("serial"); var eras = GameDb.Get.SeaEras.Select(e => e.Key).ToArray(); var jobs = new List<Func<Res>>(); for (int i = from; i < from + n; i++) { uint seed = (uint)i; jobs.Add(() => One(seed)); }
         Res One(uint seed)
         {
-            var r = new Rand(seed, 0, 0, Use.Ai, 77); int k = 2 + (int)(r.F() * 7), teams = r.P(.5f) ? k : 2 + (int)(r.F() * Math.Min(3, k - 1)); var e0 = (int)(r.F() * 18); bool same = r.P(.5f); var o = new SeaSkirmish.Options { Seed = seed, Minutes = limit }; for (int j = 0; j < k; j++) { string e = eras[same ? Math.Clamp(e0 + (int)(r.F() * 3) - 1, 0, 17) : (int)(r.F() * 18)]; o.Sides.Add(new SeaSkirmish.Side { Era = e, Nation = SeaField.Nat(e, (int)(r.F() * 30)), Team = teams == k ? -1 : j % teams, Funds = 700 + (int)(r.F() * 900) }); }
+            var r = new Rand(seed, 0, 0, Use.Ai, 77); int k = 2 + (int)(r.F() * 7), teams = r.P(.5f) ? k : 2 + (int)(r.F() * Math.Min(3, k - 1)); var e0 = (int)(r.F() * eras.Length); bool same = r.P(.5f); var o = new SeaSkirmish.Options { Seed = seed, Minutes = limit }; for (int j = 0; j < k; j++) { string e = eras[same ? Math.Clamp(e0 + (int)(r.F() * 3) - 1, 0, eras.Length - 1) : (int)(r.F() * eras.Length)]; o.Sides.Add(new SeaSkirmish.Side { Era = e, Nation = SeaField.Nat(e, (int)(r.F() * 30)), Team = teams == k ? -1 : j % teams, Funds = 700 + (int)(r.F() * 900) }); }
             string map = ""; for (int q = 0; q < 8; q++) { o.Map = db.Maps[(int)(r.F() * db.Maps.Length)]; if (SeaSkirmish.Unfit(o.Map, o) == null) { map = o.Map.Key; break; } o.Map = db.Maps[0]; } string who = string.Join(",", o.Sides.Select(q => $"{q.Nation}:{q.Era}:{q.Funds}{(q.Team >= 0 ? "/" + q.Team : "")}")); if (!two) return Play(() => o, seed, who, true, true);
             var A = new SeaBattle(SeaSkirmish.Build(o), true); var B1 = new SeaBattle(SeaSkirmish.Build(o)); var res = new Res { Who = who, Seed = seed, Map = map, Loss = [], Why = "单多线程一致" }; for (int t = 0; t < 6000 && !A.Over; t++) { A.Step(); B1.Step(); A.Events.Clear(); B1.Events.Clear(); if (t % 100 == 0 && A.Hash() != B1.Hash()) { res.Err = $"第 {t} 步单线程和多线程不一样"; break; } } return res;
         }

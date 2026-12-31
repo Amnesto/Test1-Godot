@@ -11,7 +11,8 @@ public sealed class Missiles : ISystem
 {
     public sealed class Round
     {
-        public int Id, Un, Man, Plane = -1, Arm = -1, Tgt = -1, TPl = -1; public MslDef M; public AmmoDef A; public Vector3 O; public float T0, V, H, El, Ex, Ey, D0, Lost, FailT, B, Wa, Wb, Ax, Ay, Az; public bool Wild, Past, Ok, Hit, See = true, Air; public Vector3 Off; public float Wx, Wy, Wz;   // Plane 从哪架飞机上打的；Arm 车上第几件武器；TPl 打哪架；Hit 咬住了；Ok 不是哑弹
+        public float Lift;
+        public int Id, Un, Man, Focus = -1, Plane = -1, Arm = -1, Tgt = -1, TPl = -1; public MslDef M; public AmmoDef A; public Vector3 O; public float T0, V, H, El, Ex, Ey, D0, Lost, FailT, B, Wa, Wb, Ax, Ay, Az; public bool Wild, Past, Ok, Hit, See = true, Air; public Vector3 Off; public float Wx, Wy, Wz;   // Plane 从哪架飞机上打的；Arm 车上第几件武器；TPl 打哪架；Hit 咬住了；Ok 不是哑弹
     }
     public readonly Battle B; public readonly List<Round> Live = []; readonly Dictionary<int, MslDef> _def = []; readonly List<(int Un, int Ammo, int Plane, int Tgt, int TPl, Vector3 P)> _want = [];
     // 每种导弹打了几发、命中几发：测试和统计用。命中指飞到目标身上炸了
@@ -67,7 +68,25 @@ public sealed class Missiles : ISystem
     }
     // 咬住的机会：导弹表里的命中率，按距离、方位、射手受的压制打折
     public static float Chance(MslDef d, AirType T, AirRec.Plane q, Vector3 from, float sup) { float l = Vector3.Distance(q.Pos, from), a = MathF.Cos(q.H - MathF.Atan2(q.X - from.X, q.Z - from.Z)), k = d.Pk == null ? .5f : d.Pk[T.D.Jet && d.Pk.Length > 1 ? 1 : 0]; k *= 1 - .35f * (l / d.R1) * (l / d.R1); if (d.G == "ir") k *= d.Asp ? .55f + .55f * MathF.Max(0, a) : .80f + .25f * a; if (q.Gear) k *= d.G == "ir" ? .45f : .8f; if (T.D.Hel && T.Flares && d.G == "ir") k *= .8f; return k / (1 + sup * .01f); }
-    void Aim(Round m, Unit e) { if (e.Veh is { } v) { m.Ax = v.X; m.Az = v.Z; m.Ay = v.Y + v.Hh * 1.04f; } else { m.Ax = e.X; m.Az = e.Z; m.Ay = B.L.Y(e.X, e.Z) + 1; } }
+    // FPV 跟随实际在场的一名士兵。只在目标失效且该队仍在视野中时重选。
+    void FocusMan(Round m, Unit e)
+    {
+        var men = B.M;
+        if (m.Focus < 0 || !men.Here(m.Focus))
+        {
+            m.Focus = -1;
+            float best = float.PositiveInfinity;
+            for (int j = e.O; j < e.O + e.N0; j++)
+            {
+                if (!men.Here(j)) continue;
+                float dist = M0.Hyp(men.X[j] - m.Wx, men.Z[j] - m.Wz);
+                if (dist < best) { m.Focus = j; best = dist; }
+            }
+        }
+        if (m.Focus < 0) return;
+        m.Ax = men.X[m.Focus]; m.Az = men.Z[m.Focus]; m.Ay = men.Y[m.Focus];
+    }
+    void Aim(Round m, Unit e) { if (m.M.G == "fpv" && e.Veh == null) { FocusMan(m, e); return; } if (e.Veh is { } v) { m.Ax = v.X; m.Az = v.Z; m.Ay = v.Y + v.Hh * 1.04f; } else { m.Ax = e.X; m.Az = e.Z; m.Ay = B.L.Y(e.X, e.Z) + 1; } }
 
     // 射手还在不在、顾不顾得上
     bool Eyes(Round m)
@@ -81,6 +100,29 @@ public sealed class Missiles : ISystem
         if (M.G == "fpv") return FlyFpv(m, f);
         if (m.Air ? !Sky(m, f, t) : !Ground(m, f, t)) return false; float c = MathF.Cos(m.El); B.Phys.Steer(m.Id, new Vector3(MathF.Sin(m.H) * c, MathF.Sin(m.El), MathF.Cos(m.H) * c) * m.V); return true;
     }
+    // 转弯时还会经过身旁的树、檐口和坡地。用起飞后第一步的位置检查前方一小段。
+    float LiftHeight(Round m, Vector3 p)
+    {
+        var forward = new Vector3(m.Ax - p.X, 0, m.Az - p.Z);
+        float len = forward.Length();
+        if (len < .01f) return 6;
+        forward /= len;
+        var side = new Vector3(forward.Z, 0, -forward.X) * .24f;
+        var travel = forward * MathF.Min(16, len * .6f);
+        for (float rise = 6; rise < 24; rise += 1)
+        {
+            bool clear = true;
+            for (int j = -1; j <= 1; j++)
+            {
+                var a = new Vector3(p.X, m.O.Y + rise - .55f, p.Z) + side * j;
+                if (!B.L.Ray(a, a + travel, out _)) continue;
+                clear = false; break;
+            }
+            if (clear) return rise;
+        }
+        return 24;
+    }
+
     // 四旋翼也逐刻扫过场景。观察中断后只去最后已知位置，失控后由重力接管。
     bool FlyFpv(Round m, in Flying f)
     {
@@ -92,9 +134,17 @@ public sealed class Missiles : ISystem
         }
         var e = B.Units[m.Tgt];
         if (e.Here && e.RideIn < 0 && e.Veh?.Dead != true && B.Sight.Known(u.Fac, e) <= 1) Aim(m, e);
+        // 出窗或离手后先升到掩体上方，再转向。初始升空不沿用导弹的前冲轨迹。
+        if (m.Lift == 0) m.Lift = LiftHeight(m, f.P);
+        if (f.P.Y < m.O.Y + m.Lift && M0.Hyp(f.P.X - m.O.X, f.P.Z - m.O.Z) < 1)
+        {
+            m.H = MathF.Atan2(m.Ax - f.P.X, m.Az - f.P.Z); m.El = C.PI / 2;
+            B.Phys.Steer(m.Id, Vector3.UnitY * 10);
+            return true;
+        }
         float x = m.Ax + m.Ex, z = m.Az + m.Ey;
         float dx = x - f.P.X, dz = z - f.P.Z, d = M0.Hyp(dx, dz);
-        float floor = B.L.Y(x, z) - .25f;
+        float floor = (m.Focus >= 0 ? m.Ay : B.L.Y(x, z)) - .25f;
         float y = d > 24 ? MathF.Max(B.L.Y(f.P.X, f.P.Z), floor) + 12 : floor;
         Turn(m, MathF.Atan2(dx, dz), MathF.Atan2(y - f.P.Y, d > 24 ? 12 : d), 2.6f);
         float v = m.V * MathF.Cos(m.El);

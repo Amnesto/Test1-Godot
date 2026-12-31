@@ -49,8 +49,22 @@ public static class SeaPlans
     // 没好时返回空，过几帧再来问
     public static Texture2D Small(SeaMapDef m)
     {
-        if (_t.TryGetValue(m.Key, out var t)) return t; if (_run.TryGetValue(m.Key, out var j)) { if (!j.IsCompleted) return null; _run.Remove(m.Key); if (j.IsFaulted) { GD.PushError($"海图 {m.Name} 的小图没画出来：" + j.Exception!.GetBaseException()); return _t[m.Key] = new PlaceholderTexture2D(); } return _t[m.Key] = ImageTexture.CreateFromImage(Image.CreateFromData(W, H, false, Image.Format.Rgba8, j.Result)); }
-        if (_run.Count >= 3) return null; _run[m.Key] = Task.Run(() => SeaMini.Thumb(m, Radius(m), W, H)); return null;
+        if (_t.TryGetValue(m.Key, out var t)) return t;
+        // 切换年代或滚动出视口后，旧卡片不再询问自己的小图。收完其他图的任务，防止三个位置一直被占满。
+        foreach (var (key, task) in _run)
+        {
+            if (!task.IsCompleted) continue;
+            _run.Remove(key);
+            if (task.IsFaulted)
+            {
+                GD.PushError($"海图 {key} 的小图没画出来：" + task.Exception!.GetBaseException());
+                _t[key] = new PlaceholderTexture2D();
+            }
+            else _t[key] = ImageTexture.CreateFromImage(Image.CreateFromData(W, H, false, Image.Format.Rgba8, task.Result));
+        }
+        if (_t.TryGetValue(m.Key, out t)) return t;
+        if (_run.Count < 3 && !_run.ContainsKey(m.Key)) _run[m.Key] = Task.Run(() => SeaMini.Thumb(m, Radius(m), W, H));
+        return null;
     }
     // 这张图按它自己年代的船来打，战场有多大
     public static float Radius(SeaMapDef m) { string e = m.Eras.FirstOrDefault() ?? "nap"; var o = new SeaSkirmish.Options { Map = m }; string n = SeaShop.Nations(e).FirstOrDefault(k => SeaShop.Has(k, e)) ?? "gb"; for (int i = 0; i < 2; i++) o.Sides.Add(new SeaSkirmish.Side { Nation = n, Era = e }); SeaSkirmish.Span(o, out _, out float r); return r; }
@@ -65,12 +79,12 @@ public partial class SeaMapList : VBoxContainer
     public SeaMapList(string cur, string era, Func<SeaMapDef, string> why)
     {
         _why = why; _era = era; AddThemeConstantOverride("separation", 8); var h = this.Add(Look.Row(8)); _q.CustomMinimumSize = new Vector2(240, 0); h.AddChild(_q); var L = new List<(string v, string t)> { ("", "全部年代") }; foreach (var e in GameDb.Get.SeaEras) if (SeaOpt.Maps(e.Key).Length > 0) L.Add((e.Key, e.Name)); h.AddChild(Look.Pick(L, era, v => { _era = v; Filter(); })); h.AddChild(Look.Push()); h.AddChild(_n); this.Add(_sc.Fill(true, true)).Add(_f.Fill()); _q.TextChanged += _ => Filter();
-        foreach (var m in SeaDb.Get.Maps) { var b = new Button { CustomMinimumSize = new Vector2(154, 150), FocusMode = FocusModeEnum.None, ThemeTypeVariation = "Seg", ToggleMode = true, ButtonPressed = m.Key == cur, TooltipText = Tip(m) }; var v = b.Add(Look.Col(2)).Full(); v.OffsetLeft = v.OffsetTop = 5; v.OffsetRight = v.OffsetBottom = -5; var t = v.Add(new TextureRect { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered, CustomMinimumSize = new Vector2(144, 104), MouseFilter = MouseFilterEnum.Ignore }); var l = v.Add(Look.Text(m.Name, 13)); l.ClipText = true; l.HorizontalAlignment = HorizontalAlignment.Center; var y = v.Add(Look.Text(m.Year != 0 ? SeaOpt.Year(m.Year) : "", 11, Look.Dim)); y.HorizontalAlignment = HorizontalAlignment.Center; if (m.Key == cur) { l.AddThemeColorOverride("font_color", Look.Dark); y.AddThemeColorOverride("font_color", new Color("5a5547")); } var c = new Card { M = m, B = b, T = t, L = l }; b.Pressed += () => { if (!string.IsNullOrEmpty(c.Why)) { b.SetPressedNoSignal(m.Key == cur); Say?.Invoke(m.Name + "打不了：" + c.Why); } else On?.Invoke(m); }; _f.AddChild(b); _c.Add(c); }
+        foreach (var m in SeaDb.Get.Maps) { var b = new Button { CustomMinimumSize = new Vector2(154, 150), FocusMode = FocusModeEnum.None, ThemeTypeVariation = "Seg", ToggleMode = true, ButtonPressed = m.Key == cur, TooltipText = Tip(m) }; var v = b.Add(Look.Col(2)).Full(); v.OffsetLeft = v.OffsetTop = 5; v.OffsetRight = v.OffsetBottom = -5; var t = v.Add(new TextureRect { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered, CustomMinimumSize = new Vector2(144, 104), MouseFilter = MouseFilterEnum.Ignore }); var l = v.Add(Look.Text(m.Name, 13)); l.ClipText = true; l.HorizontalAlignment = HorizontalAlignment.Center; var y = v.Add(Look.Text(SeaOpt.When(m), 11, Look.Dim)); y.HorizontalAlignment = HorizontalAlignment.Center; if (m.Key == cur) { l.AddThemeColorOverride("font_color", Look.Dark); y.AddThemeColorOverride("font_color", new Color("5a5547")); } var c = new Card { M = m, B = b, T = t, L = l }; b.Pressed += () => { if (!string.IsNullOrEmpty(c.Why)) { b.SetPressedNoSignal(m.Key == cur); Say?.Invoke(m.Name + "打不了：" + c.Why); } else On?.Invoke(m); }; _f.AddChild(b); _c.Add(c); }
         var all = _c.OrderByDescending(c => c.M.Key == cur).ToArray(); if (why != null) _job = Task.Run(() => { foreach (var c in all) { if (_stop) return; c.Why = _why(c.M) ?? ""; } }); Filter(); if (all.Length > 0 && all[0].M.Key == cur) { var b = all[0].B; Ready += () => Later(b); }
     }
     // 排好版以后滚到现在用的那张
     async void Later(Button b) { for (int i = 0; i < 2; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); if (IsInstanceValid(b) && IsInsideTree()) _sc.EnsureControlVisible(b); }
-    static string Tip(SeaMapDef m) => $"{m.Name}{(m.Year != 0 ? "　" + SeaOpt.Year(m.Year) : "")}\n{MapList.Wrap(SeaOpt.Tip(m))}";
+    static string Tip(SeaMapDef m) => $"{m.Name}{(m.Year != 0 ? "　" + SeaOpt.When(m) : "")}\n{MapList.Wrap(SeaOpt.Tip(m))}";
     void Filter() { var q = _q.Text.Trim(); int n = 0; foreach (var c in _c) { bool ok = (q == "" ? _era == "" || c.M.Eras.Contains(_era) : SeaOpt.Has(c.M, q)); c.B.Visible = ok; if (ok) n++; } _n.Text = $"{n} 张"; }
     public override void _Process(double dt)
     {
@@ -85,12 +99,12 @@ public partial class SeaNatPick : HBoxContainer
     public Action<string, string> On; public Action<string> Say; string _era; readonly string _nat, _era0; readonly VBoxContainer _r = Look.Col(8); readonly LineEdit _q = new() { PlaceholderText = "搜国家或年代", ClearButtonEnabled = true };
     public SeaNatPick(string nat, string era)
     {
-        _nat = nat; _era = _era0 = era; AddThemeConstantOverride("separation", 14); var sl = this.Add(Look.Scroll()); sl.CustomMinimumSize = new Vector2(216, 0); var l = sl.Add(Look.Col(2).Fill()); var g = new ButtonGroup(); foreach (var e in new[] { (k: "", n: "全部年代", y: "") }.Concat(GameDb.Get.SeaEras.Select(e => (k: e.Key, n: e.Name, y: e.Yr)))) { var b = Look.Push(e.n + (e.y == "" ? "" : "　" + e.y), null, "Seg"); b.CustomMinimumSize = new Vector2(200, 40); b.ToggleMode = true; b.ButtonGroup = g; b.ButtonPressed = e.k == _era; b.Alignment = HorizontalAlignment.Left; b.AddThemeFontSizeOverride("font_size", 13); var k = e.k; b.Pressed += () => { _era = k; Build(); }; l.AddChild(b); }
+        _nat = nat; _era = _era0 = era; AddThemeConstantOverride("separation", 14); var sl = this.Add(Look.Scroll()); sl.CustomMinimumSize = new Vector2(216, 0); var l = sl.Add(Look.Col(2).Fill()); var g = new ButtonGroup(); foreach (var e in new[] { (k: "", n: "全部年代", y: "") }.Concat(GameDb.Get.SeaEras.Select(e => (k: e.Key, n: SeaOpt.ShortEra(e.Key), y: e.Yr)))) { var b = Look.Push(e.n + (e.y == "" ? "" : "　" + e.y), null, "Seg"); b.CustomMinimumSize = new Vector2(200, 40); b.ToggleMode = true; b.ButtonGroup = g; b.ButtonPressed = e.k == _era; b.Alignment = HorizontalAlignment.Left; b.AddThemeFontSizeOverride("font_size", 13); var k = e.k; b.Pressed += () => { _era = k; Build(); }; l.AddChild(b); }
         var v = this.Add(Look.Col(8).Fill(true, true)); v.AddChild(_q); _q.TextChanged += _ => Build(); v.Add(Look.Scroll().Fill(true, true)).Add(_r.Fill()); Build();
     }
     void Build()
     {
-        foreach (var c in _r.GetChildren()) c.QueueFree(); var q = _q.Text.Trim(); int n = 0; foreach (var e in GameDb.Get.SeaEras) { if (q == "" && _era != "" && e.Key != _era) continue; bool em = q != "" && (e.Name.Contains(q) || (e.Yr?.Contains(q) ?? false)); var L = SeaShop.Nations(e.Key).Select(k => (k, n: SeaShop.NatName(k, e.Key), ok: SeaShop.Has(k, e.Key))).Where(x => q == "" || em || x.n.Contains(q)).OrderByDescending(x => x.ok).ToArray(); if (L.Length == 0) continue; n += L.Length; _r.AddChild(Look.Text($"{e.Name}　{e.Yr}", 14, Look.Note, Look.Serif)); var f = _r.Add(Look.Flow(6, 6)); foreach (var x in L) { string why = x.ok ? "" : SeaShop.NoFleet(x.k, e.Key); var b = Look.Push(x.n, () => { if (x.ok) On?.Invoke(x.k, e.Key); else Say?.Invoke(why); }, null, x.ok ? e.Tip == null ? null : MapList.Wrap(e.Tip) : why); b.CustomMinimumSize = new Vector2(150, 38); b.Alignment = HorizontalAlignment.Left; var s = Look.Box(x.k == _nat && e.Key == _era0 ? Look.BtnHi : Look.Btn, 14, 6, 10, 6); s.BorderWidthLeft = 5; s.BorderColor = SeaPane.Col(x.k); b.AddThemeStyleboxOverride("normal", s); var h = (StyleBoxFlat)s.Duplicate(); h.BgColor = Look.BtnHi; b.AddThemeStyleboxOverride("hover", h); if (!x.ok) { SeaPane.Grey(b); b.Modulate = new Color(1, 1, 1, .6f); } f.AddChild(b); } } if (n == 0) _r.AddChild(Look.Text("没有叫这个名字的", 14, Look.Dim));
+        foreach (var c in _r.GetChildren()) c.QueueFree(); var q = _q.Text.Trim(); int n = 0; foreach (var e in GameDb.Get.SeaEras) { if (q == "" && _era != "" && e.Key != _era) continue; bool em = q != "" && (e.Name.Contains(q) || (e.Yr?.Contains(q) ?? false)); var L = SeaShop.Nations(e.Key).Select(k => (k, n: SeaShop.NatName(k, e.Key), ok: SeaShop.Has(k, e.Key))).Where(x => q == "" || em || x.n.Contains(q)).OrderByDescending(x => x.ok).ToArray(); if (L.Length == 0) continue; n += L.Length; _r.AddChild(Look.Text($"{e.Name}　{e.Yr}", 14, Look.Note, Look.Serif)); var f = _r.Add(Look.Flow(6, 6)); foreach (var x in L) { string why = x.ok ? "" : SeaShop.NoFleet(x.k, e.Key); var b = Look.Push(x.n, () => { if (x.ok) On?.Invoke(x.k, e.Key); else Say?.Invoke(why); }, null, x.ok ? e.Tip == null ? null : MapList.Wrap(SeaOpt.EraTip(e.Key)) : why); b.CustomMinimumSize = new Vector2(150, 38); b.Alignment = HorizontalAlignment.Left; var s = Look.Box(x.k == _nat && e.Key == _era0 ? Look.BtnHi : Look.Btn, 14, 6, 10, 6); s.BorderWidthLeft = 5; s.BorderColor = SeaPane.Col(x.k); b.AddThemeStyleboxOverride("normal", s); var h = (StyleBoxFlat)s.Duplicate(); h.BgColor = Look.BtnHi; b.AddThemeStyleboxOverride("hover", h); if (!x.ok) { SeaPane.Grey(b); b.Modulate = new Color(1, 1, 1, .6f); } f.AddChild(b); } } if (n == 0) _r.AddChild(Look.Text("没有叫这个名字的", 14, Look.Dim));
     }
     public override void _Ready() => _q.GrabFocus();
 }

@@ -27,6 +27,8 @@ public sealed partial class SeaSky
         ["swf"] = new("vk303", 1, 500, Tail: "vk303", TailN: 1), ["ful"] = new("br303", 8, 500), ["f4f"] = new("m2", 6, 240), ["f6f"] = new("m2", 6, 400), ["cor"] = new("m2", 6, 390),
         ["sbd"] = new("m2", 2, 360, Tail: "m30", TailN: 2), ["tbf"] = new("m2", 2, 335, Tail: "m2", TailN: 1), ["bar"] = new(null, 0, 0, Tail: "vk303", TailN: 2),
         ["a6m"] = new("t99", 2, 60, "t97", 2, 500), ["d3a"] = new("t97", 2, 500, Tail: "t92", TailN: 1), ["b5n"] = new(null, 0, 0, Tail: "t92", TailN: 1),
+        ["f18e"] = new("m61", 1, 412), ["a18c"] = new("m61", 1, 578), ["f18s"] = new("m61", 1, 412),
+        ["sha2"] = new("aden", 2, 130), ["su33"] = new("aden", 1, 150), ["su33b"] = new("aden", 1, 150),
         ["a4e"] = new("mk12", 2, 100), ["f14"] = new("m61", 1, 675), ["a18"] = new("m61", 1, 578), ["shr"] = new("aden", 2, 130), ["she"] = new("aden", 2, 130), ["shb"] = new("aden", 2, 130),
     };
     // 近防炮里能盯着自己打出去的弹、边打边把差的那一点修掉的（闭环校射）。AK-630、AK-230 靠炮瞄雷达算提前量，看不见自己的弹偏在哪

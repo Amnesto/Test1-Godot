@@ -7,7 +7,7 @@ function Add-FpvTeams {
         $id=$nat+'_fpv'
         $n=8-$i
         $t=5+$i
-        $tip="三人组，携带 $n 架 FPV。室外停稳后，自动攻击已发现的地面部队，或右键指定敌军。每次出动一架，换机需 $t 秒。"
+        $tip="三人组，携带 $n 架 FPV。停稳后可从掩体后方或窗口起飞。自动攻击已发现的地面部队，也可右键指定敌军。每次出动一架，换机需 $t 秒。"
         $k=Add-ModernKind $id ($nat+'_rif') 'FPV 无人机操作组' 'FPV 小组' $tip 480
         $k.shop='FPV 无人机组'
         $k.fpv=$n

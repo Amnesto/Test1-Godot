@@ -215,6 +215,7 @@ public sealed partial class SeaSky
         for (int j = 0; j < k.OnN; j++)
         {
             ref var c = ref B.Planes.A[k.On[j]]; if (c.Dead) continue; if (c.Cell is <= -2 and > -20) { c.DeckP.Y = k.Y - k.L[-2 - c.Cell].Y; } else c.DeckP.Y = k.Y; Vector3 rel = default;
+            bool takeoff = false;
             if (c.S == PlaneS.Taxi)
             {
                 ref var g = ref _pf[c.Def]; if (k.Mov == c.Id)
@@ -228,11 +229,19 @@ public sealed partial class SeaSky
                     if (k.MovS >= k.MovN) { k.Mov = 0; c.Cell = k.MovCell; switch (k.Then) { case 0: c.S = PlaneS.Deck; break; case 1: c.Leg = 1; c.Wait = 3 / pace; break; case 2: c.Leg = 1; c.Wait = 11 / pace; break; case 3: c.S = PlaneS.Deck; k.L[-2 - k.MovCell].St = 1; break; case 4: c.Leg = 3; c.Wait = g.Heli ? 5 : 8; break; } }
                 }
                 else if (c.Leg == 1 && k.Ok && s.Air.Busy <= 20) { c.Wait -= dt; if (c.Wait <= 0) { if (c.Cell <= -20 && k.K[-20 - c.Cell].D.Len is var run && (!Lane(k, c, run) || Crowded(k, c, run))) c.Wait = .5f; else Shoot(k, ref c, g); } }
-                else if (c.Leg == 2) { float v = MathF.Min(c.Look, c.Aim.Y + c.Aim.X * dt); c.Aim.Y = v; var h = Heading(c.DeckDir); c.DeckP += h * (v * dt); rel = h * v; c.Gun -= v * dt; if (c.Gun <= 0 || c.Cell > -20 && v >= c.Look || !Over(k, c.DeckP)) { Airborne(k, ref c, g, rel); j--; continue; } }
+                else if (c.Leg == 2) { float v = MathF.Min(c.Look, c.Aim.Y + c.Aim.X * dt); c.Aim.Y = v; var h = Heading(c.DeckDir); c.DeckP += h * (v * dt); rel = h * v; c.Gun -= v * dt; takeoff = c.Gun <= 0 || c.Cell > -20 && v >= c.Look || !Over(k, c.DeckP); }
                 else if (c.Leg == 3 && k.Ok && s.Air.Busy <= 20) { c.Wait -= dt; if (c.Wait <= 0) { B.Say(EvT.CatShot, c.P, s.Id, c.Id, c.Def, 2, fac: c.Fac); Airborne(k, ref c, g, new Vector3(0, 1.5f, 0)); j--; continue; } }
                 else if (c.Leg == 9) { float v = MathF.Max(0, c.Look - c.Aim.X * dt); c.Look = v; var h = Heading(c.DeckDir); c.DeckP += h * (v * dt); rel = h * v; if (v <= 0) { c.Leg = 7; c.S = PlaneS.Deck; c.Cell = -1; } }
             }
-            c.P = s.A.World(c.DeckP); c.V = s.Vel + s.A.Rot(rel); c.Dir = M0.Wrap(s.P.Dir + c.DeckDir); c.Pitch = -s.P.Pitch; c.Bank = -s.P.Roll;
+            // 先沿坡面推进到本帧位置，再离舰，最后一帧也要带着坡顶高度和上扬速度。
+            float pitch = 0;
+            if (k.D is { Ski: true } ramp && c.Cell is not (<= -2 and > -20))
+            {
+                c.DeckP.Y += ramp.RampRise(c.DeckP.X, c.DeckP.Z, out float slope);
+                if (slope > 0) { rel.Y = rel.Z * slope; pitch = MathF.Atan(slope * MathF.Cos(c.DeckDir)); }
+            }
+            if (takeoff) { Airborne(k, ref c, _pf[c.Def], rel); j--; continue; }
+            c.P = s.A.World(c.DeckP); c.V = s.Vel + s.A.Rot(rel); c.Dir = M0.Wrap(s.P.Dir + c.DeckDir); c.Pitch = pitch - s.P.Pitch; c.Bank = -s.P.Roll;
         }
     }
     // 弹射道上干不干净：从弹射器上的飞机往前一直到放飞的地方，张开翅膀那么宽，不许有别的飞机
@@ -247,7 +256,16 @@ public sealed partial class SeaSky
     }
     void Airborne(SkyDeck k, ref Craft c, in Pf g, Vector3 rel)
     {
-        var s = k.S; int at = -1; for (int i = 0; i < k.OnN; i++) if (k.On[i] >= 0 && B.Planes.A[k.On[i]].Id == c.Id) at = i; Off(ref c); c.P = s.A.World(c.DeckP + new Vector3(0, 1.8f, 0)); c.V = s.Vel + s.A.Rot(rel); if (!g.Heli && !(B.Db.Planes[c.Def].Vtol && B.Db.Planes[c.Def].Climb < 100)) { var h = Norm(new Vector3(c.V.X, 0, c.V.Z)); float v = MathF.Max(Flat(c.V), 1.05f * g.Vs - 3); c.V = h * v; } else if (!g.Heli) c.V = Heading(M0.Wrap(s.P.Dir + c.DeckDir)) * (1.1f * g.Vs) + new Vector3(0, 6, 0); c.S = PlaneS.Climb; c.Leg = 0; c.T = 0; c.Wait = c.Look = 0; c.Gun = GunSec(c.Def); s.Air.Launch++; s.Tally.Sorties++; if (at >= 0) { k.On[at] = k.On[--k.OnN]; }
+        var s = k.S; int at = -1; for (int i = 0; i < k.OnN; i++) if (k.On[i] >= 0 && B.Planes.A[k.On[i]].Id == c.Id) at = i; Off(ref c); c.P = s.A.World(c.DeckP + new Vector3(0, 1.8f, 0)); c.V = s.Vel + s.A.Rot(rel);
+        if (!g.Heli && !(B.Db.Planes[c.Def].Vtol && B.Db.Planes[c.Def].Climb < 100))
+        {
+            var h = Norm(new Vector3(c.V.X, 0, c.V.Z)); float v = MathF.Max(Flat(c.V), 1.05f * g.Vs - 3);
+            float rise = k.D is { Ski: true } && rel.Y > 0 ? c.V.Y : 0;
+            c.V = h * v;
+            if (rise != 0) { c.V.Y = rise; c.Pitch = MathF.Atan2(rise, v); }
+        }
+        else if (!g.Heli) c.V = Heading(M0.Wrap(s.P.Dir + c.DeckDir)) * (1.1f * g.Vs) + new Vector3(0, 6, 0);
+        c.S = PlaneS.Climb; c.Leg = 0; c.T = 0; c.Wait = c.Look = 0; c.Gun = GunSec(c.Def); s.Air.Launch++; s.Tally.Sorties++; if (at >= 0) { k.On[at] = k.On[--k.OnN]; }
     }
     float GunSec(int def) { ref var g = ref _pf[def]; return g.Gun == null ? 0 : MathF.Max(g.Sec, g.Sec2); }
 

@@ -67,6 +67,9 @@
 "u21_48": {"name":"21 英寸 Mk 48 鱼雷","dia":533,"w":[292.5,"hbx"],"kn":55,"run":38000,"kn2":40,"run2":50000,"home":1,"wire":1,"seek":3640,"fuze":3,"reli":0.9,"turn":20,"roles":"Ship,Sub","src":"nw:WTUS_PostWWII；页上只写“九千米以上、28 节以上”，实际航速航程按公开估计","ok":1},
 "u_mk44": {"name":"Mk 44 轻型反潜鱼雷","dia":324,"w":[34,"hbx"],"kn":30,"run":5490,"home":1,"seek":585,"fuze":1,"reli":0.75,"turn":18,"roles":"Sub","src":"nw:WTUS_PostWWII；自导距离按通行资料","ok":1},
 "u_mk46": {"name":"Mk 46 轻型反潜鱼雷","dia":324,"w":[44.5,"hbx"],"kn":45,"run":7300,"home":1,"seek":1460,"fuze":1,"reli":0.85,"turn":20,"roles":"Sub","src":"nw:WTUS_PostWWII；5 型，自导距离按通行资料","ok":1},
-"b_sting": {"name":"「鯆鱼」轻型反潜鱼雷","dia":324,"w":[45,"hbx"],"kn":45,"run":8000,"home":1,"seek":1500,"fuze":1,"reli":0.85,"turn":20,"roles":"Sub","src":"nw:WTBR_PostWWII；自导距离估","ok":1}
+"b_sting": {"name":"「鯆鱼」轻型反潜鱼雷","dia":324,"w":[45,"hbx"],"kn":45,"run":8000,"home":1,"seek":1500,"fuze":1,"reli":0.85,"turn":20,"roles":"Sub","src":"nw:WTBR_PostWWII；自导距离估","ok":1},
+"b_spf": {"name":"「旗鱼」重型鱼雷","dia":533,"w":[300,"hbx"],"kn":63,"run":32000,"kn2":40,"run2":51000,"home":1,"wire":1,"seek":3700,"fuze":3,"reli":0.9,"turn":20,"roles":"Ship,Sub","src":"估，按 u21_48 同类游戏参数调整，见 docs/handoff/naval-m0.md"},
+"c_yu6": {"name":"鱼-6","dia":533,"w":[260,"hbx"],"kn":48,"run":28000,"kn2":40,"run2":40000,"home":1,"wire":1,"seek":2700,"fuze":3,"reli":0.8,"turn":20,"roles":"Ship,Sub","src":"估，按 u21_48 同类游戏参数调整，见 docs/handoff/naval-m0.md"},
+"c_yu7": {"name":"鱼-7","dia":324,"w":[44.5,"hbx"],"kn":42,"run":10500,"home":1,"seek":1250,"fuze":1,"reli":0.8,"turn":20,"roles":"Sub","src":"估，按 u_mk46 同类游戏参数调整，见 docs/handoff/naval-m0.md"}
 }
 }

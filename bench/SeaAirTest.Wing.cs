@@ -13,6 +13,9 @@ public static partial class SeaAirTest
     {
         Rally("w2", "xj_sho", "xu_yor", 9, 32000);
         Rally("c8", "za_nim", "zr_kie", 6, 48000);
+        Rally("m0", "ua_nim", "ur_sla", 6, 48000);
+        Rally("m0", "ur_kuz", "ua_bur", 4, 48000);
+        Rally("m0", "ub_ark", "uc_052c", 4, 48000);
         Patrol(false);
         Patrol(true);
     }

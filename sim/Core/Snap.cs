@@ -8,7 +8,7 @@ namespace Era.Sim;
 
 public struct USnap // 一个编队给画面和界面看的样子
 {
-    public int FpvMax, FpvStock, FpvSec; public bool FpvBusy; // 余机不含正在操控的这一架
+    public int FpvMax, FpvStock, FpvSec; public bool FpvBusy, FpvBlocked; // 余机不含正在操控的这一架
     public bool AirReady, AirReturning; public int RearmSec; // 按模拟时间向上取整，地勤完成前至少还剩一秒
     public int O, N0, N, Tgt, RideIn, Files; public byte Fac; public UState State; public Form Form; public Ord Ord; public bool Run, Charge, Will, Volley, Danger, Low, Pinned, Spent, CanFire, Engaged; public uint SeenBy; public float X, Z, Dir, Hw, Hd, Morale, MoraleMax, MoraleTrend, Fat, Sup, Shock, Cover, Ammo, Dis, Speed, Still, ShotT, LastHit, OrdX, OrdZ, OrdDir; public int GunO, GunN, Veh, AirO, AirN;
 }
@@ -33,7 +33,7 @@ public sealed class Snap
             var u = b.Units[i]; var q = new USnap { O = u.O, N0 = u.N0, N = u.N, Tgt = u.Tgt?.Id ?? -1, RideIn = u.RideIn, Files = u.Files, Fac = u.Fac, State = u.State, Form = u.Form, Ord = u.Order.T, Run = u.Run, Charge = u.Charge, Will = u.Will, Volley = u.Volley, Danger = u.Danger, Low = u.Low, Pinned = u.Pinned, Spent = u.Spent, CanFire = u.CanFire, Engaged = u.Engaged > 0, SeenBy = u.SeenBy, X = u.X, Z = u.Z, Dir = u.Dir, Hw = u.Hw, Hd = u.Hd, Morale = u.Morale, MoraleMax = u.MoraleMax, MoraleTrend = u.MoraleTrend, Fat = u.Fat, Sup = u.Sup, Shock = u.Shock, Cover = u.Cover, Ammo = u.Ammo, Dis = u.Dis, Speed = u.Speed, Still = u.Still, ShotT = u.ShotT, LastHit = u.LastHit, OrdX = u.Order.X, OrdZ = u.Order.Z, OrdDir = u.Order.HasDir ? u.Order.Dir : float.NaN, GunO = Guns.Count, Veh = -1, AirO = Planes.Count };
             if (u.Brain is SquadBrain { FpvMax: > 0 } team)
             {
-                q.FpvMax = team.FpvMax; q.FpvStock = team.FpvStock; q.FpvBusy = team.FpvBusy;
+                q.FpvMax = team.FpvMax; q.FpvStock = team.FpvStock; q.FpvBusy = team.FpvBusy; q.FpvBlocked = team.FpvBlocked;
                 if (!q.FpvBusy && q.FpvStock > 0) q.FpvSec = Math.Max(0, (int)MathF.Ceiling(team.FpvReady - T));
             }
             if (u.Guns != null) foreach (var g in u.Guns) Guns.Add(new GSnap { Un = i, Model = g.Model, X = g.X, Y = g.Y, Z = g.Z, Dir = g.Dir, Pitch = g.Pitch, T0 = g.T0, Roll = g.Roll, Odo = g.Odo, LimX = g.LimX, LimZ = g.LimZ, LimDir = g.LimDir, Nags = g.Nags, Crew = g.Crew, Hand = g.Hand, Set = g.Set, Limbered = g.Limbered, Moving = g.Moving, Dead = g.Dead }); q.GunN = Guns.Count - q.GunO;

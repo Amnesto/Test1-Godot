@@ -7,7 +7,7 @@ namespace Era.Sim.Sea;
 // 替身：买船、开场距离、摆队形。指挥那一组写好 SeaSkirmish 的几个 partial 以后就不走这里
 static partial class Stub
 {
-    static readonly float[] Sep = [1000, 1000, 1100, 1100, 1100, 1100, 1150, 1200, 1500, 1900, 2200, 2300, 2700, 6200, 11000, 14000, 22000, 27000], Rad0 = [2900, 2900, 3000, 3000, 3000, 3000, 3100, 3200, 3300, 3900, 4500, 4700, 5000, 9000, 17000, 20000, 30000, 36000]; // 网页版的，单位米
+    static readonly float[] Sep = [1000, 1000, 1100, 1100, 1100, 1100, 1150, 1200, 1500, 1900, 2200, 2300, 2700, 6200, 11000, 14000, 22000, 27000, 48000], Rad0 = [2900, 2900, 3000, 3000, 3000, 3000, 3100, 3200, 3300, 3900, 4500, 4700, 5000, 9000, 17000, 20000, 30000, 36000, 56000]; // 网页版的，单位米
     static int EraI(string k) => GameDb.Get.Era.TryGetValue(k, out var e) ? e.I : 11;
     public static void Span(SeaSkirmish.Options o, out float sep, out float r) { float l = 0; r = 0; foreach (var s in o.Sides) { int e = EraI(s.Era); l += MathF.Log(Sep[e]); r = MathF.Max(r, Rad0[e]); } sep = MathF.Exp(l / Math.Max(1, o.Sides.Count)); }  // 几何平均；半径取最大
 

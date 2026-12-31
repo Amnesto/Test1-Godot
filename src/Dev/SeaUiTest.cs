@@ -11,7 +11,7 @@ using Godot;
 
 namespace Era.Dev;
 
-// 海战界面自检：dev=SeaUiTest scene=life|meet|brawl|pages|hud|input|air|missiles|flow out=目录 [tag=图名后缀] [side=…]
+// 海战界面自检：dev=SeaUiTest scene=life|meet|brawl|m0|pages|hud|input|air|missiles|flow out=目录 [tag=图名后缀] [side=…]
 //   life 配置页 → 载入 → 停着下令 → 开打 → 换画质 → 退出，来回三趟，看有没有漏掉的节点；meet brawl pages 各页一张张拍；
 //   hud 照 side= 开一场，拍各种选中时的界面，查面板有没有叠在一起、出了屏；input 鼠标键盘一样一样试；air 机库、起飞、巡逻、返航；flow 从主菜单走完一整圈；
 //   ghost 只有消息的敌船：点那块牌子能追、能点名打导弹，真位置不漏，挤在一起时牌子不叠；cost 界面每帧花多少毫秒、提示和射界在模拟的间隙里花多少
@@ -70,7 +70,7 @@ public partial class SeaUiTest : Node, IDev
 
     IEnumerable<float> Run(string scene)
     {
-        yield return .5f; var it = scene switch { "life" => Life(), "meet" => Meet(), "brawl" => Brawl(), "pages" => Pages(), "hud" => Hud(), "input" => Hands(), "air" => Fly(), "missiles" => Missiles(), "flow" => Flow(), "ghost" => Rumor(), "cost" => Cost(), _ => null }; if (it == null) { Ok(false, "没有这个场景 " + scene); yield break; } foreach (var x in it) yield return x;
+        yield return .5f; var it = scene switch { "m0" => ModernSea(), "life" => Life(), "meet" => Meet(), "brawl" => Brawl(), "pages" => Pages(), "hud" => Hud(), "input" => Hands(), "air" => Fly(), "missiles" => Missiles(), "flow" => Flow(), "ghost" => Rumor(), "cost" => Cost(), _ => null }; if (it == null) { Ok(false, "没有这个场景 " + scene); yield break; } foreach (var x in it) yield return x;
     }
 
     // ---- 配置页 ----
@@ -78,7 +78,7 @@ public partial class SeaUiTest : Node, IDev
     {
         Pic("s_menu"); Ok(Find("海战") == null, "主菜单没有单独的海战按钮"); foreach (var x in Push("遭遇战")) yield return x; yield return 1; Ok(!Sh.OnSea && Sh.State == Shell.St.Skirmish, "头一回进遭遇战是陆战那一格"); Look1("s_meet_land"); string era0 = Prefs.LoadLast<SkirmishCfg>("skirmish").Era; foreach (var x in Push("海战")) yield return x; for (int i = 0; i < 100 && !Sh.OnSea; i++) yield return .1f; yield return 2.2f; Ok(Sh.OnSea && Sh.State == Shell.St.Skirmish, "换到海战那一格"); Ok(Prefs.LoadLast<SeaMeet>("sea_meet").Era == era0, "年代跟着过去"); Look1("s_meet"); { var b = All<Button>().FirstOrDefault(c => c.ThemeTypeVariation == "Bare" && c.TooltipText.Contains("点一下看介绍")); Ok(b != null, "有船型可以展开"); if (b != null) foreach (var x in Tap(b.GetGlobalRect().GetCenter())) yield return x; } yield return .3f; Look1("s_meet_open");
         foreach (var x in Push("特拉法加海战")) yield return x; yield return 1.4f; Look1("s_meet_traf"); foreach (var x in Push("指挥法西舰队")) yield return x; yield return 1.2f; Look1("s_meet_traf_fr");
-        foreach (var e in M.Arg("eras", "bz,dis,ww,w2,c8").Split(',')) { foreach (var x in Push(GameDb.Get.Era[e].Name)) yield return x; yield return 1.8f; Look1("s_meet_" + e); }
+        foreach (var e in M.Arg("eras", "bz,dis,ww,w2,c8,m0").Split(',')) { foreach (var x in Push(GameDb.Get.Era[e].Name)) yield return x; yield return 1.8f; Look1("s_meet_" + e); }
         { var o = All<OptionButton>().FirstOrDefault(); if (o != null) { foreach (var x in Tap(o.GetGlobalRect().GetCenter())) yield return x; yield return .3f; Pic("s_meet_drop"); Ky(Key.Escape); yield return .2f; } }
     }
     int Rows() => All<Button>().Count(b => b.TooltipText == "去掉这一方");

@@ -12,6 +12,11 @@ public sealed partial class Phys
     bool Settle(int i)
     {
         ref var f = ref Fl[i]; ref var h = ref _hit[i];
+        // FPV 离开操控组前撞上新障碍或失控落地，只损失无人机。
+        if (Db.Ammo[f.Ammo].Guide == Guide.Fpv && M0.Hyp(h.P.X - _ax[i].O.X, h.P.Z - _ax[i].O.Z) < 13)
+        {
+            f.State = 0; return false;
+        }
         switch (h.What)
         {
             case WGround: return Ground(i, false);

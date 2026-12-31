@@ -10,14 +10,19 @@ public sealed class SeaSide { public string Nat, Era, Pre = "bal"; public int Te
 public static class SeaOpt // 选项表
 {
     public const string Trafalgar = "trafalgar"; public static readonly (int v, string t)[] Funds = [(4000, "4,000"), (6000, "6,000"), (9000, "9,000"), (13000, "13,000")], FundsAll = [(3000, "3,000"), .. Funds], Times = [(80, "80 分钟"), (120, "2 小时"), (180, "3 小时")];
-    public static readonly (float v, string t)[] Dist = [(.62f, "近"), (1, "标准"), (1.5f, "远")], Wind = [(-1, "照当年"), (5, "微风 5 节"), (10, "和风 10 节"), (17, "劲风 17 节")], Hours = [(-1, "照当年"), (6, "清晨"), (12, "中午"), (18.6f, "黄昏"), (22.5f, "夜晚")], Skills = [(.55f, "从容"), (1, "标准"), (1.35f, "严酷")];
-    public static readonly (string v, string t)[] Skies = [("", "照当年"), ("Sun", "晴天"), ("Clear", "晴间多云"), ("Dull", "阴天"), ("Mist", "薄雾"), ("Rain", "下雨"), ("Snow", "下雪")]; public static readonly (int v, string t)[] Forms = [((int)SeaForm.Auto, "自动"), ((int)SeaForm.Line, "一字纵列"), ((int)SeaForm.Two, "两路纵队"), ((int)SeaForm.Abreast, "横队"), ((int)SeaForm.Wedge, "楔形")];
+    public static readonly (float v, string t)[] Dist = [(.62f, "近"), (1, "标准"), (1.5f, "远")], Wind = [(-1, "按海图"), (5, "微风 5 节"), (10, "和风 10 节"), (17, "劲风 17 节")], Hours = [(-1, "按海图"), (6, "清晨"), (12, "中午"), (18.6f, "黄昏"), (22.5f, "夜晚")], Skills = [(.55f, "从容"), (1, "标准"), (1.35f, "严酷")];
+    public static readonly (string v, string t)[] Skies = [("", "按海图"), ("Sun", "晴天"), ("Clear", "晴间多云"), ("Dull", "阴天"), ("Mist", "薄雾"), ("Rain", "下雨"), ("Snow", "下雪")]; public static readonly (int v, string t)[] Forms = [((int)SeaForm.Auto, "自动"), ((int)SeaForm.Line, "一字纵列"), ((int)SeaForm.Two, "两路纵队"), ((int)SeaForm.Abreast, "横队"), ((int)SeaForm.Wedge, "楔形")];
     // 难度的档位和陆战共用（.55 1 1.35），海战里乘在船员本事上的是这个：只动人，不动射程、装填
     public static float SkillOf(float v) => v < .9f ? .86f : v > 1.1f ? 1.12f : 1; public static int DefFunds(int sides) => SeaSkirmish.Funds(sides);
     static float Near(float v, (float v, string t)[] a, float def) => float.IsFinite(v) && a.Any(q => MathF.Abs(q.v - v) < .01f) ? a.First(q => MathF.Abs(q.v - v) < .01f).v : def;
     public static void Fix(ref string sky, ref float hour, ref float wind, ref float dist, ref int min) { string s = sky; if (s == null || !Skies.Any(q => q.v == s)) sky = ""; hour = Near(hour, Hours, -1); wind = Near(wind, Wind, -1); dist = Near(dist, Dist, 1); int m = min; if (!Times.Any(q => q.v == m)) min = 120; }
     public static float Skill(float v) => Near(v, Skills, 1); public static bool Form(int f) => Forms.Any(q => q.v == f);
 
+    public const string Modern = "m0";
+    public static string ShortEra(string era) => era == Modern ? "2000 年代" : GameDb.Get.Era[era].Name;
+    public static string EraTip(string era) => era == Modern ? "2001 至 2010 年，美、英、俄、中四国舰队。六场假想推演可按年份自动配舰，也可手选这个年代的全部舰型。" : GameDb.Get.Era[era].Tip;
+    public static bool Drill(SeaMapDef m) => m.Eras is [Modern];
+    public static string When(SeaMapDef m) => m.Year == 0 ? "" : Year(m.Year) + (Drill(m) ? " · 假想推演" : "");
     public static SeaMapDef[] Maps(string era) => [.. SeaDb.Get.Maps.Where(m => Array.IndexOf(m.Eras, era) >= 0)];
     public static SeaMapDef Home(string era) { var L = Maps(era); string n = SeaTxt.W("HOME." + era); return L.FirstOrDefault(m => m.Name == n) ?? L.FirstOrDefault() ?? SeaDb.Get.Maps[0]; }
     public static SeaMapDef MapOf(string key) => key != null && SeaDb.Get.Map.TryGetValue(key, out var m) ? m : null;
@@ -26,7 +31,7 @@ public static class SeaOpt // 选项表
     // 搜海图：海名、说明里有这几个字就算
     public static bool Has(SeaMapDef m, string q) => m.Name.Contains(q, System.StringComparison.OrdinalIgnoreCase) || (Tip(m)?.Contains(q, System.StringComparison.OrdinalIgnoreCase) ?? false);
     // 海图说明、天色时辰风的摘要
-    public static string Sum(SeaMapDef m, string sky, float hour, float wind, int min) => $"{m.Name}{(m.Year != 0 ? $"（{Year(m.Year)}）" : "")}，{SeaTxt.Wind(m.WindFrom, wind >= 0 ? wind : m.WindKt)}，{HourName(hour < 0 ? m.Hour : hour)}，{(sky == "" ? SeaTxt.SeaSkyName(m.Sky) : Skies.First(q => q.v == sky).t)}，{SeaTxt.Mins(min * 60)}";
+    public static string Sum(SeaMapDef m, string sky, float hour, float wind, int min) => $"{m.Name}{(m.Year != 0 ? $"（{When(m)}）" : "")}，{SeaTxt.Wind(m.WindFrom, wind >= 0 ? wind : m.WindKt)}，{HourName(hour < 0 ? m.Hour : hour)}，{(sky == "" ? SeaTxt.SeaSkyName(m.Sky) : Skies.First(q => q.v == sky).t)}，{SeaTxt.Mins(min * 60)}";
     public static string Year(int y) => y < 0 ? $"公元前 {-y} 年" : $"{y} 年"; public static string HourName(float h) { var q = Hours.Skip(1).MinBy(x => MathF.Min(MathF.Abs(x.v - h), 24 - MathF.Abs(x.v - h))); return q.t; } public static bool Night(float h) => h < 4.8f || h > 19.6f;
     public static float HourOf(SeaMapDef m, float hour) => hour < 0 ? m.Hour : hour; public static Sky SkyOf(SeaMapDef m, string sky) => sky == "" || !Enum.TryParse<Sky>(sky, out var s) ? m.Sky : s;
 }

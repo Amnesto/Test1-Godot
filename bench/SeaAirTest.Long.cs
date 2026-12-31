@@ -13,9 +13,9 @@ public static partial class SeaAirTest
 {
     static void CarrierT()
     {
-        foreach (var t in SeaDb.Get.Ships.Where(q => q.Air.Length > 0 && q.Eras.Any(e => e is "w2" or "c6" or "c8")))
+        foreach (var t in SeaDb.Get.Ships.Where(q => q.Air.Length > 0 && q.Eras.Any(e => e is "w2" or "c6" or "c8" or "m0")))
         {
-            string era = t.Eras.First(e => e is "w2" or "c6" or "c8"), foe = era == "w2" ? "xj_fub" : era == "c6" ? "vb_dar" : "zb_ama"; SeaParts.Stubs = ""; var b = NoGuns(Lay(era, null, new At(0, t.Key, 0, -12000, 0, 12), new At(1, foe, 0, 12000, C.PI, 12))); if (!t.Carrier) Clean(b); foreach (var s in b.Ships) { s.Plan.Fly = true; s.Plan.Act = Act.Launch; s.Plan.Dir = s.P.Dir; s.Plan.Speed = 13; } string bad = null; Step(b, t.Carrier ? 1500 : 700, q => bad ??= DeckBad(q)); var k = Sk(b)._dk[0]; int up = 0; foreach (ref var c in b.Planes.Span) if (c.Home == 0 && !c.Dead && c.S is not (PlaneS.Deck or PlaneS.Taxi)) up++;
+            string era = t.Eras.First(e => e is "w2" or "c6" or "c8" or "m0"), foe = era == "w2" ? "xj_fub" : era == "c6" ? "vb_dar" : "zb_ama"; SeaParts.Stubs = ""; var b = NoGuns(Lay(era, null, new At(0, t.Key, 0, -12000, 0, 12), new At(1, foe, 0, 12000, C.PI, 12))); if (!t.Carrier) Clean(b); foreach (var s in b.Ships) { s.Plan.Fly = true; s.Plan.Act = Act.Launch; s.Plan.Dir = s.P.Dir; s.Plan.Speed = 13; } string bad = null; Step(b, t.Carrier ? 1500 : 700, q => bad ??= DeckBad(q)); var k = Sk(b)._dk[0]; int up = 0; foreach (ref var c in b.Planes.Span) if (c.Home == 0 && !c.Dead && c.S is not (PlaneS.Deck or PlaneS.Taxi)) up++;
             Say($"{t.Name}：{b.T:0} 秒，放 {b.Ships[0].Air.Launch} 收 {b.Ships[0].Air.Land} 没了 {b.Ships[0].Air.Lost} 天上 {up}，位子 {k.C.Length} 弹射器 {k.K.Length} 升降机 {k.L.Length}，敌船战力 {b.Ships[1].Str:0.00}"); Ok(bad == null, bad); Ok(b.Ships[0].Air.Launch > 0 || up > 0, $"{t.Key} 一架也没放"); if (!t.Carrier) Ok(b.Ships[0].Air.Lost <= 1, $"{t.Key} 掉了 {b.Ships[0].Air.Lost} 架");
         }
     }

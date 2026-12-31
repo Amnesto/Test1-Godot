@@ -143,7 +143,7 @@ public sealed partial class Chief
         {
             float d = D(u, e);
             if (d < u.K.Near || d > u.K.Range || B.Sight.Known(F.I, e) > 1) continue;
-            // 停下后交给小组按自由开火规则选目标。已进屋的须先出屋。
+            // 停下后交给小组按自由开火规则选目标。屋内也能从窗口放飞。
             if (House(u) >= 0) Shoot(u, e);
             else if (u.Order.T != Ord.Attack || u.Order.Target != e.Id || u.Charge) Halt(u);
             return;

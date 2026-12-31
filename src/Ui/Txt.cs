@@ -98,7 +98,7 @@ public static class Txt
         if (K.Modern && K.Sq.Length > 0)
         {
             int fpv = J.I(K.Raw, "fpv");
-            if (fpv > 0) b.Append($"携带 {fpv} 架 FPV 无人机。室外停稳后自动攻击已发现的地面敌军，右键可指定目标。");
+            if (fpv > 0) b.Append($"携带 {fpv} 架 FPV 无人机。掩体后或窗口停稳后自动攻击已发现的地面敌军，右键可指定目标。");
             var c = new Dictionary<string, int>(); var walk = new HashSet<string>(); for (int i = 0; i < K.Men; i++) { var a = Db.Arm.GetValueOrDefault(K.Sq[i % K.Sq.Length]); if (a == null) continue; c[a.Name] = c.GetValueOrDefault(a.Name) + 1; if (a.CanWalk) walk.Add(a.Name); }
             b.Append($"{K.Men} 人：{Join(c.OrderByDescending(q => q.Value).Select(q => $"{q.Key} {q.Value}"))}。"); if (K.Gr > 0) b.Append($"每人带 {K.Gr} 枚手榴弹，打完就没了。"); b.Append(walk.Count == 0 ? "停下来才开枪" : walk.Count == c.Count ? "全班能边走边打" : $"能边走边打的：{Join(walk)}"); return b.ToString();
         }

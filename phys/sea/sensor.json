@@ -174,6 +174,12 @@
 "t351": {"name":"351 型对海雷达","k":"Radar","r":25,"sea":1,"err":0.008,"bear":1.5,"per":4,"night":1,"src":"通行资料，未逐条核对"},
 "t352": {"name":"352 型导弹艇雷达","k":"Radar","r":25,"sea":1,"err":0.007,"bear":0.6,"per":4,"night":1,"src":"通行资料，未逐条核对"},
 "t354": {"name":"354 型对海对空雷达","k":"Radar","r":30,"ar":60,"air":1,"sea":1,"err":0.006,"bear":1.5,"per":4,"night":1,"src":"通行资料，未逐条核对"},
-"t515": {"name":"515 型对空雷达","k":"Radar","r":25,"ar":180,"air":1,"sea":1,"err":0.006,"bear":3,"per":8,"night":1,"src":"通行资料，未逐条核对"}
+"t515": {"name":"515 型对空雷达","k":"Radar","r":25,"ar":180,"air":1,"sea":1,"err":0.006,"bear":3,"per":8,"night":1,"src":"通行资料，未逐条核对"},
+"spy1d": {"name":"AN/SPY-1D 相控阵雷达","k":"Radar","r":45,"ar":365,"air":1,"sea":1,"err":0.001,"bear":0.16,"per":1,"night":1,"src":"估，按 spy1 同类游戏参数调整，见 docs/handoff/naval-m0.md"},
+"sampson": {"name":"「桑普森」多功能雷达","k":"Radar","r":45,"ar":330,"air":1,"sea":1,"err":0.001,"bear":0.14,"per":1.5,"night":1,"src":"估，按 spy1 同类游戏参数调整，见 docs/handoff/naval-m0.md"},
+"t996": {"name":"996 型雷达","k":"Radar","r":42,"ar":140,"air":1,"sea":1,"err":0.003,"bear":1,"per":3,"night":1,"src":"估，按 t992 同类游戏参数调整，见 docs/handoff/naval-m0.md"},
+"t2050": {"name":"2050 型舰壳声呐","k":"Sonar","r":16,"err":0.012,"bear":0.8,"per":20,"sea":1,"night":1,"src":"估，按 sqs53 同类游戏参数调整，见 docs/handoff/naval-m0.md","pas":25},
+"t346": {"name":"346 型雷达","k":"Radar","r":43,"ar":270,"air":1,"sea":1,"err":0.001,"bear":0.24,"per":1.5,"night":1,"src":"估，按 spy1 同类游戏参数调整，见 docs/handoff/naval-m0.md"},
+"t382": {"name":"382 型雷达","k":"Radar","r":42,"ar":190,"air":1,"sea":1,"err":0.003,"bear":1,"per":4,"night":1,"src":"估，按 t992 同类游戏参数调整，见 docs/handoff/naval-m0.md"}
 }
 }

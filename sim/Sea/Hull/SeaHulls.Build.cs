@@ -118,6 +118,8 @@ public sealed partial class SeaHulls
     // ---- 武器 ----
     static readonly Dictionary<string, string[]> Look = new() // 导弹、近防、反潜武器的键 → 模型上发射架的样子（ship.mjs 里的 rk）
     {
+        ["sm2b"] = ["vl"], ["essm"] = ["vl", "ssp"], ["ast30"] = ["vl"], ["vlw"] = ["vl"],
+        ["yj83"] = ["yj8", "hpn"], ["yj62"] = ["yj8", "hpn"], ["hq9"] = ["vl"], ["hq16"] = ["vl"], ["hq7"] = ["ssp"],
         ["ter"] = ["mk10"], ["tal"] = ["mk7", "mk12"], ["tar"] = ["mk11"], ["sm1"] = ["mk13"], ["sm2"] = ["mk26"], ["m1"] = ["zif"], ["m11"] = ["b187"], ["osa"] = ["osa"], ["ssp"] = ["ssp"], ["cat"] = ["cat4"], ["slug"] = ["slug"], ["dart"] = ["dart"], ["wolf"] = ["wolf"], ["s300"] = ["vl"], ["kin"] = ["vl"], ["ura"] = ["n7"], ["hq61"] = ["hq6"],
         ["kss"] = ["kss"], ["styx"] = ["shd", "styxm", "stx"], ["styxm"] = ["stx", "styxm", "shd"], ["sy1"] = ["shd", "hy2"], ["hy1"] = ["hy3", "hy2"], ["hpn"] = ["hpn"], ["tasm"] = ["tom"], ["exo"] = ["exo2"], ["p500"] = ["p500", "p5t"], ["p35"] = ["p35q", "p35d"], ["p700"] = ["p700"], ["p120"] = ["n9"], ["mos"] = ["msq", "mos2"], ["metel"] = ["met", "met4"], ["phx"] = ["phx"], ["a63"] = ["a63"]
     };
@@ -186,6 +188,16 @@ public sealed partial class SeaHulls
             {
                 var g = i < have.Count ? have[i] : null; int e = g != null ? MathF.Abs(g.P.X) < 1 ? 0 : MathF.Sign(g.P.X) : t.Sub ? 0 : i % 2 == 0 ? 1 : -1; float z = g?.P.Z ?? t.L * (t.Sub ? .30f - .06f * i : n < 2 ? -.3f : .30f - .6f * i / (n - 1)); bool vls = g?.Rk is "vl" or "p700"; int bar = g != null ? g.N : Math.Max(1, k is MountK.Hedgehog or MountK.Rocket ? each : q.Rounds / n);
                 var m = new MountDef { K = vls ? MountK.Vls : k, Roles = r, Side = (sbyte)e, Gun = gun, Def = def, Barrels = (byte)Math.Clamp(bar, 1, 64), P = g?.P ?? new Vector3(e * d.ShapeAt(z, d.Fb) * .8f, d.DeckY(z) + (t.Sub ? .2f : 1.4f), z), Len = g?.Len ?? 2, Dir = g?.Yaw ?? (t.Sub ? 0 : e * C.PI / 2), Arc = vls || t.Sub ? C.PI : g?.K == "x" ? .5f : e == 0 ? 2.6f : 2.2f, ElMin = gd?.ElMin ?? -.1f, ElMax = gd?.ElMax ?? 1.4f, PortY = d.Fb, Steel = d.Mild, Plate = k == MountK.Ciws ? 6 : 0 };
+                // 垂发型阿斯洛克与防空弹共用甲板上的发射区，仍由反潜系统管理弹药和出射。
+                // 这里只借位置，不能把反潜弹改成 MountK.Vls，也不能把整组发射井计成一轮的弹数。
+                if (g == null && k == MountK.Rocket && q.Key == "asroc46" && tags.Find(tag => tag.K == "x" && tag.Rk == "vl") is { } cell)
+                {
+                    g = cell;
+                    m.P = cell.P;
+                    m.Dir = cell.Yaw;
+                    m.Side = 0;
+                    m.Arc = C.PI;
+                }
                 if (g is { K: "x" }) { g.Used = true; var p = g; Put(m, null); L[^1] = L[^1] with { On = (short)p.Up, P = p.P, Rest = p.El, Len = MathF.Max(.5f, p.Len) }; } else Put(m, g);
             }
         }
@@ -221,6 +233,7 @@ public sealed partial class SeaHulls
             var k = new DeckDef { Y = F(f, "y"), Z0 = F(f, "z0"), Z1 = F(f, "z1"), LandDir = F(f, "dir"), Stop = F(f, "stop"), Barrier = F(f, "bar"), Front = F(f, "front") }; k.Edge = [.. f.GetProperty("edge").EnumerateArray().Select(e => (e[0].GetSingle(), e[1].GetSingle(), e[2].GetSingle()))]; var td = f.GetProperty("td"); k.Touch = new Vector3(td[0].GetSingle(), k.Y, td[1].GetSingle());
             k.Blocks = [.. f.GetProperty("ob").EnumerateArray().Select(e => { var r = new RectDef { X0 = e[0].GetSingle(), X1 = e[1].GetSingle(), Z0 = e[2].GetSingle(), Z1 = e[3].GetSingle(), Top = k.Y + 3 }; foreach (ref readonly var p in d.Parts.AsSpan()) if (p.K != 12 && p.C.X > r.X0 - 1 && p.C.X < r.X1 + 1 && p.C.Z > r.Z0 - 1 && p.C.Z < r.Z1 + 1) r.Top = MathF.Max(r.Top, p.C.Y + p.Half.Y); return r; })]; k.Lifts = [.. f.GetProperty("lf").EnumerateArray().Select(e => new LiftDef { X = e[0].GetSingle(), Z = e[1].GetSingle(), HalfX = e[2].GetSingle(), HalfZ = e[3].GetSingle(), Down = F(f, "down", 5.8f) })];
             k.FitLifts(t.Air);
+            if (F(f, "ski") > 0) k.ReadRamp(t.Raw);
             k.Cats = [.. f.GetProperty("ct").EnumerateArray().Select(e => { float x0 = e[0].GetSingle(), z0 = e[1].GetSingle(), dx = e[2].GetSingle() - x0, dz = e[3].GetSingle() - z0; return new CatDef { P = new Vector3(x0, k.Y, z0), Dir = MathF.Atan2(dx, dz), Len = MathF.Sqrt(dx * dx + dz * dz) }; })]; k.Ski = F(f, "ski") > 0; k.Spots = [.. f.GetProperty("vs").EnumerateArray().Select(e => new Vector3(e[0].GetSingle(), k.Y, e[1].GetSingle()))]; if (Has(f, "strip", out var s)) k.Strip = [.. s.EnumerateArray().Select(e => e.GetSingle())]; d.Fly = k; return;
         }
         if (Has(h, "helo", out var g)) { var e = g[0]; float z0 = F(e, "z0"), z1 = F(e, "z1"), w = F(e, "w"), x = F(e, "x"), y = F(e, "b") > 0 ? d.Fb + F(e, "b") : d.DeckY((z0 + z1) / 2), m = (z0 + z1) / 2; d.Fly = new DeckDef { Y = y, Z0 = z0, Z1 = z1, Edge = [(z0, w + x, w - x), (z1, w + x, w - x)], Touch = new Vector3(x, y, m), Stop = 0, Barrier = z1 - .02f * (z1 - z0), Front = z1 - .02f * (z1 - z0), Helo = true, Spots = [.. g.EnumerateArray().Select(q => new Vector3(F(q, "x"), F(q, "b") > 0 ? d.Fb + F(q, "b") : d.DeckY((F(q, "z0") + F(q, "z1")) / 2), (F(q, "z0") + F(q, "z1")) / 2))] }; }
@@ -229,4 +242,31 @@ public sealed partial class SeaHulls
 public sealed partial class DeckDef
 {
     public bool Helo, Ski; public Vector3[] Spots = []; public float[] Strip = [];               // Helo 只是后甲板的直升机平台，不能放固定翼；Ski 滑跃甲板；Spots 直升机和垂直起降的停机点；Strip 斜角跑道 [x0,z0,x1,z1,半宽]，直通甲板空着
+    float _skiZ, _skiLength, _skiX, _skiHalf, _skiHeight;
+
+    // 旧船包只记了有无滑跃甲板。直接读造型所用的 fd.sk，让物理和画面共用同一条曲线。
+    internal void ReadRamp(JsonElement ship)
+    {
+        var layout = J.E(ship, "lay");
+        if (layout.ValueKind != JsonValueKind.Array) return;
+        foreach (var part in layout.EnumerateArray())
+        {
+            if (part.ValueKind != JsonValueKind.Array || part.GetArrayLength() < 2 ||
+                part[0].ValueKind != JsonValueKind.String || part[0].GetString() != "fd") continue;
+            var sk = J.E(part[1], "sk");
+            _skiZ = J.F(sk, "z0"); _skiLength = J.F(sk, "z1") - _skiZ;
+            _skiX = J.F(sk, "x"); _skiHalf = J.F(sk, "w"); _skiHeight = J.F(sk, "h");
+            break;
+        }
+    }
+
+    // 返回相对平甲板的高度和沿舰艏方向的斜率。最后一步可能越过舰艏，沿出口切线延伸。
+    public float RampRise(float x, float z, out float slope)
+    {
+        slope = 0;
+        if (_skiLength <= 0 || z <= _skiZ || MathF.Abs(x - _skiX) > _skiHalf) return 0;
+        float dz = z - _skiZ, u = MathF.Min(1, dz / _skiLength);
+        slope = 2 * _skiHeight * u / _skiLength;
+        return _skiHeight * u * u + slope * MathF.Max(0, dz - _skiLength);
+    }
 }

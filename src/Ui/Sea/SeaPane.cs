@@ -23,7 +23,7 @@ public partial class SeaPane : PanelContainer
     }
     public void Set(SeaSide s, bool lake)
     {
-        S = s; _shop.Visible = true; _roll.Visible = false; _nat.Visible = _pickNat; string N = SeaShop.NatName(s.Nat, s.Era); _title.Text = _pickNat ? Who + "　" + N : N + "　" + GameDb.Get.Era[s.Era].Name; Head(Tint ?? Col(s.Nat));
+        S = s; _shop.Visible = true; _roll.Visible = false; _nat.Visible = _pickNat; string N = SeaShop.NatName(s.Nat, s.Era); _title.Text = _pickNat ? Who + "　" + N : N + "　" + SeaOpt.ShortEra(s.Era); Head(Tint ?? Col(s.Nat));
         string nk = s.Era + s.Nat; if (_pickNat && nk != _natKey) { _natKey = nk; foreach (var q in _nat.GetChildren()) q.QueueFree(); var f = _nat.Add(Look.Flow(3, 3)); var g = new ButtonGroup(); foreach (var n in SeaShop.Nations(s.Era)) { bool ok = SeaShop.Has(n, s.Era); string full = SeaShop.NatName(n, s.Era), shor = GameDb.Get.Nat.TryGetValue(n, out var nn) ? nn.Short ?? nn.Name : full; var b = Look.Push(shor, null, "Seg", ok ? full : SeaShop.NoFleet(n, s.Era)); b.AddThemeFontSizeOverride("font_size", 13); var k = n; if (ok) { b.ToggleMode = true; b.ButtonGroup = g; b.ButtonPressed = n == s.Nat; b.Pressed += () => { if (k != S.Nat) NatPicked?.Invoke(k); }; } else { Grey(b); b.Pressed += () => Say?.Invoke(SeaShop.NoFleet(k, S.Era)); } f.AddChild(b); } }
         _lake = lake; string key = s.Nat + "|" + s.Era + "|" + lake; if (key != _key) { _key = key; _pool = SeaShop.Pool(s.Nat, s.Era, lake); Rebuild(); } for (int i = 0; i < SeaOpt.Forms.Length; i++) if (SeaOpt.Forms[i].v == s.Form) _form.Selected = i; Tip(); Sync();
     }
@@ -56,7 +56,7 @@ public partial class SeaPane : PanelContainer
     }
     public static Control Detail(ShipType t, string era, bool full = false)
     {
-        var p = Look.Panel(new Color(1, 1, 1, .045f), 12, 7, 12, 9); var v = p.Add(Look.Col(6)); if (full) v.AddChild(Look.Text(SeaShop.Name(t), 13, Look.Ink, Look.Bold, true)); if (SeaShop.About(t) is { Length: > 0 } ab) v.AddChild(Look.Text(ab, 13, Look.Body, null, true)); int max = SeaShop.Max(t); if (max < 9) v.AddChild(Look.Text($"当年只有 {max} 艘上下", 12, Look.Note, null, true)); void L(string k, string s) { if (s == "") return; v.AddChild(Look.Text(k, 12, Look.Note)); v.AddChild(Look.Text(s, 12, Look.Body, null, true)); } L("武器", SeaShop.Arms(t)); L("舰载机", SeaShop.AirOf(t));
+        var p = Look.Panel(new Color(1, 1, 1, .045f), 12, 7, 12, 9); var v = p.Add(Look.Col(6)); if (full) v.AddChild(Look.Text(SeaShop.Name(t), 13, Look.Ink, Look.Bold, true)); if (SeaShop.About(t) is { Length: > 0 } ab) v.AddChild(Look.Text(ab, 13, Look.Body, null, true)); int max = SeaShop.Max(t); if (max < 9) v.AddChild(Look.Text(SeaShop.Limit(t, max), 12, Look.Note, null, true)); void L(string k, string s) { if (s == "") return; v.AddChild(Look.Text(k, 12, Look.Note)); v.AddChild(Look.Text(s, 12, Look.Body, null, true)); } L("武器", SeaShop.Arms(t)); L("舰载机", SeaShop.AirOf(t));
         L("尺寸", $"长 {t.L:0.#} 米，宽 {t.B:0.#} 米，吃水 {t.Dr:0.#} 米，{SeaTxt.Num(t.Crew)} 人"); var g = v.Add(new GridContainer { Columns = 3 }); g.AddThemeConstantOverride("h_separation", 8); g.AddThemeConstantOverride("v_separation", 4); foreach (var b in SeaShop.Bars(t, era)) { g.AddChild(Look.Text(b.Name, 12, Look.Dim)); var m = new Meter(6) { Value = b.K, Col = Look.Ink with { A = .8f } }; m.Fill(); m.SizeFlagsVertical = SizeFlags.ShrinkCenter; g.AddChild(m); var q = g.Add(Look.Text(b.Val, 12, Look.Body)); q.HorizontalAlignment = HorizontalAlignment.Right; } return p;
     }
     void Step(ShipType t, int d)

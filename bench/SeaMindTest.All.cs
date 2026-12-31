@@ -137,9 +137,9 @@ public static partial class SeaMindTest
     // 开场一分钟里，每条能打的船都有目标，或者正往哪边走
     static void Busy()
     {
-        int all = 0, idle = 0; for (int e = 0; e < 18; e++)
+        int all = 0, idle = 0; foreach (var e in GameDb.Get.SeaEras)
         {
-            string era = GameDb.Get.Era.First(q => q.Value.I == e).Key; var b = Mk($"{SeaField.Nat(era, 0)}:{era},{SeaField.Nat(era, 1)}:{era}", null, 2); var ok = new bool[b.Ships.Length]; SeaField.Run(b, 60, q => { foreach (var s in q.Ships) if (!s.Fights || s.Plan.Tgt >= 0 || MathF.Abs(s.Way.V) > .15f * s.M.Quick || s.T.Sub || s.T.Fixed) ok[s.Id] = true; }, 10); for (int i = 0; i < ok.Length; i++) { all++; if (!ok[i]) { idle++; if (idle < 8) Console.WriteLine($"  {era} {b.Ships[i].Name}（{b.Ships[i].T.Key}）一分钟没目标也没动"); } }
+            string era = e.Key; var b = Mk($"{SeaField.Nat(era, 0)}:{era},{SeaField.Nat(era, 1)}:{era}", null, 2); var ok = new bool[b.Ships.Length]; SeaField.Run(b, 60, q => { foreach (var s in q.Ships) if (!s.Fights || s.Plan.Tgt >= 0 || MathF.Abs(s.Way.V) > .15f * s.M.Quick || s.T.Sub || s.T.Fixed) ok[s.Id] = true; }, 10); for (int i = 0; i < ok.Length; i++) { all++; if (!ok[i]) { idle++; if (idle < 8) Console.WriteLine($"  {era} {b.Ships[i].Name}（{b.Ships[i].T.Key}）一分钟没目标也没动"); } }
         } Ok(idle == 0, $"{all} 条船里 {idle} 条一分钟没目标也没动");
     }
 

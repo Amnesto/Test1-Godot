@@ -110,7 +110,7 @@ public sealed partial class SquadBrain
                 Toward(e, d, K.Range * .95f, out float px, out float pz);
                 Go(px, pz, MathF.Atan2(e.X - px, e.Z - pz), U.Order.Run, false, false, 6, false);
             }
-            else if (_path != null || first && _hin >= 0)
+            else if (_path != null)
             {
                 _path = null; Post(U.X, U.Z, MathF.Atan2(e.X - U.X, e.Z - U.Z), false, 6, false); Start(.3f);
             }
