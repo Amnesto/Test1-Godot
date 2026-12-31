@@ -39,7 +39,7 @@ public sealed partial class SkyPart : IPart
         m.Fit(_small, _sw, _sh, out var c0, out var cx, out var cy, out var cz, out var c2); Vector3[] cs = [c0, cx, cy, cz, c2]; for (int i = 0; i < 5; i++) P(Names[i], cs[i]); _sky = new Godot.Sky { SkyMaterial = _mat, ProcessMode = Godot.Sky.ProcessModeEnum.Quality, RadianceSize = Godot.Sky.RadianceSizeEnum.Size256 };
         // 引擎的雾是给别的部件用的近似：浓度随镜头高度变，算法见 shaders/globals.gdshaderinc
         _env = new Env { BackgroundMode = Env.BGMode.Sky, Sky = _sky, AmbientLightSource = Env.AmbientSource.Sky, AmbientLightSkyContribution = 1, AmbientLightEnergy = 1, ReflectedLightSource = Env.ReflectionSource.Sky, TonemapMode = Env.ToneMapper.Linear, TonemapExposure = 1, TonemapWhite = 1, FogEnabled = true, FogMode = Env.FogModeEnum.Exponential, FogLightColor = new Color(m.FgC.X, m.FgC.Y, m.FgC.Z).LinearToSrgb(), FogLightEnergy = 1, FogSunScatter = 0, FogSkyAffect = 0, FogDensity = .000145f * m.Fg.X };
-        _grade = new SkyPost { Night = m.Night }; _grade.Init(0); var fx = new Godot.Collections.Array<CompositorEffect>(); if (Q.Ssao) { _ao = new SkyPost(); _ao.Init(Q.Level switch { 1 => 8, 2 => 12, _ => 18 }); fx.Add(_ao); } fx.Add(_grade); _we = new WorldEnvironment { Environment = _env, Compositor = new Compositor { CompositorEffects = fx } }; s.Root.AddChild(_we);
+        _grade = new SkyPost { Night = m.Night, StableDither = s is Stage }; _grade.Init(0); var fx = new Godot.Collections.Array<CompositorEffect>(); if (Q.Ssao) { _ao = new SkyPost(); _ao.Init(Q.Level switch { 1 => 8, 2 => 12, _ => 18 }); fx.Add(_ao); } fx.Add(_grade); _we = new WorldEnvironment { Environment = _env, Compositor = new Compositor { CompositorEffects = fx } }; s.Root.AddChild(_we);
         if (s.Rain > 0 || s.Snow > 0) Fall(s); _auto = Q.Auto && !s.Shot && !(s.Root is Main mn && mn.Args.ContainsKey("bench"));
     }
 
@@ -64,7 +64,12 @@ public sealed partial class SkyPart : IPart
     // 影子分四段。镜头高的时候近处没有东西，把分段往远处挪；按台阶变，免得慢慢移动时影子边一直在爬
     void Cascades(IScene s)
     {
-        float h = Math.Max(s.Eye.Y - s.Floor(s.Eye.X, s.Eye.Z), 1), p = MathF.Asin(Math.Clamp(s.Cam.GlobalBasis.Z.Y, -1, 1)) + Mathf.DegToRad(s.Cam.Fov * .5f), near = h / MathF.Sin(Math.Clamp(p, .09f, MathF.PI / 2)); int k = (int)MathF.Round(MathF.Log(near / 20) / MathF.Log(1.6f)); k = Math.Clamp(k, -2, 9); if (k == _split) return; _split = k;
+        float h = Math.Max(s.Eye.Y - s.Floor(s.Eye.X, s.Eye.Z), 1), p = MathF.Asin(Math.Clamp(s.Cam.GlobalBasis.Z.Y, -1, 1)) + Mathf.DegToRad(s.Cam.Fov * .5f), near = h / MathF.Sin(Math.Clamp(p, .09f, MathF.PI / 2));
+        // 拉远后在高低不平的地面上平移，地表高度会在分界两侧摆动。给回切留出约 8% 的距离。
+        float band = MathF.Log(near / 20) / MathF.Log(1.6f);
+        int k = Math.Clamp((int)MathF.Round(band), -2, 9);
+        if (k == _split || s is Stage && _split != int.MinValue && MathF.Abs(band - _split) < .66f) return;
+        _split = k;
         float q = 20 * MathF.Pow(1.6f, k), a = q * 1.35f, far = Math.Max(s.ShadowFar, q * 5), r = MathF.Pow(far / a, 1 / 3f); _sun.DirectionalShadowMaxDistance = far; _sun.DirectionalShadowSplit1 = a / far; _sun.DirectionalShadowSplit2 = a * r / far; _sun.DirectionalShadowSplit3 = a * r * r / far;
     }
 

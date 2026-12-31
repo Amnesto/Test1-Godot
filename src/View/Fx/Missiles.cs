@@ -76,22 +76,28 @@ public sealed partial class FxPart
 
     void Draw(Look l, Vector3 p, Vector3 d, float roll, float scale = 1) { ref var q = ref _proj[l.Mesh].Add(); q.A = new V4(p.X, p.Y, p.Z, l.Scale * scale); q.B = new V4(d.X, d.Y, d.Z, roll); q.C = new V4(1, 1, 1, l.Thick); q.D = default; }
 
+    // 只给当前快照中仍在飞行的导弹标记，位置跟随弹体插值和出膛修正。
+    internal readonly List<(Vector3 P, byte Fac)> MissileMarks = [];
     void Fly(Stage s)
     {
+        MissileMarks.Clear();
         foreach (var b in _proj) if (b != null) b.N = 0; float T = s.T, u = (T - (s.B.T - Era.Sim.C.DT)) / Era.Sim.C.DT; var F = s.B.Fly; int n = s.B.NFly;
         if (s.B.Tick != _tick) { _tick = s.B.Tick; for (int i = 0; i < n; i++) _has[F[i].Id & 65535] = (ulong)(uint)_tick << 32 | (uint)F[i].Id; }
-        for (int i = 0; i < n; i++) { ref var f = ref F[i]; if (f.State == 0 || f.T0 > T || (uint)f.Ammo >= _look.Length) continue; Vector3 p = f.State == 4 ? Stage.G(f.P) : u >= 0 ? Stage.G(f.Pp).Lerp(Stage.G(f.P), Math.Min(u, 1)) : Stage.G(f.Pp) + Stage.G(f.V) * (u * Era.Sim.C.DT); One(s, f, p, T); }
+        for (int i = 0; i < n; i++) { ref var f = ref F[i]; if (f.State == 0 || f.T0 > T || (uint)f.Ammo >= _look.Length) continue; Vector3 p = f.State == 4 ? Stage.G(f.P) : u >= 0 ? Stage.G(f.Pp).Lerp(Stage.G(f.P), Math.Min(u, 1)) : Stage.G(f.Pp) + Stage.G(f.V) * (u * Era.Sim.C.DT); One(s, f, p, T, true); }
         var G = s.A.Fly; ulong now = (ulong)(uint)_tick << 32; float da = T - s.A.T;                                           // 上一份快照里还有、这一份已经没了的：接着飞到撞上为止
-        if (s.A.Tick != _tick) for (int i = 0; i < s.A.NFly; i++) { ref var f = ref G[i]; if (f.State is 0 or 4 || (uint)f.Ammo >= _look.Length || _has[f.Id & 65535] == (now | (uint)f.Id)) continue; var p = Stage.G(f.P) + Stage.G(f.V) * da; if (p.Y < s.Ground.Y(p.X, p.Z)) continue; if (da > .03f && s.Ground.InBox(p.X, p.Z) >= 0) continue; One(s, f, p, T); }
+        if (s.A.Tick != _tick) for (int i = 0; i < s.A.NFly; i++) { ref var f = ref G[i]; if (f.State is 0 or 4 || (uint)f.Ammo >= _look.Length || _has[f.Id & 65535] == (now | (uint)f.Id)) continue; var p = Stage.G(f.P) + Stage.G(f.V) * da; if (p.Y < s.Ground.Y(p.X, p.Z)) continue; if (da > .03f && s.Ground.InBox(p.X, p.Z) >= 0) continue; One(s, f, p, T, false); }
         for (int i = 0; i < _sn; i++) Stuck(s, ref _stk[i], T);
         foreach (var b in _proj) b?.Flush();
     }
-    void One(Stage s, in Flying f, Vector3 p, float T)
+    void One(Stage s, in Flying f, Vector3 p, float T, bool current)
     {
         var l = _look[f.Ammo]; if (l.K == 0) return; var a = PhysDb.Get.Ammo[f.Ammo]; var V = Stage.G(f.V); float v = V.Length(); var d = v > .1f ? V / v : Vector3.Forward; if (f.State == 4 && a.Sticks) { Stick(p, V, a, -1); return; }
         float age = T - f.T0; bool rocket = a.Look is "rocket" or "missile" or "shell"; var k = Vector3.Zero; float q = 99; if (f.Man >= 0 && age < .6f && f.State == 1 && v > 40 && (rocket || l.K == 2)) k = Join(f, p, d, rocket, out q);
         if ((l.K & 2) != 0 && f.State == 1 && v > 60 && (!l.Every || Traced(s, f, l))) { float L = MathF.Min(l.Cal > .03f ? 14 : 9, v * age * .8f + .5f); if (q < L) L = MathF.Max(q, 0); if (L > .05f && s.Sees(p, 12)) Lamps.Streak(p + k, k * (L / MathF.Max(30 - q, 1)) - d * L, l.Cal > .03f ? .06f : l.Cal > .0145f ? .035f : .018f, l.Cal > .0145f ? 1.5f : 1, l.Tr); }
-        p += k; if (l.Motor) Motor(s, f, p, d, age, a); if ((l.K & 1) == 0 || !s.Sees(p, 2)) return; Draw(l, p, d, l.Spin ? age * 5 : f.Id * 2.4f);
+        p += k; if (l.Motor) Motor(s, f, p, d, age, a); if ((l.K & 1) == 0 || !s.Sees(p, 2)) return;
+        if (current && a.Guide != Guide.None && f.State == 1 && (uint)f.Un < s.Units.Length && s.Shown(f.Un))
+            MissileMarks.Add((p, f.Fac));
+        Draw(l, p, d, l.Spin ? age * 5 : f.Id * 2.4f);
         if (f.State == 3 && l.Cal > .04f && R() < _g * 9 && Eye(p) < 400) Dust(p, 1, .4f);
     }
     // 子弹里哪些是曳光：机枪、车载、机载的隔一发一颗，班里的自动枪四发一颗，单发的枪只有本来就是曳光弹才亮

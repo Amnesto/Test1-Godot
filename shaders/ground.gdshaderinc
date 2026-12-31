@@ -28,11 +28,11 @@ float hgt(vec2 p) {
 #endif
 vec2 fuv(vec2 p) { return vec2(p.x * .9928 + p.y * .1197 + 9. * sin(p.y / 210.), -p.x * .1197 + p.y * .9928 + 10. * sin(p.x / 260. + 1.)); }
 // 几何、明暗和积水共用垄沟的相位与车辙的走向。
-vec2 furrow(vec2 p, float rs) {
+vec2 furrow(vec2 p, float rs, float nl) {
     vec2 q = fuv(p);
-    vec2 bend = textureLod(g_noise, p / 83., 0.).rg - .5;
+    vec2 bend = textureLod(g_noise, p / 83., max(0., nl - log2(83.))).rg - .5;
     float along = rs > 0. ? q.x : q.y;
-    float phase = (rs > 0. ? q.y : q.x) * 4.6 + 3.5 * bend.x + .46 * textureLod(g_noise, p / 14., 0.).r;
+    float phase = (rs > 0. ? q.y : q.x) * 4.6 + 3.5 * bend.x + .46 * textureLod(g_noise, p / 14., max(0., nl - log2(14.))).r;
     phase += 1.38 * sin(along * .19 + bend.y * 2.) + .46 * sin(along * .44 + bend.x);
     return vec2(phase, .27 + .73 * smoothstep(-.23, .16, bend.y));
 }
@@ -42,7 +42,7 @@ vec3 wheel(vec2 p) {
 }
 // 垄沟和车辙的高低，米
 float relief(vec2 p, float d) {
-	float k = 1. - smoothstep(near_r * .45, near_r * .9, d); if (k <= 0.) return 0.; vec2 u = (p + 700.) / 1400.; float rs = textureLod(gmv, u, 0.).a * 2. - 1., ra = abs(rs), h = 0.; if (ra > .06) { vec2 f = furrow(p, rs); h = sin(f.x) * .055 * smoothstep(.06, .5, ra) * f.y; }
+	float k = 1. - smoothstep(near_r * .45, near_r * .9, d); if (k <= 0.) return 0.; vec2 u = (p + 700.) / 1400.; float rs = textureLod(gmv, u, 0.).a * 2. - 1., ra = abs(rs), h = 0.; if (ra > .06) { vec2 f = furrow(p, rs, 0.); h = sin(f.x) * .055 * smoothstep(.06, .5, ra) * f.y; }
     vec4 L = textureLod(gr, u, 0.);
     if (L.r > .985) {
         vec3 track = wheel(p); float s = ((1. - L.g) * 4. - track.x) / track.y;
@@ -126,27 +126,29 @@ void fragment() {
 	float nz = NO(2.1).g; W.r = clamp(W.r + (nz - .5) * .30 * smoothstep(.02, .3, W.r), 0., 1.);
 	float wet = g0.a * inn;
 #if GEO < 2
-	if (T.g > .004) { wet = max(wet * (1. - T.g * .6), T.b); m.r *= 1. - smoothstep(.1, .5, T.g); m.g = max(m.g, T.g); m.b *= 1. - T.g; m.a = mix(m.a, .5, T.g); L.rb *= 1. - T.g; L.a *= 1. - T.g; mac = mix(mac, so * (.78 + .5 * textureLod(g_noise, p / 9.7, 0.).g), T.g * .9); }
+	if (T.g > .004) { wet = max(wet * (1. - T.g * .6), T.b); m.r *= 1. - smoothstep(.1, .5, T.g); m.g = max(m.g, T.g); m.b *= 1. - T.g; m.a = mix(m.a, .5, T.g); L.rb *= 1. - T.g; L.a *= 1. - T.g; mac = mix(mac, so * (.78 + .5 * NO(9.7).g), T.g * .9); }
 #endif
 	float dirt = clamp(m.g + W.r * .72 * (1. - snw * .4) + W.g, 0., 1.), cob = smoothstep(.35, .65, m.b), crop = m.r * (1. - W.r);
-	float FD = 1. - smoothstep(120., 700., dist), FB = smoothstep(34., 130., dist) * .8, FN = 1. - smoothstep(9., 34., dist), fn = 1. - smoothstep(60., 320., dist); vec2 w = (textureLod(g_noise, p / 60., 4.5).rg - .5) * .8; float big = textureLod(g_noise, p / 210., 0.).g * .5 + textureLod(g_noise, p / 37., 0.).b * .5; mac = mix(vec3(lum(mac)), mac, 1.10) * GAL * (.80 + .40 * big);
+	float FD = 1. - smoothstep(120., 700., dist), FB = smoothstep(34., 130., dist) * .8, FN = 1. - smoothstep(9., 34., dist), fn = 1. - smoothstep(60., 320., dist); vec2 w = (textureLod(g_noise, p / 60., 4.5).rg - .5) * .8; float big = NO(210.).g * .5 + NO(37.).b * .5; mac = mix(vec3(lum(mac)), mac, 1.10) * GAL * (.80 + .40 * big);
 	float CH, BL = mix(5., 1., smoothstep(18., 52., dist)); { float hi = max(mac.r, max(mac.g, mac.b)), lo = min(mac.r, min(mac.g, mac.b)); CH = smoothstep(.12, .42, (hi - lo) / max(hi, .001)); }
 	int baseLayer = sand > .5 ? 6 : 0; vec3 dg = pow(max(DET(baseLayer, p, 3.1, w, mix(.5, .12, sand)), 0.), vec3(mix(1.55, 1.15, sand))), a = mac * mix(vec3(1.), clamp(dg, .2, 2.6), .85 * FD + .15); vec2 nb = FD > .01 ? NRM(baseLayer, p, 3.1, w) * .9 : vec2(0.); float ro = .93, hg = lum(dg);
 	// 翻土、踩踏
 	float dk = smoothstep(.25, .75, dirt + (hg - 1.) * -.25 + (big - .5) * .5); if (dk > .004) {
 		vec3 dd = DET(1, p, 2.7, w * .5, .6), tm = mix(mac, vec3(.130, .094, .060) * (.7 + .6 * lum(mac) / .13 * .5), clamp(W.r * 1.1 - m.g, 0., 1.) * .8 * (1. - snw * .55)), straw = vec3(.235, .185, .092) * (.55 + .55 * hg) * (.8 + .4 * big); tm = mix(tm, so * (.72 + .5 * nz), W.g * .85);
-		vec3 mud = mix(tm * dd, straw, .55 * W.r * smoothstep(.1, .4, m.r) * (1. - m.g) * smoothstep(.25, .62, textureLod(g_noise, p / 5.3, 0.).g + .12)); a = mix(a, mud, dk * .94); nb = mix(nb, NRM(1, p, 2.7, w * .5) * 1.1, dk); ro = mix(ro, .86, dk);
+		vec3 mud = mix(tm * dd, straw, .55 * W.r * smoothstep(.1, .4, m.r) * (1. - m.g) * smoothstep(.25, .62, NO(5.3).g + .12)); a = mix(a, mud, dk * .94); nb = mix(nb, NRM(1, p, 2.7, w * .5) * 1.1, dk); ro = mix(ro, .86, dk);
 	}
 	// 垄沟
     float rs = m.a * 2. - 1., ra = abs(rs), crest = 0., hollow = 0.;
     if (ra > .04) {
-        vec2 f = furrow(p, rs);
-        float fa = (1. - smoothstep(.7, 2.6, fwidth(f.x))) * ra * (1. - W.r * .7) * f.y;
+        // 相邻像素的垄向可能相反，不能在这个分支里对相位求导。用分支外的像素覆盖范围淡出垄纹。
+        vec2 f = furrow(p, rs, nl);
+        vec2 dir = rs > 0. ? vec2(-.1197, .9928) : vec2(.9928, .1197);
+        float span = 4.6 * (abs(dot(PX, dir)) + abs(dot(PY, dir)));
+        float fa = (1. - smoothstep(.7, 2.6, span)) * ra * (1. - W.r * .7) * f.y;
         float s = sin(f.x);
         crest = smoothstep(-.5, .16, s) * smoothstep(.06, .36, fa);
-        hollow = smoothstep(.12, -.78, s) * fa;
+        hollow = (1. - smoothstep(-.78, .12, s)) * fa;
         a *= 1. - fa * (.13 - .18 * s);
-        vec2 dir = rs > 0. ? vec2(-.1197, .9928) : vec2(.9928, .1197);
         nb -= dir * cos(f.x) * fa * .40;
     }
 	if (L.r > .01) { float k = smoothstep(.2, .7, L.r + (lum(dg) - 1.) * .2); a = mix(a, mac * DET(3, p, 2.4, w, .75), k); nb = mix(nb, NRM(3, p, 2.4, w), k); }

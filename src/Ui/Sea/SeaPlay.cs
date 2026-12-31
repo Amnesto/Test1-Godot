@@ -94,7 +94,10 @@ public sealed partial class SeaPlay : IPlay
     // ---- 机群 ---- 天上的飞机按 Wing 归成队，每帧从快照里归一遍
     public struct WingI { public int Id; public byte Role, Fac; public short Def; public int Home, N, Hurt, Load, Ammo, Ship, Foe, Lead; public float Fuel, V, Alt, Wide; public Vector3 C, To; public PlaneS S; public bool Heli, Air; }
     public WingI[] Wings = new WingI[64]; public int WingN; readonly Dictionary<int, int> _wi = []; public int FindWing(int fac, int id) { for (int i = 0; i < WingN; i++) if (Wings[i].Fac == fac && Wings[i].Id == id) return i; return -1; }
-    public bool PlaneSeen(in Craft c) => S.SeeAll || S.Mate(c.Fac) || (c.Seen >> S.TeamOf(S.Me) & 1) != 0;
+    internal bool MarkerSeen(byte fac, byte seen) => S.SeeAll || S.Mate(fac) || (seen >> S.TeamOf(S.Me) & 1) != 0;
+    public bool PlaneSeen(in Craft c) => MarkerSeen(c.Fac, c.Seen);
+    // 空空导弹也走 Sam 制导。按弹上的发射机编号区分，飞机被击落后仍能标出已发现的导弹。
+    internal bool MarkMissile(in Msl q) => !q.Dead && (!q.Sam || q.Plane > 0) && MarkerSeen(q.Fac, q.Seen);
     public Vector3 PlaneAt(int i) { ref var c = ref S.B.Planes[i]; if (c.S is PlaneS.Deck or PlaneS.Taxi && c.Home >= 0) return S.At[c.Home] * SeaStage.G(c.DeckP); var p = SeaStage.G(c.P); int j = S.A.Planes.Find(c.Id); return j >= 0 ? SeaStage.G(S.A.Planes[j].P).Lerp(p, S.Al) : p; }
     void WingStep()
     {

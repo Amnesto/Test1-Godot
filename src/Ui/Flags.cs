@@ -39,8 +39,26 @@ public sealed class Flags
     // 点在哪支部队的旗标上
     public int At(Vector2 m) { int best = -1; float bd = 1e9f; for (int i = 0; i < _f.Length; i++) { ref var f = ref _f[i]; if (!f.On || m.X < f.X - f.W / 2 - 1 || m.X > f.X + f.W / 2 + 1 || m.Y < f.Y - 26 || m.Y > f.Y + 2) continue; float d = MathF.Abs(m.X - f.X) + MathF.Abs(m.Y - f.Y + 12); if (d < bd) { bd = d; best = i; } } return best; }
 
+    readonly ProjectileMarks _missiles = new();
+    internal int MissileCount => _missiles.Count;
+    void Missiles()
+    {
+        if (_missiles.Count != 0) { RenderingServer.CanvasItemClear(_root); _missiles.Clear(); }
+        var fx = P.S.Part<Era.View.FxPart>();
+        if (fx == null) return;
+        var r = P.Rig;
+        foreach (var (pos, fac) in fx.MissileMarks)
+        {
+            var p = r.Proj(pos);
+            if (p.Z <= 0 || p.X < 0 || p.X > r.Size.X || p.Y < 0 || p.Y > r.Size.Y) continue;
+            _missiles.Add(new Vector2(p.X, p.Y - 4), 5.5f, P.Col(fac));
+        }
+        _missiles.Draw(_root);
+    }
+
     public void Step(float dt)
     {
+        Missiles();
         var S = P.S; var R = P.Rig; bool all = Prefs.Banners; float D = R.D, W = R.Size.X, H = R.Size.Y; _l.Clear(); Shown = 0; float now = (float)P.Now;
         for (int i = 0; i < _f.Length; i++)
         {

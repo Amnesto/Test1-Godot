@@ -11,7 +11,7 @@ using Godot;
 
 namespace Era.Dev;
 
-// 海战界面自检：dev=SeaUiTest scene=life|meet|brawl|pages|hud|input|air|flow out=目录 [tag=图名后缀] [side=…]
+// 海战界面自检：dev=SeaUiTest scene=life|meet|brawl|pages|hud|input|air|missiles|flow out=目录 [tag=图名后缀] [side=…]
 //   life 配置页 → 载入 → 停着下令 → 开打 → 换画质 → 退出，来回三趟，看有没有漏掉的节点；meet brawl pages 各页一张张拍；
 //   hud 照 side= 开一场，拍各种选中时的界面，查面板有没有叠在一起、出了屏；input 鼠标键盘一样一样试；air 机库、起飞、巡逻、返航；flow 从主菜单走完一整圈；
 //   ghost 只有消息的敌船：点那块牌子能追、能点名打导弹，真位置不漏，挤在一起时牌子不叠；cost 界面每帧花多少毫秒、提示和射界在模拟的间隙里花多少
@@ -70,7 +70,7 @@ public partial class SeaUiTest : Node, IDev
 
     IEnumerable<float> Run(string scene)
     {
-        yield return .5f; var it = scene switch { "life" => Life(), "meet" => Meet(), "brawl" => Brawl(), "pages" => Pages(), "hud" => Hud(), "input" => Hands(), "air" => Fly(), "flow" => Flow(), "ghost" => Rumor(), "cost" => Cost(), _ => null }; if (it == null) { Ok(false, "没有这个场景 " + scene); yield break; } foreach (var x in it) yield return x;
+        yield return .5f; var it = scene switch { "life" => Life(), "meet" => Meet(), "brawl" => Brawl(), "pages" => Pages(), "hud" => Hud(), "input" => Hands(), "air" => Fly(), "missiles" => Missiles(), "flow" => Flow(), "ghost" => Rumor(), "cost" => Cost(), _ => null }; if (it == null) { Ok(false, "没有这个场景 " + scene); yield break; } foreach (var x in it) yield return x;
     }
 
     // ---- 配置页 ----
@@ -140,6 +140,45 @@ public partial class SeaUiTest : Node, IDev
         Sh.BeginSea(Mk(M.Arg("side", "xj:w2,xu:w2"))); foreach (var x in Loaded()) yield return x; yield return 2; Ok(P.Decks.Count > 0, $"{P.Decks.Count} 艘有飞机"); if (P.Decks.Count == 0) yield break; var bar = All<SeaWingBar>().FirstOrDefault(); Ok(bar is { Any: true }, "有机库卡"); if (bar == null) yield break; var r = bar.Used(); foreach (var x in Tap(r.Position + new Vector2(30, 20))) yield return x; Ok(P.SelH.Count > 0 && P.Sel.Count == 0, $"点机库卡选中 {P.SelH.Count} 份"); yield return .4f; Look1("s_air_deck"); P.SetSpeed(1); yield return .4f; if (P.S.Host.Battle.Sys.Air.GetType() == typeof(StubAir)) { GD.Print("    航空那一组还没接上，飞机起不来，起飞、巡逻、返航没试"); yield break; }
         var h = P.SelH.First(); foreach (var x in Tap(Bare(), MouseButton.Right)) yield return x; P.SetSpeed(20); for (int i = 0; i < 150 && P.WingN == 0; i++) yield return .1f; Ok(P.WingN > 0, $"右键海面起飞了 {P.WingN} 队"); yield return 1; Look1("s_air_up"); if (P.WingN == 0) yield break; int w = -1; for (int k = 0; k < P.WingN; k++) if (P.Wings[k].Fac == P.Me) w = P.Wings[k].Id; Ok(w >= 0, "是我的飞机"); if (w < 0) yield break; P.PickW(w, false); yield return .4f; Look1("s_air_wing"); P.Rig.FollowPlane(P.Wings[P.FindWing(P.Me, w)].Lead); yield return 1.5f; Look1("s_air_follow"); Ky(Key.J); yield return 1; int q = P.FindWing(P.Me, w); Ok(q < 0 || P.Wings[q].S is PlaneS.Home or PlaneS.Circle or PlaneS.Land or PlaneS.Taxi or PlaneS.Deck, $"J 返航 {(q < 0 ? "已经收了" : P.Wings[q].S)}");
         int foe = First(t => !t.Sub, false), hit = P.S.Ships.Where(s => P.Mine(s.Id)).SelectMany(s => s.T.Air.Select(a => (s.Id, a.Role))).Where(a => a.Role is 1 or 2).Select(a => a.Id).DefaultIfEmpty(-1).First(); if (hit < 0 || foe < 0) yield break; P.PickH(hit, P.S.Ships[hit].T.Air.First(a => a.Role is 1 or 2).Role, false); yield return 1.2f; int n0 = P.WingN; P.S.SeeAll = true; P.Focus(foe); yield return 1.5f; To(On(foe)); yield return .3f; Bt(MouseButton.Right, true); yield return .05f; Bt(MouseButton.Right, false); P.S.SeeAll = false; for (int i = 0; i < 200; i++) { yield return .1f; bool any = false; for (int k = 0; k < P.WingN; k++) any |= P.Wings[k].Fac == P.Me && P.Wings[k].Role is 1 or 2; if (any) break; } bool up = false; for (int k = 0; k < P.WingN; k++) up |= P.Wings[k].Fac == P.Me && P.Wings[k].Role is 1 or 2 && P.Wings[k].Ship >= 0; Ok(up, "右键敌舰，攻击机起飞去打它"); Look1("s_air_strike");
+    }
+
+    // 暂停后只布置画面快照。同一视野下对比空射、舰射和未被发现的敌弹。
+    IEnumerable<float> Missiles()
+    {
+        Sh.BeginSea(Mk("za:c8=za_nim*1,zr:c8=zr_kie*1"));
+        foreach (var x in Loaded()) yield return x;
+        P.Pause(true);
+        var s = P.S;
+        s.SeeAll = false;
+        P.Rig.Jump(0, 0, 380, 0, .65f);
+        yield return 1;
+        var cam = P.Rig.Cam;
+        var center = cam.GlobalPosition - cam.GlobalBasis.Z * 180;
+        byte foe = s.Ships.First(q => !s.Mate(q.Fac)).Fac, seen = (byte)(1 << s.TeamOf(s.Me));
+        var list = s.B.Msls;
+        list.N = 0;
+        void Add(string key, bool air, byte fac, byte reveal = 0)
+        {
+            int i = list.N++;
+            var d = s.Db.Msl[key];
+            list[i] = new Msl { Id = i + 1, Def = (short)d.Id, Sam = d.Sam, Fac = fac, Seen = reveal,
+                Ship = air ? -1 : 0, Plane = air ? 1 : -1, Mount = (short)(air ? -1 : 0), Stage = 1, T = 4,
+                P = SeaStage.N(center + cam.GlobalBasis.X * ((i - 2.5f) * 28)), V = new(250, 0, 0) };
+        }
+        Add("aim9l", true, s.Me);
+        Add("ahpn", true, s.Me);
+        Add("hpn", false, s.Me);
+        Add("sm2", false, s.Me);
+        Add("aim7f", true, foe, seen);
+        Add("aim9l", true, foe);
+        yield return .6f;
+        Ok(P.Hud.Tags.TriangleCount == 4, "两枚己方空射弹、舰射反舰弹、已发现的敌方空射弹各有一个三角");
+        Ok(!P.MarkMissile(list[3]) && !P.MarkMissile(list[5]), "舰射防空弹和未发现的敌弹不标记");
+        Pic("s_missiles");
+        list[4].Seen = 0;
+        list[0].Dead = true;
+        yield return .4f;
+        Ok(P.Hud.Tags.TriangleCount == 2, "失去接触和已销毁的导弹立即取消标记");
     }
 
     // ---- 只有消息的敌船 ----

@@ -12,7 +12,7 @@ namespace Era.Ui.Sea;
 public sealed class SeaTags
 {
     struct F { public Rid I; public int Key; public bool On, Full, Want; public byte Rank; public float Off, X, Y, W, Cx, Cy; } readonly SeaPlay P; readonly SeaHud H; readonly F[] _f; F[] _w = new F[24]; readonly F[] _g; readonly Rid _root, _over; readonly string[] _n; readonly float[] _nw; readonly List<(float x, float y, int i)> _l = []; readonly List<(float x, float y, float w)> _put = []; public int Shown;
-    Vector2[] _tp = new Vector2[300]; Color[] _tc = new Color[300]; int[] _ti = new int[300]; const float Th = 17, Bh = 3;
+    readonly ProjectileMarks _marks = new(); const float Th = 17, Bh = 3;
     public SeaTags(SeaPlay p, SeaHud host)
     {
         P = p; H = host; int n = p.S.Ships.Length; _f = new F[n]; _g = new F[n]; _n = new string[n]; _nw = new float[n]; _kn = new byte[n]; _root = RenderingServer.CanvasItemCreate(); RenderingServer.CanvasItemSetParent(_root, host.GetCanvasItem()); RenderingServer.CanvasItemSetDrawBehindParent(_root, true); RenderingServer.CanvasItemSetZIndex(_root, -4); for (int i = 0; i < n; i++) { _f[i].I = Item(); _g[i].I = Item(); _f[i].Key = _g[i].Key = -1; _kn[i] = 255; Named(i); } for (int i = 0; i < _w.Length; i++) { _w[i].I = Item(); _w[i].Key = -1; } _over = Item(); RenderingServer.CanvasItemSetVisible(_over, true); RenderingServer.CanvasItemSetZIndex(_over, 1);
@@ -91,14 +91,14 @@ public sealed class SeaTags
             if (on) Place(ref f, p.X, p.Y, 1); else if (f.On) { f.On = false; RenderingServer.CanvasItemSetVisible(f.I, false); }
         }
     }
-    // 小三角标鱼雷、反舰导弹、直升机，颜色是放的那一方；射界边上写多远
-    int _tn; void Tri(Vector2 p, float s, Color c) { if (_tn + 6 > 2400) return; if (_tn + 6 > _tp.Length) { Array.Resize(ref _tp, _tp.Length * 2); Array.Resize(ref _tc, _tc.Length * 2); Array.Resize(ref _ti, _ti.Length * 2); } void V(float x, float y, Color k) { _tp[_tn] = p + new Vector2(x, y); _tc[_tn] = k; _ti[_tn] = _tn++; } var d = new Color(.05f, .05f, .04f, .85f); V(-s - 1.6f, -s * 1.5f - 1.2f, d); V(s + 1.6f, -s * 1.5f - 1.2f, d); V(0, 2.2f, d); V(-s, -s * 1.5f, c); V(s, -s * 1.5f, c); V(0, 0, c); }
+    // 小三角标鱼雷、反舰导弹和空射导弹，颜色是放的那一方；射界边上写多远
+    internal int TriangleCount => _marks.Count;
     void Over(Vector3 eye)
     {
-        RenderingServer.CanvasItemClear(_over); _tn = 0; var S = P.S; int me = 1 << S.TeamOf(S.Me); bool See(byte fac, byte seen) => S.SeeAll || S.Mate(fac) || (seen & me) != 0; Vector3 L(System.Numerics.Vector3 a, System.Numerics.Vector3 b) => SeaStage.G(a).Lerp(SeaStage.G(b), S.Al);
-        var T = S.B.Torps; for (int i = 0; i < T.N; i++) { ref var q = ref T[i]; if (q.Dead || !See(q.Fac, q.Seen)) continue; int j = S.A.Torps.Find(q.Id); var p = j >= 0 ? L(S.A.Torps[j].P, q.P) : SeaStage.G(q.P); p.Y = S.WaterY(p.X, p.Z) + 2; if (Proj(p, out var s)) Tri(s, 5, P.Col(q.Fac).Lerp(Colors.White, .25f)); }
-        var M = S.B.Msls; for (int i = 0; i < M.N; i++) { ref var q = ref M[i]; if (q.Dead || q.Sam || !See(q.Fac, q.Seen)) continue; int j = S.A.Msls.Find(q.Id); var p = j >= 0 ? L(S.A.Msls[j].P, q.P) : SeaStage.G(q.P); p.Y += 4; if (Proj(p, out var s)) Tri(s, 5.5f, P.Col(q.Fac).Lerp(Colors.White, .25f)); }
-        if (_tn > 0) RenderingServer.CanvasItemAddTriangleArray(_over, _ti.AsSpan(0, _tn).ToArray(), _tp.AsSpan(0, _tn).ToArray(), _tc.AsSpan(0, _tn).ToArray()); if (P.Arcs.Length != 1 || !P.Mine(P.Arcs[0].Ship) || P.Rig.Under) return;
+        RenderingServer.CanvasItemClear(_over); _marks.Clear(); var S = P.S; Vector3 L(System.Numerics.Vector3 a, System.Numerics.Vector3 b) => SeaStage.G(a).Lerp(SeaStage.G(b), S.Al);
+        var T = S.B.Torps; for (int i = 0; i < T.N; i++) { ref var q = ref T[i]; if (q.Dead || !P.MarkerSeen(q.Fac, q.Seen)) continue; int j = S.A.Torps.Find(q.Id); var p = j >= 0 ? L(S.A.Torps[j].P, q.P) : SeaStage.G(q.P); p.Y = S.WaterY(p.X, p.Z) + 2; if (Proj(p, out var s)) _marks.Add(s, 5, P.Col(q.Fac)); }
+        var M = S.B.Msls; for (int i = 0; i < M.N; i++) { ref var q = ref M[i]; if (!P.MarkMissile(q)) continue; int j = S.A.Msls.Find(q.Id); var p = j >= 0 ? L(S.A.Msls[j].P, q.P) : SeaStage.G(q.P); p.Y += 4; if (Proj(p, out var s)) _marks.Add(s, 5.5f, P.Col(q.Fac)); }
+        _marks.Draw(_over); if (P.Arcs.Length != 1 || !P.Mine(P.Arcs[0].Ship) || P.Rig.Under) return;
         var A = P.Arcs[0]; var o = S.At[A.Ship].Origin; float dir = S.At[A.Ship].Basis.GetEuler().Y; if (A.Max > 1) { Lab(o, dir, A.Far, A.Fire == FireP.Hold ? "停火中" : (A.Old ? "箭能射到 " : "最远 ") + SeaTxt.Far(A.Max), Look.Ink); if (A.GoodMax > 1 && A.GoodMax < A.Max * .97f && A.Fire != FireP.Hold) Lab(o, dir, A.Good, "打得准 " + SeaTxt.Far(A.GoodMax), Look.Good); } if (A.Msl > 1 && A.MslLeft > 0 && A.MslP != MslP.Hold) { var d = P.Rig.Cam.GlobalBasis.X; Put(o + new Vector3(d.X, 0, d.Z).Normalized() * A.Msl, $"{S.Ships[A.Ship].T.Ssm.Select(q => S.Db.Msl.TryGetValue(q.Key, out var k) ? k.Name : "").FirstOrDefault(n => n != "") ?? "反舰导弹"} 最远 {SeaTxt.Far(A.Msl)}", Look.Orange); }
     }
     // 写在这一圈里屏幕上最好认的一处：往镜头右边、下边找

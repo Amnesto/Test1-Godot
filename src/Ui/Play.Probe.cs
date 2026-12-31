@@ -68,13 +68,45 @@ public sealed partial class Play
     }
 
     // ---- 小队落点：每个人会占哪个掩体 ----
-    public readonly record struct Spot3(float X, float Z, float Up, byte Q); public Spot3[] CovL = []; public string CovText; public int CovN, CovMen; bool _covBusy;
-    // 挑位子的办法。小队的脑子写好以后换成它自己的那一套，预告和实际就一模一样
-    public static Func<Battle, Unit, Goal, HashSet<int>, List<int>> Slots = (b, u, g, taken) => { var F = b.Fac[u.Fac]; float dir = g.HasDir ? g.Dir : F.HomeDir; if (u.Near.Count > 0) { var e = u.Near[0].E; if (M0.Hyp(e.X - g.X, e.Z - g.Z) < 500) dir = MathF.Atan2(e.X - g.X, e.Z - g.Z); } var (s, c) = MathF.SinCos(dir); var C = b.Cover; return C.Pick(g.X, g.Z, g.X + s * 200, g.Z + c * 200, u.N, 26, i => !taken.Contains(i) && !C.S[i].Dead && (C.S[i].Owner < 0 || b.M.Un[C.S[i].Owner] == u.Id) && (g.House < 0 ? C.S[i].K is not (CovK.Win or CovK.Post) : C.S[i].K is CovK.Win or CovK.Post && C.S[i].Ref == g.House)); };
+    public readonly record struct Spot3(float X, float Z, float Y, byte Q)
+    {
+        // Y 是脚底的世界高度。标记着色器会自己加上地表高度，壕底的差值可以为负。
+        public float Lift(Era.View.MarkPart m) => Y - m.Hgt(X, Z);
+    }
+    public Spot3[] CovL = []; public string CovText; public int CovN, CovMen; bool _covBusy;
+    static (float tx, float tz) SlotFace(Battle b, Unit u, Goal g)
+    {
+        float dir = g.HasDir ? g.Dir : b.Fac[u.Fac].HomeDir;
+        if (u.Near.Count > 0) { var e = u.Near[0].E; if (M0.Hyp(e.X - g.X, e.Z - g.Z) < 500) dir = MathF.Atan2(e.X - g.X, e.Z - g.Z); }
+        return MathF.SinCos(dir);
+    }
+    public static Func<Battle, Unit, Goal, HashSet<int>, List<int>> Slots = (b, u, g, taken) =>
+    {
+        var (tx, tz) = SlotFace(b, u, g); var C = b.Cover; var picks = new List<int>();
+        bool Free(int i) => !taken.Contains(i) && C.Free(i, u.O, u.N0);
+        if (g.House < 0) C.Find(g.X, g.Z, tx, tz, u.N, 26, Free, picks);
+        else if (Rooms.Livable(b.L, g.House)) Rooms.Berths(b.L, g.House, tx, tz, u.N, Free, picks, u.Cls == Cls.Art);
+        return picks;
+    };
     void Slots_()
     {
         if (_covBusy || Now < _covT) return; _covT = Now + .11; if (!GndOk || OverGui || Obs || Ended || Mode != Md.No || Sel.Count == 0 || _dg == Dg.Box && _on || Hov >= 0 && !Lining) { if (CovL.Length > 0) { CovL = []; CovText = null; } return; } var G = Ground_(); if (!G.Exists(i => Txt.Class(U[i].K) is "inf" or "wpn" or "gen" && U[i].K.Modern) || !Lining && Now - _hovT > 9) return; var L = Lining ? Line(_g0, Gnd, G) : Carrying ? Carry() : Move(HovHouse >= 0 ? S.Land.Houses[HovHouse].X : Gnd.X, HovHouse >= 0 ? S.Land.Houses[HovHouse].Z : Gnd.Z, G, HovHouse >= 0 && S.Land.Houses[HovHouse].Rooms != null ? HovHouse : -1); L.RemoveAll(g => !OnFoot(U[g.U].K) || !U[g.U].K.Modern); if (L.Count > 8) L.RemoveRange(8, L.Count - 8); if (L.Count == 0) { CovL = []; return; }
-        (Spot3[], string, int, int) F(Battle b) { var O = new List<Spot3>(); var taken = new HashSet<int>(); var kinds = new Dictionary<string, int>(); int men = 0, n = 0; foreach (var g in L) { var u = b.Units[g.U]; men += u.N; if (b.Cover.S.Length == 0) continue; foreach (var i in Slots(b, u, g, taken)) { if (!taken.Add(i)) continue; ref var c = ref b.Cover.S[i]; var K = Cover.Kinds[(int)c.K]; O.Add(new Spot3(c.X, c.Z, MathF.Max(0, b.L.D.Bare(c.X, c.Z) + c.Yy), K.W >= .8f ? (byte)0 : K.W >= .6f ? (byte)1 : (byte)2)); kinds[K.Name] = kinds.GetValueOrDefault(K.Name) + 1; n++; } } return (O.ToArray(), string.Join("、", kinds.OrderByDescending(k => k.Value).Take(3).Select(k => $"{k.Key} {k.Value}")), n, men); }
+        (Spot3[], string, int, int) F(Battle b)
+        {
+            var O = new List<Spot3>(); var taken = new HashSet<int>(); var kinds = new Dictionary<string, int>(); int men = 0;
+            foreach (var g in L)
+            {
+                var u = b.Units[g.U]; men += u.N; if (b.Cover.S.Length == 0) continue; var (tx, tz) = SlotFace(b, u, g);
+                foreach (var i in Slots(b, u, g, taken))
+                {
+                    if (!taken.Add(i)) continue; ref var c = ref b.Cover.S[i]; var K = Cover.Kinds[(int)c.K];
+                    b.Cover.Pos(i, tx, tz, out float x, out float z, out _, out _);
+                    float y = c.K is CovK.Win or CovK.Post ? b.L.D.Houses[c.Ref].By + b.Cover.Floor(i) : b.L.Y(x, z);
+                    O.Add(new Spot3(x, z, y, K.W >= .8f ? (byte)0 : K.W >= .6f ? (byte)1 : (byte)2)); kinds[K.Name] = kinds.GetValueOrDefault(K.Name) + 1;
+                }
+            }
+            return (O.ToArray(), string.Join("、", kinds.OrderByDescending(k => k.Value).Take(3).Select(k => $"{k.Key} {k.Value}")), O.Count, men);
+        }
         void Got((Spot3[] o, string t, int n, int men) r) { _covBusy = false; CovL = r.o; CovText = r.t; CovN = r.n; CovMen = r.men; } if (Deploy) Got(F(S.Host.Battle)); else { _covBusy = true; S.Host.Ask(F, Got); }
     }
 
