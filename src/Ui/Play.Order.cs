@@ -95,12 +95,24 @@ public sealed partial class Play
     bool Enemy(int i) => !Friend(i) && Live(i) && S.Shown(i);
 
     // ---- 按钮 ----
+    // 小队用 0 表示自行掩护，指定姿势从 1 开始。命令和高亮共用这个映射。
+    static int StanceMode(string id) => id switch
+    {
+        "sst" => 1 + (int)Pose.Stand, "scr" => 1 + (int)Pose.Crouch, "spr" => 1 + (int)Pose.Prone, _ => 0
+    };
     public void Do(string id)
     {
         if (id == "peel") { PeelKey(); Hud.Dirty(); return; } if (Obs || Ended) return; var G = new List<int>(Ground_(true)); var A = G.FindAll(i => !U[i].K.Modern); var N = G.FindAll(i => U[i].K.Modern); if (G.Count > 0) Did(id); switch (id)
         {
             case "line": case "column": case "square": { var f = id == "line" ? Form.Line : id == "column" ? Form.Column : Form.Square; var L = A.FindAll(i => f == Form.Square ? U[i].Cls == Cls.Inf && !U[i].K.NoSq : U[i].Cls is Cls.Inf or Cls.Cav); if (L.Count == 0) return; foreach (var i in L) { var g = f; if (f == Form.Line && U[i].K.Skirm > 0) g = S.B.U[i].Form == Form.Skirm ? Form.Line : Form.Skirm; if (Deploy) { Put([new Goal { U = i, X = S.B.U[i].X, Z = S.B.U[i].Z, Dir = S.B.U[i].Dir, HasDir = true, Form = g }]); } else { var o = Order.Of(Ord.Form); o.Form = g; Send(i, o); } } Flush("现在变不了队形"); break; }
-            case "sauto": case "scr": case "spr": case "sst": { int v = id switch { "sauto" => 0, "scr" => 1, "spr" => 2, _ => 3 }; var L = N.FindAll(i => OnFoot(U[i].K)); if (L.Count == 0) return; if (v > 0 && L.TrueForAll(i => Stance[i] == v)) v = 0; foreach (var i in L) { Stance[i] = (byte)v; var o = Order.Of(Ord.Stance); o.V = v; int k = i; Do(i, 2, b => b.Cmd(b.Units[k], o)); } break; }
+            case "sauto": case "scr": case "spr": case "sst":
+            {
+                var L = N.FindAll(i => OnFoot(U[i].K) && S.B.U[i].RideIn < 0); if (L.Count == 0) return;
+                int v = StanceMode(id); if (v > 0 && L.TrueForAll(i => Stance[i] == v)) v = 0;
+                var o = Order.Of(Ord.Stance); o.V = v;
+                foreach (int i in L) { Stance[i] = (byte)v; Do(i, 2, b => b.Cmd(b.Units[i], o)); }
+                break;
+            }
             case "run": { if (G.Count == 0) return; bool v = !G.TrueForAll(i => RunPref[i]); foreach (var i in G) { RunPref[i] = v; int k = i; if (!Deploy) S.Host.Post(b => { var u = b.Units[k]; if (u.Order.T is Ord.Move or Ord.Attack or Ord.Garrison) { u.Run = v; u.Order.Run = v; } }); } break; }
             case "halt": Mode = Md.No; foreach (var i in Sel) if (Mine(i) && Live(i)) Send(i, Order.Of(Ord.Halt)); if (Deploy) { _out.Clear(); Later(); return; } Flush(); break;
             case "will": { if (G.Count == 0) return; bool v = !G.TrueForAll(WillOf); foreach (var i in G) { Echo(i); EWill[i] = (sbyte)(v ? 1 : -1); int k = i; Do(i, 3, b => b.Units[k].Will = v); } break; }
@@ -129,12 +141,12 @@ public sealed partial class Play
     // 按钮现在该不该显示、按没按下、能不能点
     public void State(string id, out bool show, out bool on, out bool off, out string text)
     {
-        int n = 0, a = 0, m = 0, inf = 0, gunInf = 0, sq = 0, foot = 0, sta = 0, shoot = 0, gun = 0, chg = 0, car = 0, hel = 0, form = 0, st = 0, run = 0, will = 0, vol = 0, bomb = 0, gar = 0, fl = 0, wr = 0, inCar = 0, onlyHel = 0, veh = 0; text = null; Form F = id == "column" ? Form.Column : id == "square" ? Form.Square : Form.Line; int sv = id switch { "scr" => 1, "spr" => 2, "sst" => 3, _ => 0 };
-        foreach (var i in Sel) { if (!Mine(i) || !Live(i) || S.B.U[i].State != UState.Ok || Plane(U[i].K)) continue; var K = U[i].K; ref var q = ref S.B.U[i]; n++; if (K.Modern) { m++; if (OnFoot(K)) { foot++; if (Stance[i] == sv) sta++; if (FloorV[i] > 0) fl++; if (q.RideIn < 0) wr++; } if (K.Cls == Cls.Veh) veh++; if (K.Hel) { hel++; onlyHel++; } if (Carrier(i)) car++; if (q.RideIn >= 0) inCar++; } else { a++; if (K.Cls == Cls.Inf) { inf++; if (K.Range > 0) { gunInf++; if (VolleyOf(i)) vol++; } if (!K.NoSq) sq++; } if (K.Cls is Cls.Inf or Cls.Cav) { form++; if (q.Form == F || F == Form.Line && q.Form == Form.Skirm) st++; } } if (K.Range > 0 || K.Cls is Cls.Veh || K.Hel) shoot++; if (Gunner(i)) { gun++; if (OrderOf(i).T == Ord.Bomb) bomb++; } if (K.Cls is not (Cls.Art or Cls.Gen)) chg++; if (RunPref[i]) run++; if (WillOf(i)) will++; if (q.Form == Form.Garrison || OrderOf(i).T == Ord.Garrison) gar++; }
+        int n = 0, a = 0, m = 0, inf = 0, gunInf = 0, sq = 0, foot = 0, sta = 0, shoot = 0, gun = 0, chg = 0, car = 0, hel = 0, form = 0, st = 0, run = 0, will = 0, vol = 0, bomb = 0, gar = 0, fl = 0, wr = 0, inCar = 0, onlyHel = 0, veh = 0; text = null; Form F = id == "column" ? Form.Column : id == "square" ? Form.Square : Form.Line; int sv = StanceMode(id);
+        foreach (var i in Sel) { if (!Mine(i) || !Live(i) || S.B.U[i].State != UState.Ok || Plane(U[i].K)) continue; var K = U[i].K; ref var q = ref S.B.U[i]; n++; if (K.Modern) { m++; if (OnFoot(K)) { foot++; if (FloorV[i] > 0) fl++; if (q.RideIn < 0) { wr++; if (Stance[i] == sv) sta++; } } if (K.Cls == Cls.Veh) veh++; if (K.Hel) { hel++; onlyHel++; } if (Carrier(i)) car++; if (q.RideIn >= 0) inCar++; } else { a++; if (K.Cls == Cls.Inf) { inf++; if (K.Range > 0) { gunInf++; if (VolleyOf(i)) vol++; } if (!K.NoSq) sq++; } if (K.Cls is Cls.Inf or Cls.Cav) { form++; if (q.Form == F || F == Form.Line && q.Form == Form.Skirm) st++; } } if (K.Range > 0 || K.Cls is Cls.Veh || K.Hel) shoot++; if (Gunner(i)) { gun++; if (OrderOf(i).T == Ord.Bomb) bomb++; } if (K.Cls is not (Cls.Art or Cls.Gen)) chg++; if (RunPref[i]) run++; if (WillOf(i)) will++; if (q.Form == Form.Garrison || OrderOf(i).T == Ord.Garrison) gar++; }
         bool plane = false, carAll = false, fighter = false; if (id is "call" or "cap" or "ride" or "out") foreach (var u in U) if (Mine(u.Id) && Live(u.Id)) { if (Plane(u.K)) { plane = true; if (!S.Db.Air[u.K.Ac].Bm) fighter = true; } else if (Carrier(u.Id)) carAll = true; } bool pure = m > 0 && onlyHel == n; show = on = false; off = n == 0; switch (id)
         {
             case "line": case "column": show = a > 0; on = form > 0 && st == form; off = form == 0; break; case "square": show = a > 0; on = sq > 0 && st >= sq; off = sq == 0; break; case "volley": show = a > 0 && gunInf > 0; on = gunInf > 0 && vol == gunInf; break; case "garrison": show = a > 0 && inf > 0 && S.Land.Forts.Length > 0; on = gar > 0 && gar >= inf; break;
-            case "sauto": case "scr": case "spr": case "sst": show = foot > 0; on = foot > 0 && sta == foot; off = foot == 0; break; case "run": show = n > 0 && !pure; on = n > 0 && run == n; text = a == 0 ? "突进" : "跑步"; break; case "halt": show = true; off = Deploy || n == 0 && !Sel.Any(i => Mine(i) && Plane(U[i].K)); break; case "will": show = n > 0; on = will == n && n > 0; off = shoot == 0; text = a > 0 && m == 0 ? "自由射击" : "自由开火"; break; case "charge": show = n > 0; on = Mode == Md.Charge; off = Deploy || chg == 0; break;
+            case "sauto": case "scr": case "spr": case "sst": show = foot > 0; on = wr > 0 && sta == wr; off = wr == 0; break; case "run": show = n > 0 && !pure; on = n > 0 && run == n; text = a == 0 ? "突进" : "跑步"; break; case "halt": show = true; off = Deploy || n == 0 && !Sel.Any(i => Mine(i) && Plane(U[i].K)); break; case "will": show = n > 0; on = will == n && n > 0; off = shoot == 0; text = a > 0 && m == 0 ? "自由射击" : "自由开火"; break; case "charge": show = n > 0; on = Mode == Md.Charge; off = Deploy || chg == 0; break;
             case "bomb":
                 bool air = Sel.Any(SelectedPlane);
                 show = gun > 0 || air; on = Mode == Md.Bomb || gun > 0 && bomb == gun; off = Deploy;

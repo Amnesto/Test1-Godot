@@ -16,7 +16,7 @@ public static partial class SquadTest
     static Dictionary<string, string> _o; static string G(string k, string d) => _o.GetValueOrDefault(k, d); static int Gi(string k, int d) => int.Parse(G(k, d.ToString())); static string[] Gs(string k, string d) => G(k, d).Split(',', StringSplitOptions.RemoveEmptyEntries); static string P(double v) => double.IsFinite(v) ? $"{v * 100:0}%" : "—";
     public static int Run(string[] a)
     {
-        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "trace" => Trace(), "fire" => Fire(), "cover" => Hide(), "trench" => TrenchT(), "storm" => StormT(), "charge" => ChargeT(), "tank" => TankT(), "speed" => Speed(), "orders" => Orders(), "soak" => Soak(), "air" => AirT(), "dug" => Dug(), "walk" => WalkT(), "flame" => FlameT(), "pill" => PillT(), "rout" => RoutT(), "stride" => StrideT(), "lane" => LaneT(a.Skip(1).Where(s => !s.Contains((char)61)).ToArray()), _ => 1 };
+        _o = a.Skip(1).Select(s => s.Split('=', 2)).Where(s => s.Length == 2).ToDictionary(s => s[0], s => s[1]); return (a.Length > 0 ? a[0] : "") switch { "info" => Info(), "duel" => Duel(), "trace" => Trace(), "fire" => Fire(), "cover" => Hide(), "trench" => TrenchT(), "storm" => StormT(), "charge" => ChargeT(), "tank" => TankT(), "speed" => Speed(), "orders" => Orders(), "soak" => Soak(), "air" => AirT(), "dug" => Dug(), "walk" => WalkT(), "flame" => FlameT(), "pill" => PillT(), "rout" => RoutT(), "stride" => StrideT(), "stance" => StanceT(), "lane" => LaneT(a.Skip(1).Where(s => !s.Contains((char)61)).ToArray()), _ => 1 };
     }
 
     // ---- 摆场子 ----
@@ -26,6 +26,35 @@ public static partial class SquadTest
         if (float.IsNaN(x)) { x = Flat.x; z = Flat.z; } var db = GameDb.Get; var s = new BattleSetup { MapFile = Skirmish.Map(map ?? Flat.id).Path, Seed = seed, TimeLimit = 3600 }; for (int i = 0; i < 2; i++) { var k = db.Kind[i == 0 ? ka : kb]; var f = new FactionSetup { Nation = k.Nat, Era = db.Eras.First(e => e.Gen == k.Gen).Key, HomeZ = i == 0 ? 680 : -680, HomeDir = i == 0 ? MathF.PI : 0 }; f.Units.Add(new UnitSetup { Kind = k.Id, Men = i == 0 ? na : nb, X = x, Z = z + (i == 0 ? 1 : -1) * d / 2, Dir = i == 0 ? MathF.PI : 0, Form = k.Modern ? Form.Loose : Form.Line }); s.Factions.Add(f); } return s;
     }
     static Battle New(BattleSetup s, bool serial = true) { var b = new Battle(s) { Serial = serial }; foreach (var f in b.Fac) f.Cmd = null; return b; }
+
+    static int StanceT()
+    {
+        int bad = 0;
+        foreach (var key in new[] { "wb_rif", "xu_rif", "ya_rif" })
+        {
+            var b = New(Two(key, "wd_rif", 660, 5, x: Flat.x, z: Flat.z - 330));
+            var u = b.Units[0]; var brain = (SquadBrain)u.Brain;
+            foreach (var v in b.Units) v.Will = false;
+            bool Send(int v) { var o = Order.Of(Ord.Stance); o.V = v; return b.Cmd(u, o); }
+            foreach (bool move in new[] { false, true })
+            {
+                if (move) b.Cmd(u, Order.Move(u.X - 60, u.Z));
+                foreach (var pose in new[] { Pose.Crouch, Pose.Prone, Pose.Stand })
+                {
+                    int mode = 1 + (int)pose;
+                    bool ok = Send(mode) && Send(mode) && brain.Mode == mode;
+                    for (int t = 0; t < 2 * C.HZ; t++) b.Step();
+                    int n = 0, moving = 0;
+                    for (int i = u.O; i < u.O + u.N0; i++) { if (b.M.Sta[i] == pose) n++; if (b.M.V[i] > .1f) moving++; }
+                    ok &= n == u.N0 && (!move || moving > 0);
+                    Console.WriteLine($"{(ok ? "对" : "错")}  {key} {(pose == Pose.Stand ? "站立" : pose == Pose.Crouch ? "蹲下" : "趴下")} 执行 {n}/{u.N0} 人，移动中 {moving} 人");
+                    if (!ok) bad++;
+                }
+            }
+            if (!Send(0) || brain.Mode != 0 || Send(4) || brain.Mode != 0) { Console.WriteLine("错  " + key + " 自动或无效姿势"); bad++; }
+        }
+        return bad > 0 ? 1 : 0;
+    }
 
     // ---- 和网页版记录的单挑比（只取步兵对步兵）----
     sealed class Du { public string Era, Mode, A, B; public float D; public int[] N0; public float[] Lw = new float[2], Ln = new float[2], Bw = new float[2], Bn = new float[2]; public float Tw, T; public int[] C = new int[26]; }

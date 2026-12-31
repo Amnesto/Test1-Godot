@@ -25,7 +25,7 @@ public sealed partial class TroopPart : IPart
     {
         public float Sp, Vx, Vz, Old, F, CutT, CutD, Ph, HitT, Sw, ParT, OvT, Go, WaveT, StunT, RgT, Ox, Oz, Od, Hx, Hz, Yv, Tws, Rnd, J1, J2, GunT, IdE;
         public short Clip, Pc, Arm, Raw, Idl; public byte IdS, Ov, Pend, Back, State, Mud, Horse, At; public int Blows;     // Clip Pc 这一段和上一段动作；Ov 临时动作 1 一缩 2 一蹲 3 惊马 4 长鸣；State 0 平常 1 倒下 2 不会再动；At 1 抬枪的人已经抓住枪了；GunT 最后一次用手枪；Idl 闲着的姿势，IdE 演到几时，IdS 什么情形下挑的
-        public float X, Y, Z, D, S, Lean, F0, F1, Mix, Prev, PrevW, Tag, Spare; public bool On;
+        public float X, Y, Z, D, S, Lean, F0, F1, Mix, Prev, PrevW, PrevNext, Tag, Spare; public bool On;
     }
     struct Pick { public int N; public float T, F, Lag, Gx, Gz, Gd, W; }                                         // N 动作；T 一次性动作的秒数；F 循环相位，−1 表示按时间走；G 站位目标；W 上身比脚多转多少（跟着枪转）
 
@@ -206,7 +206,7 @@ public sealed partial class TroopPart : IPart
     void Put(KindView V, float bl, ref Mv m, bool dead, int arm, Uv u)
     {
         float dx = m.X - _eye.X, dy = m.Y + 1 - _eye.Y, dz = m.Z - _eye.Z, d = MathF.Sqrt(dx * dx + dy * dy + dz * dz), rad = V.A.Big ? 5.2f : 1.7f * bl + (dead ? .9f : 0); var c = new Vector3(m.X, m.Y + .9f, m.Z); bool see = _s.Sees(c, rad); float dep = dx * _fwd.X + dy * _fwd.Y + dz * _fwd.Z; bool sh = dep < _rf && (see || d < 12 || _s.Sees(c - new Vector3(_sunDir.X, 0, _sunDir.Z).Normalized() * (_shLen * .5f * bl), rad + _shLen * .5f * bl)); if (!see && !sh) return;
-        Inst q = default; q.Place(m.X, m.Y, m.Z, m.D, m.S, m.Lean); q.Prev = m.Prev; q.PrevW = m.PrevW; q.Cut = 0; q.Spare = m.Spare; q.F0 = m.F0; q.F1 = m.F1; q.Mix = m.Mix; q.Tag = m.Tag; if (d > 130 * _k) q.Mix = 0; // 远处按 20 赫兹的原始帧放，少取一半贴图
+        Inst q = default; q.Place(m.X, m.Y, m.Z, m.D, m.S, m.Lean); q.Prev = m.Prev; q.PrevW = m.PrevW; q.Cut = -m.PrevNext; q.Spare = m.Spare; q.F0 = m.F0; q.F1 = m.F1; q.Mix = m.Mix; q.Tag = m.Tag; if (d > 130 * _k) q.Mix = 0; // 远处按 20 赫兹的原始帧放，少取一半贴图
         float e = d / bl * (.92f + .16f * m.Rnd); if (see) // 换档的远近按人错开，队伍里看不出一条线
         { int l = e < _l0 ? 2 : e < _l1 ? 3 : e < _l2 ? 4 : 5; if (l == 2) Fine(V, d, in q); else V.At(l).Add() = q; } int ring = dep < _r0 ? 0 : dep < _r1 ? 1 : dep < _r2 ? 2 : 3; if (sh) { if (ring == 0 && e > 45 * _k) ring = 1; V.Shade[ring].Add() = q; }
         if (arm >= 0 && m.Arm >= 0) Hold(u, ref m, in q, d, see, sh ? ring : 9, dead, arm);
@@ -234,7 +234,14 @@ public sealed partial class TroopPart : IPart
         readonly Vector3 _x, _y, _z, _o, _at; readonly float _kick, _c, _s, _cs, _sn, _k, _lean;
         public Grip(in Mv m, float[] W, bool blend)
         {
-            Span<float> r = stackalloc float[12]; int a = (int)m.F0 * 12, b = (int)m.F1 * 12, c = (int)m.Prev * 12; float mx = blend ? m.Mix : 0; for (int k = 0; k < 12; k++) { float v = W[a + k] + (W[b + k] - W[a + k]) * mx; r[k] = v + (W[c + k] - v) * m.PrevW; }
+            Span<float> r = stackalloc float[12]; int a = (int)m.F0 * 12, b = (int)m.F1 * 12, c = (int)m.Prev * 12; float mx = blend ? m.Mix : 0;
+            int next = (int)m.PrevNext; float oldMix = m.PrevNext - next;
+            for (int k = 0; k < 12; k++)
+            {
+                float v = W[a + k] + (W[b + k] - W[a + k]) * mx, old = W[c + k];
+                if (oldMix > 0) old += (W[next * 12 + k] - old) * oldMix;
+                r[k] = v + (old - v) * m.PrevW;
+            }
             _x = new(r[0], r[4], r[8]); _y = new(r[1], r[5], r[9]); _z = new(r[2], r[6], r[10]); _o = new(r[3], r[7], r[11]); _at = new(m.X, m.Y, m.Z); _k = m.S; _lean = m.Lean; (_sn, _cs) = MathF.SinCos(m.D);
             _kick = m.Prev - MathF.Floor(m.Prev); float t = m.F0 - MathF.Floor(m.F0); (_s, _c) = t > 0 ? MathF.SinCos((t - .5f) * 3.4f) : (0, 1);
         }

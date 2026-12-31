@@ -11,7 +11,11 @@ void row(int r, float w, inout vec4 a, inout vec4 b, inout vec4 c) { a += texelF
 
 void vertex() {
 	vec4 A = vec4(0.0), B = vec4(0.0), C = vec4(0.0), v = vec4(VERTEX, 1.0); float mx = INSTANCE_CUSTOM.z, pw = COLOR.y; vec3 n0 = NORMAL;
-	row(int(INSTANCE_CUSTOM.x), (1.0 - mx) * (1.0 - pw), A, B, C); if (mx > 0.0) { row(int(INSTANCE_CUSTOM.y), mx * (1.0 - pw), A, B, C); } if (pw > 0.0) { row(int(COLOR.x), pw, A, B, C); }
+	row(int(INSTANCE_CUSTOM.x), (1.0 - mx) * (1.0 - pw), A, B, C); if (mx > 0.0) { row(int(INSTANCE_CUSTOM.y), mx * (1.0 - pw), A, B, C); } if (pw > 0.0) {
+		float prev = max(-COLOR.z, 0.0), blend = fract(prev);
+		row(int(COLOR.x), pw * (1.0 - blend), A, B, C);
+		if (blend > 0.0) { row(int(prev), pw * blend, A, B, C); }
+	}
 	vec3 p = vec3(dot(A, v), dot(B, v), dot(C, v)), n = vec3(dot(A.xyz, n0), dot(B.xyz, n0), dot(C.xyz, n0)); float ft = fract(INSTANCE_CUSTOM.x), fk = fract(COLOR.x);
 	p.y += fk * 0.055 * max(p.z - 0.05, 0.0); p.z -= fk * 0.034; if (ft > 0.0) { float t = (ft - 0.5) * 3.4, c = cos(t), s = sin(t); p.xz = vec2(c * p.x + s * p.z, c * p.z - s * p.x); n.xz = vec2(c * n.x + s * n.z, c * n.z - s * n.x); }
 	#if BONE == 19

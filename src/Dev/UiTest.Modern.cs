@@ -8,6 +8,54 @@ namespace Era.Dev;
 
 public partial class UiTest
 {
+    // dev=UiTest scene=stance real noback。实际点击底栏和发送数字键，检查模拟快照里每个人的姿势。
+    IEnumerable<float> StanceDrill()
+    {
+        var q = Mk("阿拉曼", Rule.Meet, 0, ("ya", "m2", -1), ("yr", "m2", -1));
+        q.O.Sides[0].Army = new() { ["ya_rif"] = 2 };
+        q.O.Sides[1].Army = new() { ["yr_rif"] = 2 };
+        Sh.Begin(q);
+        foreach (var x in Loaded()) yield return x;
+        var p = Sh.Play;
+        var ids = p.U.Where(u => p.Mine(u.Id) && u.K.Id == "ya_rif").Select(u => u.Id).ToArray();
+        if (ids.Length != 2 || p.U[ids[0]].Brain is not SquadBrain) { Ok(false, "需要两个实兵步兵班，请加 real"); yield break; }
+        int a = ids[0], b = ids[1], man = p.U[a].O;
+        p.Pick(a, false);
+        Sh.Rig.Jump(p.S.B.X[man], p.S.B.Z[man], 8, p.S.B.Dir[man] + 2.1f, .25f);
+        yield return .4f;
+        Button ButtonOf(string id) => Walk(Sh.Root).OfType<Button>().Single(c => c.Name == id);
+        bool PoseOf(int u, Pose v) => Enumerable.Range(p.U[u].O, p.U[u].N0).All(i => p.S.B.Sta[i] == v);
+        bool Lit(string id) => new[] { "sauto", "scr", "spr", "sst" }.All(k => ButtonOf(k).ButtonPressed == (id == k));
+        Ky(Key.Key2); yield return .2f;
+        Ok(Lit("scr"), "部署时 2 选中蹲下");
+        Ky(Key.Space);
+        for (int i = 0; i < 200 && p.Deploy; i++) yield return .05f;
+        yield return 1.4f;
+        Ok(!p.Deploy && Lit("scr") && PoseOf(a, Pose.Crouch), "开战时保留部署姿势");
+        p.Pick(b, true); yield return .2f;
+        Ok(Lit(null), "自动和蹲下混选时不高亮某一项");
+        Ky(Key.Key2); yield return 1;
+        Ok(Lit("scr") && PoseOf(a, Pose.Crouch) && PoseOf(b, Pose.Crouch), "混选后按 2 两班都蹲下");
+        Ky(Key.Key2); yield return .4f;
+        Ok(Lit("sauto"), "再按 2 恢复自行掩护");
+        p.Pick(a, false); yield return .2f;
+        foreach (bool mouse in new[] { true, false })
+        {
+            foreach (var (id, key, pose, name) in new[] { ("scr", Key.Key2, Pose.Crouch, "蹲下"), ("spr", Key.Key3, Pose.Prone, "趴下"), ("sst", Key.Key4, Pose.Stand, "站立") })
+            {
+                if (mouse) { foreach (var x in Tap(ButtonOf(id).GetGlobalRect().GetCenter())) yield return x; }
+                else Ky(key);
+                yield return 1.6f;
+                Ok(Lit(id) && PoseOf(a, pose), (mouse ? "点击" : "按键 " + (int)(key - Key.Key0)) + " " + name + "，高亮与全班姿势一致");
+                if (mouse) Shot("u_stance_" + id);
+            }
+            if (mouse) { foreach (var x in Tap(ButtonOf("sauto").GetGlobalRect().GetCenter())) yield return x; }
+            else Ky(Key.Key1);
+            yield return .3f;
+            Ok(Lit("sauto"), "切回自行掩护");
+        }
+    }
+
     IEnumerable<float> ModernDrill(bool recent)
     {
         string era = recent ? "m2" : "m0";

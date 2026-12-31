@@ -239,6 +239,21 @@ public sealed partial class TroopPart
             int o = m.Clip; float D = Q.Fade[n]; if (o < 0) m.CutT = -99; else { float e = _now - m.CutT; if (m.Pc == n && e < m.CutD) m.CutT = _now - D * (1 - e / m.CutD); else m.CutT = _now; m.Pc = (short)o; m.Old = m.F; m.CutD = n == Q.reload && o == Q.fireK ? .7f : D; } m.Clip = (short)n;
         }
         float f; if (K.Loop) { f = (p.F >= 0 ? MathF.Min(p.F, .99999f) : Fr(_now * (.92f + .16f * m.Rnd) / K.T + m.Rnd * 7.3f)) * K.N; } else f = Cl(p.F >= 0 ? p.F : p.T / K.T, 0, 1) * (K.N - 1); int a = Math.Min((int)f, K.N - 1); m.F0 = K.S + a; m.F1 = K.S + (K.Loop ? (a + 1) % K.N : Math.Min(a + 1, K.N - 1)); m.Mix = f - a; m.F = f;
-        float x = (_now - m.CutT) / m.CutD; if (x < 1 && x >= 0 && m.Pc >= 0) { ref readonly var O = ref g.By[m.Pc]; float q = Q.Shoots[m.Pc] ? m.Old + (_now - m.CutT) / O.T * O.N : O.Loop && O.V > 0 && p.F >= 0 && K.V > 0 ? (Q.Shoots[n] ? Fr(p.F * 6) : p.F) * O.N : m.Old; m.PrevW = 1 - Sm(x); m.Prev = O.S + Math.Clamp((int)q, 0, O.N - 1); } else { m.PrevW = 0; m.Prev = m.F0; }
+        m.PrevNext = 0;
+        float x = (_now - m.CutT) / m.CutD;
+        if (x < 1 && x >= 0 && m.Pc >= 0)
+        {
+            ref readonly var O = ref g.By[m.Pc];
+            float q = Q.Shoots[m.Pc] ? m.Old + (_now - m.CutT) / O.T * O.N : O.Loop && O.V > 0 && p.F >= 0 && K.V > 0 ? (Q.Shoots[n] ? Fr(p.F * 6) : p.F) * O.N : m.Old;
+            int old = Math.Clamp((int)q, 0, O.N - 1);
+            m.PrevW = 1 - Sm(x); m.Prev = O.S + old;
+            // 步兵变速和起停时旧动作也要插帧。Cut 的负值存下一帧和权重，循环末尾接本段开头。
+            if (g.Bones is 22 or 23 && (O.V > 0 || K.V > 0 || m.Pc == Q.turn || n == Q.turn))
+            {
+                int next = old + 1 < O.N ? old + 1 : O.Loop ? 0 : old;
+                m.PrevNext = O.S + next + MathF.Min(.9997f, q - old); // 单精度加行号后不能进到下一行
+            }
+        }
+        else { m.PrevW = 0; m.Prev = m.F0; }
     }
 }

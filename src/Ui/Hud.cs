@@ -115,7 +115,7 @@ public partial class Hud : Control
     // 命令按钮：上图标、下名字、右上角快捷键
     sealed partial class OrdBtn : Button
     {
-        readonly string _k; string _t; readonly string _ic; public OrdBtn(Btn d, Action a) { _k = d.KeyT; _t = d.Text; _ic = d.Icon; ThemeTypeVariation = "Pane"; ToggleMode = true; FocusMode = FocusModeEnum.None; CustomMinimumSize = new Vector2(70, 54); Pressed += () => { SetPressedNoSignal(!ButtonPressed); a(); }; Visible = false; }
+        readonly string _k; string _t; readonly string _ic; public OrdBtn(Btn d, Action a) { Name = d.Id; _k = d.KeyT; _t = d.Text; _ic = d.Icon; ThemeTypeVariation = "Pane"; ToggleMode = true; FocusMode = FocusModeEnum.None; CustomMinimumSize = new Vector2(70, 54); Pressed += () => { SetPressedNoSignal(!ButtonPressed); a(); }; Visible = false; }
         public void Set(bool on, bool off, string t) { if (ButtonPressed != on) SetPressedNoSignal(on); if (Disabled != off) Disabled = off; if (_t != t) { _t = t; QueueRedraw(); } }
         public override void _Draw() { var c = ButtonPressed ? Look.Dark : Look.Ink; if (Disabled) c.A = .32f; float w = Size.X; DrawTextureRect(Ico.Get(_ic, 24), new Rect2(w / 2 - 12, 7, 24, 24), false, c); float tw = Look.Sans.GetStringSize(_t, HorizontalAlignment.Left, -1, 12).X; DrawString(Look.Sans, new Vector2((w - tw) / 2, 47), _t, HorizontalAlignment.Left, -1, 12, c); DrawString(Look.Bold, new Vector2(5, 14), _k, HorizontalAlignment.Left, -1, 11, new Color(c, c.A * .62f)); }
     }

@@ -1,6 +1,6 @@
 // 人、马、炮共用。骨骼动画在显卡上算：动作烘在一张半精度贴图里，一行是一帧，三个像素是一根骨头
 //   KIND 0 人 1 马（含骑手） 2 炮、前车      NEAR 2 近（有零件信息） 1 中 0 远（只有顶点色）
-// 每个实例：MODEL_MATRIX 位置朝向；INSTANCE_CUSTOM = 帧a（小数：上身转多少）、帧b、混合、染色号+随机数；COLOR = 上一动作的帧（小数：后坐）、权重、截断方式、个人记号（预留、泥、倒下、臂章，见 Inst.Mark）
+// 每个实例：MODEL_MATRIX 位置朝向；INSTANCE_CUSTOM = 帧a（小数：上身转多少）、帧b、混合、染色号+随机数；COLOR = 上一动作的帧（小数：后坐）、权重、截断方式（负值为上段次帧及权重）、个人记号（预留、泥、倒下、臂章，见 Inst.Mark）
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D bn : filter_nearest, repeat_disable, hint_default_black;
@@ -40,7 +40,11 @@ void vertex() {
 	pose(int(INSTANCE_CUSTOM.x), j, w * (1.0 - mx) * (1.0 - pw), A, B, C);
 	#if NEAR > 0
 	if (mx > 0.01) { pose(int(INSTANCE_CUSTOM.y), j, w * mx * (1.0 - pw), A, B, C); } else { A /= 1.0 - mx; B /= 1.0 - mx; C /= 1.0 - mx; }
-	if (pw > 0.01) { pose(int(COLOR.x), j, w * pw, A, B, C); } else { A /= 1.0 - pw; B /= 1.0 - pw; C /= 1.0 - pw; }
+	if (pw > 0.0) {
+		float prev = max(-COLOR.z, 0.0), blend = fract(prev);
+		pose(int(COLOR.x), j, w * pw * (1.0 - blend), A, B, C);
+		if (blend > 0.0) { pose(int(prev), j, w * pw * blend, A, B, C); }
+	}
 	#else
 	{ float q = (1.0 - mx) * (1.0 - pw); if (q > 0.01) { A /= q; B /= q; C /= q; } else { A = vec4(0.0); B = vec4(0.0); C = vec4(0.0); pose(pw > 0.5 ? int(COLOR.x) : int(INSTANCE_CUSTOM.y), j, w, A, B, C); } }
 	#endif

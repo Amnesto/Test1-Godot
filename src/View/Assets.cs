@@ -86,9 +86,16 @@ public static class Assets
         var b = File.ReadAllBytes(f); int n = BitConverter.ToInt32(b, 4); var js = JsonDocument.Parse(new ReadOnlyMemory<byte>(b, 8, n)).RootElement; int o = 12 + n;
         foreach (var p in js.EnumerateObject())
         {
-            var e = p.Value; int off = e.GetProperty("off").GetInt32(), fr = e.GetProperty("frames").GetInt32(), bo = e.GetProperty("bones").GetInt32(), sz = bo * 3 * fr * 8; if (p.Name is "elj" or "elt") Sink(b.AsSpan(o + off, sz), e.GetProperty("clips").GetProperty("die"), bo); using var im = Image.CreateFromData(bo * 3, fr, false, Image.Format.Rgbah, b.AsSpan(o + off, sz).ToArray());
-            var a = new AnimSet { Name = p.Name, Frames = fr, Bones = bo, Tex = RenderingServer.Texture2DCreate(im) }; if (bo > 19) { a.Wp = new float[fr * 12]; for (int i = 0; i < fr; i++) for (int k = 0; k < 12; k++) a.Wp[i * 12 + k] = (float)BitConverter.ToHalf(b, o + off + (i * bo + 19) * 24 + k * 2); }
-            foreach (var c in e.GetProperty("clips").EnumerateObject()) { var q = c.Value; a.By[An.Id(c.Name)] = a.Clips[c.Name] = new Clip(q.GetProperty("s").GetInt32(), q.GetProperty("n").GetInt32(), q.TryGetProperty("loop", out var l) && l.GetInt32() == 1, q.TryGetProperty("v", out l) ? l.GetSingle() : 0, q.TryGetProperty("T", out l) ? l.GetSingle() : 1); }
+            var e = p.Value; int off = e.GetProperty("off").GetInt32(), fr = e.GetProperty("frames").GetInt32(), bo = e.GetProperty("bones").GetInt32(), sz = bo * 3 * fr * 8; if (p.Name is "elj" or "elt") Sink(b.AsSpan(o + off, sz), e.GetProperty("clips").GetProperty("die"), bo);
+            var a = new AnimSet { Name = p.Name, Frames = fr, Bones = bo };
+            foreach (var c in e.GetProperty("clips").EnumerateObject())
+            {
+                var q = c.Value; int s = q.GetProperty("s").GetInt32(), count = q.GetProperty("n").GetInt32();
+                a.By[An.Id(c.Name)] = a.Clips[c.Name] = new Clip(s, count, q.TryGetProperty("loop", out var l) && l.GetInt32() == 1, q.TryGetProperty("v", out l) ? l.GetSingle() : 0, q.TryGetProperty("T", out l) ? l.GetSingle() : 1);
+                ArmMotion.Prepare(a.Name, c.Name, bo, b.AsSpan(o + off + s * bo * 24, count * bo * 24));
+            }
+            using var im = Image.CreateFromData(bo * 3, fr, false, Image.Format.Rgbah, b.AsSpan(o + off, sz).ToArray());
+            a.Tex = RenderingServer.Texture2DCreate(im); if (bo > 19) { a.Wp = new float[fr * 12]; for (int i = 0; i < fr; i++) for (int k = 0; k < 12; k++) a.Wp[i * 12 + k] = (float)BitConverter.ToHalf(b, o + off + (i * bo + 19) * 24 + k * 2); }
             Anims[p.Name] = a;
         }
     }

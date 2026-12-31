@@ -93,7 +93,10 @@ public sealed partial class SquadBrain : Brain
         if (o.T is Ord.Move or Ord.Garrison or Ord.Bomb && o.House >= L.D.Houses.Length) return false;
         switch (o.T)
         {
-            case Ord.Stance: Mode = Mode == o.V ? 0 : o.V; for (int i = O; i < O + N0; i++) M.Dk[i] = 0; return true;
+            case Ord.Stance:
+                // 再按一次切回自动由界面按选中的整组判断。部署命令开战时会重放，不能在每个班里再切一次。
+                if (o.V is < 0 or > 3) return false;
+                Mode = o.V; for (int i = O; i < O + N0; i++) M.Dk[i] = 0; return true;
             case Ord.Floor:
                 if (FloorPref == o.V) return true; FloorPref = o.V; if (_as != null) return true; int h = _hin >= 0 ? _hin : HomeOf(U); if (h < 0 || !Rooms.Livable(L, h)) return true; var q = L.D.Houses[h]; if (_path != null && U.Order.T == Ord.Move) Go(q.X, q.Z, U.Order.HasDir ? U.Order.Dir : float.NaN, U.Run); else { Post(q.X, q.Z, Face); Start(.8f); } return true;
             case Ord.Hold or Ord.Halt: Quit(); U.Order = Order.Of(Ord.Hold); U.Charge = false; U.Run = false; _area = -99; if (Mine) { _path = null; if (_team != null) return true; PostGun(A.P.X, A.P.Z, Face, false, false, true); Start(.4f); return true; } _path = null; Post(U.X, U.Z, Face, false, 9); Start(.4f); return true;

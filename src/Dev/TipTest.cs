@@ -169,7 +169,12 @@ namespace Era.View
         static Vector3 Vert(in Inst q, Vector3 v, float[] B, int width)
         {
             Vector4 a = default, b = default, c = default; float mx = q.Mix, pw = q.PrevW; void Row(int r, float w) { int o = (r * width + 57) * 4; a += new Vector4(B[o], B[o + 1], B[o + 2], B[o + 3]) * w; b += new Vector4(B[o + 4], B[o + 5], B[o + 6], B[o + 7]) * w; c += new Vector4(B[o + 8], B[o + 9], B[o + 10], B[o + 11]) * w; }
-            Row((int)q.F0, (1 - mx) * (1 - pw)); if (mx > 0) Row((int)q.F1, mx * (1 - pw)); if (pw > 0) Row((int)q.Prev, pw); var n = new Vector4(v.X, v.Y, v.Z, 1); var p = new Vector3(a.Dot(n), b.Dot(n), c.Dot(n)); float ft = q.F0 - MathF.Floor(q.F0), fk = q.Prev - MathF.Floor(q.Prev);
+            Row((int)q.F0, (1 - mx) * (1 - pw)); if (mx > 0) Row((int)q.F1, mx * (1 - pw)); if (pw > 0)
+            {
+                float prev = MathF.Max(-q.Cut, 0), blend = prev - (int)prev;
+                Row((int)q.Prev, pw * (1 - blend)); if (blend > 0) Row((int)prev, pw * blend);
+            }
+            var n = new Vector4(v.X, v.Y, v.Z, 1); var p = new Vector3(a.Dot(n), b.Dot(n), c.Dot(n)); float ft = q.F0 - MathF.Floor(q.F0), fk = q.Prev - MathF.Floor(q.Prev);
             p.Y += fk * .055f * MathF.Max(p.Z - .05f, 0); p.Z -= fk * .034f; if (ft > 0) { float t = (ft - .5f) * 3.4f, cs = MathF.Cos(t), sn = MathF.Sin(t); p = new Vector3(cs * p.X + sn * p.Z, p.Y, cs * p.Z - sn * p.X); }
             return new Vector3(q.Xx * p.X + q.Yx * p.Y + q.Zx * p.Z + q.Ox, q.Xy * p.X + q.Yy * p.Y + q.Zy * p.Z + q.Oy, q.Xz * p.X + q.Yz * p.Y + q.Zz * p.Z + q.Oz);
         }
