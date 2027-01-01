@@ -1,0 +1,38 @@
+Warfront (千年战阵)  ·  Windows x64
+
+Unpack the whole folder somewhere you can write to and double-click Warfront.exe. The game comes with its own .NET 10 runtime.
+Keep Warfront.pck and the data, phys and data_Game_windows_x86_64 folders beside it.
+
+Language: the "English" / "中文" button in the main menu, or "语言 / Language" in the settings. It changes at once and is remembered.
+
+"Historical battles" in the main menu lets you command either side at Waterloo or Trafalgar. The battle starts paused, so you can give orders first and press Space to begin. To choose your own army or ships, use "Skirmish".
+In "Skirmish" and "Free-for-all", switch between land and sea next to the title, then choose the era, nation and map.
+"City-States & Warring States" has twelve nations, among them Athens, Sparta, Thebes, the Warring States of Chu, Wei and Qi, and the Maurya Empire; ten of them have fleets. The Plataea preset is Sparta and Athens against two Persian armies.
+"Rise of Rome" adds Western Chu and Han: free army choice at Pengcheng and Gaixia, and a hypothetical river battle at Aocang. "Rome and Qin-Han" is now called "Roman Empire"; old saves keep the original era number.
+"Roman Empire" can use both legionary cavalry (30 horse) and auxiliary cavalry (54 horse). Wei, Shu and Wu are added: Yiling and Jieting on land, hypothetical river battles at Ruxukou and Yiling. These three are separate from the nations of the same name in the Warring States and the Spring and Autumn period.
+"Early Middle Ages" adds Byzantium and the Göktürks, with the raid on the Yin Mountains and Yarmouk. "Crusades & Mongols" adds the Jurchen Jin and Kamakura Japan, with Yancheng and Hakata Bay. "Hundred Years' War" adds the Timurid Empire and Venice, with Ankara.
+Byzantium, the Jurchen Jin, Kamakura Japan and Venice also have fleets. Both sides are now complete in the Battle of the Masts and at Caishi, and a sea battle at Gallipoli is added. The Göktürks and the Timurid Empire fight on land only.
+"Thirty Years' War" adds Poland-Lithuania, the Qing (with the Later Jin) and the late Ming. "Seven Years' War" adds Russia and Spain. "Napoleonic Wars" adds the Ottomans and India (the Marathas). All seven have both armies and fleets.
+Sarhu, Trzciana, Kunersdorf, Vila Velha, Mount Tabor and Assaye all allow free army choice. At sea there are Oliwa, Liaoluo Bay and a hypothetical battle off Havana, and Athos can be fought by Russia and the Ottomans.
+In ordinary skirmishes on land and at sea, click "＋ Ally" to have 2 to 8 sides of one era in two teams. The same nation may be chosen more than once, and each side has its own funds. Click a nation's name to choose its army or ships, "My command" to take it over, and "Remove" to take it out. The computer commands the others. For different eras, three or more teams, or watching, use Free-for-all.
+Waterloo is added to the Napoleonic Wars. "Use historical sides" sets up two French armies against the British and the Prussians, all four with free army choice. When several nations face one, the preset adds armies of the same nation to the single side. Sides you add or remove by hand, or load from a save, are kept.
+"Cape Trafalgar" in the Napoleonic Wars allows free ship choice. "Use historical sides" sets up two British fleets against France and Spain. Older Trafalgar saves move to this chart automatically.
+France can be chosen in the 1960s Cold War, and France and Iraq in the 1980s and the 2000s, on land and at sea. Iraq in the 2000s uses the equipment of the old Iraqi army of 2003, and only patrol boats at sea.
+Uniforms, webbing, helmets and the dress of air crews and sailors are updated from the First World War to the 2020s. Each nation wears typical battle dress of the era, which does not change from battle to battle.
+The 2000s at sea have six nations (USA, Britain, Russia, China, France, Iraq) with 37 ship types. The default chart is the Western Pacific. Seven charts pick ships automatically by year, or you can choose any type of the era by hand. The Nimitz class carries the 2010 air wing of F/A-18C, E and F; the F-14 stays in the Cold War eras.
+The 2020s at sea add Ukraine and Iran: six nations, 40 ship types and eight charts. In the Philippine Sea, "Use hypothetical sides" gives you the USA against China. The Ford class carries the F-35C, the Type 002 Shandong the J-15, and the British Queen Elizabeth class the F-35B. Ship's helicopters are counted separately.
+The 2000s on land have six nations (USA, Britain, Russia, China, France, Iraq) and nine hypothetical battles. The 2020s have the USA, Britain, Russia, China, Ukraine and Iran and eight battles. "Use hypothetical sides" changes only the nations and the battlefield settings. Existing formations on the same side are kept, and all equipment of that nation and era can be used.
+Land maps measure 1.92 × 1.92 km when forces of the 2000s or 2020s take part. With a bomber selected, press B, then click the ground to drop everything on one spot, or hold the left button and drag a circle to share the bombs among the enemies already spotted inside it. Once dropped, guided bombs fly to the original coordinates.
+The 16-bomb version of the US B-2A carries GBU-31s. The 2020s also have a version with two GBU-57s, which strikes ground and buildings; underground works are not simulated.
+All six nations of the 2020s have FPV drone teams. After halting they can launch from behind cover or from a window, and they attack ground units already spotted by themselves, or right-click to choose a target. Against infantry the drone follows a single soldier of the squad. Keep the team in place while it is flying one. When a drone is gone, the unit card counts down to the next.
+Modern infantry: 2 to crouch, 3 to go prone, 4 to stand. Press 1, or the chosen posture again, to let them take cover by themselves.
+Left-click or drag a box to select units or ships, right-click the ground or the water to move, right-click an enemy to attack. Space starts or pauses the battle.
+On land, double-click a unit, its flag or its card to follow it; pan the camera or press Y or Esc to let go. Alt-click selects all units of the same kind.
+"Free-for-all" is 1 against 1 by default, can mix eras, and takes up to eight sides. Armies of different eras keep their differences in equipment and technology.
+All controls are described under "How to play" in the main menu. If the game stutters, lower the graphics quality in the settings.
+
+Source code and updates
+https://github.com/Amnesto/Test1-Godot
+
+The licences of the engine and the runtime are in GODOT-LICENSE.txt and in the notices inside the runtime folder.
+The sources of the artwork are listed in the project README.

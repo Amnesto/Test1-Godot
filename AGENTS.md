@@ -1,6 +1,6 @@
 # 千年战阵 Godot 版：给接手的人
 
-用 Godot 4.8 + C#（.NET 10）重做网页版游戏“千年战阵”（18 个年代的即时大规模战斗）。和用户说中文，用平实的话。
+用 Godot 4.8 + C#（.NET 10）重做网页版游戏“千年战阵”（陆战、海战各 20 个年代的即时大规模战斗）。和用户说中文，用平实的话。
 
 **先读**：`docs/handoff/HANDOFF.md`（现在做到哪、按什么顺序做、每条线的细节），再读 `docs/ARCHITECTURE.md`（坐标、阶段、线程、确定性、命令行、大乱斗规则、写法）。
 
@@ -12,6 +12,9 @@
 - 陆战 18 个年代（2026-12-30）和海战 578 种船（2026-12-31）都已做完。海战的实测数字和没做好的地方在 `docs/handoff/naval.md`，规格在 `docs/spec/naval/`，先看 `decisions.md`（统一裁定）。
 - 画面至少和网页版一样好，最好更真实：高精度模型、看得远、帧数高（目标机器 RTX 5070 Ti，2560×1440，144 Hz）。
 - 最后推送到公开仓库 `Amnesto/Test1-Godot`（远端已配好）。
+
+- 界面有中文和英文，能随时切换。**代码和数据里照旧只写中文**，英文放在 `data/lang/en/*.json`。加了或改了界面文字、兵种、舰船、地图，要把译文一起补上，办法见 ARCHITECTURE 第 10 节；`Bench.dll langtest` 会查。
+- README、运行说明和现行文档有英文版，在 `README.en.md`、`tools/How to run.txt`、`docs/en/`。改了中文的，英文的也改；两边不一样时以中文为准。
 
 ## 不能做的事
 
@@ -35,7 +38,7 @@ dotnet build D:\Claude\Test1-Godot\Game.csproj -c Debug -v q --nologo
 - 不带参数启动就是正常的游戏界面。游戏先编译成功再启动。
 - 量帧数用 `g.ps1 -Solo … bench=5`，否则别的程序会影响结果。
 - 全套测试：`& D:\Claude\tools\tests.ps1 -Dir D:\Claude\Test1-Godot -Build -All -Max 7 -Sec 270`（慢的已拆开并行，看用时的两项最后单独跑，共约三分钟）。近景截图：`closeup.ps1`；机枪射速和压制：`mgrate.ps1`；跟踪一门炮：`crewtest trace`。
-- 测试命令：`physdbtest phystest ruintest presstest ruinphys navtest covertest roomtest sighttest setuptest aitest landtest datatest`，各有返回值，非 0 就是没过。`phystest` 要一分多钟，可以加组名分开跑。
+- 测试命令：`physdbtest phystest ruintest presstest ruinphys navtest covertest roomtest sighttest setuptest aitest landtest datatest langtest`，各有返回值，非 0 就是没过。`phystest` 要一分多钟，可以加组名分开跑。
 - 1914 年以后的炮组动作（抬枪、扛枪、机枪射手和副射手、迫击炮、炮闩和装填手）是用代码做的，不是动作捕捉：姿势写在 `bench/CrewAnim.Clips.cs`，`crewanim try m=动作 …` 先看样张，满意了 `crewanim make` 写进 `data/anim/anim-wwi.anim`（按名字换，可以反复跑，别的动作不动）。枪抬着时摆在哪儿由 `src/View/Rig/Haul.cs` 算，里面的握距、高度（`Side` `Raise`、扛肩的高度、站着打的 .60 米）要和 `CrewAnim.Clips.cs` 里的一致，改一边就要改另一边。
 - 带手枪的人（炮组、机枪组、军官、下车的乘员）平时手枪收着、两手空着：动作写在 `bench/CrewAnim.Idle.cs`，`crewanim make idle=1` 只写这一批，别的动作不碰；挑哪个姿势在 `WAct.cs` 的 `Rest`。瞄准、开枪时手枪才出来，三秒后收起。
 - 谁在抬、谁在打看快照里的 `GSnap.Hand`（每样活是哪个兵，编号加 1，0 是没人），不要拿“班里前几个活人”去猜。
