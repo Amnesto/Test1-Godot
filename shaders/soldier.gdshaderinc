@@ -156,7 +156,7 @@ void fragment() {
 	me = smoothstep(0.49, 0.53, b.z); ro = me > 0.5 ? (b.z - 0.52) / 0.48 : b.z / 0.48; ro = clamp(ro, 0.12, 1.0); ro = max(ro, mix(0.12, 0.5, smoothstep(8.0, 40.0, D)));
 	if (iron > 0.5 && me > 0.5) { ro = clamp(ro + 0.17, 0.40, 0.8); c *= 0.86; }
 	#if NEAR > 1
-	vec3 sk0 = skin.r > 0.0 ? skin : vec3(0.599, 0.354, 0.239); float L0 = max(lum(c), 0.001), Lk = lum(sk0), sn = smoothstep(0.36, 0.18, length(c / L0 - sk0 / Lk)) * smoothstep(min(0.05, Lk * 0.25), min(0.12, Lk * 0.6), L0) * (1.0 - me);
+	vec3 sk0 = KIND == 0 && skin.r > 0.0 ? skin : vec3(0.599, 0.354, 0.239); float L0 = max(lum(c), 0.001), Lk = lum(sk0), sn = smoothstep(0.36, 0.18, length(c / L0 - sk0 / Lk)) * smoothstep(min(0.05, Lk * 0.25), min(0.12, Lk * 0.6), L0) * (1.0 - me);
 	N = bumpy(N, P, UV, b.xy);
 	{
 		float k1 = 1.0 - smoothstep(9.0, 24.0, D), k2 = 1.0 - smoothstep(2.5, 7.0, D);
@@ -230,11 +230,23 @@ void fragment() {
 		float sx = KIND == 1 ? UV.x * 2.0 : UV.x; if (sx > 0.5 && sx < 0.7 && UV.y > 0.6 && UV.y < 0.8) { c *= 0.55; ao = min(ao, 0.7); }
 		#endif
 	}
-	#if KIND == 0
-	#if NEAR > 0
+	#if KIND == 0 && NEAR > 0
 	if (plate.z > 0.0 && od > 0.5 && vc.a > 0.95 && vb.z > 0.02 && vb.y > plate.y - plate.w * 1.25 && vb.y < plate.y + plate.w * 1.25 && abs(vb.x - plate.x) < plate.z * 1.2 && c.r > c.b * 6.0 && c.g > c.r * 0.28 && c.r > 0.05) { vec3 e = eagle((vb.xy - plate.xy) / plate.zw); N = normalize(mix(N, grain(N0, P, e.x), 1.0 - smoothstep(6.0, 22.0, D))); c = mix(vec3(0.62, 0.36, 0.10), vec3(0.86, 0.58, 0.22), e.z) * (0.86 + 0.28 * texture(g_noise, vb.xy * 9.0).g); me = 0.92; ro = mix(0.34, 0.24, e.y); }
-	if (strap > 0.5 && vc.a > 0.795 && vc.a < 0.815 && vb.y > 1.40 && vb.y < 1.475) { vec3 s0 = skin.r > 0.0 ? skin : vec3(0.599, 0.354, 0.239); float l = lum(c), jw = smoothstep(-0.003, 0.003, vb.y - 1.465 + 0.33 * max(vb.z, 0.0)), lw = smoothstep(1.474, 1.468, vb.y); c = mix(c, s0 * mix(0.80, 0.96, smoothstep(1.43, 1.465, vb.y)), max(smoothstep(0.15, 0.06, l), lw) * jw); N = normalize(mix(N, N0, lw * jw)); me *= 1.0 - lw * jw; ro = mix(ro, 0.55, lw * jw); }
 	#endif
+	#if KIND < 2 && NEAR > 0
+	// 步兵和骑手的头共用绑定坐标。只补黑领巾越过下颌线的部分，保留独立的帽带和脖子上的领巾。
+	// strap 由资源的 stk 指定。头部标记 205 单独用会误伤留胡须的骑手，坐骑占贴图右半边。
+	if (strap > 0.5 && (KIND == 0 || (horse && UV.x < 0.5)) && vc.a > 0.795 && vc.a < 0.815 && vb.y > 1.40 && vb.y < 1.475) {
+		vec3 s0 = skin.r > 0.0 ? skin : vec3(0.599, 0.354, 0.239);
+		float jw = smoothstep(-0.003, 0.003, vb.y - 1.465 + 0.33 * max(vb.z, 0.0));
+		float lw = 1.0 - smoothstep(1.468, 1.474, vb.y);
+		c = mix(c, s0 * mix(0.80, 0.96, smoothstep(1.43, 1.465, vb.y)), max(1.0 - smoothstep(0.06, 0.15, lum(c)), lw) * jw);
+		N = normalize(mix(N, N0, lw * jw));
+		me *= 1.0 - lw * jw;
+		ro = mix(ro, 0.55, lw * jw);
+	}
+	#endif
+	#if KIND == 0
 	if (skin.r > 0.0) { float L = max(lum(c), 0.001), Ls = lum(skin), q = L / Ls; sk = smoothstep(0.34, 0.16, length(c / L - skin / Ls)) * smoothstep(0.40, 0.60, q) * smoothstep(2.1, 1.7, q) * (1.0 - me); float nf = sk * (1.0 - smoothstep(1.41, 1.44, vb.y) * smoothstep(0.0, 0.03, vb.z)); c = mix(c, skin * q, 0.45 * nf) * mix(1.0, pow(max(q, 1.0), -0.75), nf); }
 	{
 		float h1 = fract(vi.y * 17.31), h2 = fract(vi.y * 41.7), h3 = fract(vi.y * 71.9), mxc = max(c.r, max(c.g, c.b)), mnc = min(c.r, min(c.g, c.b));

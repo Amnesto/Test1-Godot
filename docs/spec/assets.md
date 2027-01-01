@@ -92,7 +92,9 @@ Tangents do not exist in the packs. The web uses a derivative frame (`glsl.js:41
 Atlas regions (x,y,w,h, origin top-left, `kit_geo.js` REG): torso .0 .0 .5 .375; armL .5 0 .25 .3; armR .75 0 .25 .3; legL 0 .375 .25 .35; legR .25 .375 .25 .35; head .5 .3 .3 .3; hat .8 .3 .2 .2; tail .5 .6 .2 .2; pack .7 .6 .3 .2; shoe 0 .725 .2 .12; hand .2 .725 .12 .12; plate .32 .725 .18 .12; musket 0 .86 .6 .14; misc .6 .8 .4 .2; collar .8 .5 .2 .1. For cavalry divide x and w by 2.
 
 ### 1.5 Vertex colour alpha marker
-255 normal; `< .5` hair or fur (`hr = 1-smoothstep(.3,.7,a)`); 205/255 = head block of men whose black neckcloth was fixed by `tidy`; 200/255 occurs on dyed packs. RGB is the average colour, used alone at LOD3 and mixed in at LOD2 when the mip level is 4.4..6.2.
+255 normal; `< .5` hair or fur (`hr = 1-smoothstep(.3,.7,a)`); 205/255 = head block marked by `tidy`; 200/255 occurs on dyed packs. RGB is the average colour, used alone at LOD3 and mixed in at LOD2 when the mip level is 4.4..6.2.
+
+Use the pack header `stk` **and** the 205 marker for the jaw correction. Foot soldiers and riders share the same bind-pose jawline. For cavalry, restrict the correction to the rider half of the atlas and use the pack's `meta.sk` there. Some bearded riders also have 205 vertices without `stk`. For a visual check, compare `fr_cuir` and `br_grey` with `br_lg` (no black stock) and `ru_cos` (beard) in `TroopScene play=row`.
 
 ### 1.6 Load-time mesh and texture patches (bake their results, do not port)
 | Function | Applies | Effect |
