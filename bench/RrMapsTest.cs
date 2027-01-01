@@ -8,7 +8,7 @@ namespace Era.Bench;
 
 static class RrMapsTest
 {
-    // 这两张图从本地素材生成，没有网页样本。用实物位置与河道几何独立核对地面。
+    // 楚汉与三国的地图从本地素材生成，没有网页样本。用实物位置与河道几何独立核对地面。
     public static void Terrain(LandData d)
     {
         void Require(bool ok, string what) { if (!ok) throw new InvalidDataException($"{d.Id} {what}"); }
@@ -16,7 +16,14 @@ static class RrMapsTest
         foreach (var h in d.Houses)
             Require(d.Boxes[h.I].Has(h.X,h.Z) && Math.Abs(d.Bare(h.X,h.Z)-h.By)<2, $"房屋 {h.I} 地基或碰撞盒错位");
         var r=d.Rivers.Single(); var s=new LandState(d);
-        Require(d.Id=="垓下" ? d.Forts.Single().Name=="楚军营垒" && !r.Deep : d.Fords.Length==1 && r.Deep, "营垒与河道");
+        Require(d.Id switch
+        {
+            "彭城" => d.Fords.Length==1 && r.Deep,
+            "垓下" => d.Forts.Single().Name=="楚军营垒" && !r.Deep,
+            "夷陵" => d.Forts.Single().Name=="蜀军前营" && r.Deep && d.Fords.Length==0,
+            "街亭" => d.Forts.Length==0 && !r.Deep && d.Bare(54,271)>38,
+            _ => false
+        }, "营垒与河道");
         foreach (var ford in d.Fords) Require(s.At(ford.X,ford.Z)==3 && !s.Wet(ford.X,ford.Z),"浅滩无法通过");
         for (float t=0;t<r.L.Len;t+=3)
         {

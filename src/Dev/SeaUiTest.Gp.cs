@@ -79,13 +79,18 @@ public partial class SeaUiTest
     IEnumerable<float> CityFleets(string era)
     {
         bool polis = era == "gp";
-        string[] nats = !polis ? ["rc","rh"] : ["gs","gt","gc","gv","gq","gm","gk"];
+        string[] nats = era=="re" ? ["rw","rl","rd"] : !polis ? ["rc","rh"] : ["gs","gt","gc","gv","gq","gm","gk"];
         var charts = SeaOpt.Maps(era).Where(m => m.Eras.Length == 1).ToArray();
-        if (!polis) Ok(charts.Length == 5 && charts.Any(m => m.Key == "rr_4" && SeaOpt.Drill(m) &&
+        if (era=="re") {
+            var rivers=charts.Where(m=>m.Key is "re_4" or "re_5").ToArray();
+            Ok(charts.Length==6 && rivers.Length==2 && rivers.All(SeaOpt.Drill) &&
+                rivers.SelectMany(m=>m.Nats).ToHashSet().SetEquals(nats), "濡须口、夷陵江面可用魏蜀吴");
+        }
+        else if (!polis) Ok(charts.Length == 5 && charts.Any(m => m.Key == "rr_4" && SeaOpt.Drill(m) &&
             m.Nats.ToHashSet().SetEquals(nats)), "敖仓为楚汉推演");
         else Ok(charts.Length == 7 && charts[1].Nats.SequenceEqual(["gk","gs"])
             && charts[3].Nats.SequenceEqual(["qn","gc"]), "阿吉纽西是雅典对斯巴达，江关是秦对楚");
-        var last = charts.Single(m => m.Key == M.Arg("chart", polis ? "gp_3" : "rr_4"));
+        var last = charts.Single(m => m.Key == M.Arg("chart", polis ? "gp_3" : era=="rr" ? "rr_4" : "re_5"));
         foreach (var t in Push("遭遇战")) yield return t;
         yield return .6f;
         if (!Sh.OnSea) foreach (var t in Push("海战")) yield return t;

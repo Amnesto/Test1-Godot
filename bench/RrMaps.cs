@@ -11,8 +11,8 @@ using static System.MathF;
 
 namespace Era.Bench;
 
-// 彭城和垓下的离线制图。村舍和夯土营垒取自同一建筑样式的已打包地图。
-// dotnet Bench.dll rrmaps tools/rr/maps.json
+// 楚汉、三国的离线制图。村舍和夯土营垒取自同一建筑样式的已打包地图。
+// dotnet Bench.dll rrmaps tools/rr/maps.json 或 tools/re/maps.json
 static class RrMaps
 {
     const int N = LandData.NN, H = LandData.HN, P = 496;
@@ -50,8 +50,16 @@ static class RrMaps
     public static int Run(string[] a)
     {
         var maps = JsonNode.Parse(File.ReadAllBytes(a[0]))["maps"];
-        Build(138, "彭城", maps["彭城"], 133);
-        Build(139, "垓下", maps["垓下"], 136);
+        foreach (var (name, desc) in maps.AsObject())
+        {
+            var (id, kit) = name switch
+            {
+                "彭城" => (138,133), "垓下" => (139,136),
+                "夷陵" => (140,136), "街亭" => (141,133),
+                _ => throw new ArgumentException("未登记的地图 " + name)
+            };
+            Build(id, name, desc, kit);
+        }
         return 0;
     }
     static void Build(int number, string name, JsonNode desc, int kit)

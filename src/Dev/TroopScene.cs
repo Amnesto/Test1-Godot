@@ -14,7 +14,7 @@ namespace Era.Dev;
 //   play=contact 使用实际的队列、寻敌和碰撞。甲方各队攻击乙方第一队，加 counter=1 双方相向冲锋。
 //   play=still 站着不动；play=march 一直往前走；play=gun 炮组；play=dead 全倒下；a=兵种*队数:人数,…
 //   play=trench 两个班进战壕（地图要有战壕，at 自动挑最长的那条）：壕沿上走、跳下去、沿壕走、站着和蹲着打
-//   play=row ks=兵种,兵种;第二排 gap=1.2 clip=idle yaw=0 不管模拟，任意兵种包各摆一个站一排，看样子用
+//   play=row ks=兵种,兵种;第二排 spacing=1.2 gap=240 clip=idle yaw=0 不管模拟，任意兵种包各摆一个站一排，看样子用
 //   play=seat 别的部件交来的人和马（Extras）：拉炮的马、骑在马上的驭手、坐着和站着只露上半身的乘员；mark=1 在每队头 24 个人的枪口插一根红针，核对 Muzzle
 //   at=x,z 地点；t=秒 先走到这一刻；seq=秒@镜头@看哪@第几队;… 依次截图存成 out_序号.png；镜头坐标相对地点的地面，写了第几队就相对那队的队心，它往哪走跟到哪
 public sealed class TroopScene : IDev
@@ -75,7 +75,7 @@ public sealed class TroopScene : IDev
     // play=row：把任意兵种各摆一个站成一排，ks=兵种,兵种;第二排…，gap 间隔米，clip 动作，yaw 转多少弧度
     void Row(List<TroopPart.Extra> L)
     {
-        float g = _m.Num("gap", 1.2f), yaw = _m.Num("yaw", 0); string clip = _m.Arg("clip", "idle"); var rows = _m.Arg("ks", "fr_line").Split(';'); for (int j = 0; j < rows.Length; j++) { var ks = rows[j].Split(','); for (int i = 0; i < ks.Length; i++) { float X = _o.X + (i - (ks.Length - 1) / 2f) * g, Z = _o.Z - j * _m.Num("deep", 2.4f); L.Add(new TroopPart.Extra(new Transform3D(new Basis(Vector3.Up, yaw), new Vector3(X, _s.Ground.Y(X, Z), Z)), ks[i], clip, .3f + i * .13f) { Secs = true, Look = .07f + i * .11f % .9f }); } }
+        float g = _m.Num("spacing", _m.Num("gap", 1.2f)), yaw = _m.Num("yaw", 0); string clip = _m.Arg("clip", "idle"); var rows = _m.Arg("ks", "fr_line").Split(';'); for (int j = 0; j < rows.Length; j++) { var ks = rows[j].Split(','); for (int i = 0; i < ks.Length; i++) { float X = _o.X + (i - (ks.Length - 1) / 2f) * g, Z = _o.Z - j * _m.Num("deep", 2.4f); L.Add(new TroopPart.Extra(new Transform3D(new Basis(Vector3.Up, yaw), new Vector3(X, _s.Ground.Y(X, Z), Z)), ks[i], clip, .3f + i * .13f) { Secs = true, Look = .07f + i * .11f % .9f }); } }
     }
     MeshInstance3D[] _pin;
     void Marks(TroopPart p)

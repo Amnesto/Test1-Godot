@@ -8,7 +8,7 @@ if (!$GodotPath) {throw '需要 -GodotPath'}
 [void](New-Item -ItemType Directory -Path $work -Force)
 dotnet build "$PSScriptRoot/art/GpArt.csproj" -c Release --nologo -v q -o $bin
 if ($LASTEXITCODE) {throw 'GpArt build'}
-foreach ($stage in 'decode','paint','encode','pack') {
+foreach ($stage in 'plan','decode','paint','encode','pack') {
     if ($stage -in 'decode','encode') {
         & $GodotPath --headless --path $work --log-file "$work/$stage.log" --script "$PSScriptRoot/art/webp.gd" -- $project $work $stage $Only
     } else {

@@ -21,6 +21,15 @@ public static partial class SeaHullTest
         foreach (string q in a) if (q.StartsWith("dir=")) _dir = q[4..]; a = [.. a.Where(q => !q.Contains('='))];
         if (a.Length > 0 && a[0] == "tier") { foreach (string k in a.Skip(1)) { var M = ShipPack.Open(Path.Combine(Dir, k + ".prc")).Mesh("M"); var lo = new Vector3(1e9f); var hi = -lo; for (int v = 0; v < M[0].Verts; v++) { M[0].Pos(v, out float x, out float y, out float z); lo = Vector3.Min(lo, new(x, y, z)); hi = Vector3.Max(hi, new(x, y, z)); } Console.WriteLine($"{k} 三角 {string.Join('/', M.Select(m => m.Tris))}"); for (int kd = -1; kd < 8; kd++) { var L = M.Select(m => Look(m, lo, hi, (hi.Z - lo.Z) / 900, kd)).ToArray(); if (L[0].area[0] == 0) continue; Console.WriteLine($"  {(kd < 0 ? "全部" : "类" + kd)}：" + string.Join("；", Enumerable.Range(1, 3).Select(t => $"档{t} {L[t].n} 个 侧{(L[t].area[0] / (float)L[0].area[0] - 1) * 100:0.0}% 俯{(L[t].area[1] / (float)Math.Max(1, L[0].area[1]) - 1) * 100:0.0}% 正{(L[t].area[2] / (float)Math.Max(1, L[0].area[2]) - 1) * 100:0.0}%"))); } } return 0; }
         if (a.Length > 0 && a[0] == "plan") { foreach (string k in a.Skip(1)) Sheer(k); return 0; }
+        // 单独核对指定的船，沿用 skin 的四档面积阈值。例如 seahulltest layers ya_bur。
+        if (a.Length > 0 && a[0] == "layers")
+        {
+            var keys = a.Skip(1).Distinct().ToArray();
+            if (keys.Length == 0 || keys.Except(Keys).Any()) throw new ArgumentException("layers 后面要写已有船包的键");
+            CheckLayers(keys);
+            Console.WriteLine($"共 {_n} 项，{_bad} 项不对");
+            return _bad;
+        }
         if (a.Length > 0 && a[0] == "show") { foreach (string k in a.Skip(1)) Show(k); return 0; }
         (string, Action)[] all = [("pack", Packs), ("fact", Fact), ("ray", Rays), ("hurt", Hurt), ("skin", Skins), ("fast", Fast)]; foreach (var (k, f) in all) { if (a.Length > 0 && !a.Contains(k)) continue; int n0 = _n, b0 = _bad; var sw = Stopwatch.StartNew(); Console.WriteLine($"[{k}]"); f(); Console.WriteLine($"  {k}：{_n - n0} 项，{_bad - b0} 项不对，{sw.ElapsedMilliseconds} 毫秒"); }
         Console.WriteLine($"共 {_n} 项，{_bad} 项不对"); return _bad;
@@ -93,21 +102,24 @@ public static partial class SeaHullTest
         var recent = db.Ships.Where(t => t.Eras is ["m2"]).Select(t => t.Key).ToHashSet();
         var early = db.Ships.Where(t => t.Eras is ["ia"] && t.Nats is ["gw" or "qi"] || t.Eras is ["gp"] && t.Nats is ["gs" or "gt" or "gq" or "gc" or "gv" or "gm"]).Select(t => t.Key).ToHashSet();
         var river = db.Ships.Where(t => t.Eras is ["rr"] && t.Nats is ["rc" or "rh"]).Select(t => t.Key).ToHashSet();
+        var kingdoms = db.Ships.Where(IsKingdomShip).Select(t => t.Key).ToHashSet();
+        Ok(kingdoms.Count == 13 && K.Count(kingdoms.Contains) == 13, "魏蜀吴十三种战船");
         Ok(river.Count == 8 && K.Count(river.Contains) == 8, "楚汉八种内河战船");
         Ok(early.Count == 34 && K.Count(early.Contains) == 34, "吴、齐 10 种及城邦与战国 24 种补充船包");
         Ok(modern.Count == 34 && K.Count(modern.Contains) == 34 && recent.Count == 40 && K.Count(recent.Contains) == 40
-            && K.Length == 578 + 34 + 40 + 10 + 24 + 8, $"应有 578 个原船包、74 个现代船包、10 个春秋、24 个战国和 8 个楚汉补充船包，实际 {K.Length} 个"); if (db.Real) { var miss = db.Ship.Keys.Except(K).ToArray(); var more = K.Except(db.Ship.Keys).ToArray(); Ok(miss.Length == 0 && more.Length == 0, $"缺 {string.Join(' ', miss.Take(20))}；多 {string.Join(' ', more.Take(20))}"); }
-        long size = 0, modernSize = 0, recentSize = 0, earlySize = 0, riverSize = 0; foreach (var k in K) { long n = new FileInfo(Path.Combine(Dir, k + ".prc")).Length; size += n; if (modern.Contains(k)) modernSize += n; if (recent.Contains(k)) recentSize += n; if (early.Contains(k)) earlySize += n; if (river.Contains(k)) riverSize += n; Ok(n <= 1 << 20, $"{k} 的包 {n / 1024} KB，超过 1 MB"); } Ok(size - modernSize - recentSize - earlySize - riverSize <= 90L << 20, $"原船包合计 {(size - modernSize - recentSize - earlySize - riverSize) / 1048576.0:0.0} MB，超过 90");
+            && K.Length == 578 + 34 + 40 + 10 + 24 + 8 + 13, $"应有 578 个原船包、74 个现代船包、10 个春秋、24 个战国、8 个楚汉和 13 个三国补充船包，实际 {K.Length} 个"); if (db.Real) { var miss = db.Ship.Keys.Except(K).ToArray(); var more = K.Except(db.Ship.Keys).ToArray(); Ok(miss.Length == 0 && more.Length == 0, $"缺 {string.Join(' ', miss.Take(20))}；多 {string.Join(' ', more.Take(20))}"); }
+        long size = 0, modernSize = 0, recentSize = 0, earlySize = 0, riverSize = 0, kingdomsSize = 0; foreach (var k in K) { long n = new FileInfo(Path.Combine(Dir, k + ".prc")).Length; size += n; if (modern.Contains(k)) modernSize += n; if (recent.Contains(k)) recentSize += n; if (early.Contains(k)) earlySize += n; if (river.Contains(k)) riverSize += n; if (kingdoms.Contains(k)) kingdomsSize += n; Ok(n <= 1 << 20, $"{k} 的包 {n / 1024} KB，超过 1 MB"); } Ok(size - modernSize - recentSize - earlySize - riverSize - kingdomsSize <= 90L << 20, $"原船包合计 {(size - modernSize - recentSize - earlySize - riverSize - kingdomsSize) / 1048576.0:0.0} MB，超过 90");
+        Ok(kingdomsSize <= 2L << 20, $"三国船包合计 {kingdomsSize / 1048576.0:0.0} MB，超过 2");
         Ok(riverSize <= 1L << 20, $"楚汉船包合计 {riverSize / 1048576.0:0.0} MB，超过 1");
         Ok(earlySize <= 4L << 20, $"春秋战国补充船包合计 {earlySize / 1048576.0:0.0} MB，超过 4");
         Ok(recentSize <= 8L << 20, $"2020 年代船包合计 {recentSize / 1048576.0:0.0} MB，超过 8");
         Ok(modernSize <= 8L << 20, $"2000 年代船包合计 {modernSize / 1048576.0:0.0} MB，超过 8");
-        var o = new (string k, int[] tri, float[] diff, float plan, int bad, int nt, int back, float lost, int pieces, string pl)[K.Length]; int cut = 0; var raw = new long[5];
+        var o = new (string k, int[] tri, float[] diff, float plan, int bad, int nt, int back, float lost, int pieces, string pl)[K.Length]; int cut = 0; var raw = new long[6];
         Parallel.For(0, K.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
         {
             string k = K[i]; var p = ShipPack.Open(Path.Combine(Dir, k + ".prc")); var J = p.J.GetProperty("hull"); var c = J.GetProperty("cnt"); var M = p.Mesh("M"); var d = Hulls.Of(TypeOf(k)); var I = p.Mesh("I"); var S = p.Mesh("S"); var R = p.Mesh("R"); int[] A(string n) => [.. c.GetProperty(n).EnumerateArray().Select(e => e.GetInt32())];
             Ok(M.Length == 4, k + " 船壳不是四档"); Ok(M.Select(m => m.Tris).SequenceEqual(A("hull")), $"{k} 三角数和记的不一样"); Ok((I.Length > 0 ? I[0].Tris : 0) == c.GetProperty("inner").GetInt32(), k + " 舱里三角数"); Ok(S.Select(m => m.Tris).SequenceEqual(A("sail")), k + " 帆三角数"); Ok(R.Select(m => m.Tris).SequenceEqual(A("rig")), k + " 索具三角数"); Ok(M[1].Tris <= M[0].Tris && M[2].Tris < M[1].Tris && M[3].Tris <= M[2].Tris, $"{k} 各档三角数不递减 {string.Join('/', M.Select(m => m.Tris))}");
-            var w = c.GetProperty("raw"); var rh = w.GetProperty("hull"); System.Threading.Interlocked.Add(ref raw[modern.Contains(k) ? 1 : recent.Contains(k) ? 2 : early.Contains(k) ? 3 : river.Contains(k) ? 4 : 0], rh[0].GetInt32()); if (Web.TryGetValue(k, out var W)) { int[] v = [rh[0].GetInt32(), w.GetProperty("sail").GetInt32(), w.GetProperty("rig").GetInt32(), rh[1].GetInt32(), rh[2].GetInt32()]; Ok(v.SequenceEqual(W), $"{k} 原始三角数 {string.Join('/', v)}，网页版是 {string.Join('/', W)}"); }
+            var w = c.GetProperty("raw"); var rh = w.GetProperty("hull"); System.Threading.Interlocked.Add(ref raw[modern.Contains(k) ? 1 : recent.Contains(k) ? 2 : early.Contains(k) ? 3 : river.Contains(k) ? 4 : kingdoms.Contains(k) ? 5 : 0], rh[0].GetInt32()); if (Web.TryGetValue(k, out var W)) { int[] v = [rh[0].GetInt32(), w.GetProperty("sail").GetInt32(), w.GetProperty("rig").GetInt32(), rh[1].GetInt32(), rh[2].GetInt32()]; Ok(v.SequenceEqual(W), $"{k} 原始三角数 {string.Join('/', v)}，网页版是 {string.Join('/', W)}"); }
             float lim = 1.2f * d.L + 60; var lo = new Vector3(1e9f); var hi = -lo; for (int v = 0; v < M[0].Verts; v++) { M[0].Pos(v, out float x, out float y, out float z); var q = new Vector3(x, y, z); lo = Vector3.Min(lo, q); hi = Vector3.Max(hi, q); }
             int np = d.Pieces.Length; foreach (var m in M.Concat(I)) { Ok(m.I.All(v => (uint)v < (uint)m.Verts), k + " 下标出界"); bool ok = true, part = true; for (int v = 0; v < m.Verts; v++) { for (int q = 0; q < 3; q++) ok &= float.IsFinite(m.Min[q]) && float.IsFinite(m.Ext[q]); m.Pos(v, out float x, out float y, out float z); ok &= MathF.Abs(x) < lim && MathF.Abs(y) < lim && MathF.Abs(z) < lim; part &= ShipPack.Num(m, v, ShipPack.Part) < np; } Ok(ok, k + " 有坐标出格"); Ok(part, k + " 有零件号超出零件表"); }
             float cell = MathF.Max((hi.Z - lo.Z) / 900, .02f); var L = M.Select(m => Look(m, lo, hi, cell)).ToArray(); var df = new float[4]; float lost = 0; for (int t = 1; t < 4; t++) { for (int v = 0; v < 3; v++) df[t] = MathF.Max(df[t], MathF.Abs(L[t].area[v] / (float)L[0].area[v] - 1)); lost = MathF.Max(lost, L[0].grp.Count(e => e >> 16 is ShipPack.Gun or ShipPack.Launcher or ShipPack.Rudder or ShipPack.Mast && !L[t].grp.Contains(e))); }
@@ -118,6 +130,7 @@ public static partial class SeaHullTest
         });
         Console.WriteLine($"  2020 年代精细档原始三角合计 {raw[2]}，{recentSize / 1048576.0:0.0} MB");
         Console.WriteLine($"  2000 年代精细档原始三角合计 {raw[1]}，{modernSize / 1048576.0:0.0} MB");
+        Ok(raw[5] == 152362, $"三国船型精细档原始三角合计 {raw[5]}，应为 152362");
         Ok(raw[4] == 72343, $"楚汉船型精细档原始三角合计 {raw[4]}，应为 72343");
         Ok(raw[3] == 312055, $"春秋战国补充船型精细档原始三角合计 {raw[3]}，应为 312055");
         Ok(raw[0] == 22688370 + 73934 - 4352 + 231 * 5 - 38 * 88 + 282, $"原有船型精细档原始三角合计 {raw[0]}，应为 22756045"); /* 网页版 22688370；近防炮直接画进船模多 73934，两条草船去掉水下悬空的平底少 4352；231 条罩着篷布的小艇各封上后口多 5；35 种长船、桨帆船的 38 根桅原来有悬空的支索侧板，那个年代没有，每根去掉 88；帕塞伊克级补上同塔 11 寸炮多 282 */ long bad = o.Sum(q => (long)q.bad), all = o.Sum(q => (long)q.nt); Ok(bad <= all * 1e-4, $"反面三角 {bad}/{all}"); Ok(cut == 0, $"{cut} 种没有平面外形可对"); foreach (var q in o) { Ok(q.plan <= .5f, "平面外形差得多：" + q.pl); for (int t = 1; t < 4; t++) Ok(q.diff[t] <= (t == 1 ? .02f : t == 2 ? .04f : .051f), $"{q.k} 第 {t} 档剪影差 {q.diff[t] * 100:0.0}%"); /* 验收写的是 2%：第一档全部做到；后两档在几百米外才换，格子桅、雷达网、成排的桨减掉几根细杆就到 3%，第二档有八种到 3.2%–3.7%，最远一档有七种到 3.5%–4.9% */ Ok(q.lost == 0, $"{q.k} 远处的档少了 {q.lost} 座炮、桅或舵"); }
@@ -228,8 +241,33 @@ public static partial class SeaHullTest
     // 画面：两层不同颜色的板叠在同一个平面上会一闪一闪；双体船两身之间不许有墙
     static void Skins()
     {
-        var all = Keys; string[] sure = ["za_nim", "za_iow", "va_kit", "vb_vic", "vb_tig", "za_vir", "zr_kir", "xj_yam", "b100", "mk_10", "en_kc", "ha_lou"]; var K = all.Where((k, i) => i % 6 == 0 || sure.Contains(k)).ToArray(); /* 全部量一遍要一分多钟：只抽六分之一，加上甲板上漆最多的几种；要全量用 SeaHullBake fight 包目录 */ var L = new (string k, float[] a, float deck)[K.Length]; Parallel.For(0, K.Length, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i => { var p = ShipPack.Open(Path.Combine(Dir, K[i] + ".prc")); var h = p.J.GetProperty("hull"); L[i] = (K[i], SeaHullBake.Layers(p), h.GetProperty("L").GetSingle() * h.GetProperty("B").GetSingle()); }); float[] lim = [.03f, .03f, .04f, .05f]; for (int d = 0; d < 4; d++) { foreach (var q in L) Ok(q.a[d] <= 3 + lim[d] * q.deck, $"{q.k} 第 {d} 档有 {q.a[d]:0.0} 平方米两层叠在一起"); Console.WriteLine($"  抽 {K.Length} 种，第 {d} 档叠着的面积：合计 {L.Sum(q => q.a[d]):0} 平方米，超过 1 平方米的 {L.Count(q => q.a[d] > 1)} 种，最多 {Top(L.Select(q => (q.k, q.a[d])), 8)}"); }
+        var all = Keys;
+        string[] sure = ["za_nim", "za_iow", "va_kit", "vb_vic", "vb_tig", "za_vir", "zr_kir", "xj_yam", "b100", "mk_10", "en_kc", "ha_lou"];
+        // 固定原有 694 型的抽样顺序，新加的魏蜀吴船全部检查，避免新键改变旧样本。
+        var additions = SeaDb.Get.Ships.Where(IsKingdomShip).Select(t => t.Key).ToHashSet();
+        var sample = all.Where(k => !additions.Contains(k)).Where((k, i) => i % 6 == 0 || sure.Contains(k)).ToArray();
+        Console.WriteLine($"  原样本 {sample.Length} 型，另查三国 {additions.Count} 型。已知旧船重叠面另测 seahulltest layers ya_bur");
+        CheckLayers([.. sample, .. all.Where(additions.Contains)]);
         foreach (string k in all) { var t = TypeOf(k); var d = Hulls.Of(t); if (!d.Twin) continue; int wall = 0; for (int j = 0; j < 9; j++) if (SeaHulls.Piece(d, null, new Vector3(0, -.15f - .03f * j, t.L), new Vector3(0, -.15f - .03f * j, -t.L), out _, out int part, out _) && part == 0) wall++; Ok(wall == 0, $"{k} 是两条船身，中间却有墙挡着（{wall}/9 条线）"); Console.WriteLine($"  {k} 两身之间水线下 9 条线，碰到墙的 {wall}"); }
+    }
+
+    static bool IsKingdomShip(ShipType t) => t.Eras is ["re"] && t.Nats is ["rw" or "rl" or "rd"];
+
+    static void CheckLayers(string[] keys)
+    {
+        var results = new (string k, float[] a, float deck)[keys.Length];
+        Parallel.For(0, keys.Length, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i =>
+        {
+            var p = ShipPack.Open(Path.Combine(Dir, keys[i] + ".prc"));
+            var h = p.J.GetProperty("hull");
+            results[i] = (keys[i], SeaHullBake.Layers(p), h.GetProperty("L").GetSingle() * h.GetProperty("B").GetSingle());
+        });
+        float[] lim = [.03f, .03f, .04f, .05f];
+        for (int d = 0; d < 4; d++)
+        {
+            foreach (var q in results) Ok(q.a[d] <= 3 + lim[d] * q.deck, $"{q.k} 第 {d} 档有 {q.a[d]:0.0} 平方米两层叠在一起");
+            Console.WriteLine($"  查 {keys.Length} 种，第 {d} 档叠着的面积：合计 {results.Sum(q => q.a[d]):0} 平方米，超过 1 平方米的 {results.Count(q => q.a[d] > 1)} 种，最多 {Top(results.Select(q => (q.k, q.a[d])), 8)}");
+        }
     }
 
     static void Fast()

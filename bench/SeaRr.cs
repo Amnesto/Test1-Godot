@@ -22,14 +22,14 @@ public static class SeaRr
         BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)) == w && BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)) == h &&
         png[24] == 8 && png[25] == 6;
 
-    // 陆战一整包旗共享同一个贴图数组。只替换楚汉两面，先核对旧旗逐字节不变。
-    static int Flags()
+    // 陆战一整包旗共享同一个贴图数组。只换指定的几面，先核对其余旗逐字节不变。
+    internal static int Flags(string dir, string[] nations)
     {
-        string temp = Path.Combine(Root, "shots", "inspect", "rrsea"), file = Path.Combine(temp, "flags.prc");
+        string temp = Path.Combine(Root, "shots", "inspect", dir), file = Path.Combine(temp, "flags.prc");
         var old = Pak.Read(File.ReadAllBytes(Standards));
         var meta = JsonNode.Parse(old.Json.GetRawText());
-        var list = old.Names.Where(k => !Nations.Contains(k)).Select(k => new Pak.Seg(k, old.Get(k))).ToList();
-        foreach (var k in Nations)
+        var list = old.Names.Where(k => !nations.Contains(k)).Select(k => new Pak.Seg(k, old.Get(k))).ToList();
+        foreach (var k in nations)
         {
             var data = File.ReadAllBytes(Path.Combine(temp, k + ".png"));
             Check(Png(data, (int)meta["w"], (int)meta["h"]), k + " 旗面大小或格式");
@@ -40,34 +40,41 @@ public static class SeaRr
         var check = Pak.Read(File.ReadAllBytes(file));
         foreach (var item in list) Check(item.Data.SequenceEqual(check.Get(item.Name)), item.Name + " 旗包损坏");
         File.Copy(file, Standards, true);
-        Console.WriteLine($"陆战 {list.Count} 面旗，楚汉以外 {list.Count - 2} 面原图保持不变");
+        Console.WriteLine($"陆战 {list.Count} 面旗，更新 {nations.Length} 面，其余 {list.Count - nations.Length} 面原图保持不变");
         return 0;
     }
 
-    public static int Run(string[] args)
+    internal static void Fleets(string era, int total, params (string key, int types)[] fleets)
     {
-        if (args.FirstOrDefault() == "build") return NewNat.AddFleets("tools/rr/sea.json", "rr", "mk_lem", "se", 4);
-        if (args.FirstOrDefault() == "flags") return Flags();
-        Registry.Init();
         var db = SeaDb.Get; var tx = SeaTex.Get;
         string local = Path.Combine(Paths.Data, "tex", "flags.prc");
         var flags = Pak.Read(File.ReadAllBytes(File.Exists(local) ? local : Standards));
-        Check(db.Navies.Count(n => n.Era == "rr") == 6, "罗马争霸六支船队");
-        foreach (var k in Nations)
+        Check(db.Navies.Count(n => n.Era == era) == total, era + " 船队数量");
+        foreach (var (k, types) in fleets)
         {
-            var n = db.NavyOf(k, "rr"); var ships = SeaShop.Pool(k, "rr", false);
-            Check(ships.Length == 4 && n.Flag == k + "E" && tx.Ensign(k) == n.Flag, "配舰 " + k);
+            var n = db.NavyOf(k, era); var ships = SeaShop.Pool(k, era, false);
+            Check(ships.Length == types, $"{k} 应有 {types} 种，实有 {ships.Length}");
+            Check(n.Flag == k + "E" && tx.Ensign(k) == n.Flag, $"{k} 舰队旗 {n.Flag} 船模旗 {tx.Ensign(k)}");
             Check(tx.Flag(n.Flag) == (768,448,.84f) && Png(tx.FlagPng(n.Flag),768,448), "海旗 " + k);
             var mask = flags.Json.GetProperty("zib").GetProperty(k);
             Check(Png(flags.Get(k),512,448) && mask[0].GetSingle() == .5f && mask[1].GetSingle() == .285f, "陆旗 " + k);
             foreach (var t in ships)
             {
-                Check(t.Eras is ["rr"] && t.Nats is [var nat] && nat == k && SeaShop.About(t).Length > 8, t.Key);
+                Check(t.Eras is [var e] && e == era && t.Nats is [var nat] && nat == k && SeaShop.About(t).Length > 8, t.Key);
                 var p = ShipPack.Open(t);
                 Check(p.J.GetProperty("view").GetProperty("en").GetArrayLength() == 4, t.Name + " 船旗位置");
             }
             Console.WriteLine($"{n.Name} {n.Flag}  " + string.Join("、", ships.Select(t => t.Name)));
         }
+    }
+
+    public static int Run(string[] args)
+    {
+        if (args.FirstOrDefault() == "build") return NewNat.AddFleets("tools/rr/sea.json", "rr", "mk_lem", "se", 4);
+        if (args.FirstOrDefault() == "flags") return Flags("rrsea", Nations);
+        Registry.Init();
+        var db = SeaDb.Get;
+        Fleets("rr", 6, ("rc",4), ("rh",4));
         Check(db.NavyOf("rc","rr").Grab > db.NavyOf("rh","rr").Grab && db.Ship["rh_lou"].Mounts.Any(m => m.Gun == "bed"), "接舷与床弩");
         var m = db.Map["rr_4"];
         Check(SeaOpt.Drill(m) && m.Nats.SequenceEqual(Nations) && m.Year == -204, "敖仓推演");

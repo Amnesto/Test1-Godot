@@ -37,8 +37,8 @@ public static partial class SeaDataTest
         int modern = d.Ships.Count(t => t.Eras is ["m0"]);
         int recent = d.Ships.Count(t => t.Eras is ["m2"]);
         Ok(modern == 34 && recent == 40 && sum - modern - recent == 572, $"原有 {sum - modern - recent} 种可选，2000 年代 {modern} 种，2020 年代 {recent} 种");
-        Ok(d.Ships.Length == 578 + 34 + 40 + 10 + 24 + 8, "船型 " + d.Ships.Length); string sc = string.Join(" ", d.Ships.Where(s => s.Scenario).Select(s => s.Key).Order()); Ok(sc == "s100 s112 s136 s64 s74 s80", "只给剧本用的船：" + sc); Ok(d.Navies.Length == 97 + 4 + 6 + 2 + 6 + 2, "海军 " + d.Navies.Length);
-        var db = Doc(Paths.Data, "db.json"); int L(string k) => db.GetProperty(k).EnumerateObject().Count(); Ok(L("NAT") == 98 + 4 + 6 + 2 + 6 + 2, "NAT " + L("NAT")); Ok(L("ENS") == 96 + 4 + 6 + 2 + 6 + 2, "ENS " + L("ENS")); Ok(L("EV") == 20, "EV"); Ok(L("PAINT") == 13, "PAINT"); foreach (var (k, n) in new[] { ("GUN", 259), ("SSM", 22), ("SAM", 18), ("HEL", 8), ("AC", 23), ("RKT", 6), ("ROC", 4), ("CIW", 3) }) Ok(db.GetProperty("web").GetProperty(k).EnumerateObject().Count() == n, k);
+        Ok(d.Ships.Length == 578 + 34 + 40 + 10 + 24 + 8 + 13, "船型 " + d.Ships.Length); string sc = string.Join(" ", d.Ships.Where(s => s.Scenario).Select(s => s.Key).Order()); Ok(sc == "s100 s112 s136 s64 s74 s80", "只给剧本用的船：" + sc); Ok(d.Navies.Length == 97 + 4 + 6 + 2 + 6 + 2 + 3, "海军 " + d.Navies.Length);
+        var db = Doc(Paths.Data, "db.json"); int L(string k) => db.GetProperty(k).EnumerateObject().Count(); Ok(L("NAT") == 98 + 4 + 6 + 2 + 6 + 2 + 3, "NAT " + L("NAT")); Ok(L("ENS") == 96 + 4 + 6 + 2 + 6 + 2 + 3, "ENS " + L("ENS")); Ok(L("EV") == 20, "EV"); Ok(L("PAINT") == 13, "PAINT"); foreach (var (k, n) in new[] { ("GUN", 259), ("SSM", 22), ("SAM", 18), ("HEL", 8), ("AC", 23), ("RKT", 6), ("ROC", 4), ("CIW", 3) }) Ok(db.GetProperty("web").GetProperty(k).EnumerateObject().Count() == n, k);
         foreach (var p in db.GetProperty("web").GetProperty("GUN").EnumerateObject()) Ok(d.Gun.ContainsKey(p.Name), "网页版的炮没有真数据：" + p.Name); foreach (var p in db.GetProperty("web").GetProperty("AC").EnumerateObject().Concat(db.GetProperty("web").GetProperty("HEL").EnumerateObject())) Ok(d.Plane.ContainsKey(p.Name), "网页版的飞机没有真数据：" + p.Name); foreach (var p in db.GetProperty("web").GetProperty("SSM").EnumerateObject().Concat(db.GetProperty("web").GetProperty("SAM").EnumerateObject())) Ok(d.Msl.ContainsKey(p.Name), "网页版的导弹没有真数据：" + p.Name);
         var T = db.GetProperty("TRAF").GetProperty("ships").EnumerateArray().ToArray(); Ok(T.Length == 69, "特拉法加 " + T.Length); int one = T.Count(q => J.I(q, "side") == 1); Ok(one == 31, "特拉法加英方 " + one); Ok(T.Any(q => J.I(q, "crew") == 821 && J.S(q, "zh").Contains("胜利")), "胜利号船员应为 821"); var first = T.First(q => J.I(q, "side") == 1); Near(J.F(first, "z"), -1335, 3, "第一条英舰 z"); foreach (var q in T) Ok(d.Ship.ContainsKey(J.S(q, "cls")), "特拉法加的船型 " + J.S(q, "cls"));
     }
@@ -94,7 +94,7 @@ public static partial class SeaDataTest
     // ---------- 海图 ----------
     static void MapsT(SeaDb d)
     {
-        Ok(d.Maps.Length == 106 + 6 + 8 + 1 + 3 + 1, "海图 " + d.Maps.Length); Ok(d.Maps[0].Land.Length == 0 && d.Maps[0].Base >= 200, "默认海图应当是没有陆地的深水"); var want = "bz2 ia3 gp7 rr5 re4 em5 hm4 lm4 dis9 tyw2 syw3 nap9 in4 bx3 ww10 w214 c68 c810 m06 m28";
+        Ok(d.Maps.Length == 106 + 6 + 8 + 1 + 3 + 1 + 2, "海图 " + d.Maps.Length); Ok(d.Maps[0].Land.Length == 0 && d.Maps[0].Base >= 200, "默认海图应当是没有陆地的深水"); var want = "bz2 ia3 gp7 rr5 re6 em5 hm4 lm4 dis9 tyw2 syw3 nap9 in4 bx3 ww10 w214 c68 c810 m06 m28";
         foreach (var e in GameDb.Get.SeaEras) { int n = d.Maps.Count(m => m.Eras.Length == 1 && m.Eras[0] == e.Key); Ok(want.Split(' ').Any(w => w == e.Key + n), $"{e.Key} 有 {n} 张海图"); }
         foreach (var m in d.Maps)
         {

@@ -1,0 +1,62 @@
+{
+  "era":"re",
+  "yr":"前133–280",
+  "tip":"罗马军团西征高卢，东战安息。卫青、霍去病北击匈奴，汉末以后魏、蜀、吴三军争雄。",
+  "kinds":{
+    "rw_ji":{"as":"ha_ji","ph":"arm=hanL sh=rect mel=ji","k":{"label":"魏军戟盾兵","tip":"列盾守住正面，用长戟挡骑。敌骑受阻时，让两翼弩手齐射。","w":1.16,"n":138,"mor":98,"cost":705},"names":[["许昌","洛阳","邺城"],6,"戟盾"]},
+    "rw_dao":{"as":"ha_dao","ph":"arm=han sh=rect mel=sw1","k":{"label":"武卫刀盾兵","tip":"披甲持盾，跟随中军。留一队在主将身侧，等敌阵松动再出击。","n":112,"mor":112,"atk":1.56,"def":1.24,"w":0.77,"cost":815},"names":[["武卫左部","武卫右部"],8,"刀盾"]},
+    "rw_pi":{"as":"qn_pi","ph":"arm=hanL mel=pikeS","k":{"label":"关中长矛兵","tip":"密列长兵挡住突骑，转向慢，侧后要有人接应。","n":136,"mor":94,"w":0.75,"cost":690},"names":[["长安","扶风","冯翊"],6,"长矛"]},
+    "rw_xb":{"as":"ha_xb","ph":"arm=hanL w=xbow_h mel=dagger","k":{"label":"魏军强弩手","tip":"隔着空地齐射，瞄准迎面逼近的甲兵。上弦时需要戟盾兵挡在前面。","n":110,"w":0.96,"mor":95,"cost":835},"names":[["洛阳","许昌","河内"],6,"强弩"]},
+    "rw_arc":{"as":"cu_arc","ph":"arm=cloth w=bow_comp mel=dagger","k":{"label":"河北弓手","tip":"用弓箭掩护本军骑兵迂回，敌人冲到跟前就后撤。","n":106,"mor":85,"w":0.54,"acc":0.72,"cost":495},"names":[["邺城","渤海","河间"],6,"弓手"]},
+    "rw_cav":{"as":"ha_cav","ph":"arm=han mel=spH mel2=spHC","k":{"label":"虎豹骑","tip":"曹氏精骑，用长矛冲击敌翼。突入后及时脱离，整队再冲。","n":58,"mor":113,"atk":2.26,"def":1.7,"cost":840},"names":[["虎豹骑左部","虎豹骑右部"],8,"第"]},
+    "rw_ha":{"as":"ha_ha","ph":"arm=hanL w=bow_horse mel=sabre","k":{"label":"并州骑射手","tip":"在翼侧骑射，引开追兵，给虎豹骑腾出冲锋的空当。","n":54,"mor":94,"acc":0.67,"cost":585},"names":[["太原","上党","雁门"],6,"骑射"]},
+    "rw_gen":{"as":"ha_gen","ph":"arm=han mel=sw1"},
+    "rl_bai":{"as":"ha_dao","ph":"arm=han sh=rect mel=sw1","k":{"label":"白毦兵","tip":"刘备帐下精兵，持盾护卫主将。人少，留在中军应付险情。","n":106,"mor":118,"atk":1.62,"def":1.28,"w":0.74,"cost":825},"names":[["白帝","永安"],8,"白毦"]},
+    "rl_ji":{"as":"ha_ji","ph":"arm=hanL sh=rect mel=ji","k":{"label":"汉中戟盾兵","tip":"结阵堵住山口，以盾挡箭，用戟拦骑。","n":134,"mor":99,"ranks":6,"w":1.19,"cost":700},"names":[["南郑","汉中","沔阳"],6,"戟盾"]},
+    "rl_mao":{"as":"gc_mao","ph":"arm=cloth mel=sp2b","k":{"label":"巴西轻矛兵","tip":"从坡后快步赶到侧翼，用长矛夹击。轻装怕箭，别在开阔地逗留。","n":122,"mor":91,"spd":1.13,"w":0.83,"cost":530},"names":[["阆中","宕渠","巴西"],6,"轻矛"]},
+    "rl_xb":{"as":"ha_xb","ph":"arm=hanL w=xbow_h mel=dagger","k":{"label":"蜀军强弩手","tip":"披轻甲列阵远射，分队轮流上弦，封住敌人上坡的路。","n":122,"mor":100,"acc":1.48,"w":1.23,"cost":935},"names":[["成都","绵竹","汉中"],6,"强弩"]},
+    "rl_arc":{"as":"cu_arc","ph":"arm=cloth w=bow_comp mel=dagger","k":{"label":"益州弓手","tip":"弩手上弦时继续放箭，敌兵冲近前退到戟盾阵后。","n":110,"mor":89,"acc":0.78,"w":0.68,"cost":545},"names":[["广汉","蜀郡","犍为"],6,"弓手"]},
+    "rl_wu":{"as":"qn_xb","ph":"arm=cloth w=xbow_h mel=dagger","k":{"label":"南中飞军","tip":"轻装持弩，先占坡地再迎射。队小，正面硬拼容易吃亏。","n":94,"mor":105,"spd":1.13,"skirm":1,"ranks":3,"w":0.76,"cost":665},"names":[["建宁","越巂","南中"],6,"飞军"]},
+    "rl_cav":{"as":"zo_lan","ph":"arm=hanL mel=spH mel2=spHC","k":{"label":"蜀军矛骑","tip":"护住弩阵外侧，等敌人露出侧背再冲。骑兵少，避免正面对冲。","n":44,"mor":93,"atk":1.96,"def":1.44,"cost":490},"names":[["汉中","成都"],8,"矛骑"]},
+    "rl_gen":{"as":"ha_gen","ph":"arm=han mel=sw1"},
+    "rd_jie":{"as":"ha_dao","ph":"arm=han sh=rect mel=sw1","k":{"label":"解烦兵","tip":"分属左右两部，提盾快步接战，沿阵线缺口突入。","mor":109,"n":112,"spd":1.09,"fury":1,"atk":1.58,"w":0.94,"cost":785},"names":[["解烦左部","解烦右部"],8,"第"]},
+    "rd_ji":{"as":"qn_ji","ph":"arm=hanL mel=ji","k":{"label":"荆州戟士","tip":"在岸边和林口列成长阵，拦截冲向弓手的骑兵。","n":136,"mor":97,"w":1.09,"cost":680},"names":[["江陵","陆口","公安"],6,"戟士"]},
+    "rd_mao":{"as":"gc_mao","ph":"arm=cloth mel=sp2b","k":{"label":"丹阳轻矛兵","tip":"从林边接近敌人，等两军缠斗时刺向侧面。","n":130,"mor":91,"spd":1.13,"w":0.89,"cost":555},"names":[["丹阳","宛陵","句容"],6,"轻矛"]},
+    "rd_dun":{"as":"zo_dun","ph":"arm=hanL sh=rect mel=sw1","k":{"label":"江东剑盾兵","tip":"盾阵保护后排射手，受压时让两侧的解烦兵赶来接应。","n":124,"mor":98,"w":0.8,"cost":675},"names":[["吴郡","会稽","豫章"],6,"剑盾"]},
+    "rd_arc":{"as":"gc_arc","ph":"arm=cloth w=bow_comp mel=dagger","k":{"label":"江夏弓手","tip":"沿河岸展开，用密集的箭雨迫使对手离开高地。","n":126,"mor":94,"acc":0.85,"reload":7.1,"w":1.21,"cost":675},"names":[["江夏","武昌","夏口"],6,"弓手"]},
+    "rd_xb":{"as":"ha_xb","ph":"arm=hanL w=xbow_h mel=dagger","k":{"label":"吴军弩手","tip":"从弓手身侧瞄准披甲步兵。放弩后要留足上弦的时间。","n":106,"mor":90,"acc":1.35,"w":0.83,"cost":785},"names":[["京口","柴桑","建业"],6,"弩手"]},
+    "rd_cav":{"as":"ha_cav","ph":"arm=hanL mel=spH mel2=spHC","k":{"label":"吴军轻骑","tip":"小队持矛巡护侧翼，遇到落单的弩手或散兵就冲上去。","n":42,"mor":89,"atk":1.84,"def":1.33,"cost":450},"names":[["濡须","建业"],8,"轻骑"]},
+    "rd_gen":{"as":"qn_gen","ph":"arm=han mel=sw1"},
+    "ri_eq":{"as":"ri_cav","ph":"arm=hamatF sh=targ","k":{"label":"军团骑兵","tip":"每队三十骑，负责侦察、护卫和追击。兵少，不宜与大队骑兵对冲。","n":30,"mor":98,"cost":375}}
+  },
+  "nations":{
+    "rw":{"after":"ha","name":"曹魏军","short":"魏","css":"#203f6d","css2":"#132c51","rgb":[0.46,0.69,1],"gen":["rw_gen","曹操","张辽"],"mix":[0.65,0.35,0],"kinds":["rw_ji","rw_dao","rw_pi","rw_xb","rw_arc","rw_cav","rw_ha"]},
+    "rl":{"after":"rw","name":"蜀汉军","short":"蜀","css":"#8f232f","css2":"#681321","rgb":[1,0.46,0.51],"gen":["rl_gen","刘备","诸葛亮"],"mix":[0.88,0.12,0],"kinds":["rl_bai","rl_ji","rl_mao","rl_xb","rl_arc","rl_wu","rl_cav"]},
+    "rd":{"after":"rl","name":"东吴军","short":"吴","css":"#1d5f4e","css2":"#134335","rgb":[0.44,0.92,0.7],"gen":["rd_gen","孙权","陆逊"],"mix":[0.91,0.09,0],"kinds":["rd_jie","rd_ji","rd_mao","rd_dun","rd_arc","rd_xb","rd_cav"]}
+  },
+  "patchNat":{"ri":{
+    "kinds":["ri_leg","ri_mar","ri_pra","ri_aux","ri_arc","ri_eq","ri_cav"],
+    "names":{
+      "ri_leg":[["第十四军团","第十军团","第二奥古斯塔军团","第二十军团"],5,"第","大队"],
+      "ri_mar":[["第十军团","第七军团","第八军团","第九军团"],5,"第","大队"],
+      "ri_pra":[["禁卫军"],9,"第","大队"],
+      "ri_aux":[["巴达维亚","色雷斯","西班牙"],4,"第","大队"],
+      "ri_arc":[["哈马","叙利亚"],4,"弓"],
+      "ri_cav":[["巴达维亚","高卢","潘诺尼亚"],3,"骑兵翼","中队"],
+      "ri_eq":[["第十四军团","第十军团","第二奥古斯塔军团","第二十军团"],4,"骑兵","分队"]
+    }
+  }},
+  "tweak":{
+    "ri_mar":{"model":null,"tip":"共和国晚期军团兵，穿锁甲、持长盾，先掷重标枪，再拔短剑接战。"},
+    "ri_pra":{"tip":"身穿锁甲的皇帝亲军。列盾稳住中军，保留一队堵住缺口。"},
+    "ri_arc":{"tip":"穿锁甲的叙利亚弓手，持复合弓从两翼连续放箭。"}
+  },
+  "keepOrder":true,
+  "fame":[
+    {"n":"卡莱","y":-53,"nat":["pa","ri"],"field":"east","g":["苏雷纳","克拉苏"],"no":["ri_leg","ri_pra","pa_inf","pa_arc","ri_eq"],"mapId":"卡莱"},
+    {"n":"阿莱西亚","y":-52,"nat":["ri","ga"],"field":"west","g":["尤利乌斯·恺撒","韦辛格托里克斯"],"rule":"hold","att":"foe","mapId":"阿莱西亚","no":["ri_eq"]},
+    {"n":"条顿堡森林","y":9,"nat":["de","ri"],"field":"west","g":["阿米尼乌斯","瓦卢斯"],"no":["ri_pra","ri_eq"],"mapId":"条顿堡森林"},
+    {"n":"伊狄斯塔维索","y":16,"nat":["ri","de"],"field":"south","g":["日耳曼尼库斯","阿米尼乌斯"],"mapId":"伊狄斯塔维索","no":["ri_eq"]}
+  ],
+  "mapsFile":"maps.json"
+}

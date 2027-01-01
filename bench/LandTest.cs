@@ -20,7 +20,7 @@ static class LandTest
         Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = 10 }, f =>
         {
             var d = LandData.Load(f); string id = Path.GetFileNameWithoutExtension(f), probe = Path.Combine(data, "local", "probe", id + ".json");
-            if ((id, d.Id) is ("m138","彭城") or ("m139","垓下") && !File.Exists(probe))
+            if (!File.Exists(probe) && (id, d.Id) is ("m138","彭城") or ("m139","垓下") or ("m140","夷陵") or ("m141","街亭"))
             {
                 RrMapsTest.Terrain(d);
                 Interlocked.Increment(ref local); return;
@@ -33,7 +33,7 @@ static class LandTest
             }
             foreach (var q in pr.GetProperty("Q").EnumerateArray()) { bool same = s.Los(q[0].GetSingle(), q[1].GetSingle(), 1.6f, q[2].GetSingle(), q[3].GetSingle(), 1.6f) == (q[4].GetInt32() == 1); Interlocked.Increment(ref nq); if (!same) Interlocked.Increment(ref los); if (d.Ww) { Interlocked.Increment(ref wwq); if (!same) Interlocked.Increment(ref wwl); } }
         });
-        if (local>0) Console.WriteLine($"楚汉 {local} 张图没有网页样本，已单独核对营垒、村舍、植被和河道");
+        if (local>0) Console.WriteLine($"楚汉和三国 {local} 张图没有网页样本，已单独核对营垒、村舍、植被和河道");
         Console.WriteLine($"网页对照 {files.Length-local} 张图，{sw.Elapsed.TotalSeconds:f1} 秒。{np} 个点：地形不符 {by}，站立高度不符 {ys}，地形码不符 {codes}，水面不符 {lv}，能否涉水不符 {wet}"); foreach (var w in worst.OrderByDescending(w => w.Item1).Take(6)) Console.WriteLine($"  差 {w.Item1:f3} 米 {w.Item2}");
         Console.WriteLine($"{nq} 条视线不符 {los}（{100.0 * los / nq:f2}%）；其中战壕地图 {wwq} 条不符 {wwl}（{100.0 * wwl / wwq:f2}%），古代地图规则改过，允许不同");
         // 速度

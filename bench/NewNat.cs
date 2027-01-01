@@ -71,7 +71,13 @@ static partial class NewNat
             foreach (var kd in v["kinds"].AsArray().Select(x => x.GetValue<string>())) names[kd] = Names(KS[kd]["names"].AsArray());
             Put(N, k, o);
         }
-        if (spec["tweak"] is JsonObject TW) foreach (var (k, v) in TW) foreach (var (q, x) in v.AsObject()) K[k][q] = x.DeepClone(); // 老兵种跟着调的造价
+        if (spec["tweak"] is JsonObject TW)
+            foreach (var (k,v) in TW) foreach (var (q,x) in v.AsObject())
+            {
+                if (x == null) K[k].AsObject().Remove(q); else K[k][q] = x.DeepClone();
+                // 旧兵种改用独立模型时，原始数据和运行时解析表一起清除别名。
+                if (q == "model") R[k][q] = x?.DeepClone() ?? k;
+            }
         // 次序：国家排在 after 那国后面；兵种接在表尾，免得原有兵种的编号变动
         JsonArray on = g["order"]["nat"].AsArray(), ok = g["order"]["kind"].AsArray(); foreach (var (k, v) in NS) { Drop(on, k); on.Insert(At(on, v["after"].GetValue<string>()) + 1, k); }
         foreach (var (k, _) in KS) if (At(ok, k) < 0) ok.Add(k);
@@ -104,7 +110,7 @@ static partial class NewNat
         // 物理表：护甲和兵器跟母本，写在末尾单独一段。整份文件是手排的，只改这一段
         string pf = Path.Combine(Era.Sim.Paths.Phys, "kinds.json"), t = File.ReadAllText(pf); var kinds = JsonNode.Parse(t, null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })["kinds"].AsObject(); var have = KS.Where(q => kinds.ContainsKey(q.Key)).ToArray();
         var add = KS.Where(q => !kinds.ContainsKey(q.Key)).Select(q => (q.Key, V: q.Value["ph"]?.GetValue<string>() ?? kinds[q.Value["as"].GetValue<string>()]?.GetValue<string>())).ToArray(); foreach (var q in add.Where(q => q.V == null)) Console.WriteLine($"{q.Key}：母本在 phys/kinds.json 里没有条目，按默认算"); add = add.Where(q => q.V != null).ToArray();
-        int at = t.IndexOf("\"cu_gdn\":\""); if (add.Length > 0) { if (at < 0) throw new Exception("phys/kinds.json 里找不到插入的位置"); at = t.LastIndexOf('\n', at) + 1; var s = new StringBuilder(); foreach (var n in NS) if (add.Any(q => q.Key.StartsWith(n.Key + "_"))) s.Append(' ').AppendJoin(", ", add.Where(q => q.Key.StartsWith(n.Key + "_")).Select(q => $"\"{q.Key}\":\"{q.V}\"")).Append(",\n"); File.WriteAllText(pf, t.Insert(at, s.ToString()), new UTF8Encoding(false)); }
+        int at = t.IndexOf("\"cu_gdn\":\""); if (add.Length > 0) { if (at < 0) throw new Exception("phys/kinds.json 里找不到插入的位置"); at = t.LastIndexOf('\n', at) + 1; var s = new StringBuilder(); foreach (var group in add.GroupBy(q => q.Key[..2])) s.Append(' ').AppendJoin(", ", group.Select(q => $"\"{q.Key}\":\"{q.V}\"")).Append(",\n"); File.WriteAllText(pf, t.Insert(at, s.ToString()), new UTF8Encoding(false)); }
         Console.WriteLine($"国家 {N.Count}，兵种 {K.Count}，{era} 的名仗 {fame.Count}；物理表新增 {add.Length}，原来就有 {have.Length}"); return 0;
     }
     // 把一面旗的图倒出来看

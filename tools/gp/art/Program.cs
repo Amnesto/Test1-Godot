@@ -4,21 +4,32 @@ using Era.Io;
 
 Directory.SetCurrentDirectory(args[0]);
 string only = args.ElementAtOrDefault(3) ?? "";
-bool chuHan = only == "rr";
-var keys = JsonNode.Parse(File.ReadAllText(chuHan ? "tools/rr/spec.json" : "tools/gp/spec.json"))["kinds"].AsObject();
-if (!chuHan)
+string era = only switch { "rr"=>"rr", "re" or "rome" or "kingdoms"=>"re", _=>"gp" };
+var keys = JsonNode.Parse(File.ReadAllText($"tools/{era}/spec.json"))["kinds"].AsObject();
+if (era == "gp")
     foreach (string name in new[] { "gk_hop", "gk_arc", "gk_ekd", "gk_pel", "gk_gen" })
         keys[name] = new JsonObject { ["as"] = name };
-Parallel.ForEach(keys.Where(k => only switch {
+if (era == "re") {
+    keys["ri_mar"] = new JsonObject { ["as"]="ro_pri" };
+    foreach (string name in new[] { "ri_arc", "ri_aux", "ri_pra" })
+        keys[name] = new JsonObject { ["as"]=name };
+}
+var plan = keys.Where(k => only switch {
     "greek" => Model.Infantry(k.Key), "generals" => Model.Strategos(k.Key),
-    "rr" => k.Key[..2] is "rc" or "rh", _ => k.Key.StartsWith(only)
-}),
+    "rr" => k.Key[..2] is "rc" or "rh", "rome" => k.Key.StartsWith("ri_"),
+    "kingdoms" => k.Key[..2] is "rw" or "rl" or "rd", "re" => true, _ => k.Key.StartsWith(only)
+}).ToDictionary(k=>k.Key,k=>(string)k.Value["as"]);
+if (args[2]=="plan") {
+    File.WriteAllBytes(Path.Combine(args[1],"plan.json"), JsonSerializer.SerializeToUtf8Bytes(plan));
+    return;
+}
+Parallel.ForEach(plan,
     new ParallelOptions { MaxDegreeOfParallelism = 4 }, kv =>
 {
-    string key = kv.Key, src = (string)kv.Value["as"], tmp = args[1] + "/";
-    if ((!chuHan && !key.StartsWith('g')) || (key == src && !key.StartsWith("gk_"))) throw new InvalidDataException(key);
+    string key = kv.Key, src = kv.Value, tmp = args[1] + "/";
+    if (key == src && !File.Exists($"tools/gp/base/units/{key}.u")) throw new InvalidDataException(key);
     byte[] Read(string dir, string name) => File.ReadAllBytes($"data/{dir}/{name}.u");
-    // 雅典母本与成品分开，防止下次生成时重复叠加头盔和甲片。
+    // 原兵模与成品分开，防止下次生成时重复叠加头盔和甲片。
     byte[] Source(string dir) {
         string path = $"tools/gp/base/{dir}/{src}.u";
         return File.Exists(path) ? File.ReadAllBytes(path) : Read(dir, src);
@@ -31,6 +42,7 @@ Parallel.ForEach(keys.Where(k => only switch {
         byte[] rgba = File.ReadAllBytes(tmp + src + ".rgba");
         int w = (int)h["size"][0], height = (int)h["size"][1];
         if (rgba.Length != w * height * 4) throw new InvalidDataException(key);
+        if (key=="ri_pra") Model.Mail(rgba,File.ReadAllBytes(tmp+"ro_pri.rgba"),w);
         for (int y = 0; y < height; y++)
             for (int x = 0; x < w; x++)
                 unit.Tint(rgba, (x + y * w)*4, (x + .5f)/w, (y + .5f)/height);
@@ -47,14 +59,15 @@ Parallel.ForEach(keys.Where(k => only switch {
         foreach (var (k,m) in f.Tiers)
         {
             if ((k == "k1") != (folder == "fine")) continue;
-            if (key != src) unit.Paint(m);
+            if (key != src || era=="re") unit.Paint(m);
             if (Model.Infantry(key)) unit.Outfit(m);
             else if (Model.Strategos(key)) unit.OfficerHelm(m);
+            else if (era=="re") unit.Empire(m);
             parts.Add((k, MeshCodec.Encode(m, 5)));
         }
         if (folder == "units") {
-            parts.Add(("c",key == src ? f.Color : File.ReadAllBytes(tmp + key + ".webp")));
-            parts.Add(("n",f.Normal));
+            parts.Add(("c",key == src && era!="re" ? f.Color : File.ReadAllBytes(tmp + key + ".webp")));
+            parts.Add(("n",key=="ri_pra" ? File.ReadAllBytes(tmp+"ri_pra.n") : f.Normal));
         }
         UnitFile.Write($"data/{folder}/{key}.u", header, parts);
     }
@@ -77,6 +90,10 @@ sealed partial class Model
     {
         ["gs"] = new(0x96251e,0x501821,0xd6a351,"ad3023 7d1d17 9a231d 862018 74271c","562725 352522 752f2a 853326"),
         ["gt"] = new(0x44447f,0x232345,0xe0c988,"414983 4a3e73 605683 394967 565182","242b4d 282638 503346 696359"),
+        ["ri"] = new(0x922619,0x492322,0xeac675,"9f3022 a33828 882719 c2ab82","3b2a22 624234 963529"),
+        ["rw"] = new(0x28456e,0x142332,0xeec67b,"234267 3c4e63 3a5477 223658 324f70","262c36 383430 293344 3a4457"),
+        ["rl"] = new(0x982e26,0x42211d,0xf0be70,"862920 94241b 79332b b1412b 8a3028","4d3225 432824 392420 2e2724"),
+        ["rd"] = new(0x1b5d51,0x142e29,0xf3cd79,"205747 285a54 244e3c 26695e 415f52","253c36 32423a 272b22 3c392b"),
         ["rc"] = new(0xa52c1c,0x381b17,0xeab558,"a8301e 711b12 8f2116 733327 9a4232","472b24 482623 2f1b18 5c281d"),
         ["rh"] = new(0x26282b,0xac3420,0xdfaa5c,"2a2824 343134 433634 3d4344 392b27","463d36 363333 292621 292e31"),
         ["gc"] = new(0x9f3024,0x261b1a,0xd89948,"95251b 782019 9b3927 482825 b4412b","362629 26201e 4c2c27 221d19"),
@@ -90,10 +107,11 @@ sealed partial class Model
     public Model(string k, string src, JsonNode h)
     {
         id = k; nat = id[..2];
-        if (k == src) return;
+        if (k == src && nat!="ri") return;
         p = Colors[nat];
         horse = (int)h["cav"] == 1; large = (int)h["big"] == 1; officer = k.EndsWith("_gen");
-        shield = src is "gk_spa" or "gk_ekd" or "gk_hop" or "gk_pel" or "ca_ibe" or "ca_jav" or "zo_dun" or "gc_dun" or "ha_ji" or "qn_rui" or "pe_spa";
+        shield = src is "gk_spa" or "gk_ekd" or "gk_hop" or "gk_pel" or "ca_ibe" or "ca_jav" or "zo_dun" or "gc_dun" or "ha_ji" or "ha_dao" or "qn_rui" or "ri_cav" or "ro_pri" or "pe_spa";
+        if (k==src) return;
         h["k"] = id; h["meta"]["name"] = id;
         h["meta"]["as"] ??= src;
         var d = h["meta"]["dye"]; dye = d != null;
@@ -147,6 +165,29 @@ sealed partial class Model
         if (border>.925f) return p.Dark;
         if (border>.83f) return border>.865f ? p.Main : p.Edge;
         float motif = u + v*.75f;
+        if (nat=="ri") {
+            // 军团骑兵的椭圆盾以雷纹和羽翼区别于辅助队。共和末年的长盾沿用中脊。
+            if (id=="ri_eq" && (r>.95f || r is >.85f and <.88f)) return p.Edge;
+            if (u<.043f || id=="ri_mar" && r>.91f) return p.Dark;
+            float slope = v+.37f*u;
+            if (u>.1f && u<.715f && slope is >.28f and <.635f &&
+                (int)(slope*32)%4<3 && u+v*.55f<.87f) return p.Edge;
+            if (u+v<.18f || (u<.09f && v>.32f && v<.76f)) return ivory;
+            return p.Main;
+        }
+        if (nat=="rw") {
+            float arch = v+.52f*u;
+            return u<.032f || arch is >.48f and <.531f || u+v<.127f ? p.Edge :
+                arch is >.38f and <.62f || u+v<.29f ? p.Main : p.Dark;
+        }
+        if (nat=="rl") {
+            float w=MathF.Abs(v-.46f+.35f*u-.118f*MathF.Sin(10*u));
+            return w<.033f || u<.036f || v+u<.186f ? p.Edge : w<.14f || border>.76f ? p.Dark : p.Main;
+        }
+        if (nat=="rd") {
+            float w = MathF.Abs(v-.33f-.105f*MathF.Sin(x*8));
+            return w<.03f || u+v<.14f || v>.744f ? p.Edge : w<.125f || v>.64f ? p.Main : p.Dark;
+        }
         if (nat=="rc") {
             float wing = MathF.Abs(v - (.07f + .49f*u + .105f*MathF.Sin(8*u)));
             if (wing<.032f || u<.026f || motif<.13f) return p.Edge;
@@ -174,6 +215,10 @@ sealed partial class Model
     public void Tint(byte[] c,int i,float x,float y)
     {
         if (nat == "gk") return;
+        if (id is "ri_arc" or "ri_pra" or "ri_aux") {
+            HelmetTint(c,i,x,y);
+            return;
+        }
         int r=c[i],g=c[i+1],b=c[i+2],hi=Math.Max(r,Math.Max(g,b));
         if (hi<18) return;
         if (horse) x*=2;
@@ -188,6 +233,7 @@ sealed partial class Model
             Set(c,i,Badge(u,v),light); c[i+3]=dye?(byte)200:(byte)255;
             return;
         }
+        if (nat=="ri") return;
         if (id == "gs_spa" && x is > .498f and < .706f && y is > .59f and < .75f) {
             float hem = Math.Abs(y - .729f);
             int linen = hem < .003f || hem is > .006f and < .0075f ? 0x77231a : 0xe3cda6;
