@@ -74,15 +74,16 @@ public static partial class Skirmish
         for (int i = 0; i < n; i++)
         {
             var f = b.Factions[i]; var N = db.Nat[f.Nation]; int q = n == 2 ? (i == 0 ? q0 : 1 - q0) : w == null ? -1 : Array.IndexOf(w.Nat, f.Nation);
-            var record = q >= 0 ? w : null;
             int c = 0, m = 0; for (int j = 0; j < n; j++) if (S[j].Nation == f.Nation) { if (j < i) c++; m++; } if (n == 2) (c, m) = same && q == 1 ? (1, 2) : (0, same ? 2 : 1);     // 同一个国家出现几次、这是第几次：番号从名单不同的段落取
+            // 增设的同国部队有自己的番号，不要把同一位历史将领派进两支军队。
+            var record = q >= 0 && (n == 2 || c == 0) ? w : null;
             if (S[i].Name == null)
             {
                 if (n == 2) f.Name = (w != null && w.Allies[q].Length == 0 ? w.SideNames[q] : null) ?? (same ? (i == 0 ? "南边的" : "北边的") + N.Name : Nm(1 - i) == N.Name && diff ? E[i] + "的" + N.Name : N.Name);
                 else { int k = 0, all = 0; bool era = false; for (int j = 0; j < n; j++) if (Nm(j) == N.Name) { if (E[j] != E[i]) { era = true; continue; } if (j < i) k++; all++; } f.Name = (era ? E[i] + "的" : "") + N.Name + (all > 1 ? "甲乙丙丁戊己庚辛"[k] : ""); }
             }
             string vs = null; for (int j = 0; j < n && vs == null; j++) if (Enemy(S[i], S[j])) vs = J.S(J.E(N.Raw, "vs"), S[j].Nation); string gen = N.Gens.Length > c + 1 ? N.Gens[c + 1] : n == 2 && N.Gens.Length > 1 ? N.Gens[1] : null;
-            var cnt = new Dictionary<string, int>(); foreach (var u in f.Units) { var k = db.Kind[u.Kind]; if (k.Cls == Cls.Gen) { u.Name = record?.Gens[q] ?? (n == 2 || c == 0 ? vs : null) ?? gen; continue; } int j = cnt.GetValueOrDefault(u.Kind); cnt[u.Kind] = j + 1; u.Name = (record != null ? Muster(record.Units[q], k, j) : null) ?? NameOf(f.Nation, k, j, c, m); }
+            var cnt = new Dictionary<string, int>(); foreach (var u in f.Units) { var k = db.Kind[u.Kind]; if (k.Cls == Cls.Gen) { u.Name = w != null && n > 2 && c > 0 ? $"{f.Name}指挥官" : record?.Gens[q] ?? (n == 2 || c == 0 ? vs : null) ?? gen; continue; } int j = cnt.GetValueOrDefault(u.Kind); cnt[u.Kind] = j + 1; u.Name = (record != null ? Muster(record.Units[q], k, j) : null) ?? NameOf(f.Nation, k, j, c, m); }
         }
     }
 

@@ -124,7 +124,10 @@ public static class SeaUiTextTest
         m.Fix(5);
         Eq(m.Add(0, "gt", 11), 1, "底比斯加入雅典");
         Eq(m.Add(1, "gq", 12), 1, "齐国加入斯巴达");
-        Eq(m.Add(0, "gt", 13), 1, "同队同国切回原编队");
+        Eq(m.Add(0, "gt", 13), 2, "同国再次加入会新增舰队");
+        m.At(0, 2).Army.Clear();
+        Ok(m.Count(0) == 3 && m.Count(1) == 2 && m.At(0, 1).Army.Count > 0 && m.Why(false).Contains("底比斯 2"), "重复舰队独立清空，按编号提示");
+        m.Drop(0, 2);
         Eq(m.Add(0, "zo", 14), -1, "无海军不能加入");
         Eq(m.Add(0, "ya", 15), -1, "不同年代不能加入");
         m.At(0, 1).Form = (int)SeaForm.Line;
@@ -145,8 +148,13 @@ public static class SeaUiTextTest
         Eq(back.Why(false), "", "移除空盟国后可以开战");
         back.Drop(0, 0);
         Ok(back.Nat[0] == "gk" && back.Total == 2, "移除指挥国后由另一国接替");
-        foreach (string n in new[] { "gt", "gc", "gv", "gm", "mk", "pe" }) back.Add(0, n, 22);
-        Ok(back.Total == 8 && back.Add(1, "gv", 13) < 0, "两队合计最多八国");
+        for (int i = 0; i < 6; i++) back.Add(0, "gk", 22);
+        Ok(back.Total == 8 && back.Add(1, "gs", 13) < 0, "重复国家仍受两队八方上限约束");
+        var eight = back.Opt(42);
+        Eq(eight.Sides.Select(s => s.Name).Distinct().Count(), 8, "七支雅典舰队与一支斯巴达舰队各有队名");
+        for (int j = 0; j < 7; j++)
+            back.Put(0, j, new SeaSide { Nat = "gk", Era = "gp", Army = new() { [a[3].Fleet.Keys.First()] = 1 } });
+        Go("同队七支雅典舰队", back.Opt(42), back.Why());
         back.Me = 0; back.Army[0] = new() { [a[3].Fleet.Keys.First()] = 1 };
         back.Preset(90, true);
         Ok(back.Total == 2 && back.Nat.SequenceEqual(["gk", "gs"]) && back.Army[0].Values.SequenceEqual([1]),
@@ -160,6 +168,12 @@ public static class SeaUiTextTest
     }
     static void TrafalgarFleets()
     {
+        static SeaMeet Reload(SeaMeet src)
+        {
+            var copy = JsonSerializer.Deserialize<SeaMeet>(JsonSerializer.Serialize(src, Js), Js);
+            copy.Fix(32);
+            return copy;
+        }
         var map = Db.Maps.Single(SeaOpt.IsTrafalgar);
         Eq(map.Name, "特拉法加角", "使用普通海图");
         foreach (int me in new[] { 0, 1 })
@@ -167,33 +181,52 @@ public static class SeaUiTextTest
             var m = new SeaMeet { Scene = SeaOpt.Trafalgar, Map = "nap_0", Era = "nap", Me = me };
             m.Fix(52);
             int franco = 1 - me;
-            Ok(m.Scene == "" && m.Map == map.Key && !m.CanDuo && m.Total == 3
-                && m.Members(me).SequenceEqual(["gb"]) && m.Members(franco).SequenceEqual(["fr", "ep"]),
-                $"旧版特拉法加存档换成三国两队，我在第 {me + 1} 端");
+            Ok(m.Scene == "" && m.Map == map.Key && !m.CanDuo && m.Total == 4
+                && m.Members(me).SequenceEqual(["gb", "gb"]) && m.Members(franco).SequenceEqual(["fr", "ep"]),
+                $"旧版特拉法加存档换成两支英国舰队对法国和西班牙，我在第 {me + 1} 端");
             var opt = m.Opt(7);
-            Ok(opt.Scenario == null && opt.Sides.Select(s => s.Nation).SequenceEqual(["gb", "fr", "ep"])
+            Ok(opt.Scenario == null && opt.Sides.Select(s => s.Nation).SequenceEqual(["gb", "gb", "fr", "ep"])
                 && opt.Sides.Single(s => s.Human).Nation == (me == 0 ? "gb" : "fr")
-                && opt.Sides[0].Team != opt.Sides[1].Team && opt.Sides[1].Team == opt.Sides[2].Team,
-                "保留旧档指挥一方，法西独立配舰");
+                && opt.Sides[0].Team == opt.Sides[1].Team && opt.Sides[0].Team != opt.Sides[2].Team
+                && opt.Sides[2].Team == opt.Sides[3].Team && opt.Sides[0].Name == "英国 1" && opt.Sides[1].Name == "英国 2",
+                "保留旧档指挥一方，两支英国舰队分名同队");
             foreach (var s in opt.Sides)
                 Ok(s.Fleet.Count > 0 && SeaShop.Cost(s.Fleet) <= m.Funds &&
                     s.Fleet.Keys.All(k => SeaShop.Pool(s.Nation, "nap", false).Any(t => t.Key == k)), s.Nation + " 本国可选船");
             var live = SeaSkirmish.Build(opt);
-            Ok(!live.Scenario && live.Fleets.Count == 3 && live.Fleets.All(f => f.Ships.Count > 0), "普通特拉法加角三国部署");
+            Ok(!live.Scenario && live.Fleets.Count == 4 && live.Fleets.All(f => f.Ships.Count > 0)
+                && live.Fleets.Select(f => f.Name).Distinct().Count() == 4, "普通特拉法加角四支独立舰队部署");
             Go("特拉法加角自由编队", opt, m.Why());
+            m.Army[me] = new() { [opt.Sides[0].Fleet.Keys.First()] = 1 };
+            m.At(me, 1).Army.Clear();
+            m.At(me, 1).Form = (int)SeaForm.Line;
+            m = Reload(m);
+            Ok(m.Total == 4 && m.MemberName(me, 1) == "英国 2" && m.At(me, 1).Army.Count == 0
+                && m.Army[me].Count == 1 && m.At(me, 1).Form == (int)SeaForm.Line, "重复舰队独立存取编队和队形");
             m.Lead(franco, 1);
-            m.Army[franco] = new() { [opt.Sides[2].Fleet.Keys.First()] = 1 };
+            m.Army[franco] = new() { [opt.Sides[3].Fleet.Keys.First()] = 1 };
             m.At(franco, 1).Army.Clear();
-            m.Add(me, "ru", 7);
+            m.Add(me, "gb", 7);
             Ok(m.CanDuo, "切换指挥国和添加盟国后可恢复参战国");
             m.Preset(9, true);
-            Ok(!m.CanDuo && m.Total == 3 && m.At(franco, 1).Army.Values.SequenceEqual([1])
+            Ok(!m.CanDuo && m.Total == 4 && m.At(franco, 1).Army.Values.SequenceEqual([1])
                 && m.Army[franco].Count == 0 && m.Why(false) != "", "重选后保留西班牙的手选编队和法国的空名单");
-            m.Drop(franco, 1); m.Fix(10);
-            Ok(m.Total == 2 && m.CanDuo && m.Army[franco].Count == 0, "移除西班牙后读档不会自动加回来");
+            Ok(m.At(me, 1).Army.Count == 0 && m.Army[me].Count == 1 && m.At(me, 1).Form == (int)SeaForm.Line,
+                "重选按顺序保留英国前两队，空名单不补船");
+            m.Me = franco; m.Preset(12, true);
+            Ok(m.Members(franco).SequenceEqual(["gb", "gb"]) && m.Army[franco].Count == 1
+                && m.At(franco, 1).Army.Count == 0 && m.Army[me].Count == 0 && m.At(me, 1).Army.Count == 1,
+                "换边重选时英军两支舰队各自保留");
+            m.Drop(franco, 1); m = Reload(m);
+            Ok(m.Total == 3 && m.CanDuo && m.Army[me].Count == 0, "旧版一对二手选阵容不补齐");
+            m.Preset(14, true);
+            Ok(m.Count(franco) == 2 && m.At(franco, 1).Army.Count > 0 && m.Army[franco].Count == 1,
+                "手选一对二重选预设只补缺少的英国舰队");
+            m.At(franco, 1).Army.Clear();
+            Ok(m.Army[franco].Count == 1, "同国舰队独立编辑");
         }
         var simple = new SeaMeet { Map = map.Key }; simple.Fix(36);
-        Ok(simple.Total == 3 && simple.Nat[0] == "gb", "首次进入特拉法加角可指挥英国对阵法西");
+        Ok(simple.Total == 4 && simple.Members(0).SequenceEqual(["gb", "gb"]), "首次进入特拉法加角可指挥英国对阵法西");
         simple.Scene = "old"; simple.Fix(8);
         Ok(simple.Scene == "" && simple.Opt(8).Scenario == null, "不再让旧剧本字段接管编队");
     }

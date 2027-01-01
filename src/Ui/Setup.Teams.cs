@@ -15,7 +15,7 @@ public partial class SetupPage
     readonly int[] _edit = [0, 0];
     SideCfg Current(int team) => _teams[team][_edit[team]];
     int Count => _teams[0].Count + _teams[1].Count;
-    bool Matches(Skirmish.Fame f, int i) => f.Members(i).ToHashSet().SetEquals(_teams[i].Select(s => s.Nat));
+    bool Matches(Skirmish.Fame f, int i) => f.Matches(i, _teams[i].Select(s => s.Nat));
     Kind[] Roster(SideCfg s) => Skirmish.Kinds(s.Nat, C0.Era).ToArray();
 
     Dictionary<string, int> FillOf(int i, SideCfg s, string pre) =>
@@ -50,7 +50,7 @@ public partial class SetupPage
             {
                 if (Count >= 8) break;
                 if (s?.Nat != null && s.Era == C0.Era && Db.Nat.TryGetValue(s.Nat, out var n)
-                    && n.Eras.Contains(C0.Era) && team.All(q => q.Nat != s.Nat)) team.Add(s);
+                    && n.Eras.Contains(C0.Era)) team.Add(s);
             }
             // 旧版两场希腊联军将外援存在主国兵单里。读档时把这些编队交还给对应的盟国。
             if (f != null && C0.Nat.SequenceEqual(f.Nat) && team[0].Army is { Count: > 0 } army)
@@ -92,10 +92,8 @@ public partial class SetupPage
 
     void Nation(int i, string nat)
     {
-        var team = _teams[i];
-        int index = team.FindIndex(s => s.Nat == nat);
-        if (index >= 0) _edit[i] = index;
-        else team[_edit[i]] = NewMember(i, nat);
+        if (Current(i).Nat == nat) return;
+        _teams[i][_edit[i]] = NewMember(i, nat);
         Sync();
     }
 
@@ -114,7 +112,7 @@ public partial class SetupPage
         void Select(int k) { _edit[i] = k; Sync(); }
         void Add(string nat)
         {
-            if (Count >= 8 || team.Any(q => q.Nat == nat)) return;
+            if (Count >= 8) return;
             team.Add(NewMember(i, nat));
             Select(team.Count - 1);
         }
@@ -141,6 +139,13 @@ public partial class SetupPage
                 if (Skirmish.CostOf(s.Army) > Budget(i)) s.Army = FillOf(i, s, "bal");
     }
 
+    int Slot(int team, int side) => side - (team == C0.Me ? 0 : _teams[C0.Me].Count);
+    string SlotName(int team, int j)
+    {
+        var members = _teams[team].Select(s => s.Nat).ToArray();
+        return Alliance.MemberLabel(members, j, Short(members[j]));
+    }
+
     // 阵地始终先排南队再排北队。玩家在北侧时，索引要跳过南队的所有国家。
     Skirmish.Options Opts(out int me)
     {
@@ -153,12 +158,16 @@ public partial class SetupPage
         for (int pos = 0; pos < 2; pos++)
         {
             int i = pos == 0 ? C0.Me : 1 - C0.Me;
-            foreach (var s in _teams[i])
+            for (int j = 0; j < _teams[i].Count; j++)
             {
-                bool human = i == 0 && s == _teams[0][0];
+                var s = _teams[i][j];
+                bool human = i == 0 && j == 0;
+                bool repeated = _teams[i].Count(m => m.Nat == s.Nat) > 1;
+                bool mirror = _teams[1 - i].Any(m => m.Nat == s.Nat);
+                string name = repeated || mirror ? SlotName(i, j) + (mirror ? (i == 0 ? "（我方）" : "（敌方）") : "") : null;
                 o.Sides.Add(new Skirmish.Side
                 {
-                    Nation = s.Nat, Era = C0.Era, Funds = Budget(i), Size = SizeK, Army = s.Army,
+                    Name = name, Nation = s.Nat, Era = C0.Era, Funds = Budget(i), Size = SizeK, Army = s.Army,
                     Team = i, Human = human, Skill = i == 0 ? 1 : C0.Skill,
                     Attacker = C0.Rule == (i == 0 ? "me" : "foe")
                 });
@@ -176,7 +185,7 @@ public partial class SetupPage
         if (o.Sides.Count > 2)
         {
             // 大乱斗的八色。两队主国固定为蓝、红；每个盟国有自己的一色。
-            return o.Sides.Select(s => CountryColor(s.Team, _teams[s.Team].FindIndex(m => m.Nat == s.Nation))).ToArray();
+            return o.Sides.Select((s, k) => CountryColor(s.Team, Slot(s.Team, k))).ToArray();
         }
         var pair = Match.Pair(ArmyPane.CssCol(Db.Nat[_teams[0][0].Nat]), ArmyPane.CssCol(Db.Nat[_teams[1][0].Nat]));
         return C0.Me == 0 ? pair : [pair[1], pair[0]];

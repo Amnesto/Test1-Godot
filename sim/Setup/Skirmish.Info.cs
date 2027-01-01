@@ -14,7 +14,12 @@ public static partial class Skirmish
     {
         public string Era, Name, MapId, Brief; public bool Hyp; public int Year, South, Attacker; public string[] Nat, Gens, SideNames, No; public Rule Rule; public Sky Sky = Sky.Clear; public float Ax = 1; public Dictionary<string, int>[] Must = [null, null]; public JsonElement[] Units = new JsonElement[2];
         public string[][] Allies = [[], []];
-        public IEnumerable<string> Members(int team) => Allies[team].Prepend(Nat[team]);
+        // 只在套用战例时补足单独参战的一队。重复的是国家，每个席位独立配兵。
+        public IEnumerable<string> Members(int team) => Allies[team].Length == 0
+            ? Enumerable.Repeat(Nat[team], 1 + Allies[1 - team].Length)
+            : Allies[team].Prepend(Nat[team]);
+        public bool Matches(int team, IEnumerable<string> lineup) =>
+            Members(team).Order(StringComparer.Ordinal).SequenceEqual(lineup.Order(StringComparer.Ordinal));
         public MapInfo Map => Skirmish.Map(MapId); public string When => (Year < 0 ? $"前 {-Year} 年" : $"{Year} 年") + (Hyp ? " · 推演" : "");
         public string SideName(int q) => SideNames[q] ?? GameDb.Get.Nat[Nat[q]].Name;
     }
@@ -51,10 +56,9 @@ public static partial class Skirmish
                 q0 = a && b ? f.South : a ? 0 : 1;
                 return f;
             }
-            if (s.Count != 2 + f.Allies.Sum(a => a.Length) || Teams(s) != 2) continue;
+            if (s.Count != f.Members(0).Count() + f.Members(1).Count() || Teams(s) != 2) continue;
             var teams = TeamOf(s);
-            bool Same(int team, int q) => f.Members(q).ToHashSet()
-                .SetEquals(s.Where((_, i) => teams[i] == team).Select(x => x.Nation));
+            bool Same(int team, int q) => f.Matches(q, s.Where((_, i) => teams[i] == team).Select(x => x.Nation));
             if (Same(0, 0) && Same(1, 1)) return f;
             if (Same(0, 1) && Same(1, 0)) { q0 = 1; return f; }
         }

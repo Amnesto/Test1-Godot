@@ -38,7 +38,7 @@ public partial class SeaPage : Control
     void Rules(GridContainer g)
     {
         void O<T>(string n, (T v, string t)[] L, T cur, Action<T> on, string tip = null) { var b = g.Add(Look.Col(3).Fill()); b.AddChild(Look.Text(n, 12, Look.Dim)); var o = Look.Pick(L, cur, q => { on(q); Sync(); }); o.TooltipText = tip ?? ""; b.AddChild(o.Fill()); }
-        O("每国资金", SeaOpt.Funds, C0.Funds, q => { C0.Funds = q; C0.Refit(++_seed); });
+        O("每方资金", SeaOpt.Funds, C0.Funds, q => { C0.Funds = q; C0.Refit(++_seed); });
         O("时限", SeaOpt.Times, C0.Minutes, q => C0.Minutes = q);
         O("时间", SeaOpt.Hours, C0.Hour, q => C0.Hour = q);
         O("天气", SeaOpt.Skies, C0.Sky, q => C0.Sky = q);
@@ -71,16 +71,12 @@ public partial class SeaPage : Control
     }
     void Nation(int i, string n)
     {
-        int j = Array.IndexOf(C0.Members(i), n);
-        if (j >= 0) _edit[i] = j;
-        else
-        {
-            j = _edit[i];
-            var s = new SeaSide { Nat = n };
-            C0.Put(i, j, s);
-            s.Army = C0.Fill(i, "bal", ++_seed, j);
-            C0.Put(i, j, s);
-        }
+        // 国家按钮只替换当前槽位。同国不同舰队通过本队标签切换。
+        int j = _edit[i];
+        var s = new SeaSide { Nat = n };
+        C0.Put(i, j, s);
+        s.Army = C0.Fill(i, "bal", ++_seed, j);
+        C0.Put(i, j, s);
         Sync();
     }
     void Panel(int i, Color[] colors)
@@ -88,12 +84,14 @@ public partial class SeaPage : Control
         var pane = _p[i];
         void Select(int j) { _edit[i] = Math.Max(0, j); Sync(); }
         int j = _edit[i];
-        Alliance.Show(pane.Tools, _sh, i == 0, C0.Members(i), j,
+        var members = C0.Members(i);
+        Alliance.Show(pane.Tools, _sh, i == 0, members, j,
             SeaShop.Nations(C0.Era).Where(n => SeaShop.Has(n, C0.Era)), n => SeaShop.Short(n, C0.Era),
             Select, n => Select(C0.Add(i, n, ++_seed)),
             () => { C0.Drop(i, j); Select(0); }, () => { C0.Lead(i, j); Select(0); },
             C0.Total >= SeaC.MaxFac);
         pane.Who = i == 1 ? "敌军" : j == 0 ? "我军" : "盟军";
+        pane.FleetName = Alliance.MemberLabel(members, j, SeaShop.NatName(members[j], C0.Era));
         pane.Bars = C0.Era;
         pane.Tint = colors[C0.Index(i, j)];
         pane.Set(C0.At(i, j), C0.MapDef.Lake);
@@ -107,10 +105,10 @@ public partial class SeaPage : Control
         bool drill = SeaOpt.Drill(m);
         _duo.Visible = drill || C0.CanDuo || SeaOpt.IsTrafalgar(m);
         _duo.Text = drill ? "使用推演双方" : "换成当年的双方";
-        _duo.TooltipText = "切换到本图的交战国家，保留同队已有的舰队。可继续选船或添加盟国。";
+        _duo.TooltipText = "按海图恢复参战国家和舰队数量，同国舰队按顺序保留手选编队。";
         float hour = SeaOpt.HourOf(m, C0.Hour); bool night = SeaOpt.Night(hour);
         _desc.Text = SeaOpt.Sum(m, C0.Sky, C0.Hour, C0.Wind, C0.Minutes) + "。" + SeaOpt.Tip(m) + (night ? Dark() : "");
-        if (SeaOpt.IsTrafalgar(m)) _desc.Text += "\n当年参战国　英国 对 法国、西班牙";
+        if (SeaOpt.IsTrafalgar(m)) _desc.Text += "\n战例编队　英国 × 2 对 法国、西班牙";
         _goal.Text = SeaMatch.GoalOf(C0); var o = C0.Opt(7);
         string[] names = C0.Total == 2 ? C0.Me == 1 ? ["敌军", "我军"] : ["我军", "敌军"]
             : [.. o.Sides.Select(s => (s.Human ? "我 · " : s.Team == 0 ? "友 · " : "敌 · ") + s.Name)];

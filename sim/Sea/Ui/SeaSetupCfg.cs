@@ -53,6 +53,12 @@ public sealed class SeaMeet
     // Me 表示我方所在的海图端点。预览、开战和指挥都按海图端点、队内顺序展开。
     public int Index(int team, int slot = 0) => (team == Me ? 0 : Count(Me)) + slot;
     public string[] Members(int i) => [Nat[i], .. Allies[i].Select(a => a.Nat)];
+    public string MemberName(int i, int j)
+    {
+        var team = Members(i);
+        string n = team[j], label = SeaShop.Short(n, Era);
+        return team.Count(key => key == n) > 1 ? $"{label} {team.Take(j + 1).Count(key => key == n)}" : label;
+    }
     public SeaSide At(int i, int j)
     {
         var a = j == 0 ? new SeaSide { Nat = Nat[i], Army = Army[i], Form = Form[i] } : Allies[i][j - 1];
@@ -78,10 +84,8 @@ public sealed class SeaMeet
     }
     public int Add(int i, string n, uint seed)
     {
-        int j = Array.IndexOf(Members(i), n);
-        if (j >= 0) return j;
         if (Total >= SeaC.MaxFac || string.IsNullOrEmpty(n) || !SeaShop.Has(n, Era)) return -1;
-        j = Count(i);
+        int j = Count(i);
         Allies[i].Add(new SeaSide { Nat = n });
         At(i, j).Army = Fill(i, "bal", seed, j);
         return j;
@@ -92,18 +96,31 @@ public sealed class SeaMeet
         string[][] teams = [[pair[0]], [pair[1]]];
         if (SeaOpt.IsTrafalgar(MapDef) && Era == "nap" && SeaShop.Has("ep", Era))
             teams[1 - Me] = ["fr", "ep"];
+        // 仅预设补齐队伍。普通选船、换边和存读用户编队都保留手选的舰队数。
+        int size = Math.Max(teams[0].Length, teams[1].Length);
+        for (int i = 0; i < 2; i++)
+            if (teams[i].Length < size)
+                teams[i] = [.. teams[i], .. Enumerable.Repeat(teams[i][0], size - teams[i].Length)];
         return teams;
     }
-    // 只重选参战国家。已有独立舰队随国保留，含手动清空的编队。
+    // 同国多支舰队按各自在队内的先后次序取用，每份编队只能匹配一次。
     public void Preset(uint seed, bool keep)
     {
         var next = PresetTeams();
-        SeaSide[] Before(int i) => keep ? [At(i, 0), .. Allies[i]] : [];
-        SeaSide[][] old = [Before(0), Before(1)];
+        List<SeaSide> Before(int i) => keep ? [At(i, 0), .. Allies[i]] : [];
+        List<SeaSide>[] old = [Before(0), Before(1)];
+        SeaSide Take(int team, string n)
+        {
+            int pos = old[team].FindIndex(s => s.Nat == n);
+            if (pos < 0) return null;
+            var s = old[team][pos];
+            old[team].RemoveAt(pos);
+            return s;
+        }
         for (int i = 0; i < 2; i++)
         {
-            SeaSide Get(string n) => old[i].FirstOrDefault(s => s.Nat == n)
-                ?? (SeaOpt.IsTrafalgar(MapDef) ? old[1 - i].FirstOrDefault(s => s.Nat == n) : null)
+            SeaSide Get(string n) => Take(i, n)
+                ?? (SeaOpt.IsTrafalgar(MapDef) ? Take(1 - i, n) : null)
                 ?? new SeaSide { Nat = n };
             Put(i, 0, Get(next[i][0]));
             Allies[i] = [.. next[i].Skip(1).Select(Get)];
@@ -126,8 +143,7 @@ public sealed class SeaMeet
         int left = SeaC.MaxFac - 2;
         for (int i = 0; i < 2; i++)
         {
-            var seen = new HashSet<string> { Nat[i] };
-            Allies[i] = [.. (Allies[i] ?? []).Where(s => s?.Era == Era && !string.IsNullOrEmpty(s.Nat) && SeaShop.Has(s.Nat, Era) && seen.Add(s.Nat)).Take(left)];
+            Allies[i] = [.. (Allies[i] ?? []).Where(s => s?.Era == Era && !string.IsNullOrEmpty(s.Nat) && SeaShop.Has(s.Nat, Era)).Take(left)];
             left -= Allies[i].Count;
         }
         if (legacy || fresh && SeaOpt.IsTrafalgar(MapDef)) Preset(seed, true);
@@ -182,7 +198,7 @@ public sealed class SeaMeet
             for (int j = 0; j < Count(i); j++)
             {
                 var s = At(i, j);
-                string who = (i == 0 ? "我军" : "敌军") + (Total > 2 ? " · " + SeaShop.Short(s.Nat, Era) : "");
+                string who = (i == 0 ? "我军" : "敌军") + (Total > 2 ? " · " + MemberName(i, j) : "");
                 if (SeaShop.Packs(s.Army) == 0) return who + "还没有船";
                 if (SeaShop.Cost(s.Army) > Funds + .01f) return who + "超支了，减几艘再打";
                 ships += SeaShop.Ships(s.Army);
@@ -198,7 +214,7 @@ public sealed class SeaMeet
             for (int j = 0; j < Count(i); j++)
             {
                 var s = Side(i, j);
-                s.Name = (i == 1 && Members(0).Contains(s.Nation) ? "敌方" : "") + SeaShop.Short(s.Nation, Era);
+                s.Name = (i == 1 && Members(0).Contains(s.Nation) ? "敌方" : "") + MemberName(i, j);
                 o.Sides.Add(s);
             }
         if (Dist != 1) { SeaSkirmish.Span(o, out float sep, out _); o.Sep = sep * Dist; }

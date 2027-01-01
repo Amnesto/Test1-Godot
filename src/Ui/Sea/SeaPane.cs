@@ -10,7 +10,7 @@ namespace Era.Ui.Sea;
 // 一方的舰队：国家、资金条、预设、队形、船型卡片（点名字展开介绍、武器和数值）、加减。对应陆战的 ArmyPane，样子一样
 public partial class SeaPane : PanelContainer
 {
-    public SeaSide S; public Action Changed; public Action<string> NatPicked; public Func<string, Dictionary<string, int>> Fill; public Action<string> Say; public string Who = "我军", Bars = ""; // Bars 数值条和谁比：年代键是和同年代的比，空是全年代一把尺
+    public SeaSide S; public Action Changed; public Action<string> NatPicked; public Func<string, Dictionary<string, int>> Fill; public Action<string> Say; public string Who = "我军", Bars = "", FleetName; // Bars 数值条和谁比：年代键是和同年代的比，空是全年代一把尺
     public readonly VBoxContainer Tools = Look.Col(5); readonly VBoxContainer _nat = Look.Col(6), _list = Look.Col(2); readonly HFlowContainer _pre = Look.Flow(4, 4); readonly Label _title = Look.Text("", 21, null, Look.Serif), _money = Look.Text("", 17, null, Look.Bold), _num = Look.Text("", 13, Look.Dim); readonly Meter _bar = new(5); readonly PanelContainer _head = Look.Panel(Look.Solid, 14, 9, 14, 10);
     readonly Dictionary<string, (Label n, Button sub, Button add, Control row, ShipType t)> _rows = []; string _key, _natKey; readonly bool _pickNat; bool _lake; ShipType[] _pool = []; OptionButton _form; SeaForm _auto; ScrollContainer _sc; Control _shop;
 
@@ -23,7 +23,7 @@ public partial class SeaPane : PanelContainer
     }
     public void Set(SeaSide s, bool lake)
     {
-        S = s; _nat.Visible = _pickNat; string N = SeaShop.NatName(s.Nat, s.Era); _title.Text = _pickNat ? Who + "　" + N : N + "　" + SeaOpt.ShortEra(s.Era); Head(Tint ?? Col(s.Nat));
+        S = s; _nat.Visible = _pickNat; string N = FleetName ?? SeaShop.NatName(s.Nat, s.Era); _title.Text = _pickNat ? Who + "　" + N : N + "　" + SeaOpt.ShortEra(s.Era); Head(Tint ?? Col(s.Nat));
         string nk = s.Era + s.Nat; if (_pickNat && nk != _natKey) { _natKey = nk; foreach (var q in _nat.GetChildren()) q.QueueFree(); var f = _nat.Add(Look.Flow(3, 3)); var g = new ButtonGroup(); foreach (var n in SeaShop.Nations(s.Era)) { bool ok = SeaShop.Has(n, s.Era); string full = SeaShop.NatName(n, s.Era), shor = GameDb.Get.Nat.TryGetValue(n, out var nn) ? nn.Short ?? nn.Name : full; var b = Look.Push(shor, null, "Seg", ok ? full : SeaShop.NoFleet(n, s.Era)); b.AddThemeFontSizeOverride("font_size", 13); var k = n; if (ok) { b.ToggleMode = true; b.ButtonGroup = g; b.ButtonPressed = n == s.Nat; b.Pressed += () => { if (k != S.Nat) NatPicked?.Invoke(k); }; } else { Grey(b); b.Pressed += () => Say?.Invoke(SeaShop.NoFleet(k, S.Era)); } f.AddChild(b); } }
         _lake = lake; string key = s.Nat + "|" + s.Era + "|" + lake; if (key != _key) { _key = key; _pool = SeaShop.Pool(s.Nat, s.Era, true); Rebuild(); } for (int i = 0; i < SeaOpt.Forms.Length; i++) if (SeaOpt.Forms[i].v == s.Form) _form.Selected = i; Tip(); Sync();
     }

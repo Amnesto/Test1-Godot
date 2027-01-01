@@ -53,14 +53,14 @@ public partial class SetupPage : Control
         var v = Look.Col(10).Fill(true, true); var top = v.Add(Look.Row(12).Fill(true, true)); _mv = top.Add(new MapView()); _mv.Loaded = Sync; _mv.Fill(true, true); var r = top.Add(Look.Panel(Look.Deep, 16, 12, 16, 14)); r.SizeFlagsVertical = SizeFlags.ExpandFill; r.CustomMinimumSize = new Vector2(_sh.Rig.Size.X > 1700 ? 380 : 330, 0); var sc = r.Add(Look.Scroll()); var c = sc.Add(Look.Col(9).Fill());
         _desc = c.Add(Look.Text("", 14, Look.Body, null, true)); _hist = c.Add(Look.Push("换成当年的双方", History, null, "两队换成当年的参战国")); _hist.SizeFlagsHorizontal = SizeFlags.ShrinkBegin; c.AddChild(Look.Seg<string>([("open", "遭遇战"), ("me", "我攻敌守"), ("foe", "敌攻我守")], C0.Rule, q => { C0.Rule = q; Sync(); }, _rule)); var ps = Look.Seg<string>([("0", "我在南边"), ("1", "我在北边")], C0.Me.ToString(), q => { C0.Me = q == "1" ? 1 : 0; Sync(); }, _pos); _posRow = ps; c.AddChild(ps);
         _goal = c.Add(Look.Text("", 13, Look.Note, null, true)); var g = c.Add(new GridContainer { Columns = 2 }); g.AddThemeConstantOverride("h_separation", 10); g.AddThemeConstantOverride("v_separation", 8); Control L(string n, Control o) { var b = g.Add(Look.Col(3).Fill()); b.AddChild(Look.Text(n, 12, Look.Dim)); b.AddChild(o.Fill()); return b; }
-        L("每国资金", Look.Pick(Match.FundsL, C0.Funds, q => { C0.Funds = q; Trim(); Sync(); })); L("时限", Look.Pick(Match.Times, C0.Minutes, q => { C0.Minutes = q; Sync(); })); L("时间", Look.Pick(Match.Hours, C0.Hour, q => { C0.Hour = q; Sync(); })); _sky = Look.Pick(Match.Skies, C0.Sky, q => { C0.Sky = q; Sync(); }); L("天气", _sky); L("对手", Look.Pick(Match.Skills, C0.Skill, q => { C0.Skill = q; Sync(); })); _size = L("编制", Look.Pick(Match.Sizes, C0.Size, q => { C0.Size = q; Sync(); }));
+        L("每方资金", Look.Pick(Match.FundsL, C0.Funds, q => { C0.Funds = q; Trim(); Sync(); })); L("时限", Look.Pick(Match.Times, C0.Minutes, q => { C0.Minutes = q; Sync(); })); L("时间", Look.Pick(Match.Hours, C0.Hour, q => { C0.Hour = q; Sync(); })); _sky = Look.Pick(Match.Skies, C0.Sky, q => { C0.Sky = q; Sync(); }); L("天气", _sky); L("对手", Look.Pick(Match.Skills, C0.Skill, q => { C0.Skill = q; Sync(); })); _size = L("编制", Look.Pick(Match.Sizes, C0.Size, q => { C0.Size = q; Sync(); }));
         var low = v.Add(Look.Panel(Look.Deep, 8, 8, 8, 6)); var lr = low.Add(Look.Row(8)); var ss = lr.Add(Look.Scroll(true)); ss.Fill(); _strip = ss.Add(Look.Row(6)); ss.CustomMinimumSize = new Vector2(0, 150); ss.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true } m && m.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown) ss.ScrollHorizontal += ((InputEventMouseButton)e).ButtonIndex == MouseButton.WheelUp ? -132 : 132; }; var all = lr.Add(Look.Push("全部\n地图", AllMaps, null, $"从 {Skirmish.Maps.Length} 张地图里挑任意一张")); all.CustomMinimumSize = new Vector2(66, 0);
         var go = v.Add(Look.Push("进入部署", Go, "Go")); go.CustomMinimumSize = new Vector2(300, 52); go.SizeFlagsHorizontal = SizeFlags.ShrinkCenter; return v;
     }
     readonly List<(Button b, Fame f, TextureRect t, Label n, Label y)> _cards = []; int _tick;
     void Era()
     {
-        foreach (var c in _strip.GetChildren()) c.QueueFree(); _cards.Clear(); foreach (var f in Skirmish.Battles(C0.Era).OrderBy(f => f.Year)) { var b = new Button { ThemeTypeVariation = "Seg", CustomMinimumSize = new Vector2(116, 144), FocusMode = FocusModeEnum.None, ToggleMode = true, TooltipText = $"{f.Name}　{f.When}\n{f.SideName(0)}对{f.SideName(1)}" }; var v = b.Add(Look.Col(0)).Full(); v.OffsetLeft = v.OffsetTop = 4; v.OffsetRight = v.OffsetBottom = -3; var t = v.Add(new TextureRect { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered, CustomMinimumSize = new Vector2(108, 98), MouseFilter = MouseFilterEnum.Ignore }); var n = v.Add(Look.Text(f.Name, 14)); n.HorizontalAlignment = HorizontalAlignment.Center; n.ClipText = true; var y = v.Add(Look.Text(f.When, 11, Look.Dim)); y.HorizontalAlignment = HorizontalAlignment.Center; b.Pressed += () => { C0.Map = f.MapId; C0.Rule = f.Rule != Rule.Hold ? "open" : f.Attacker == 0 ? "me" : "foe"; C0.Me = f.South; C0.Sky = f.Sky.ToString(); C0.Any = false; Sync(); }; _strip.AddChild(b); _cards.Add((b, f, t, n, y)); }
+        foreach (var c in _strip.GetChildren()) c.QueueFree(); _cards.Clear(); foreach (var f in Skirmish.Battles(C0.Era).OrderBy(f => f.Year)) { var b = new Button { ThemeTypeVariation = "Seg", CustomMinimumSize = new Vector2(116, 144), FocusMode = FocusModeEnum.None, ToggleMode = true, TooltipText = $"{f.Name}　{f.When}\n" + (f.Allies.Any(a => a.Length > 0) ? $"{Lineup(f, 0)} 对 {Lineup(f, 1)}" : $"{f.SideName(0)}对{f.SideName(1)}") }; var v = b.Add(Look.Col(0)).Full(); v.OffsetLeft = v.OffsetTop = 4; v.OffsetRight = v.OffsetBottom = -3; var t = v.Add(new TextureRect { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered, CustomMinimumSize = new Vector2(108, 98), MouseFilter = MouseFilterEnum.Ignore }); var n = v.Add(Look.Text(f.Name, 14)); n.HorizontalAlignment = HorizontalAlignment.Center; n.ClipText = true; var y = v.Add(Look.Text(f.When, 11, Look.Dim)); y.HorizontalAlignment = HorizontalAlignment.Center; b.Pressed += () => { C0.Map = f.MapId; C0.Rule = f.Rule != Rule.Hold ? "open" : f.Attacker == 0 ? "me" : "foe"; C0.Me = f.South; C0.Sky = f.Sky.ToString(); C0.Any = false; Sync(); }; _strip.AddChild(b); _cards.Add((b, f, t, n, y)); }
         _size.Visible = !Modern; Sync();
     }
     public override void _Process(double dt) { if (++_tick % 5 != 0) return; foreach (var c in _cards) if (c.t.Texture == null) { var m = c.f.Map; if (!Plans.Failed(m.File)) c.t.Texture = Plans.Small(m.File); } }
@@ -75,8 +75,9 @@ public partial class SetupPage : Control
         for (int i = 0; i < 2; i++)
         {
             // 同队原有的手选编队（包括空名单）原样保留。新国家按普通规则配兵。
-            var team = _teams[i];
-            _teams[i] = f.Members(i).Select(n => team.Find(s => s.Nat == n) ?? NewMember(i, n)).ToList();
+            var old = _teams[i].GroupBy(s => s.Nat).ToDictionary(g => g.Key, g => new Queue<SideCfg>(g));
+            _teams[i] = f.Members(i).Select(n => old.TryGetValue(n, out var copies) && copies.TryDequeue(out var member)
+                ? member : NewMember(i, n)).ToList();
             _edit[i] = 0;
         }
         Sync();
@@ -90,22 +91,23 @@ public partial class SetupPage : Control
         bool hyp = f?.Hyp == true;
         _hist.Text = hyp ? "使用推演双方" : "换成当年的双方";
         if (f != null)
-            _hist.TooltipText = $"{Lineup(f, 0)} 对 {Lineup(f, 1)}\n按参战国分队，保留同队已有编队，各国可选本年代全部兵种";
+            _hist.TooltipText = $"{Lineup(f, 0)} 对 {Lineup(f, 1)}\n按战例分队，多国对一国时自动补齐单国一方，保留已有编队";
         _desc.Text = hyp
             ? $"{f.Name}（{f.When}）" + (IsModernDrill ? " · 1.92 × 1.92 公里" : "") + (f.Brief == null ? "。" + m.Text : $" · {Txt.Map(m.Id, false)}\n{f.Brief}")
             : Txt.Map(m.Id, f == null) + (f != null ? $"（{f.When}）" : "") + "。" + m.Text;
         if (!hyp && f?.Brief != null) _desc.Text += "\n" + f.Brief;
         if (f != null && f.Allies.Any(a => a.Length > 0))
-            _desc.Text += $"\n当年参战国　{Lineup(f, 0)} 对 {Lineup(f, 1)}";
+            _desc.Text += $"\n战例编队　{Lineup(f, 0)} 对 {Lineup(f, 1)}";
         var o = Opts(out int me);
-        string[] labels = o.Sides.Count > 2 ? o.Sides.Select(s => Short(s.Nation)).ToArray()
+        string[] labels = o.Sides.Count > 2 ? o.Sides.Select(s => s.Name ?? Short(s.Nation)).ToArray()
             : me == 0 ? ["我军", "敌军"] : ["敌军", "我军"];
         _mv.Show(o, ColorsOf(o), labels, me);
         _goal.Text = Txt.Goal(o, me, _mv.Now?.Point?.Name) + Txt.Dim(o);
         Save();
     }
 
-    static string Lineup(Fame f, int i) => string.Join("、", f.Members(i).Select(Short));
+    static string Lineup(Fame f, int i) => string.Join("、", f.Members(i).GroupBy(n => n)
+        .Select(g => g.Count() > 1 ? $"{Short(g.Key)} × {g.Count()}" : Short(g.Key)));
     static string Short(string nat) => Db.Nat[nat].Short ?? Db.Nat[nat].Name;
 
     public override void _ExitTree() => Save();
@@ -114,13 +116,14 @@ public partial class SetupPage : Control
     {
         var o = Opts(out int me);
         if (Skirmish.WrongSides(o.Sides) is { } error) { _sh.Say(error); return; }
-        foreach (var side in o.Sides)
+        for (int k = 0; k < o.Sides.Count; k++)
         {
+            var side = o.Sides[k];
             if (Skirmish.WrongArmy(side) is not { } why) continue;
             int i = side.Team;
-            _edit[i] = _teams[i].FindIndex(s => s.Nat == side.Nation);
+            _edit[i] = Slot(i, k);
             Sync();
-            _sh.Say($"{(i == 0 ? "我方" : "敌方")}的{Short(side.Nation)}{why}");
+            _sh.Say($"{(i == 0 ? "我方" : "敌方")}的{SlotName(i, _edit[i])}{why}");
             return;
         }
         Save();
@@ -128,7 +131,7 @@ public partial class SetupPage : Control
         bool scenario = f != null && Matches(f, 0) && Matches(f, 1);
         string title = scenario ? f.Hyp ? $"{f.Name} · 假想推演" : f.Name
             : o.Sides.Count == 2 ? $"{Db.Nat[C0.Nat[0]].Name}对{Db.Nat[C0.Nat[1]].Name}"
-            : $"{o.Map.Id} · {_teams[0].Count} 国对 {_teams[1].Count} 国";
+            : $"{o.Map.Id} · {_teams[0].Count} 对 {_teams[1].Count}";
         _sh.Begin(new Match { O = o, Me = me, Title = title, Goal = _goal.Text, Cols = ColorsOf(o), EnemyMorale = C0.Skill < .8f ? -12 : 0 });
     }
 }

@@ -82,8 +82,8 @@ public partial class SeaUiTest : Node, IDev
         yield return 1.4f;
         SeaMeet Last() => Prefs.LoadLast<SeaMeet>("sea_meet");
         var c = Last();
-        Ok(c.Scene == "" && SeaOpt.IsTrafalgar(c.MapDef) && c.Members(0).SequenceEqual(["gb"])
-            && c.Members(1).SequenceEqual(["fr", "ep"]), "旧存档还原为英国对法国、西班牙");
+        Ok(c.Scene == "" && SeaOpt.IsTrafalgar(c.MapDef) && c.Members(0).SequenceEqual(["gb", "gb"])
+            && c.Members(1).SequenceEqual(["fr", "ep"]), "旧存档还原为两支英国舰队对法国、西班牙");
         Ok(Find("特拉法加海战") == null && Find("指挥法西舰队") == null && Find("换成当年的双方") != null, "没有固定舰队入口");
         var pane = All<SeaPane>().OrderBy(p => p.GlobalPosition.X).Last();
         IEnumerable<float> Click(Button b)
@@ -93,6 +93,17 @@ public partial class SeaUiTest : Node, IDev
             foreach (var t in Tap(b.GetGlobalRect().GetCenter())) yield return t;
             yield return .25f;
         }
+        var brit = All<SeaPane>().OrderBy(p => p.GlobalPosition.X).First();
+        Button Tab(string label) => Walk(brit.Tools).OfType<Button>().Single(b => b.Text == label);
+        var first = c.Army[0];
+        foreach (var t in Click(Tab("英国 2"))) yield return t;
+        foreach (var t in Click(Walk(brit).OfType<Button>().First(b => b.Text == "清空"))) yield return t;
+        Ok(Last().At(0, 1).Army.Count == 0 && Last().Army[0].SequenceEqual(first)
+            && Find("开战") is Button { Disabled: true }, "英国第二队清空后第一队不变");
+        foreach (var t in Click(Walk(brit).OfType<Button>().First(b => b.Text == "＋" && !b.Disabled))) yield return t;
+        var second = Last().At(0, 1).Army;
+        foreach (var t in Click(Tab("英国 1 · 你"))) yield return t;
+        Ok(second.Values.SequenceEqual([1]) && brit.S.Army.SequenceEqual(first), "两支英国舰队独立选船");
         foreach (var t in Click(Walk(pane.Tools).OfType<Button>().Single(b => b.Text == SeaShop.Short("ep", "nap")))) yield return t;
         Ok(pane.S.Nat == "ep" && pane.S.Army.Count > 0, "可以单独编辑西班牙舰队");
         Look1("s_traf");
@@ -105,14 +116,22 @@ public partial class SeaUiTest : Node, IDev
         yield return .3f;
         var v = All<SeaView>().Single();
         for (int i = 0; i < 200 && v.Busy; i++) yield return .05f;
-        Ok(Last().At(1, 1).Army.SequenceEqual(chosen) && Find("开战") is Button { Disabled: false }, "重选国家保留手选舰队");
+        c = Last();
+        Ok(c.At(1, 1).Army.SequenceEqual(chosen) && c.Army[0].SequenceEqual(first)
+            && c.At(0, 1).Army.SequenceEqual(second) && Find("开战") is Button { Disabled: false },
+            "重选国家按顺序保留两支英军及西班牙手选舰队");
+        Ok(v.Now?.Set?.Fleets.Select(f => f.Name).Distinct().Count() == 4, "四支舰队预览标签各不相同");
+        Look1("s_traf_ready");
         foreach (var t in Push("开战")) yield return t;
         foreach (var t in Loaded()) yield return t;
         if (P == null) yield break;
         var b = P.S.Host.Battle;
-        Ok(!P.M.Scene && b.Fac.Select(x => x.Nation).SequenceEqual(["gb", "fr", "ep"])
-            && b.Foe(0, 1) && !b.Foe(1, 2) && P.S.Setup.Fleets[2].Ships.Count == SeaShop.Ships(chosen),
-            "特拉法加按三国两队实战，西班牙实到舰数符合选购");
+        Ok(!P.M.Scene && P.Me == 0 && b.Fac.Select(x => x.Nation).SequenceEqual(["gb", "gb", "fr", "ep"])
+            && b.Fac.Select(x => x.Name).Distinct().Count() == 4 && !b.Foe(0, 1) && b.Foe(0, 2) && !b.Foe(2, 3)
+            && P.S.Setup.Fleets[0].Ships.Count == SeaShop.Ships(first)
+            && P.S.Setup.Fleets[1].Ships.Count == SeaShop.Ships(second)
+            && P.S.Setup.Fleets[3].Ships.Count == SeaShop.Ships(chosen),
+            "特拉法加按两队四方开战，编队和国别符合选购");
         if (P.Paused) Ky(Key.Space);
         yield return 1.5f;
         Ok(P.S.B.T > 0, "普通海战推进");
@@ -124,7 +143,7 @@ public partial class SeaUiTest : Node, IDev
         foreach (var x in Push("特拉法加角")) yield return x;
         foreach (var x in Push("换成当年的双方")) yield return x;
         yield return 1.4f;
-        Ok(Prefs.LoadLast<SeaMeet>("sea_meet").Total == 3, "特拉法加按普通三国海战配舰");
+        Ok(Prefs.LoadLast<SeaMeet>("sea_meet").Total == 4, "特拉法加按两队各两支舰队配舰");
         Look1("s_meet_traf");
         foreach (var e in M.Arg("eras", "bz,dis,ww,w2,c8,m0").Split(',')) { foreach (var x in Push(GameDb.Get.Era[e].Name)) yield return x; yield return 1.8f; Look1("s_meet_" + e); }
         { var o = All<OptionButton>().FirstOrDefault(); if (o != null) { foreach (var x in Tap(o.GetGlobalRect().GetCenter())) yield return x; yield return .3f; Pic("s_meet_drop"); Ky(Key.Escape); yield return .2f; } }

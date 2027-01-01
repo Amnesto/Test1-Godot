@@ -10,7 +10,7 @@ using Era.Sim;
 namespace Era.Bench;
 
 // 开战前后的规矩：买兵、摆阵和网页版录下来的对不对得上；全部地图上有没有站不得的地方；胜负。
-// setuptest [open] [gold] [maps] [mixed] [many] [rules] [war] [-v]，不写就全跑：gold 和网页版的记录比；maps 131 张图的名仗；mixed 131 张图上两支随机年代的军队；many 131 张图上 2 对 2、1 对 3、4 对 4、三队、八方混战；rules 占点、胜负、战果、给界面的查询；war 用替身打完整场
+// setuptest [open] [alliedwar] [gold] [maps] [mixed] [many] [rules] [war] [-v]，不写就全跑：gold 和网页版的记录比；maps 131 张图的名仗；mixed 131 张图上两支随机年代的军队；many 131 张图上 2 对 2、1 对 3、4 对 4、三队、八方混战；rules 占点、胜负、战果、给界面的查询；war 用替身打完整场
 public static partial class SetupTest
 {
     static readonly ParallelOptions P4 = new() { MaxDegreeOfParallelism = 4 }; static int _bad; static void Ok(bool ok, string s) { if (!ok) _bad++; Console.WriteLine((ok ? "  行  " : "  错  ") + s); }
@@ -19,6 +19,7 @@ public static partial class SetupTest
     {
         _bad = 0; bool v = a.Contains("-v"); var w = a.Where(s => !s.StartsWith('-')).ToArray(); bool On(string s) => w.Length == 0 || w.Contains(s); var sw = Stopwatch.StartNew();
         if (On("open")) OpenRosters();
+        if (w.Contains("alliedwar")) AlliedWar();
         if (On("gold")) Gold(v); if (On("maps")) Maps(v); if (On("mixed")) Mixed(v); if (On("many")) Many(v);
         if (On("rules")) { SetupRules.Run(Ok); LastSecond(); }
         if (On("war")) SetupRules.War(Ok); Console.WriteLine(_bad == 0 ? $"全部通过，{sw.Elapsed.TotalSeconds:f1} 秒" : $"{_bad} 项没过，{sw.Elapsed.TotalSeconds:f1} 秒"); return _bad == 0 ? 0 : 1;
@@ -32,7 +33,8 @@ public static partial class SetupTest
         var conflicts = new List<string>();
         var presets = new Dictionary<string, string>
         {
-            ["普拉提亚"] = "gs+gk/pe", ["喀罗尼亚"] = "mk/gk+gt", ["奥斯特里茨"] = "fr/ru+ao"
+            ["普拉提亚"] = "gs+gk/pe+pe", ["喀罗尼亚"] = "mk+mk/gk+gt",
+            ["奥斯特里茨"] = "fr+fr/ru+ao", ["滑铁卢"] = "fr+fr/gb+pr"
         };
         int armies = 0, cards = 0;
         foreach (var f in battles)
@@ -56,11 +58,17 @@ public static partial class SetupTest
             string Teams() => string.Join("/", Enumerable.Range(0, 2).Select(i =>
                 string.Join("+", o.Sides.Where(s => s.Team == i).Select(s => s.Nation))));
             Ok(presets.Remove(f.Name, out var expected) && Teams() == expected, f.Name + " 分队 " + Teams());
+            Ok(o.Sides.Count == 4 && o.Sides.Select(s => s.Army).Distinct().Count() == 4
+                && o.Sides.GroupBy(s => s.Team).All(g => g.Count() == 2), f.Name + " 两队各两方，每一方的编队独立");
+            if (f.Name == "滑铁卢")
+                Ok(!f.Hyp && f.No.Length == 0 && f.Must.All(a => a == null || a.Count == 0)
+                    && f.Units.All(u => u.ValueKind == JsonValueKind.Undefined), "滑铁卢不限定兵种、编队或番号");
             for (int pass = 0; pass < 2; pass++)
             {
                 var b = Skirmish.Build(o);
                 var found = Skirmish.Famous(o.Map, o.Sides, out int first);
                 bool good = found == f && first == o.Sides[0].Team && b.Factions.Count == o.Sides.Count
+                    && b.Factions.Select(x => x.Name).Distinct().Count() == o.Sides.Count
                     && b.Factions.All(x => x.Units.All(u => db.Kind[u.Kind].Nat == x.Nation))
                     && b.Factions.Select(x => x.Team).SequenceEqual(Skirmish.TeamOf(o.Sides));
                 Ok(good, $"{f.Name} 方向 {pass}，各国独立部署，阵地和同盟关系正确");
@@ -69,6 +77,23 @@ public static partial class SetupTest
         }
         Ok(presets.Count == 0 && conflicts.Count == 0,
             $"{battles.Length} 场、{armies} 支军队，逐张选购 {cards} 次。异常战例 {string.Join("、", conflicts)}");
+    }
+
+    // 以玩家能得到的普通编队实战到结算。只在显式传 alliedwar 时运行。
+    static void AlliedWar()
+    {
+        var cases = Skirmish.Eras.SelectMany(e => Skirmish.Battles(e.Key))
+            .Where(f => f.Allies.Any(team => team.Length > 0)).ToArray();
+        var results = cases.AsParallel().AsOrdered().WithDegreeOfParallelism(4).Select(f =>
+        {
+            var o = Skirmish.OpenBattle(f, 31, 10000);
+            var b = new Battle(Skirmish.Build(o)) { Serial = true };
+            while (!b.Over && b.T < 1300) { b.Step(); b.Events.Clear(); }
+            string team = string.Join("/", o.Sides.GroupBy(s => s.Team).Select(g => string.Join("+", g.Select(s => s.Nation))));
+            bool engaged = b.Units.Any(u => u.N < u.N0);
+            return (valid: b.Over && engaged, text: $"{f.Name} {team}，经过 {b.T:F0} 秒，胜队 {b.Winner}，战斗结束 {b.Over}");
+        }).ToArray();
+        foreach (var result in results) Ok(result.valid, result.text);
     }
 
     // 网页版录数据用的随机数（_stat.js 的 rnd）

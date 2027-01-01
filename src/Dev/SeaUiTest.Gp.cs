@@ -37,8 +37,19 @@ public partial class SeaUiTest
             foreach (var t in Push(name)) yield return t;
             yield return .15f;
         }
+        SeaMeet Last() => Prefs.LoadLast<SeaMeet>("sea_meet");
+        foreach (var t in Add(0, "雅典")) yield return t;
+        Ok(Last().Members(0).SequenceEqual(["gk", "gk"]) && Last().Count(1) == 1,
+            "手选允许两支雅典舰队对一支斯巴达舰队");
+        foreach (var t in Click(0, "清空")) yield return t;
+        Ok(Last().At(0, 1).Army.Count == 0 && Last().Army[0].Count > 0, "同国舰队各用自己的编队");
+        foreach (var t in Click(0, "移除")) yield return t;
+        Ok(Last().Total == 2 && panes[0].S.Army.Count > 0, "只移除选中的雅典舰队");
         foreach (var t in Add(0, "底比斯")) yield return t;
         Ok(panes[0].S.Nat == "gt", "编辑底比斯舰队");
+        foreach (var t in Click(0, "雅典")) yield return t;
+        Ok(Last().Members(0).SequenceEqual(["gk", "gk"]), "国家按钮可以把当前舰队替换为同队已有国家");
+        foreach (var t in Click(0, "底比斯")) yield return t;
         foreach (var t in Click(0, "由我指挥")) yield return t;
         foreach (var t in Add(1, "齐国")) yield return t;
         foreach (var t in Click(1, "清空")) yield return t;
