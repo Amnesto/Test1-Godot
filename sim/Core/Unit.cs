@@ -52,7 +52,7 @@ public sealed partial class Unit
     public Unit Tgt; public float TgtD; public bool CanFire, Edge; public float Want = float.NaN;
     public bool GenNear, GenDead; public readonly List<Contact> Near = []; public uint SeenBy;   // SeenBy：哪些阵营现在看得见它，按位
     public GunPiece[] Guns; public VehRec Veh; public AirRec Air; public int RideIn = -1; public List<int> Riders;     // 坐在哪个编队的车里；车上坐着哪些编队
-    public Brain Brain; public readonly Out Out = new(); public float Cost = 1; public int Tag, Kills;   // Tag：剧本用；Kills 放倒了几个敌人（界面和战报用）
+    public Brain Brain; public readonly Out Out = new(); public float Cost = 1; public int Tag, Kills; public bool Extra;   // Tag：剧本用；Kills 放倒了几个敌人（界面和战报用）
     public bool Here => State != UState.Gone && State != UState.Wait && (N > 0 || Cls == Cls.Air);
     public bool Fights => State == UState.Ok && N > 0;
     public float Loss => N0 > 0 ? 1 - (float)N / N0 : 0;

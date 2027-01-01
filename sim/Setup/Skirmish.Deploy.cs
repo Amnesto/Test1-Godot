@@ -213,7 +213,7 @@ public static partial class Skirmish
     // ---------- 合不合规矩 ----------
     static bool Aloft(Kind k) => k.Cls == Cls.Air && !k.Hel;                                              // 飞机在场外，不占地方
     // 这块地能不能站：中心不许在水里、墙里、石头上，人（车）要走得动
-    static int BadAt(Field W, Kind K, float x, float z) { int b = W.Bad(x, z, K.Cls is Cls.Veh or Cls.Air ? 1.5f : .4f); if (b != 0) return b; if (!K.Modern && !W.D.Ww) return W.Price(x, z, Foot(K, 24, Form.Line).k) > 1e8 ? 6 : 0; return W.Nav.Cost(WayOf(K), x, z) < 1e8f || K.Cls == Cls.Air ? 0 : 6; }
+    public static int BadAt(Field W, Kind K, float x, float z) { int b = W.Bad(x, z, K.Cls is Cls.Veh or Cls.Air ? 1.5f : .4f); if (b != 0) return b; if (!K.Modern && !W.D.Ww) return W.Price(x, z, Foot(K, 24, Form.Line).k) > 1e8 ? 6 : 0; return W.Nav.Cost(WayOf(K), x, z) < 1e8f || K.Cls == Cls.Air ? 0 : 6; }
     // 两块斜着的长方形离得不到 gap：在四条边的方向上都分不开
     static bool Clash(in Rect a, in Rect b, double gap)
     {

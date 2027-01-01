@@ -28,10 +28,10 @@ public sealed partial class Battle
         int left = down ? Left() : Teams;
         if (left < 2) { Finish(left); return; }
         foreach (var f in Fac) if (f.Out) Fold(f); var P = Goals.Count > 0 && Goals[0].K == GoalK.Point ? Goals[0] : null; int def = DefTeam;
-        if (P != null && P.Owner >= 0 && Fac[P.Owner].Team != def && !Lost(Fac[P.Owner].Team) && P.Hold >= HoldTime) { int t = Fac[P.Owner].Team; End(t, Brawl ? $"{TeamName(t)}占住{P.Name}一分半钟" : $"{TeamName(t)}夺下并守住了{P.Name}"); }
+        if (P != null && P.Owner >= 0 && Fac[P.Owner].Team != def && !Lost(Fac[P.Owner].Team) && P.Hold >= HoldTime) { int t = Fac[P.Owner].Team; End(t, Brawl ? $"{TeamName(t)}占住{P.Name}一分半钟" : Setup.Story?.Held ?? $"{TeamName(t)}夺下并守住了{P.Name}"); }
         else if (Tick >= Setup.TimeLimit * C.HZ)                                                 // 数刻数，T 一路累加有零头
         {
-            if (def >= 0) { End(def, (OldIn(def) ? "" : "时间到，") + $"{TeamName(def)}守住了{P.Name}"); return; }
+            if (def >= 0) { End(def, Setup.Story?.Dark ?? (OldIn(def) ? "" : "时间到，") + $"{TeamName(def)}守住了{P.Name}"); return; }
             float a = -1, b = -1; int w = -1; foreach (var f in Fac) if (First(f) && !Lost(f.Team)) { float s = TeamStr(f.Team); if (s > a) { b = a; a = s; w = f.Team; } else if (s > b) b = s; } bool tie = a - b < (AllNew ? .04f : .05f);
             End(tie ? -1 : w, tie ? AllNew ? Brawl ? "打到天黑，谁也没压倒谁" : "打到天黑，谁也没推动谁" : Brawl ? "天色将晚，各家各自收兵" : "天色将晚，两军各自收兵" : $"{(AnyNew ? "时间到" : "时限已到")}，{TeamName(w)}剩下的兵力{(Brawl ? "最多" : "更多")}", AllNew ? .04f : .05f);
         }

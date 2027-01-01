@@ -32,9 +32,10 @@ public sealed partial class Chief : Commander
     {
         Skill = b.Setup.Factions[f.I].Skill; Auto = !f.Human; Lo = Lore.Of(b); L = b.L; _k = Skill; _old = !f.Era.Modern; _a = new Note[b.Units.Count]; Hands = new bool[b.Units.Count]; _first = new float[b.Units.Count]; Array.Fill(_first, -1); _hs = new int[b.Units.Count]; _hsT = new int[b.Units.Count]; Array.Fill(_hsT, -1);
         _lag = _k < .8f ? 4 : _k < 1.2f ? 1.2f : .4f; _err = _k < .8f ? .4f : _k < 1.2f ? .1f : 0; _free = i => B.Cover.Free(i, _fu.O, _fu.N0); float d = f.HomeDir; Turn(MathF.Sin(d), MathF.Cos(d));
+        if (b.Setup.Story is Waterloo day && day.Free != f.I) { _day = day; _w = new Duty[b.Units.Count]; }
     }
     // 玩家打开、关掉副官代管。中途接手从现在的位置重新算起
-    public void Take(bool on) { if (on == Auto) return; Auto = on; if (on) { _t0 = -1; Array.Clear(_a); } }
+    public void Take(bool on) { if (on == Auto) return; Auto = on; if (on) { _t0 = -1; Array.Clear(_a); if (_day != null) Array.Clear(_w); } }
     float R01() => B.Rng(1 << 20 | F.I, Use.Ai, _rn++).F();
     float Off(float v) => _err > 0 ? v * (1 + _err * (R01() - .5f) * 2) : v;                          // 看走眼：分数上下飘
 
@@ -71,7 +72,7 @@ public sealed partial class Chief : Commander
     public override void Step() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), g0 = GC.GetAllocatedBytesForCurrentThread(); Do1(); Garbage += GC.GetAllocatedBytesForCurrentThread() - g0; Spent += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; }
     void Do1()
     {
-        if (!Auto || B.Over) return; _t = B.T; _rn = 0; _st++; Look(); if (_t0 < 0) { _t0 = _t; Begin(); } if (M.Count == 0 && !HasAir) return; Rivals(); Front(); Lead(); Share(); Oblique();
+        if (!Auto || B.Over) return; _t = B.T; _rn = 0; _st++; Look(); if (_day != null) { if (_t0 < 0) _t0 = _t; _foe = 1 - F.I; Day(); return; } if (_t0 < 0) { _t0 = _t; Begin(); } if (M.Count == 0 && !HasAir) return; Rivals(); Front(); Lead(); Share(); Oblique();
         foreach (var u in M) { var a = _a[u.Id]; if (a.Cd > 0) a.Cd--; if (u.N < a.N0) { a.N0 = u.N; a.Hurt = _t; } }
         if (_old) Old(); else New();
     }

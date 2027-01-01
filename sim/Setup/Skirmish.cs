@@ -12,7 +12,7 @@ public sealed class MapInfo { public int I; public string File, Id, Text, Style;
 public static partial class Skirmish
 {
     public sealed class Side { public string Nation, Era, Name; public int Team = -1; public bool Human; public int Funds = 10000; public float Skill = 1, Size = 1; public string Preset = "bal"; public Dictionary<string, int> Army; public bool Attacker; } // Army 为空就自动买
-    public sealed class Options { public MapInfo Map; public uint Seed = 1; public Rule Rule; public float Minutes = 20; public Sky Sky = Sky.Clear; public float Hour = 12; public readonly List<Side> Sides = []; }
+    public sealed class Options { public MapInfo Map; public uint Seed = 1; public Rule Rule; public float Minutes = 20; public Sky Sky = Sky.Clear; public float Hour = 12; public readonly List<Side> Sides = []; public string Story; } // Story 历史战役的代号：照当年的序列和位置摆，不买兵
     public static readonly (float r, float g, float b)[] Palette = [(.20f, .45f, .95f), (.90f, .22f, .18f), (.20f, .70f, .30f), (.95f, .75f, .15f), (.62f, .30f, .85f), (.15f, .75f, .78f), (.95f, .50f, .15f), (.85f, .85f, .88f)];
 
     static MapInfo[] _maps;
@@ -32,7 +32,7 @@ public static partial class Skirmish
 
     public static BattleSetup Build(Options o)
     {
-        var db = GameDb.Get; var b = new BattleSetup { MapFile = o.Map.Path, Title = o.Map.Id, Seed = o.Seed, Rule = Teams(o.Sides) > 2 ? Rule.Brawl : o.Rule, TimeLimit = o.Minutes * 60, Sky = o.Sky, Hour = o.Hour, Night = o.Hour < 5.5f || o.Hour > 19.5f }; int n = o.Sides.Count;
+        if (o.Story != null) return Story.Of(o.Story).Build(o); var db = GameDb.Get; var b = new BattleSetup { MapFile = o.Map.Path, Title = o.Map.Id, Seed = o.Seed, Rule = Teams(o.Sides) > 2 ? Rule.Brawl : o.Rule, TimeLimit = o.Minutes * 60, Sky = o.Sky, Hour = o.Hour, Night = o.Hour < 5.5f || o.Hour > 19.5f }; int n = o.Sides.Count;
         for (int i = 0; i < n; i++)
         {
             var s = o.Sides[i]; float a = C.TAU * i / n, hx = MathF.Sin(a) * 680, hz = MathF.Cos(a) * 680; var c = Palette[i % 8]; var f = new FactionSetup { Nation = s.Nation, Era = s.Era, Name = s.Name ?? db.Nat[s.Nation].Name, Team = s.Team, Human = s.Human, HomeX = hx, HomeZ = hz, HomeDir = MathF.Atan2(-hx, -hz), Skill = s.Skill, R = c.r, G = c.g, B = c.b, Attacker = s.Attacker }; b.Factions.Add(f);

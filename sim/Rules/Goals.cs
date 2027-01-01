@@ -15,7 +15,7 @@ public struct GoalSnap { public GoalK K; public string Name; public float X, Z, 
 // 占地方的规矩，每秒算一次，按队算。两队同是老式队伍、同是近现代部队时和网页版的数字一样；古今对打时人数没法比（一个步兵营和一个九人班），改按价值算；三队以上按各家占自己家底的几成算
 public sealed partial class Battle
 {
-    public const int TakeTime = 20; public float HoldTime => Brawl ? 90 : 60;                    // 站在那儿多少秒算占下；占住据点以后要守住几秒才赢
+    public const int TakeTime = 20; public float HoldTime => Setup.Story?.Hold ?? (Brawl ? 90 : 60);                    // 站在那儿多少秒算占下；占住据点以后要守住几秒才赢
     List<Goal> _goals; public IReadOnlyList<Goal> Goals => _goals ??= FindGoals();               // 攻守战、大乱斗里第 0 个就是据点
 
     // ---- 分队 ----
@@ -98,12 +98,12 @@ public sealed partial class Battle
                 if (g.Owner < 0) { Fight(g, r < 0 && Rivals(g.Have)); continue; } if (Same(r, g.Owner)) { g.Owner = r; g.Hold++; } else if (Sum(g.Have, Fac, Fac[g.Owner].Team) <= Need) g.Hold = MathF.Max(0, g.Hold - 1); Fight(g, !Same(r, g.Owner) && Rivals(g.Have)); continue;
             }
             if (g.Owner < 0 || Fac[g.Owner].Team == def) { g.Hold = 0; g.Contested = false; continue; } // 攻方占着才读秒；守方在附近还有不少人，读秒就停着
-            bool nd = !OldIn(def); Per8 w = default; Presence(g.X, g.Z, g.R + (nd ? 20 : 30), ref w); bool c = Sum(w, Fac, def) > Sum(w, Fac, Fac[g.Owner].Team) * (nd ? .5f : .4f); Fight(g, c); if (!c) g.Hold++;
+            bool nd = !OldIn(def); Per8 w = default; Presence(g.X, g.Z, g.R + (nd ? 20 : 30), ref w); bool c = Sum(w, Fac, def) > Sum(w, Fac, Fac[g.Owner].Team) * (nd ? .5f : .4f); Fight(g, c); if (Setup.Story is { Holds: false }) g.Hold = 0; else if (!c) g.Hold++;
         }
     }
     void Taken(Goal g, int def)
     {
-        Mark(g, 1, g.Owner); var p = new System.Numerics.Vector3(g.X, L.Y(g.X, g.Z), g.Z); if (g.K == GoalK.Point) Say(new Ev { T = EvT.Capture, A = g.I, Fac = (byte)g.Owner, F = Fac[g.Owner].Team == def ? 0 : HoldTime, S = g.Name, P = p }); else Say(new Ev { T = EvT.Msg, S = $"{Fac[g.Owner].Name}占领{g.Name}", Fac = 255, A = -1, P = p });
+        Mark(g, 1, g.Owner); var p = new System.Numerics.Vector3(g.X, L.Y(g.X, g.Z), g.Z); if (g.K == GoalK.Point) Say(new Ev { T = EvT.Capture, A = g.I, Fac = (byte)g.Owner, F = Fac[g.Owner].Team == def || Setup.Story is { Holds: false } ? 0 : HoldTime, S = g.Name, P = p }); else Say(new Ev { T = EvT.Msg, S = $"{Fac[g.Owner].Name}占领{g.Name}", Fac = 255, A = -1, P = p });
     }
     // 快照用：抄一份
     public void GoalsTo(ref GoalSnap[] o) { var G = Goals; if (o.Length != G.Count) o = new GoalSnap[G.Count]; for (int i = 0; i < o.Length; i++) { var g = G[i]; o[i] = new GoalSnap { K = g.K, Name = g.Name, X = g.X, Z = g.Z, R = g.R, Cap = g.Cap, Hold = g.Hold, Have = g.Have, Owner = g.Owner, Taker = g.Taker, Unit = g.Unit, Contested = g.Contested }; } }

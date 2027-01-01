@@ -63,7 +63,7 @@ public sealed partial class Phys
     float Ceil(float x, float z) => _ceil[Cc(z) * CN + Cc(x)];
 
     // 地面软硬：跳弹的临界角（弧度）和颜色无关，只看地形码和天气
-    float RicAngle(float x, float z, bool water) { if (water) return .122f; int c = B.L.At(x, z); return c switch { 12 => .436f, 10 => .40f, 7 or 6 => .30f, 3 or 5 or 13 => .122f, _ => B.Setup.Sky is Sky.Rain ? .14f : B.Setup.Sky is Sky.Snow ? .19f : .244f }; }
+    float RicAngle(float x, float z, bool water) { if (water) return .122f; int c = B.L.At(x, z); return c switch { 12 => .436f, 10 => .40f, 7 or 6 => .30f, 3 or 5 or 13 => .122f, _ => B.Setup.Wet || B.Setup.Sky is Sky.Rain ? .14f : B.Setup.Sky is Sky.Snow ? .19f : .244f }; }
 
     // 房间：点在哪间。没有布局的房子整栋算一间，返回 −1
     int RoomAt(House h, Vector3 p) { if (h.Rooms == null) return -1; h.Local(p.X, p.Z, out float x, out float z); float y = p.Y - h.By; int best = -1; float bd = 1e9f; foreach (var r in h.Rooms.Rm) { if (y < r.Y - .4f || y > r.Y + 3.4f) continue; float d = MathF.Max(0, MathF.Max(r.X0 - x, x - r.X1)) + MathF.Max(0, MathF.Max(r.Z0 - z, z - r.Z1)); if (d < bd) { bd = d; best = r.Id; } } return best; }

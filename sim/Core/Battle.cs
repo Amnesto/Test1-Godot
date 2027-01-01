@@ -12,11 +12,11 @@ public enum Sky : byte { Sun, Clear, Dull, Mist, Rain, Snow }
 public sealed class BattleSetup
 {
     public bool Wide => Factions.Exists(f => f.Era is "m0" or "m2");
-    public string MapFile, Title; public uint Seed = 1; public Rule Rule; public float TimeLimit = 1200, Sight = 900; public Sky Sky; public float Hour = 12; public bool Night;
+    public Story Story; public bool Wet; public string MapFile, Title; public uint Seed = 1; public Rule Rule; public float TimeLimit = 1200, Sight = 900; public Sky Sky; public float Hour = 12; public bool Night;
     public readonly List<FactionSetup> Factions = []; public (float x, float z, float r, string name)? Point; public Vector3 Wind;
 }
 public sealed class FactionSetup { public string Nation, Era, Name; public int Team = -1; public bool Human; public float HomeX, HomeZ, HomeDir, Skill = 1; public float R = 1, G = 1, B = 1; public bool Attacker; public Vector2[] Zone; public readonly List<UnitSetup> Units = []; } // Zone：布阵区，凸多边形（x、z），由 Skirmish 填
-public sealed class UnitSetup { public string Kind, Name; public int Men; public float X, Z, Dir; public Form Form = Form.Line; public int House = -1, Fort = -1, Tag, Files; public bool Wait; } // Files：一排几个人，0 按队形自己定
+public sealed class UnitSetup { public string Kind, Name; public int Men; public float X, Z, Dir; public Form Form = Form.Line; public int House = -1, Fort = -1, Tag, Files; public bool Wait, Extra; public string Group; } // Files：一排几个人，0 按队形自己定；Wait 还在路上，剧本到点放进来；Extra 外来的援军，不算进家底；Group 界面上编在哪一组
 
 // 一场仗。画面、界面、测试程序都只经过这个类
 public sealed partial class Battle
@@ -38,13 +38,13 @@ public sealed partial class Battle
         for (int f = 0; f < s.Factions.Count; f++)
         {
             var q = s.Factions[f]; var F = new Faction { I = (byte)f, Team = q.Team < 0 ? f : q.Team, Name = q.Name ?? Db.Nat[q.Nation].Name, Nation = q.Nation, Era = Db.Era[q.Era], Human = q.Human, HomeX = q.HomeX, HomeZ = q.HomeZ, HomeDir = q.HomeDir, R = q.R, G = q.G, B = q.B }; Fac.Add(F);
-            foreach (var u in q.Units) { var k = Db.Kind[u.Kind]; int men = Math.Max(1, u.Men > 0 ? u.Men : k.Men); var U = new Unit { Id = Units.Count, Fac = (byte)f, Kind = u.Kind, K = k, Cls = k.Cls, Big = k.Big, Horse = k.Horse, Pike = k.Pike, Spear = k.Spear, HorseArcher = k.Cls == Cls.Cav && k.Range > 0 && k.Big != BigK.Elephant, Era = F.Era, Name = u.Name ?? k.Label, O = n, N0 = men, N = men, X = u.X, Z = u.Z, Px = u.X, Pz = u.Z, Dir = u.Dir, Form = u.Form, Files = u.Files, Morale = k.Mor, MoraleMax = k.Mor, State = u.Wait ? UState.Wait : UState.Ok, Cost = Math.Max(1, k.Cost), Tag = u.Tag, Ammo = k.Cls == Cls.Art ? 48 : 60 }; Units.Add(U); F.Units.Add(U); n += men; }
+            foreach (var u in q.Units) { var k = Db.Kind[u.Kind]; int men = Math.Max(1, u.Men > 0 ? u.Men : k.Men); var U = new Unit { Id = Units.Count, Fac = (byte)f, Kind = u.Kind, K = k, Cls = k.Cls, Big = k.Big, Horse = k.Horse, Pike = k.Pike, Spear = k.Spear, HorseArcher = k.Cls == Cls.Cav && k.Range > 0 && k.Big != BigK.Elephant, Era = F.Era, Name = u.Name ?? k.Label, O = n, N0 = men, N = men, X = u.X, Z = u.Z, Px = u.X, Pz = u.Z, Dir = u.Dir, Form = u.Form, Files = u.Files, Morale = k.Mor, MoraleMax = k.Mor, State = u.Wait ? UState.Wait : UState.Ok, Cost = Math.Max(1, k.Cost), Tag = u.Tag, Extra = u.Extra, Ammo = k.Cls == Cls.Art ? 48 : 60 }; Units.Add(U); F.Units.Add(U); n += men; }
         }
         M = new Men(n); foreach (var u in Units) for (int i = u.O; i < u.O + u.N0; i++) { var r = new Rand(Seed, 0, i, Use.Spawn); M.Un[i] = (short)u.Id; M.Alive[i] = 1; M.Rnd[i] = r.F(); M.Pc[i] = .93f + .15f * r.F(); M.Dir[i] = u.Dir; M.X[i] = u.X; M.Z[i] = u.Z; }
         Nav = new Nav(L); Cover = new Cover(L); L.Nav = Nav; L.Cover = Cover; Phys = new Phys(this); Bodies = new Bodies(this); Sight = new Sight(this); foreach (var m in Mods) Systems.Add(m(this));
         foreach (var u in Units) { foreach (var f in Brains) if ((u.Brain = f(this, u)) != null) break; u.Brain ??= new IdleBrain(this, u); }
-        foreach (var u in Units) { Ph.Equip(this, u); u.Brain.Deploy(); } foreach (var s2 in Systems) s2.Start(); for (int i = 0; i < n; i++) { M.Y[i] = L.Y(M.X[i], M.Z[i]) + M.Fl[i]; M.Px[i] = M.X[i]; M.Py[i] = M.Y[i]; M.Pz[i] = M.Z[i]; M.Pdir[i] = M.Dir[i]; }
-        foreach (var f in Fac) if (Commanders != null) f.Cmd = Commanders(this, f);
+        foreach (var u in Units) { Ph.Equip(this, u); u.Brain.Deploy(); if (u.State == UState.Wait) for (int i = u.O; i < u.O + u.N0; i++) M.Set(i, Do.Off, 0); } foreach (var s2 in Systems) s2.Start(); for (int i = 0; i < n; i++) { M.Y[i] = L.Y(M.X[i], M.Z[i]) + M.Fl[i]; M.Px[i] = M.X[i]; M.Py[i] = M.Y[i]; M.Pz[i] = M.Z[i]; M.Pdir[i] = M.Dir[i]; }
+        s.Story?.Start(this); foreach (var f in Fac) if (Commanders != null) f.Cmd = Commanders(this, f);
         // 先让电脑完成部署，双方第一次计算视野时就使用最终位置。
         foreach (var f in Fac) f.Cmd?.Deploy();
         Grid.Build(M); Sight.Step(); foreach (var f in Fac) f.Str0 = Strength(f);
@@ -77,7 +77,7 @@ public sealed partial class Battle
         foreach (var u in Units) { foreach (var e in u.Out.Evs) Say(e); }
         Phys.Step();                                                                                  // 8 弹道、近战、爆炸、火焰，结算伤亡（调用 Hurt）
         foreach (var s in Systems) s.After();
-        L.Step(this); if (Tick % C.HZ == 0) Judge();                                                  // 9 房屋、火势、路网；10 胜负
+        L.Step(this); if (Tick % C.HZ == 0) { if (!Over) Setup.Story?.Second(); Judge(); }                                                  // 9 房屋、火势、路网；10 胜负
     }
 
     // 士兵受伤的唯一入口，只在串行阶段调用
@@ -90,8 +90,15 @@ public sealed partial class Battle
         if (u.N <= 0 && u.State != UState.Gone && u.Cls != Cls.Air) u.State = UState.Gone;
     }
 
+    // 在路上的部队到了：按设置里的位置站好，从这一刻起看得见、打得着、听命令
+    public void Arrive(Unit u)
+    {
+        if (u.State != UState.Wait) return; u.State = UState.Ok; for (int i = u.O; i < u.O + u.N0; i++) { M.St[i] = Do.Idle; M.T0[i] = T; } u.Brain.Deploy();
+        for (int i = u.O; i < u.O + u.N0; i++) { if (M.In[i] < 0) M.Y[i] = L.Y(M.X[i], M.Z[i]) + M.Fl[i]; M.Px[i] = M.X[i]; M.Py[i] = M.Y[i]; M.Pz[i] = M.Z[i]; M.Pdir[i] = M.Dir[i]; M.V[i] = 0; }
+        u.Px = u.X; u.Pz = u.Z;
+    }
     partial void LossX(Unit u, in Loss l);                                  // 记战果，在 sim/Rules
-    public float Strength(Faction f) { float s = 0; foreach (var u in f.Units) if (u.State is UState.Ok or UState.Wait && u.Cls != Cls.Gen && u.Cls != Cls.Air) s += u.Cost * (u.Veh != null ? u.Veh.Dead ? 0 : .4f + .6f * u.Veh.Hp : (float)u.N / u.N0); return s; }
+    public float Strength(Faction f) { float s = 0; foreach (var u in f.Units) if (!u.Extra && u.State is UState.Ok or UState.Wait && u.Cls != Cls.Gen && u.Cls != Cls.Air) s += u.Cost * (u.Veh != null ? u.Veh.Dead ? 0 : .4f + .6f * u.Veh.Hp : (float)u.N / u.N0); return s; }
 }
 
 // 载具、飞机、导弹、火场这类不属于某一支步兵编队的东西
