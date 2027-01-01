@@ -47,8 +47,11 @@ public static class SeaShop
     {
         var navy = Db.NavyOf(nat, era)?.Name;
         if (SeaOpt.ModernEra(era) && navy is { Length: > 0 }) return navy + "海军";
-        return GameDb.Get.Nat.TryGetValue(nat, out var n) ? n.Name : navy is { Length: > 0 } ? navy : nat;
+        return Fleet(GameDb.Get.Nat.TryGetValue(nat, out var n) ? n.Name : navy is { Length: > 0 } ? navy : nat);
     }
+    // 中文的“英军”海陆都能用，英文的 Army 只能是陆军，海战里换成 fleet
+    public static string Fleet(string name) { if (!Lang.On) return name; var s = Lang.T(name); return s.Contains("Liberation Army") ? "Chinese fleet" : s == "People’s Army of Vietnam" ? "Vietnamese fleet" : s == "Armed Forces of Ukraine" ? "Ukrainian fleet" : ArmyWord.Replace(s, "fleet"); }
+    static readonly System.Text.RegularExpressions.Regex ArmyWord = new(@"\b(Army and Air Force|Armed Forces|Army|army)\b", System.Text.RegularExpressions.RegexOptions.Compiled);
     public static string Short(string nat, string era) => GameDb.Get.Nat.TryGetValue(nat, out var n) ? n.Short ?? n.Name : NatName(nat, era);
     // 各方叫什么：同一国来了两家，年代不同的带上年代，连年代都一样的排甲乙丙
     public static string[] Names(IReadOnlyList<(string nat, string era)> L) => [.. L.Select((q, i) => { string s = Short(q.nat, q.era); if (L.Count(o => Short(o.nat, o.era) == s) < 2) return s; string e = SeaOpt.ShortEra(q.era); int same = L.Count(o => o == q), k = L.Take(i).Count(o => o == q); return L.Any(o => Short(o.nat, o.era) == s && o.era != q.era) ? s + "·" + e + (same > 1 ? "甲乙丙丁戊己庚辛"[k] : "") : s + "甲乙丙丁戊己庚辛"[k]; })];

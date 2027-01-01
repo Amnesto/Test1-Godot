@@ -32,7 +32,7 @@ public static class SeaTxt
     static readonly Regex Nth = new("^(.{2,}?)(?:第([一二三四五六七八九十]+|\\d+)(?:舰|号|舟|船|艇|队|组)?|([一二三四五六七八九十]+)号)$", RegexOptions.Compiled);
     // 卡片上放不下长名字：五列桨第十二舰 → 五列桨 12
     // 资料里的船名写成“中文|原文”，给人看的只要中文
-    public static string Nm(string name) { if (name == null) return ""; int i = name.IndexOf('|'); if (i >= 0) name = name[..i]; int a = name.IndexOf('（'), z = name.LastIndexOf('）'); if (a > 0 && z > a) name = name[..a] + name[(z + 1)..]; int k = name.Length; while (k > 0 && char.IsAsciiDigit(name[k - 1])) k--; return k > 0 && k < name.Length && name[k - 1] > 0x2E80 ? name[..k] + " " + name[k..] : name; } public static string Nm(SeaShip s) => Nm(s.Name);
+    public static string Nm(string name) { if (name == null) return ""; int i = name.IndexOf('|'); if (i >= 0) name = Lang.On ? name[(i + 1)..] : name[..i]; int a = name.IndexOf('（'), z = name.LastIndexOf('）'); if (a > 0 && z > a) name = name[..a] + name[(z + 1)..]; int k = name.Length; while (k > 0 && char.IsAsciiDigit(name[k - 1])) k--; return k > 0 && k < name.Length && name[k - 1] > 0x2E80 ? name[..k] + " " + name[k..] : name; } public static string Nm(SeaShip s) { if (Lang.On) { int k = Array.IndexOf(s.T.Names, s.Name); if (k >= 0 && k < s.T.Origs.Length && s.T.Origs[k] is { Length: > 0 } o && o != s.Name) return o; } return Nm(s.Name); } // 英文界面写原文
     public static string Short(string name) { name = Nm(name); var m = Nth.Match(name ?? ""); if (!m.Success) return name ?? ""; string k = m.Groups[2].Length > 0 ? m.Groups[2].Value : m.Groups[3].Value; return m.Groups[1].Value + " " + (char.IsDigit(k[0]) ? k : Cn(k).ToString()); }
     // 飞机的短名，机群卡上用：F-14A「雄猫」战斗机 → F-14A，「山猫」HAS.2 → 山猫，零式舰上战斗机 → 零式战斗机
     // 这种飞机带着什么去打，叫什么机：挂反舰导弹的不叫鱼雷机
@@ -103,6 +103,6 @@ public static class SeaTxt
     public static string Found(By by, string what) => ((by & By.Eye) != 0 ? "瞭望看见" : (by & By.Air) != 0 ? "飞机报告发现" : (by & By.Radar) != 0 ? "雷达发现" : (by & By.Sonar) != 0 ? "声呐听到" : (by & By.Esm) != 0 ? "从电波里发现" : "友舰报告发现") + Gap(what).TrimEnd();
     public static string Seen(By by) => (by & By.Eye) != 0 ? "看见" : (by & By.Air) != 0 ? "飞机报告" : (by & By.Radar) != 0 ? "雷达回波" : (by & By.Sonar) != 0 ? "听到动静" : (by & By.Esm) != 0 ? "截到电波" : (by & By.Mate) != 0 ? "友舰报告" : "不明";
     public static string SeaSkyName(Sky s) => s switch { Sky.Sun => "晴天", Sky.Clear => "晴间多云", Sky.Dull => "阴天", Sky.Mist => "薄雾", Sky.Rain => "下雨", _ => "下雪" };
-    public static string FormName(SeaForm f) => f switch { SeaForm.Line => W("FORM.line.name", "一字纵列"), SeaForm.Two => W("FORM.two.name", "两路纵队"), SeaForm.Abreast => W("FORM.row.name", "横队"), SeaForm.Wedge => W("FORM.wedge.name", "楔形"), SeaForm.Ring => "环形", _ => "自动" };
+    public static string FormName(SeaForm f) => f switch { SeaForm.Line => W("FORM.line.name", "一字纵列"), SeaForm.Two => W("FORM.two.name", "两路纵队"), SeaForm.Abreast => W("FORM.row.name", "横队") + "\u200b", SeaForm.Wedge => W("FORM.wedge.name", "楔形"), SeaForm.Ring => "环形", _ => "自动" };
     public static string FormTip(SeaForm f, bool old) { string k = f switch { SeaForm.Line => "line", SeaForm.Two => "two", SeaForm.Abreast => "row", SeaForm.Wedge => "wedge", _ => "" }; if (f == SeaForm.Ring) return "大舰和航母在中间，护卫舰围一圈。防飞机、防导弹、防潜艇都靠它。"; return k == "" ? "由舰队司令按船的种类定。" : old ? W($"FORM.{k}.old", W($"FORM.{k}.tip")) : W($"FORM.{k}.tip"); }
 }

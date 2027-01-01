@@ -11,7 +11,7 @@ public static partial class Skirmish
     public sealed class Buy { public string Nation, Era, Preset = "bal"; public IReadOnlyCollection<string> Foes = []; public int Funds = 10000; public IReadOnlyCollection<string> No = []; public IReadOnlyDictionary<string, int> Must; public Func<Kind, bool> Skip; }
 
     static readonly (string k, string n, double[] w)[] PreOld = [("bal", "均衡", [.62, .2, .18]), ("inf", "步兵", [.86, .04, .10]), ("cav", "骑兵", [.44, .46, .10]), ("gun", "炮兵", [.55, .10, .35]), ("rnd", "随机", null)];                                      // 步、骑、炮
-    static readonly (string k, string n, double[] w)[] PreNew = [("bal", "均衡", null), ("inf", "步兵", [.70, .16, .07, .03, .04]), ("veh", "战车", [.44, .10, .08, .32, .06]), ("gun", "炮兵", [.44, .20, .29, .03, .04]), ("air", "空军", [.47, .14, .10, .09, .20]), ("hel", "机降", [.40, .07, .03, 0, .08, .42]), ("rnd", "随机", null)]; // 步兵、机枪迫击炮、火炮、战车、空军、直升机
+    static readonly (string k, string n, double[] w)[] PreNew = [("bal", "均衡", null), ("inf", "步兵", [.70, .16, .07, .03, .04]), ("veh", "战车\u200b", [.44, .10, .08, .32, .06]), ("gun", "炮兵", [.44, .20, .29, .03, .04]), ("air", "空军", [.47, .14, .10, .09, .20]), ("hel", "机降", [.40, .07, .03, 0, .08, .42]), ("rnd", "随机", null)]; // 步兵、机枪迫击炮、火炮、战车、空军、直升机。战车后面的 \u200b 见 Txt.cs
     static readonly double[] Bal = [.52, .16, .13, .11, .08], BalC = [.41, .11, .11, .19, .08, .10];
     // 这一方能选的方子。机降要有直升机的年代
     public static IEnumerable<(string key, string name)> Presets(string nation) => IsNew(nation) ? PreNew.Where(p => p.k != "hel" || HasHel(nation)).Select(p => (p.k, p.n)) : PreOld.Select(p => (p.k, p.n));
@@ -72,7 +72,7 @@ public static partial class Skirmish
         return c.A;
     }
 
-    static int KindOf(Kind k) => k.Hel ? 5 : k.Cls switch { Cls.Art => k.Mg || k.Mo ? 1 : 2, Cls.Veh => 3, Cls.Air => 4, Cls.Inf => 0, _ => -1 };   // 步兵、机枪迫击炮、火炮、战车、空军、直升机
+    static int KindOf(Kind k) => k.Hel ? 5 : k.Cls switch { Cls.Art => k.Mg || k.Mo ? 1 : 2, Cls.Veh => 3, Cls.Air => 4, Cls.Inf => 0, _ => -1 };   // 步兵、机枪迫击炮、火炮、战车、空军、直升机。战车后面的 \u200b 见 Txt.cs
     // 1914 年以后
     static Dictionary<string, int> FillNew(Buy b, string pre, Func<double> rnd)
     {

@@ -1,4 +1,5 @@
 using System;
+using Era.Sim;
 using Godot;
 using System.Collections.Generic;
 
@@ -13,12 +14,12 @@ public static partial class SeaBox
     public sealed partial class Line : Control
     {
         public readonly string S; readonly int _z; readonly Color _c; public Line(string s, float w, int z, Color c) { S = s; _z = z; _c = c; CustomMinimumSize = new Vector2(w, MathF.Ceiling(Look.Sans.GetHeight(z))); MouseFilter = MouseFilterEnum.Ignore; } public override void _Notification(int n) { if (n == NotificationResized) QueueRedraw(); }
-        public bool Cut => Look.Sans.GetStringSize(S, HorizontalAlignment.Left, -1, Math.Min(_z, 10)).X * .7f > Size.X + .5f; public override void _Draw() => Fit(this, Look.Sans, S, 0, (Size.Y - Look.Sans.GetHeight(_z)) / 2 + Look.Sans.GetAscent(_z), Size.X, _z, _c);
+        public bool Cut => Look.Sans.GetStringSize(Lang.T(S), HorizontalAlignment.Left, -1, Math.Min(_z, 10)).X * .7f > Size.X + .5f; public override void _Draw() => Fit(this, Look.Sans, S, 0, (Size.Y - Look.Sans.GetHeight(_z)) / 2 + Look.Sans.GetAscent(_z), Size.X, _z, _c);
     }
     // 写在 w 宽里的一行字：先缩小到 min 号，再横着压扁到七成，实在放不下才截
     public static void Fit(CanvasItem c, Font f, string s, float x, float y, float w, int z, Color col, bool right = false, int min = 10)
     {
-        if (w < 8 || s == "") return; float W(string t) => f.GetStringSize(t, HorizontalAlignment.Left, -1, z).X; float n = W(s); while (z > min && n > w) { z--; n = W(s); } float k = n > w ? MathF.Max(.7f, w / n) : 1; if (n * k > w + .5f) { while (s.Length > 1 && W(s + "…") * k > w) s = s[..^1]; s += "…"; n = W(s); }
+        if (w < 8 || s == "") return; s = Lang.T(s); float W(string t) => f.GetStringSize(t, HorizontalAlignment.Left, -1, z).X; float n = W(s); while (z > min && n > w) { z--; n = W(s); } float k = n > w ? MathF.Max(.7f, w / n) : 1; if (n * k > w + .5f) { while (s.Length > 1 && W(s + "…") * k > w) s = s[..^1]; s += "…"; n = W(s); }
         if (right) x += w - n * k; if (k == 1) { c.DrawString(f, new Vector2(x, y), s, HorizontalAlignment.Left, -1, z, col); return; } c.DrawSetTransform(new Vector2(x, y), 0, new Vector2(k, 1)); c.DrawString(f, Vector2.Zero, s, HorizontalAlignment.Left, -1, z, col); c.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
     }
 }

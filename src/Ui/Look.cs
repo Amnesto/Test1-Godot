@@ -14,6 +14,10 @@ public static class Look
     public static Font Sans, Bold, Serif, Black; public static Theme Theme;
     static readonly string[] SansN = ["Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", "WenQuanYi Micro Hei", "sans-serif"], SerifN = ["Noto Serif SC", "Source Han Serif SC", "Noto Serif CJK SC", "STZhongsong", "Songti SC", "NSimSun", "SimSun", "serif"];
 
+    // 英文界面换成西文字体打头，中文字体垫后（雅黑里的弯引号占一整个汉字宽）
+    static readonly string[] SansE = ["Segoe UI", "Noto Sans", "Helvetica Neue", "Arial", .. SansN], SerifE = ["Palatino Linotype", "Book Antiqua", "Noto Serif", "Palatino", "Georgia", .. SerifN];
+    public static void Fonts(bool en) { foreach (var f in new[] { Sans, Bold }) ((SystemFont)f).FontNames = en ? SansE : SansN; foreach (var f in new[] { Serif, Black }) ((SystemFont)f).FontNames = en ? SerifE : SerifN; }
+    public static string North => Era.Sim.Lang.On ? "N" : "北";
     static SystemFont Sys(string[] names, int w) => new() { FontNames = names, FontWeight = w, Hinting = TextServer.Hinting.Light, SubpixelPositioning = TextServer.SubpixelPositioning.Auto, Antialiasing = TextServer.FontAntialiasing.Gray, DisableEmbeddedBitmaps = true };
     public static StyleBoxFlat Box(Color c, float l = 0, float t = 0, float r = 0, float b = 0) => new() { BgColor = c, ContentMarginLeft = l, ContentMarginTop = t, ContentMarginRight = r, ContentMarginBottom = b, AntiAliasing = false };
     static StyleBoxFlat Left(StyleBoxFlat s, Color c, int w) { s.BorderWidthLeft = w; s.BorderColor = c; return s; }

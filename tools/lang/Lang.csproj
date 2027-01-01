@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 查漏译：把源代码和数据里的中文收出来，看哪些还没有英文。用 SDK 自带的编译器库读 C#，不另外下载 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Era.LangTool</RootNamespace>
+    <AssemblyName>LangTool</AssemblyName>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseAppHost>false</UseAppHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../sim/Sim.csproj" />
+    <Compile Include="../../bench/LangData.cs" />
+    <Reference Include="Microsoft.CodeAnalysis"><HintPath>$(NetCoreSdkDirectory)Roslyn/bincore/Microsoft.CodeAnalysis.dll</HintPath></Reference>
+    <Reference Include="Microsoft.CodeAnalysis.CSharp"><HintPath>$(NetCoreSdkDirectory)Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll</HintPath></Reference>
+  </ItemGroup>
+  <!-- 直接用 msbuild 变量，没有 NetCoreSdkDirectory 的旧版本退回 MSBuildToolsPath -->
+  <PropertyGroup Condition="'$(NetCoreSdkDirectory)' == ''"><NetCoreSdkDirectory>$(MSBuildToolsPath)/</NetCoreSdkDirectory></PropertyGroup>
+</Project>

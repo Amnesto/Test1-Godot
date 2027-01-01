@@ -83,7 +83,7 @@ if ($OfflineSdk) {
     foreach ($f in 'LICENSE.txt','ThirdPartyNotices.txt') { Copy-Item -LiteralPath "$OfflineSdk/$f" -Destination $managed }
 }
 [IO.Directory]::CreateDirectory("$out/data") | Out-Null
-foreach ($name in 'anim','db','land','proc','tex','units','fine') {
+foreach ($name in 'anim','db','land','lang','proc','tex','units','fine') {
     Copy-Item -LiteralPath "$src/data/$name" -Destination "$out/data" -Recurse
 }
 [IO.Directory]::CreateDirectory("$out/phys") | Out-Null
