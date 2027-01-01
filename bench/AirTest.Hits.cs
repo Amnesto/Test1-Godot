@@ -48,7 +48,9 @@ public static partial class AirTest
             ["aim9l"] = (.72f, .62f), ["aa2"] = (.22f, .11f), ["r60"] = (.46f, .34f), ["r73"] = (.64f, .54f), ["pl2"] = (.22f, .11f),
             // m0 在原版之后新增。记录初版模拟基准，检验射程、角度、近炸与失效，不能当作实弹命中率。
             ["hvm"] = (.65f, .43f), ["pl8"] = (.72f, .62f),
-            ["aim9x"] = (.72f, .62f), ["asraam"] = (.72f, .62f), ["pl10"] = (.72f, .62f), ["hn6"] = (.58f, .36f), ["misagh2"] = (.58f, .36f)
+            ["aim9x"] = (.72f, .62f), ["asraam"] = (.72f, .62f), ["pl10"] = (.72f, .62f), ["hn6"] = (.58f, .36f), ["misagh2"] = (.58f, .36f),
+            // 冷战到 2000 年代法军和伊拉克军补充的三种，按数据表初版数值记录。
+            ["magic1"] = (.46f, .33f), ["magic2"] = (.72f, .62f), ["mistral"] = (.75f, .50f)
         };
         const int n = 256; uint seed = 17; int rows = 0;
         var dir = Vector3.Normalize(new Vector3(1, 0, 1));
