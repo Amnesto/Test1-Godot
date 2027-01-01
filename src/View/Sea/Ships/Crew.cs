@@ -21,6 +21,8 @@ public sealed partial class SeaCrew : ISeaPart
         A("rc:rw_chn|rc_zi,rc_ji,rc_arc;rh:rw_chn|rh_dun,rh_ji,rh_xb");
         A("rw:rw_chn|rw_ji,rw_dao,rw_xb;rl:rw_chn|rl_bai,rl_ji,rl_xb;rd:rw_chn|rd_jie,rd_ji,rd_arc");
         A("eb:rw_med|eb_spr,eb_axe,eb_bow;hj:rw_chn|hj_dao,hj_pi,hj_xb;hk:rw_chn|hk_nag,hk_spr,hk_bow;lv:rw_med|lv_bill,lv_maa,lv_xb");
+        A("pl:pl_art|pl_musk,pl_pike;tq:tq_art|tq_shot,tq_bow;tm:tm_art|tm_shot,tm_pike");
+        A("sr:sm_jack|sr_line,sr_gren|sm_off;ss:sm_jack|ss_line,ss_gren|sm_off;no:no_art|no_jan,no_new;ni:ni_art|ni_line,ni_shot");
         A("gk:rw_med|gk_hop,gk_arc;mk:rw_med|mk_hyp,gk_arc,mk_agr;pe:rw_med|pe_arc,pe_imm;qn:rw_chn|qn_xb,qn_ji;ro:rw_med|ro_has,ro_pri,ro_vel,gk_arc;ca:rw_med|ca_lib,ca_jav;se:rw_med|se_arg,se_tho,se_arc;ri:rw_med|ri_leg,ri_arc,ri_aux;ga:rw_nor|ga_sw,ga_sp,ga_jav;de:rw_nor|de_fra,de_jav;ha:rw_chn|ha_xb,ha_dao,ha_ji");
         A("mf:rw_nor|mf_spear,mf_bow;um:rw_lev|um_sword,um_bow;vk:rw_nor|vk_shield,vk_axe,vk_bow;ag:rw_nor|ag_fyrd,ag_husc,ag_bow;nm:rw_nor|nm_spear,nm_bow,nm_xbow;tg:rw_chn|tg_tiao,tg_bow,tg_spear;cr:rw_nor|cr_xbow,cr_spear;ay:rw_lev|ay_bow,ay_spear;mo:rw_chn|mo_xb,mo_inf;sg:rw_chn|sg_xbow,sg_dao,sg_spear;en:rw_nor|en_long,en_bill;fq:rw_nor|fq_xbow,fq_maa;ot:rw_lev|ot_jan,ot_azb;mg:rw_chn|mg_bow,mg_dao,mg_gun");
         A("es:es_art|es_arq,es_sword;fv:fv_art|fv_arq,fv_halb;az:az_war|az_bow,az_eag,az_jag;pt:pt_art|pt_esp,pt_rod;te:te_art|te_shot,te_bow,te_bill;jn:jn_noda|jn_tepp,jn_yumi,jn_sam;mi:mi_art|mi_shot,mi_teng,mi_spear;ic:ic_axe|ic_sling,ic_bow,ic_mace;sw:sw_art|sw_musk;hr:hr_art|hr_musk;sp:sp_art|sp_musk,sp_arq;fb:fb_art|fb_musk;ec:ec_art|ec_musk;nd:nd_art|nd_musk");

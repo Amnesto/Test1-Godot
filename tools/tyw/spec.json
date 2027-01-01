@@ -1,0 +1,38 @@
+{
+  "era":"tyw",
+  "yr":"1618–1648",
+  "tip":"长枪掩护火枪手装填，波兰翼骑兵伺机突击。辽东战场上，明军火器与八旗弓骑交锋。",
+  "kinds":{
+    "pl_musk":{"as":"ec_musk","ph":"arm=buffL w=mus17 mel=sw1","k":{"label":"波兰火枪步兵","tip":"在长枪旁列队轮射，敌军靠近就拔刀接战。","mor":91,"w":1.48,"n":126,"cost":640},"names":[["王室","克拉科夫","维尔纽斯"],6,"火枪"]},
+    "pl_pike":{"as":"sw_pike","ph":"arm=pikeC mel=pike","k":{"label":"外式长枪兵","tip":"照西欧方式列成长枪阵，掩护火枪手和炮队。别在敌军炮口前久站。","mor":88,"n":106,"w":0.7,"cost":545},"names":[["王室","维尔纽斯","普鲁士"],6,"长枪"]},
+    "pl_drag":{"as":"ec_drag","ph":"arm=buffL w=mus17 mel=sw1","k":{"label":"下马龙骑兵","tip":"骑马赶路，下马散开射击。可先占林缘，替两翼骑兵牵制敌人。","n":92,"mor":89,"range":112,"w":0.5,"cost":505},"names":[["王室","立陶宛","普鲁士"],6,"龙骑"]},
+    "pl_hus":{"as":"es_lance","ph":"arm=demi beast=none mel=sabre mel2=kopiaC","k":{"label":"波兰翼骑兵","tip":"以长骑枪撞入敌阵，接战后换刀。沿平地集中冲锋，避开正面架好的长枪。","n":50,"mor":114,"atk":2.45,"def":1.95,"spd":1.07,"pbul":0,"cost":845},"names":[["王室","立陶宛","克拉科夫"],6,"翼骑","旗"]},
+    "pl_pan":{"as":"ot_sip","ph":"arm=mailS sh=targ beast=none mel=spH mel2=spHC","k":{"label":"锁甲旗骑兵","tip":"穿锁甲、携小盾，用短矛接应翼骑。敌军溃退时绕到侧后截击。","n":56,"mor":98,"spd":1.11,"cost":710},"names":[["波多利亚","基辅","沃里尼亚"],6,"锁甲","旗"]},
+    "pl_light":{"as":"hr_croa","ph":"arm=felt mel=sabre","k":{"label":"立陶宛轻骑","tip":"策马越过战线外缘，追逐散兵，或赶在敌军转向前袭击炮手。","n":62,"mor":88,"spd":1.2,"cost":535},"names":[["维尔纽斯","特拉凯","明斯克"],6,"轻骑","旗"]},
+    "pl_art":{"as":"sp_art","battery":"sp_art","ph":"arm=cloth mel=butt","k":{"label":"王室野战炮","tip":"实心铁弹打密集的纵队，近处换霰弹。给己方翼骑留出冲锋的通道。","mor":82,"cost":710},"names":[["王室","立陶宛"],8,"炮"]},
+    "pl_gen":{"as":"fb_gen","ph":"arm=demi mel=sabre"},
+    "tq_pike":{"as":"qb_mao","ph":"arm=bann mel=pikeS","k":{"label":"披甲长枪手","tip":"八旗披甲步兵持枪在前，护住步弓与鸟铳的两翼。","mor":94,"n":126,"w":0.97,"def":1.13,"cost":640},"names":[["镶黄旗","正红旗","镶蓝旗"],6,"长枪"]},
+    "tq_bow":{"as":"qb_gong","ph":"arm=bann w=bow_qing mel=sw1","k":{"label":"八旗步弓手","tip":"披甲持弓，趁火枪手装填时连续放箭。敌军一旦逼近，退到长枪阵旁。","n":116,"mor":96,"range":130,"acc":0.81,"w":1.28,"cost":685},"names":[["正黄旗","镶白旗","正蓝旗"],6,"步弓"]},
+    "tq_shot":{"as":"qb_niao","ph":"arm=cloth w=arq_c mel=sw1","k":{"label":"汉军鸟铳手","tip":"持火绳鸟铳列队放枪。让弓手补上装填间隙，避免被骑兵冲散。","n":118,"mor":85,"reload":18.5,"acc":0.91,"w":0.77,"cost":550},"names":[["辽阳","沈阳","广宁"],6,"鸟铳"]},
+    "tq_ha":{"as":"qb_ha","ph":"arm=bann w=bow_hq mel=sabre","k":{"label":"八旗弓骑","tip":"边跑边射，从侧面引开火铳。若敌人转身追赶，就把他们带到披甲骑兵面前。","n":64,"mor":104,"acc":0.72,"atk":1.72,"def":1.52,"cost":805},"names":[["正白旗","镶红旗","正黄旗"],6,"弓骑"]},
+    "tq_lan":{"as":"qb_mon","ph":"arm=bann mel=lanceL mel2=lanceLC","k":{"label":"八旗披甲骑兵","tip":"披棉甲、戴铁盔，持骑枪冲入弓骑射开的缺口，拦截败兵。","n":58,"mor":105,"atk":2.16,"def":1.76,"spd":1.09,"cost":755},"names":[["镶黄旗","正红旗","正蓝旗"],6,"甲骑"]},
+    "tq_art":{"as":"qb_art","battery":"sp_art","ph":"arm=cloth mel=butt","k":{"label":"汉军红衣炮","tip":"天聪年间开始自铸的西式火炮。远射实心铁弹，近处改用霰弹。","mor":83,"reload":23,"acc":0.68,"cost":695},"names":[["沈阳","辽阳"],8,"红衣炮"]},
+    "tq_gen":{"as":"qb_gen","ph":"arm=bann mel=sabre"},
+    "tm_pike":{"as":"mi_spear","ph":"arm=mingR mel=pikeS","k":{"label":"辽镇长枪兵","tip":"列枪挡住敌骑，替鸟铳手和炮组守住阵前。","n":132,"mor":91,"w":1.22,"cost":615},"names":[["辽阳","广宁","宁远"],6,"长枪"]},
+    "tm_teng":{"as":"mi_teng","ph":"arm=rattH sh=rattan w=jav_v mel=sw1","k":{"label":"藤牌刀手","tip":"举藤牌遮箭，接敌前投出一支标枪，随即用腰刀近战。","n":108,"mor":97,"w":0.64,"cost":635},"names":[["浙兵","登莱","蓟镇"],6,"藤牌"]},
+    "tm_shot":{"as":"mi_shot","ph":"arm=mingR w=arq_c mel=sw1","k":{"label":"明军鸟铳手","tip":"几队展开轮流放铳，让长枪兵拦住冲来的骑兵。","n":128,"mor":92,"w":1.53,"acc":1.02,"cost":635},"names":[["蓟镇","辽镇","登莱"],6,"鸟铳"]},
+    "tm_cav":{"as":"mi_cav","ph":"arm=ming mel=spH mel2=spHC","k":{"label":"辽东马队","tip":"铁盔棉甲，持矛驰援薄弱的一翼。先等敌方弓骑靠近再冲。","n":56,"mor":99,"cost":675},"names":[["宁远","锦州","山海关"],6,"马"]},
+    "tm_san":{"as":"mi_san","ph":"arm=ming w=hgon3 mel=mace","k":{"label":"三眼铳骑兵","tip":"从侧面逼近敌阵，连放三发，打空后把铁铳当锤使。","n":54,"mor":95,"cost":610},"names":[["宣府","大同","辽镇"],6,"三眼铳"]},
+    "tm_art":{"as":"mi_art","battery":"mi_art","ph":"arm=cloth mel=butt","k":{"label":"佛郎机炮队","tip":"换上装好的子铳即可续射。炮轻弹小，跟随步兵转移火力。"},"names":[["辽镇","蓟镇","登莱"],6,"佛郎机"]},
+    "tm_big":{"as":"mi_art","battery":"sp_art","ph":"arm=cloth mel=butt","k":{"label":"红夷大炮","tip":"西式长身炮发射实心铁弹。先选好纵深长的射界，临阵转移费时。","mor":91,"reload":22,"acc":0.75,"spd":0.86,"cost":735},"names":[["宁远","山海关","登莱"],6,"红夷炮"]},
+    "tm_gen":{"as":"mi_gen","ph":"arm=ming mel=sw1"}
+  },
+  "nations":{
+    "pl":{"after":"nd","name":"波兰立陶宛联邦军","short":"波兰立陶宛","css":"#a32f43","css2":"#772132","rgb":[1,0.5,0.63],"gen":["pl_gen","斯坦尼斯瓦夫·科涅茨波尔斯基","扬·卡罗尔·霍德凯维奇"],"mix":[0.38,0.51,0.11],"kinds":["pl_musk","pl_pike","pl_drag","pl_hus","pl_pan","pl_light","pl_art"]},
+    "tq":{"after":"pl","name":"清军（含后金）","short":"清朝","css":"#a87c14","css2":"#79570f","rgb":[1,0.85,0.36],"gen":["tq_gen","努尔哈赤","皇太极"],"mix":[0.42,0.48,0.10],"kinds":["tq_pike","tq_bow","tq_shot","tq_ha","tq_lan","tq_art"]},
+    "tm":{"after":"tq","name":"明军（晚明）","short":"明朝","css":"#b13e27","css2":"#842a19","rgb":[1,0.53,0.38],"gen":["tm_gen","袁崇焕","孙承宗"],"vs":{"tq":"杜松"},"mix":[0.57,0.22,0.21],"kinds":["tm_pike","tm_teng","tm_shot","tm_cav","tm_san","tm_art","tm_big"]}
+  },
+  "keepOrder":true,
+  "fame":[],
+  "mapsFile":"maps.json"
+}

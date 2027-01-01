@@ -24,10 +24,20 @@ public sealed class SeaTex
         _s = s; _f = f; var P = new Dictionary<string, Pic>(); static byte Hx(string c, int i) => Convert.ToByte(c.Substring(i, 2), 16);
         foreach (var e in s.Json.GetProperty("pic").EnumerateObject()) { var n = e.Value.GetProperty("name"); var c = e.Value.GetProperty("g").GetString(); P[e.Name] = new Pic { File = e.Name, W = e.Value.GetProperty("w").GetInt32(), H = e.Value.GetProperty("h").GetInt32(), X = n[0].GetSingle(), Y = n[1].GetSingle(), MaxH = n[2].GetSingle(), MaxW = n[3].GetSingle(), MinH = n[4].GetSingle(), R = Hx(c, 1), G = Hx(c, 3), B = Hx(c, 5) }; }
         foreach (var e in s.Json.GetProperty("ship").EnumerateObject()) _ship[e.Name] = e.Value.EnumerateObject().ToDictionary(q => q.Name, q => P[q.Value.GetString()]);
+        // 与旧战列舰同型的船共享空白船尾，船名在绘制时按各国名册填写。
+        foreach (var t in SeaDb.Get.Ships)
+            if (t.Raw.ValueKind == JsonValueKind.Object && t.Raw.TryGetProperty("sternBase", out var src))
+                _ship[t.Key] = _ship[src.GetString()];
         // em 是字体里一个全身的大小，和古典时代的键同名而已；用 nameof 取，免得自检当成规则里写了年代
         var L = s.Json.GetProperty("letters"); _a = s.Get("letters"); _aw = L.GetProperty("w").GetInt32(); _ah = L.GetProperty("rows").GetInt32(); _gh = L.GetProperty("h").GetInt32(); _gb = L.GetProperty("base").GetInt32(); float em = L.GetProperty(nameof(em)).GetSingle(); _em = em; _mid = L.GetProperty("mid").GetSingle(); var C = L.GetProperty("chars").GetString(); int k = 0; foreach (var e in L.GetProperty("at").EnumerateArray()) _g[C[k++]] = (e[0].GetInt32(), e[1].GetInt32(), e[2].GetSingle());
         foreach (var e in f.Json.GetProperty("flag").EnumerateObject()) _flag[e.Name] = (e.Value[0].GetInt32(), e.Value[1].GetInt32(), e.Value[2].GetSingle());
-        foreach (var p in Directory.GetFiles(Path.Combine(Paths.Data, "sea", "tex"), "*.png")) _flag[Path.GetFileNameWithoutExtension(p)] = (768, 448, .84f); /* 后来补的旗，和 wuE 一个式样、一样大 */ _flag["ukr"] = (144, 96, 0); _flag["irn"] = (168, 96, 0);
+        foreach (var p in Directory.GetFiles(Path.Combine(Paths.Data, "sea", "tex"), "*.png"))
+        {
+            var key = Path.GetFileNameWithoutExtension(p);
+            // 长方海旗上的斜十字等跨越整幅，不作局部翻字。
+            _flag[key] = (768, 448, key is "srE" or "ssE" or "noE" ? 0 : .84f);
+        }
+        _flag["ukr"] = (144, 96, 0); _flag["irn"] = (168, 96, 0);
         foreach (var e in f.Json.GetProperty("ens").EnumerateObject()) if (e.Value.GetString() is { } v && v != "-") _ens[e.Name] = v;
     }
 
@@ -44,6 +54,8 @@ public sealed class SeaTex
         "rc" => "rcE", "rh" => "rhE",
         "rw" => "rwE", "rl" => "rlE", "rd" => "rdE",
         "eb" => "ebE", "hj" => "hjE", "hk" => "hkE", "lv" => "lvE",
+        "pl" => "plE", "tq" => "tqE", "tm" => "tmE", "sr" => "srE", "ss" => "ssE",
+        "no" => "noE", "ni" => "niE",
         "gw" => "wuE", "qi" or "gq" => "qiE", "yk" => "ukr", "yp" => "irn", _ => null
     });   // 哪个国家挂哪面；空是不挂旗
     string Real(string k) => k.StartsWith("a:") ? _flag.ContainsKey(k[2..]) ? k[2..] : "burgE" : k;

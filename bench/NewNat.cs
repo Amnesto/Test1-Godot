@@ -44,9 +44,22 @@ static partial class NewNat
     {
         string gf = Path.Combine(data, "db", "game.json"), era = spec["era"].GetValue<string>(); var g = JsonNode.Parse(File.ReadAllText(gf)).AsObject(); JsonObject K = g["KIND"].AsObject(), R = g["resolved"].AsObject(), N = g["NAT"].AsObject(), KS = spec["kinds"].AsObject(), NS = spec["nations"].AsObject();
         g["ERA"][era]["yr"] = spec["yr"].DeepClone(); g["ERA"][era]["tip"] = spec["tip"].DeepClone();
+        var batteries = new Dictionary<string,string>();
         foreach (var (k, v) in KS)
         {
-            string from = v["as"].GetValue<string>(); var o = K[from].DeepClone().AsObject(); if (v["k"] is JsonObject d) foreach (var (q, x) in d) if (x is JsonValue z && z.TryGetValue(out double f) && f == 0) o.Remove(q); else o[q] = x.DeepClone(); o["nat"] = k[..2]; Put(K, k, o);
+            // 炮手服饰用 as。火炮本身、弹种、射表、牵引方式和物理键都跟同一门现役炮。
+            string battery = (string)v["battery"], from = battery ?? v["as"].GetValue<string>();
+            var o = K[from].DeepClone().AsObject();
+            if (battery != null)
+            {
+                if ((string)o["cls"] != "art" || o["gun"] == null) throw new InvalidDataException($"{k} 没有可复用的炮 {battery}");
+                batteries[k] = battery;
+                o.Remove("model");
+                foreach (string part in new[]{"GUNOVER","TW"})
+                    if (g[part][battery] is { } source) g[part][k] = source.DeepClone();
+                    else g[part].AsObject().Remove(k);
+            }
+            if (v["k"] is JsonObject d) foreach (var (q, x) in d) if (x is JsonValue z && z.TryGetValue(out double f) && f == 0) o.Remove(q); else o[q] = x.DeepClone(); o["nat"] = k[..2]; Put(K, k, o);
             var r = R[from].DeepClone().AsObject(); r["model"] = k; Put(R, k, r);
         }
         static JsonArray Names(JsonArray q)
@@ -111,7 +124,25 @@ static partial class NewNat
         string pf = Path.Combine(Era.Sim.Paths.Phys, "kinds.json"), t = File.ReadAllText(pf); var kinds = JsonNode.Parse(t, null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })["kinds"].AsObject(); var have = KS.Where(q => kinds.ContainsKey(q.Key)).ToArray();
         var add = KS.Where(q => !kinds.ContainsKey(q.Key)).Select(q => (q.Key, V: q.Value["ph"]?.GetValue<string>() ?? kinds[q.Value["as"].GetValue<string>()]?.GetValue<string>())).ToArray(); foreach (var q in add.Where(q => q.V == null)) Console.WriteLine($"{q.Key}：母本在 phys/kinds.json 里没有条目，按默认算"); add = add.Where(q => q.V != null).ToArray();
         int at = t.IndexOf("\"cu_gdn\":\""); if (add.Length > 0) { if (at < 0) throw new Exception("phys/kinds.json 里找不到插入的位置"); at = t.LastIndexOf('\n', at) + 1; var s = new StringBuilder(); foreach (var group in add.GroupBy(q => q.Key[..2])) s.Append(' ').AppendJoin(", ", group.Select(q => $"\"{q.Key}\":\"{q.V}\"")).Append(",\n"); File.WriteAllText(pf, t.Insert(at, s.ToString()), new UTF8Encoding(false)); }
+        if (batteries.Count > 0) WriteBatteries(batteries);
         Console.WriteLine($"国家 {N.Count}，兵种 {K.Count}，{era} 的名仗 {fame.Count}；物理表新增 {add.Length}，原来就有 {have.Length}"); return 0;
+    }
+
+    static void WriteBatteries(Dictionary<string,string> batteries)
+    {
+        string pf = Path.Combine(Era.Sim.Paths.Phys, "guns.json"), text = File.ReadAllText(pf);
+        var map = JsonNode.Parse(text)["art"].AsObject();
+        var extra = new List<string>();
+        foreach (var (key, from) in batteries)
+        {
+            string gun = map[from]?.GetValue<string>() ?? throw new InvalidDataException($"{key} 找不到炮 {from}");
+            if (map[key] == null) extra.Add($"\"{key}\":\"{gun}\"");
+            else if ((string)map[key] != gun) throw new InvalidDataException($"{key} 已登记为 {map[key]}，与 {from} 的 {gun} 不符");
+        }
+        if (extra.Count == 0) return;
+        int pos = text.IndexOf("\"pk_art\":", StringComparison.Ordinal);
+        if (pos<0) throw new InvalidDataException("guns.json 中找不到旧式火炮表末尾");
+        File.WriteAllText(pf,text.Insert(pos,string.Join(",",extra)+",\n"),new UTF8Encoding(false));
     }
     // 把一面旗的图倒出来看
     static int Flag(string data, string to) { var p = Era.Io.Pak.Read(File.ReadAllBytes(Path.Combine(data, "sea", "tex", "flags.prc"))); foreach (var k in new[] { "wuE", "cuE" }) File.WriteAllBytes(Path.Combine(to, k + ".webp"), p.Get(k)); Console.WriteLine(p.Json.GetProperty("flag").GetProperty("wuE") + " " + p.Json.GetProperty("ens").GetRawText()[..300]); return 0; }

@@ -1,0 +1,33 @@
+{
+  "era":"syw",
+  "yr":"1740–1763",
+  "tip":"横队齐射比拼装填和纪律，俄军独角兽炮发射爆炸弹，西班牙龙骑兵迂回到步兵侧翼。",
+  "kinds":{
+    "sr_line":{"as":"px_line","ph":"arm=coat w=mus18 mel=bayo mel2=bayoC","k":{"label":"俄国线列步兵","tip":"穿绿军服的燧发枪兵。守住炮列两侧，等敌军走近再齐射。","n":156,"mor":99,"reload":15.2,"acc":0.98,"w":1.64,"cost":775},"names":[["莫斯科团","阿普舍龙团","纳尔瓦团"],6,"第","营"]},
+    "sr_gren":{"as":"px_gren","ph":"arm=grenh w=mus18 mel=bayo mel2=bayoC","k":{"label":"俄国掷弹兵","tip":"精选的步兵。留作预备队，阵线吃紧时上前用刺刀夺回阵地。","n":136,"mor":112,"reload":14.5,"acc":1.02,"w":0.64,"cost":890},"names":[["第一掷弹团","第二掷弹团","第三掷弹团"],6,"第","营"]},
+    "sr_cuir":{"as":"px_cuir","ph":"arm=cuirF mel=sabre","k":{"label":"俄国胸甲骑兵","tip":"前胸有板甲，绕到敌军横队侧面重击。别冲进步兵方阵。","n":54,"mor":99,"cost":710},"names":[["御前团","皇储团","第三胸甲团"],6,"第","中队"]},
+    "sr_drag":{"as":"px_drag","ph":"arm=cavc mel=sabre","k":{"label":"俄国龙骑兵","tip":"持刀整队冲击，截住企图切入炮阵的敌方骑兵。","n":56,"mor":90,"cost":610},"names":[["喀山团","阿尔汉格尔团","诺夫哥罗德团"],6,"第","中队"]},
+    "sr_hus":{"as":"px_hus","ph":"arm=cavc mel=sabre","k":{"label":"俄国骠骑兵","tip":"轻装绕开正面，趁对方忙于转向时驱散散兵。","n":60,"mor":91,"cost":565},"names":[["塞尔维亚团","匈牙利团","斯洛博达"],6,"第","中队"]},
+    "sr_cos":{"as":"ru_cos","ph":"arm=cavc mel=lanceL mel2=lanceLC","k":{"label":"顿河哥萨克","tip":"骑枪在手，策马袭扰炮手和溃兵。迎面碰到重骑就退开。","n":64,"mor":80,"cost":465},"names":[["上顿河","下顿河","顿河"],6,"第","百人队"]},
+    "sr_art":{"as":"px_art","battery":"px_art","ph":"arm=coat mel=butt","k":{"label":"俄国12磅炮连","tip":"在开阔地纵射敌军横队，或用实心弹打穿成列推进的步兵。","reload":18.6,"acc":0.92,"cost":785},"names":[["野战炮兵","预备炮兵"],8,"重炮","连"]},
+    "sr_ein":{"as":"px_art","battery":"ru_ein","ph":"arm=coat mel=butt","k":{"label":"独角兽炮连","tip":"1757 年起装备的短管炮。爆炸弹打密集步兵，近距离改用霰弹。","reload":17.8,"mor":85,"acc":0.84,"cost":785},"names":[["舒瓦洛夫炮兵","野战炮兵"],8,"独角兽","连"]},
+    "sr_gen":{"as":"px_gen","ph":"arm=cavc mel=sabre"},
+    "ss_line":{"as":"fk_line","ph":"arm=coat w=mus18 mel=bayo mel2=bayoC","k":{"label":"西班牙线列步兵","tip":"以三排横队齐射。炮兵近旁留一营，防备从侧翼袭来的敌骑。","n":152,"mor":86,"reload":15.6,"w":1.46,"cost":715},"names":[["国王团","王后团","萨沃伊团","西西里团"],5,"第","营"]},
+    "ss_gren":{"as":"fk_gren","ph":"arm=grenh w=mus18 mel=bayo mel2=bayoC","k":{"label":"西班牙掷弹兵","tip":"把各连精选的老兵集中起来，齐射后冲进敌阵缺口。","n":126,"mor":102,"w":0.48,"cost":825},"names":[["格拉纳达团","托莱多团","阿拉贡团"],6,"掷弹","连"]},
+    "ss_guard":{"as":"fk_guard","ph":"arm=grenh w=mus18 mel=bayo mel2=bayoC","k":{"label":"西班牙王家近卫","tip":"守中军的精锐步兵。等对手火力减弱，再上前接替损失大的线列营。","n":142,"mor":106,"w":0.43,"cost":850},"names":[["西班牙卫队","瓦隆卫队"],8,"第","营"]},
+    "ss_light":{"as":"au_cro","ph":"arm=coat w=mus18 mel=bayo mel2=bayoC","k":{"label":"西班牙轻步兵","tip":"在林地和村外散开射击，先夺占射界，再让线列兵跟上。","n":106,"mor":85,"w":0.66,"range":124,"cost":545},"names":[["加泰罗尼亚","阿拉贡","巴伦西亚"],6,"轻步","连"]},
+    "ss_cav":{"as":"fk_cav","ph":"arm=cavc mel=sabre","k":{"label":"西班牙线列骑兵","tip":"与步兵并进，拔刀冲击对手的侧面。别追得离队友太远。","n":54,"mor":92,"cost":630},"names":[["西班牙团","国王团","阿尔坎塔拉团"],6,"骑兵","中队"]},
+    "ss_drag":{"as":"fk_drag","ph":"arm=cavc mel=sabre","k":{"label":"西班牙龙骑兵","tip":"护卫步兵侧后，等敌军炮手忙着装填时迅速出击。","n":58,"mor":91,"cost":600},"names":[["卢西塔尼亚团","萨贡托团","努曼西亚团"],6,"龙骑","中队"]},
+    "ss_hg":{"as":"ge_blue","ph":"arm=cavc mel=sabre","k":{"label":"王家近卫骑兵","tip":"国王麾下的骑兵卫队。保留体力，迎击闯进己方炮列的骑兵。","n":50,"mor":100,"cost":685},"names":[["西班牙卫队","意大利卫队","佛兰德卫队"],6,"近卫骑兵","队"]},
+    "ss_art":{"as":"fk_art","battery":"fk_art","ph":"arm=coat mel=butt","k":{"label":"西班牙12磅炮连","tip":"把重炮布置在平缓的坡顶，沿道路射击密集队形。","acc":0.89,"reload":18.5,"cost":770},"names":[["皇家炮兵团","野战炮兵"],8,"重炮","连"]},
+    "ss_gen":{"as":"fk_gen","ph":"arm=cavc mel=sabre"}
+  },
+  "nations":{
+    "sr":{"after":"ge","name":"俄罗斯帝国军","short":"俄国","css":"#35673f","css2":"#254a2c","rgb":[0.52,0.94,0.58],"gen":["sr_gen","萨尔特科夫","费尔莫尔"],"mix":[0.57,0.2,0.23],"kinds":["sr_line","sr_gren","sr_cuir","sr_drag","sr_hus","sr_cos","sr_art","sr_ein"]},
+    "ss":{"after":"sr","name":"西班牙军","short":"西班牙","css":"#a86a1d","css2":"#774811","rgb":[1,0.78,0.38],"gen":["ss_gen","阿兰达伯爵","萨里亚侯爵"],"mix":[0.66,0.19,0.15],"kinds":["ss_line","ss_gren","ss_guard","ss_light","ss_cav","ss_drag","ss_hg","ss_art"]}
+  },
+  "patchNat":{"ge":{"vs":{"ss":"查尔斯·李"}}},
+  "keepOrder":true,
+  "fame":[],
+  "mapsFile":"maps.json"
+}

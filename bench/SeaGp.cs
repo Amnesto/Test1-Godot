@@ -45,12 +45,33 @@ static partial class NewNat
                 o["unit"] = (int)pack * (float)o["cost"];
             }
             Names(o, v["nm"]); pools[nation].Add(k);
-            var paint = navy[nation]["paint"];
+            var from = Path.Combine(sd, "ship", src + ".prc");
+            var to = Path.Combine(sd, "ship", k + ".prc");
+            // 大型战列舰和巡航舰的舷色由着色器逐舰应用，船尾沿用同型的贴图和字位。
+            if (v["livery"] is JsonValue livery)
+            {
+                if (o["pl"] != null || o["fam"] != null) throw new InvalidDataException("非动态船漆 " + k);
+                o["sternBase"] = src;
+                o["livery"] = livery.DeepClone();
+                File.Copy(from, to, true);
+                Console.WriteLine($"{k} {o["name"]} ← {src} 舷色 {livery}");
+            }
+            else
+            {
+                string info = PaintWood(o, v, navy[nation]["paint"], from, to);
+                Console.WriteLine($"{k} {o["name"]} ← {src} {info}");
+            }
+            phys["src"] = $"估：参照{src}同型木船。{phys["src"]}";
+            Insert(db, after, k, S(o)); Insert(pr, after, k, S(phys));
+            Insert(tx, "ship." + after, "ship." + k, S(v["tip"])); after = k;
+        }
+        static string PaintWood(JsonObject o, JsonNode v, JsonNode paint, string from, string to)
+        {
             var pal = new JsonArray(o["pl"].DeepClone(), o["fl"]?.DeepClone());
             var colors = new JsonObject();
             void Color(string key, int idx)
             {
-                if (o["pl"][key] is JsonValue c) colors[(string)c] = paint[idx].DeepClone();
+                if (o["pl"][key] is JsonValue c && c.TryGetValue<string>(out var hex)) colors[hex] = paint[idx].DeepClone();
             }
             Color("hu", 0); Color("tr", 1); Color("wall", 1); Color("pil", 1); Color("bn", 1);
             Color("scr", 2); Color("eye", 2); Color("aph", 2);
@@ -60,11 +81,7 @@ static partial class NewNat
             var before = S(pal); foreach (var (a,b) in colors) before = before.Replace(a, (string)b);
             var afterPaint = JsonNode.Parse(before); o["pl"] = afterPaint[0].DeepClone();
             if (o["fl"] != null) o["fl"] = afterPaint[1].DeepClone();
-            var info = Paint(Path.Combine(sd, "ship", src + ".prc"), Path.Combine(sd, "ship", k + ".prc"), pal, colors);
-            Console.WriteLine($"{k} {o["name"]} ← {src} {info}");
-            phys["src"] = $"估：参照{src}同型木船。{phys["src"]}";
-            Insert(db, after, k, S(o)); Insert(pr, after, k, S(phys));
-            Insert(tx, "ship." + after, "ship." + k, S(v["tip"])); after = k;
+            return Paint(from, to, pal, colors);
         }
         after = navyAfter;
         foreach (var (n, v) in navy)

@@ -20,6 +20,11 @@ static class LandTest
         Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = 10 }, f =>
         {
             var d = LandData.Load(f); string id = Path.GetFileNameWithoutExtension(f), probe = Path.Combine(data, "local", "probe", id + ".json");
+            if (!File.Exists(probe) && PowderMapsTest.Maps.Any(m=>id==$"m{m.Num:000}" && m.Name==d.Id))
+            {
+                PowderMapsTest.Terrain(d);
+                Interlocked.Increment(ref local); return;
+            }
             if (!File.Exists(probe) && MedievalTest.Maps.Any(m=>id==$"m{m.Num:000}" && m.Name==d.Id))
             {
                 MedievalTest.Terrain(d);

@@ -12,8 +12,12 @@ public sealed partial class Chief
     bool Fearful(Unit e) { if (!e.Horse || e.Big != BigK.No) return false; foreach (var u in B.Fac[e.Fac].Units) if (u.Big == BigK.Elephant) return false; return true; }
     bool _deep, _har, _lost; float _cmT; readonly List<Unit> _ln = [];                              // 纵深厚、带刀矛的军队；先放骑射手出去；据点丢了；守方反击到什么时候；没进院子的步兵
 
+    bool _mountedOnly;
     void BeginOld()
     {
+        // 阵营原编成没有步炮、骑射、战象或战车才由骑兵自成正面。混编部队伤亡后仍按原战术打。
+        _mountedOnly = _role == Role.Meet && F.Units.TrueForAll(u => u.Cls == Cls.Gen ||
+            u.Cls == Cls.Cav && !u.HorseArcher && u.Big == BigK.No && !u.K.Scy);
         _mode = _role == Role.Att ? Mode.Adv : Mode.Hold; float fz = -1e9f, n = 0; _cx = 0; _ln.Clear(); foreach (var u in M) { _cx += La(u); n++; if (Foot(u) && u.Form != Form.Garrison) { _ln.Add(u); fz = MathF.Max(fz, Al(u)); } } _cx /= MathF.Max(1, n); bool line = false;
         foreach (var u in M) { var a = _a[u.Id]; a.Lane = La(u); a.Hx = u.X; a.Hz = u.Z; a.Hd = u.Dir; a.J = Job.None; if (Foot(u)) { a.J = u.Form == Form.Garrison ? Job.Fort : Shy(u.K) ? Job.Skirm : fz - Al(u) > 38 ? Job.Reserve : Job.Line; line |= a.J == Job.Line; } } if (!line) foreach (var u in M) if (_a[u.Id].J == Job.Reserve) _a[u.Id].J = Job.Line;
         // 院子就在战场中间：派一个营去占
@@ -216,6 +220,13 @@ public sealed partial class Chief
             if (e.Cls == Cls.Cav && u.K.Atk * u.K.Def * u.N * (1 - .4f * u.Fat) < e.K.Atk * e.K.Def * e.N * .62f) s -= 45; foreach (var m in M) if (m != u && m.Cls == Cls.Cav && m.Order.T == Ord.Attack && m.Order.Target == e.Id) s -= 22; if (Hard) s += 25 * Cl(Edge(u, e) - 1.2f, -1, 1); s = Off(s); if (s > bs) { bs = s; best = e; }
         }
         if (best != null) { Hit(u, best); return; }
+        // 纯骑遭遇战的前沿就是骑兵自己，不能反复退到自己的后方。各走开战时的纵路，进到选敌距离再按上面的规则接战。
+        if (_mode == Mode.Adv && _mountedOnly)
+        {
+            float l = _eL + (a.Lane - _cx), z = MathF.Min(_eA - 70, _zf + 120);
+            if (z > Al(u) + 20) Go(u, Px(z, l), Pz(z, l), _fd, false);
+            return;
+        }
         if (_mode == Mode.Adv) { float w = 0; foreach (var m in _ln) w = MathF.Max(w, (La(m) - _mx) * sd); float l = _mx + sd * (90 + w), z = _zf - 58; if (D(u, Px(z, l), Pz(z, l)) > 28) Go(u, Px(z, l), Pz(z, l), _fd, false); } else if (_role == Role.Def && D(u, a.Hx, a.Hz) > 15 && u.Order.T == Ord.Hold) Go(u, a.Hx, a.Hz, a.Hd, false);
     }
     // 战象走在步兵前头压过去，专找没有长枪的横队；刀轮战车趁早放出去，撞开一个口子就算本

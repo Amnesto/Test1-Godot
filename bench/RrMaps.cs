@@ -12,7 +12,7 @@ using static System.MathF;
 namespace Era.Bench;
 
 // 离线制图。按地貌选同建筑样式的村舍和夯土营垒，河道、道路、山势、植被另造。
-// dotnet Bench.dll rrmaps tools/<rr|re|em|hm|lm>/maps.json
+// dotnet Bench.dll rrmaps tools/<rr|re|em|hm|lm|tyw|syw|nap>/maps.json
 static class RrMaps
 {
     const int N = LandData.NN, H = LandData.HN, P = 496;
@@ -58,6 +58,9 @@ static class RrMaps
                 "夷陵" => (140,136), "街亭" => (141,133),
                 "突袭阴山" => (142,33), "雅尔穆克" => (143,28),
                 "郾城" => (144,133), "博多湾" => (145,42), "安卡拉" => (146,15),
+                "萨尔浒" => (147,133), "特尔恰纳" => (148,54),
+                "库讷斯多夫" => (149,50), "维拉韦利亚" => (150,100),
+                "塔博尔山" => (151,15), "阿萨耶" => (152,135),
                 _ => throw new ArgumentException("未登记的地图 " + name)
             };
             Build(id, name, desc, kit);
@@ -78,12 +81,26 @@ static class RrMaps
         d["n"] = name; j["id"] = name; v["id"] = name; j["n"] = number; j["sd"] = seed; j["desc"] = d;
         var hills = Areas(d,"h"); var woods = Areas(d,"wd"); var shrubs = Areas(d,"sb"); var bogs = Areas(d,"ms");
         var roads = d["rd"].AsArray().Select(PathOf).ToArray();
-        var r = d["rv"][0]; var river = PathOf(r["p"]); float half = (float)r["w"]/2; bool deep = r["d"] != null;
+        var channels = d["rv"].AsArray().Select(p => (Path:PathOf(p["p"]), Half:(float)p["w"]/2, Deep:p["d"]!=null)).ToArray();
+        var r = d["rv"][0]; var river = channels[0].Path; float half = channels[0].Half;
+        // 阿萨耶两翼各有一河。以较近的岸为准，河床、植被与通行采样共用同一条边界。
+        (float Bank, float Half, float Along, bool Deep, bool Main) Nearest(float x, float z)
+        {
+            var hit = river.At(x,z);
+            var best = (Bank:hit.D-half, Half:half, Along:hit.S, Deep:channels[0].Deep, Main:true);
+            for (int i=1;i<channels.Length;i++)
+            {
+                var b = channels[i]; var q = b.Path.At(x,z);
+                if (q.D-b.Half < best.Bank) best = (q.D-b.Half,b.Half,q.S,b.Deep,false);
+            }
+            return best;
+        }
         float shore = d["sea"] == null ? float.PositiveInfinity : (float)d["sea"][2];
         if(float.IsFinite(shore)) j["sea"] = JsonSerializer.SerializeToNode(new { nx=0, nz=-1, d=shore, y=0 });
         float Coast(float x,float z) => z+shore+10*Ripples(x*.47f,z*.42f);
         j["roads"] = JsonSerializer.SerializeToNode(roads.Select(line => new { L = Points(line), w = 2.4f, k = "dirt" }));
-        j["rivers"] = JsonSerializer.SerializeToNode(new[] { new { L = Points(river), lv = new float[river.N], hw = half, deep } });
+        j["rivers"] = JsonSerializer.SerializeToNode(channels.Select(c => new { L = Points(c.Path), lv = new float[c.Path.N], hw = c.Half, deep = c.Deep }));
+        j["lakes"] = new JsonArray(); // 村舍母本的湖泊不跟着建筑迁移。
         j["bridges"] = new JsonArray(); j["fords"] = new JsonArray(); j["passages"] = new JsonArray();
         float crossing = 0, span = 0;
         if (r["fd"]?[0] is { } fd)
@@ -96,6 +113,12 @@ static class RrMaps
 
         // 整个村子的房屋、碰撞盒、两档模型和地基在同一处。平移量是 3 米高度格的整数倍。
         var before = Areas(JsonNode.Parse(source.Desc.GetRawText()), "vl"); var villages = Areas(d,"vl");
+        // 库讷斯多夫保留母本风车的位置、地基和独立转动的叶片。
+        foreach(var mill in source.Houses.Where(h=>h.K=="windmill"))
+        {
+            var pad = new Patch(mill.X,mill.Z,10,10,0,null);
+            before = [.. before, pad]; villages = [.. villages, pad];
+        }
         var shifts = villages.Select((p,i) => new Vector2(p.X-before[i].X, p.Z-before[i].Z)).ToArray();
         var offsets = new Vector2[v["recs"].AsArray().Count];
         foreach (var house in source.Houses)
@@ -164,7 +187,7 @@ static class RrMaps
                 if (u < 56) y += S(56,24,u) * (source.Bare(x-shifts[g].X,z-shifts[g].Y)-y);
             }
             if (fort != null) y += S(78,44,Max(Abs(x-fort.X),Abs(z-fort.Z))) * (source.Bare(x,z)-y);
-            var o = river.At(x,z); float bank = o.D - half;
+            var o = Nearest(x,z); float bank = o.Bank;
             float beach=Coast(x,z);
             if (beach<36)
             {
@@ -173,8 +196,8 @@ static class RrMaps
                 if(beach<0) return y;
             }
             if (bank >= 33) return y; // 超出河网索引时距离是 1e9，不能参与高程插值
-            float depth = .43f + (deep ? 1.47f*S(span/2,span/2+16,Abs(o.S-crossing)) : 0);
-            float bed = bank <= 0 ? -depth*S(0,-half*.64f,bank) : bank*.11f;
+            float depth = .43f + (o.Deep ? 1.47f*(o.Main ? S(span/2,span/2+16,Abs(o.Along-crossing)) : 1) : 0);
+            float bed = bank <= 0 ? -depth*S(0,-o.Half*.64f,bank) : bank*.11f;
             return bed + S(0,33,bank)*(y-bed);
         }
         var hgt = new float[H*H];
@@ -192,7 +215,7 @@ static class RrMaps
         {
             float x=k%N*4-698, z=k/N*4-698, wiggle=7*Ripples(x,z)+3*Ripples(x*3,z*3);
             float rd = roads.Min(l => l.At(x,z).D)-2.4f;
-            var o=river.At(x,z); float beach=Coast(x,z), bank=Min(o.D-half,beach); bool ford=Abs(o.S-crossing)<span/2;
+            var o=Nearest(x,z); float beach=Coast(x,z), bank=Min(o.Bank,beach); bool ford=o.Main && Abs(o.Along-crossing)<span/2;
             float by=houses.Min(h => Sqrt(Sq(h.X-x)+Sq(h.Z-z))-h.R);
             float compound=fort==null? 999 : Max(Abs(x-fort.X)-fort.W/2,Abs(z-fort.Z)-fort.D/2);
             float area=Min(compound,by-4);
@@ -201,7 +224,7 @@ static class RrMaps
             float edge=Max(wood.Distance(x,z)+wiggle,Max(-area+2,Max(-rd+1,-bank+2)));
             float scrub=shrubs.Min(b=>b.Distance(x,z))+wiggle;
             water[k]=Dist(bank); road[k]=Dist(rd); forest[k]=Dist(edge); yard[k]=Dist(area); marsh[k]=Dist(wet);
-            int c=bank<0 ? (beach<0 || deep && !ford ? 4 : 3) : by<0 ? 8 : area<0 ? 11 : rd<0 ? 6 : wet<0 ? 5 : edge<0 ? 1 : scrub<0 ? 2 : 0;
+            int c=bank<0 ? (beach<0 || o.Deep && !ford ? 4 : 3) : by<0 ? 8 : area<0 ? 11 : rd<0 ? 6 : wet<0 ? 5 : edge<0 ? 1 : scrub<0 ? 2 : 0;
             gc[k]=(byte)c;
             if (c==0 && field>0 && Ripples(Floor(x/57)*37,Floor(z/71)*65) < field-.5f) crop[k]=(byte)Round((float)d["cr"][(int)Abs(Floor(x/57)+Floor(z/71)*3)%d["cr"].AsArray().Count][1]*100);
             if (c==2) brush[k]=(byte)(S(3,-7,scrub)*255);

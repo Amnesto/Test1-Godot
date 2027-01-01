@@ -172,6 +172,10 @@ public sealed partial class FormBrain
         // 站定了、附近没人：六刻里歇五刻
         if (!_close && u.Still > 4 && !rout && !_needForm && !_mov && !(_ndT > t) && House < 0 && (tick + u.Id) % 6 != 0) { _dis *= .98f; _eng = 0; return; }
         if (House >= 0) { MenHouse(ref eng, ref dis, ref cnt); goto done; }
+        // 旧式骑枪在冲锋时按阵形约定的 3.4 米出手。指定用武器全长的骑枪只在首击前架起，随后回到普通骑兵距离。
+        bool lance = cav && K.Lance && ChT > 0;
+        var pole = lance && P.Melee2 >= 0 ? B.Ph.Melees[P.Melee2] : null;
+        float rideReach = lance && pole is not { FullReach: true } ? 3.4f : 2.7f;
         bool RF = Rows(wx, wz); var (s0, c0) = MathF.SinCos(u.Dir); int RN = Math.Max(1, u.Files); var tv = Tv; var flow = rout ? _flow : null; var fac = B.Fac[u.Fac]; float home = MathF.Atan2(fac.HomeX - u.X, fac.HomeZ - u.Z); if (MathF.Abs(fac.HomeX) + MathF.Abs(fac.HomeZ) < 1) home = fac.HomeDir + C.PI;
         float fa = 0; if (u.Tgt != null && u.Tgt.N > 0 && !sq && !gar && !cav && us < .2f && u.Engaged <= 0) { float a = Math.Clamp(M0.Wrap(MathF.Atan2(u.Tgt.X - u.X, u.Tgt.Z - u.Z) - u.Dir), -.6f, .6f); if (MathF.Abs(a - _fa) > .1f) _fa = a; fa = _fa; } else _fa = 0;
         var tg = u.Order.T == Ord.Attack && u.Order.Target >= 0 ? B.Units[u.Order.Target] : null; bool storm = u.Charge && tg != null && tg.Form == Form.Garrison, loose = u.Charge && tg != null && tg.Form == Form.Loose; float R = seek && !sq && !gar ? cav || storm ? 11 : loose ? 16 : 7 : cav ? 2.9f : gar ? 4.4f : pk ? 3.7f : 2.2f;
@@ -194,7 +198,7 @@ public sealed partial class FormBrain
                 if (low) { own = true; W1 = 0; } else if (cs == Do.Throw) { own = true; W1 = 0; if (ThE != null) td = MathF.Atan2(ThE.X - x + (rn - .5f) * ThE.Hw, ThE.Z - z); f.Tw = 1; }
                 else if (foe >= 0)
                 {
-                    float ex = M.Px[foe] - x, ez = M.Pz[foe] - z; var ef = B.Units[M.Un[foe]]; float rad = M.Mnt[foe] == Mount.Elephant ? 1.7f : M.Mnt[foe] == Mount.Chariot ? 1.6f : 0, e = MathF.Max(.1f, M0.Hyp(ex, ez) - rad), reach = cav ? K.Lance && ChT > 0 ? 3.4f : 2.7f : gar || ef.Form == Form.Garrison ? 3.4f : pk ? 3.5f : u.Spear ? 2.25f : 1.95f;
+                    float ex = M.Px[foe] - x, ez = M.Pz[foe] - z; var ef = B.Units[M.Un[foe]]; float rad = M.Mnt[foe] == Mount.Elephant ? 1.7f : M.Mnt[foe] == Mount.Chariot ? 1.6f : 0, e = MathF.Max(.1f, M0.Hyp(ex, ez) - rad), reach = cav ? f.Chg != 0 && pole is { FullReach: true } ? pole.Reach : rideReach : gar || ef.Form == Form.Garrison ? 3.4f : pk ? 3.5f : u.Spear ? 2.25f : 1.95f;
                     if (e < reach && MathF.Abs(M.Py[foe] - M.Py[m]) < 2.6f && Q.In[foe] < 0)
                     {
                         eng++; hit = own = true; f.Hit = 1; td = MathF.Atan2(ex, ez);

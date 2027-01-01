@@ -8,12 +8,14 @@ func _initialize():
     var decode = args[2] == "decode"
     var kinds = JSON.parse_string(FileAccess.get_file_as_string(work + "/plan.json"))
     var seen = {}
-    # 只移植两种共用布局的局部图集。底色和法线取同一套部件。
+    # 只移植共用布局的局部图集。底色和法线取同一套部件。
     var patches = {"eb_spr":["ag_husc",[Rect2i(0,0,505,317), Rect2i(0,354,505,78)]]}
+    patches["pl_hus"] = ["mi_cav",[Rect2i(1024,0,1024,1024)]]
     for j in ["jn_sam", "jn_cav", "jn_gen"]:
         patches[j] = ["jn_yumi",[Rect2i(564,423,196,129)]]
     var sources = kinds.values()
     if "hk_ha" in kinds: sources.append("jn_yumi")
+    if "pl_hus" in kinds: sources.append("mi_cav")
     if "eb_spr" in kinds: sources.append("ag_husc")
     for item in (sources if decode else kinds.keys()):
         var n = str(item if decode else kinds[item])
@@ -30,7 +32,7 @@ func _initialize():
             for i in f.get_32():
                 var key = f.get_buffer(f.get_8()).get_string_from_ascii()
                 var data = f.get_buffer(f.get_32())
-                if key != "c" and not (key == "n" and (id in ["ri_pra","ri_mar"] or n in ["jn_sam","jn_cav","jn_gen","jn_yumi","nm_spear","ag_husc"])): continue
+                if key != "c" and not (key == "n" and (id in ["ri_pra","ri_mar"] or n in ["jn_sam","jn_cav","jn_gen","jn_yumi","nm_spear","ag_husc","es_lance","mi_cav"])): continue
                 var im = Image.new()
                 if im.load_webp_from_buffer(data) != OK: push_error(n); quit(1); return
                 if key == "n":
@@ -51,7 +53,7 @@ func _initialize():
                 if not dst or not donor: quit(1); return
                 dst.convert(Image.FORMAT_RGBA8)
                 donor.convert(Image.FORMAT_RGBA8)
-                var cloth = Image.create_from_data(1024,1024,false,Image.FORMAT_RGBA8,
+                var cloth = Image.create_from_data(donor.get_width(),donor.get_height(),false,Image.FORMAT_RGBA8,
                     FileAccess.get_file_as_bytes(work+"/"+patch[0]+".rgba"))
                 for area in patch[1]:
                     dst.blit_rect(donor,area,area.position)

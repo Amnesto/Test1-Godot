@@ -27,7 +27,7 @@ public sealed class AmmoDef
     }
 }
 public sealed class BurstDef { public string Key; public int Id; public float W, NFrag, FragEff, BallN, BallM, Cone, Fire; public byte Set; }   // W 是 TNT 当量千克；Set 0 钢 1 铸铁 2 大口径炮弹的大块钢片
-public sealed class MeleeDef { public string Key; public int Id; public Contact2 Kind; public float Reach, ReachMin, E, EMax, FMax, Dc, Q, Cut, Cycle; public bool Charge; }
+public sealed class MeleeDef { public string Key; public int Id; public Contact2 Kind; public float Reach, ReachMin, E, EMax, FMax, Dc, Q, Cut, Cycle; public bool Charge, FullReach; }
 public sealed class ArmourSet { public string Key; public int Id; public readonly float[] P = new float[6], E = new float[6], B = new float[6], F = new float[6], Cover = new float[6], CoverRear = new float[6], DE = new float[6]; public float Pad, Kg; } // 每个部位的等效软钢毫米：对尖、刃、丸、破片
 public sealed class ShieldDef { public string Key; public int Id; public float W, H, P, E, B, Kg, Cover; }
 // 一个兵（连同坐骑）的身体：人甲、马甲、盾、体重、尺寸

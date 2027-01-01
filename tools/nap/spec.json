@@ -1,0 +1,35 @@
+{
+  "era":"nap",
+  "yr":"1792–1815",
+  "tip":"纵队冲锋、散兵开路、重炮集中。欧洲列强鏖战之际，法军在东方迎战奥斯曼，英军在印度遭遇马拉塔的欧式步兵。",
+  "kinds":{
+    "no_jan":{"as":"ot_jgun","ph":"arm=cloth w=mus18 mel=sabre","k":{"label":"耶尼切里近卫军","tip":"持燧发枪齐射，敌军逼近时拔刀接战。侧翼需有骑兵掩护。","n":132,"mor":102,"w":1.08,"range":120,"reload":16.8,"acc":1.04,"cost":735},"names":[["伊斯坦布尔","埃迪尔内","鲁梅利亚"],6,"近卫","队"]},
+    "no_new":{"as":"fr_line","ph":"arm=coat w=mus18 mel=bayo mel2=bayoC","k":{"label":"奥斯曼新军","tip":"塞利姆三世推行西式操练的部队。列横队齐射，敌骑逼近时结成刺刀方阵。","n":144,"mor":96,"reload":15.5,"acc":1.02,"w":0.78,"cost":760},"names":[["莱文特","于斯屈达尔"],8,"新军","营"]},
+    "no_alb":{"as":"ep_guer","ph":"arm=cloth w=mus18 mel=sabre","k":{"label":"阿尔巴尼亚散兵","tip":"沿山坡或树丛分散前进，向敌军军列侧面放枪，敌骑一动便退回步阵。","n":106,"mor":90,"reload":16.6,"w":0.8,"range":125,"cost":565},"names":[["亚尼纳","斯库台","地拉那"],6,"散兵"]},
+    "no_lev":{"as":"ec_musk","ph":"arm=cloth w=mus18 mel=sabre","k":{"label":"行省火枪兵","tip":"地方长官召集的步兵。以人数守住村口和炮阵空隙，装填较慢。","n":148,"mor":76,"range":115,"w":0.89,"reload":18,"acc":0.86,"cost":590},"names":[["大马士革","阿勒颇","安纳托利亚"],6,"火枪"]},
+    "no_sip":{"as":"ot_sip","ph":"arm=cloth sh=- beast=none mel=spH mel2=spHC","k":{"label":"西帕希骑兵","tip":"骑枪在手，跟随轻骑出击。从斜侧冲击被牵制的敌方横队。","n":54,"mor":91,"atk":1.98,"def":1.52,"cost":620},"names":[["鲁梅利亚","安纳托利亚","锡瓦斯"],6,"枪骑"]},
+    "no_del":{"as":"hr_croa","ph":"arm=felt mel=sabre","k":{"label":"德里轻骑兵","tip":"行省长官麾下的敢战轻骑。快马绕过正面，拔刀袭击落单的炮组。","n":62,"mor":94,"cost":575},"names":[["波斯尼亚","鲁梅利亚","阿勒颇"],6,"轻骑"]},
+    "no_mam":{"as":"ao_hus","ph":"arm=cloth mel=sabre","k":{"label":"埃及马穆鲁克","tip":"以小队接近敌人，在对方阵形松动时突然拔刀冲入。","n":56,"mor":104,"atk":2.16,"def":1.63,"spd":1.14,"cost":680},"names":[["开罗","吉萨","上埃及"],6,"马队"]},
+    "no_art":{"as":"fr_art","battery":"fr_art","ph":"arm=cloth mel=butt","k":{"label":"奥斯曼重炮队","tip":"集中打击密集步阵，敌人逼近后换用霰弹。炮重，部署时先看清射界。","mor":87,"reload":19.4,"range":635,"acc":0.89,"cost":790},"names":[["托普哈内","伊斯坦布尔"],8,"重炮"]},
+    "no_light":{"as":"ep_art","battery":"ep_art","ph":"arm=cloth mel=butt","k":{"label":"速射炮兵队","tip":"较轻的野战炮跟随步兵推进，用实心弹压住敌阵两翼。","mor":89,"reload":16.6,"range":565,"acc":0.91,"spd":1.28,"cost":775},"names":[["托普哈内","鲁梅利亚"],8,"速射炮"]},
+    "no_gen":{"as":"ot_gen","ph":"arm=cloth mel=sabre"},
+    "ni_line":{"as":"fr_line","ph":"arm=cloth w=mus18 mel=bayo mel2=bayoC","k":{"label":"马拉塔欧训步兵","tip":"辛迪亚麾下按欧洲操典训练的步兵。横队齐射，遇骑兵时用刺刀守方阵。","n":158,"mor":95,"reload":15.2,"acc":1.01,"w":1.58,"cost":780},"names":[["辛迪亚第一旅","辛迪亚第二旅","辛迪亚第三旅"],6,"第","营"]},
+    "ni_gren":{"as":"ep_gren","ph":"arm=cloth w=mus18 mel=bayo mel2=bayoC","k":{"label":"马拉塔掷弹兵","tip":"由欧训步兵中选出，守在炮线身后。敌军冲到炮前就上刺刀反击。","n":132,"mor":102,"w":0.51,"cost":840},"names":[["辛迪亚第一旅","辛迪亚第二旅","辛迪亚第三旅"],6,"掷弹","连"]},
+    "ni_shot":{"as":"qb_niao","ph":"arm=cloth w=arq_c mel=sw1","k":{"label":"德干火绳枪手","tip":"地方步卒持火绳长枪把守村庄。先找好掩护，装填时提防敌军冲锋。","n":132,"mor":77,"w":0.66,"reload":19.2,"acc":0.89,"cost":555},"names":[["那格浦尔","浦那","贝拉尔"],6,"火枪"]},
+    "ni_sk":{"as":"ep_guer","ph":"arm=cloth w=mus18 mel=sabre","k":{"label":"阿拉伯雇佣步兵","tip":"受雇于马拉塔诸侯的枪手。分散占领建筑和林缘，贴近后换刀作战。","n":108,"mor":97,"atk":1.07,"def":0.94,"reload":16.8,"range":124,"w":0.68,"cost":630},"names":[["博斯莱军","辛迪亚军","德干"],6,"雇兵"]},
+    "ni_barg":{"as":"ao_hus","ph":"arm=cloth mel=sabre","k":{"label":"巴吉尔骑兵","tip":"由主人配发坐骑。守住炮兵的翼侧，再拔刀追杀撤退的敌人。","n":60,"mor":92,"spd":1.16,"cost":575},"names":[["浦那","萨塔拉","那格浦尔"],6,"配马骑兵"]},
+    "ni_sil":{"as":"ep_garr","ph":"arm=cloth mel=lanceL mel2=lanceLC","k":{"label":"自备马枪骑兵","tip":"自带坐骑出征的骑手。以骑枪冲击队列侧面，避开完整的刺刀方阵。","n":58,"mor":96,"atk":1.93,"def":1.42,"cost":610},"names":[["瓜廖尔","因多尔","德干"],6,"枪骑"]},
+    "ni_pin":{"as":"hr_croa","ph":"arm=cloth mel=sabre","k":{"label":"平达里轻骑","tip":"随军袭掠的轻骑队。绕到敌后迫使炮兵转向，遇到整队骑兵就退开。","n":66,"mor":76,"spd":1.23,"def":1.05,"cost":475},"names":[["马尔瓦","讷尔默达","贝拉尔"],6,"游骑"]},
+    "ni_art":{"as":"fr_art","battery":"fr_art","ph":"arm=cloth mel=butt","k":{"label":"马拉塔重炮队","tip":"沿步兵战线集中部署，以实心弹横扫敌阵，近处改用霰弹。","mor":91,"range":640,"reload":18.8,"acc":0.96,"cost":820},"names":[["辛迪亚军","博斯莱军"],8,"重炮"]},
+    "ni_light":{"as":"ep_art","battery":"ep_art","ph":"arm=cloth mel=butt","k":{"label":"马拉塔野战炮队","tip":"跟随步兵营移动，在村口和河岸架炮，压制正向阵地接近的步兵。","mor":88,"range":570,"reload":17.4,"acc":0.91,"spd":1.19,"cost":770},"names":[["瓜廖尔","那格浦尔"],8,"野战炮"]},
+    "ni_gen":{"as":"ot_gen","ph":"arm=cloth mel=sabre"}
+  },
+  "nations":{
+    "no":{"after":"am","name":"奥斯曼帝国军","short":"奥斯曼","css":"#1c745c","css2":"#105340","rgb":[0.42,0.91,0.66],"gen":["no_gen","杰扎尔帕夏","阿卜杜拉帕夏"],"vs":{"fr":"阿卜杜拉帕夏"},"mix":[0.55,0.26,0.19],"kinds":["no_jan","no_new","no_alb","no_lev","no_sip","no_del","no_mam","no_art","no_light"]},
+    "ni":{"after":"no","name":"印度军（马拉塔）","short":"印度","css":"#b1571a","css2":"#863c0f","rgb":[1,0.69,0.31],"gen":["ni_gen","安东尼·波尔曼","马哈吉·辛迪亚"],"mix":[0.49,0.29,0.22],"kinds":["ni_line","ni_gren","ni_shot","ni_sk","ni_barg","ni_sil","ni_pin","ni_art","ni_light"]}
+  },
+  "patchNat":{"fr":{"vs":{"ep":"苏尔特元帅","ao":"拉纳元帅","ru":"达武元帅","no":"克莱贝尔"}},"gb":{"vs":{"am":"德拉蒙德中将","ni":"阿瑟·韦尔斯利"}}},
+  "keepOrder":true,
+  "fame":[],
+  "mapsFile":"maps.json"
+}

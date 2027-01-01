@@ -85,7 +85,7 @@ public sealed partial class PhysDb
     void LoadMelee(JsonElement me)
     {
         var l = new List<MeleeDef>(); _mbase = J.F(me, "base", .15f);
-        foreach (var p in Each(J.E(me, "rows"))) { var r = new Row(p.Value); var m = new MeleeDef { Key = p.Name, Id = l.Count, Reach = r.F("r"), ReachMin = r.F("r0"), E = r.F("e"), EMax = r.F("emax"), FMax = r.F("fmax"), Dc = r.F("dc") * .001f, Q = r.F("q"), Cut = r.F("cut", 1), Cycle = r.F("c", 1.5f), Charge = r.B("chg") }; if (!Enum.TryParse(r.S("k"), out m.Kind) || m.Dc <= 0 || m.E <= 0 || m.Q <= 0) Bad($"近战兵器 {p.Name} 写得不全"); l.Add(m); MeleeBy[p.Name] = m; if (r.S("up") is { } u) _up[p.Name] = u; }
+        foreach (var p in Each(J.E(me, "rows"))) { var r = new Row(p.Value); var m = new MeleeDef { Key = p.Name, Id = l.Count, Reach = r.F("r"), ReachMin = r.F("r0"), E = r.F("e"), EMax = r.F("emax"), FMax = r.F("fmax"), Dc = r.F("dc") * .001f, Q = r.F("q"), Cut = r.F("cut", 1), Cycle = r.F("c", 1.5f), Charge = r.B("chg"), FullReach = r.B("fullReach") }; if (!Enum.TryParse(r.S("k"), out m.Kind) || m.Dc <= 0 || m.E <= 0 || m.Q <= 0) Bad($"近战兵器 {p.Name} 写得不全"); l.Add(m); MeleeBy[p.Name] = m; if (r.S("up") is { } u) _up[p.Name] = u; }
         Melees = [.. l]; foreach (var (k, u) in _up) if (!MeleeBy.TryGetValue(u, out var m) || !m.Charge) Bad($"近战兵器 {k} 的冲锋那一下 {u} 没有"); foreach (var p in Each(J.E(me, "ref"))) if (MeleeBy.TryGetValue(p.Name, out var m)) _ref.Add((m, p.Value.GetSingle())); else Bad($"melee.json 的 ref 里 {p.Name} 没有");
     }
 

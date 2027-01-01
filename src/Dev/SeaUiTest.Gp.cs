@@ -80,10 +80,19 @@ public partial class SeaUiTest
     {
         bool polis = era == "gp";
         bool middle=era is "em" or "hm" or "lm";
-        string[] nats = era=="em" ? ["eb"] : era=="hm" ? ["hk","hj"] : era=="lm" ? ["lv"] :
+        bool powder=era is "tyw" or "syw" or "nap";
+        string[] nats = era=="tyw" ? ["pl","tm","tq"] : era=="syw" ? ["sr","ss"] : era=="nap" ? ["no","ni"] :
+            era=="em" ? ["eb"] : era=="hm" ? ["hk","hj"] : era=="lm" ? ["lv"] :
             era=="re" ? ["rw","rl","rd"] : !polis ? ["rc","rh"] : ["gs","gt","gc","gv","gq","gm","gk"];
         var charts = SeaOpt.Maps(era).Where(m => m.Eras.Length == 1).ToArray();
-        if (middle) {
+        if (powder) {
+            var (chart,a,b)=era switch {
+                "tyw"=>("tyw_2","pl","sw"),"syw"=>("syw_3","ss","ge"),_=>("nap_3","ru","no")
+            };
+            Ok(charts.Any(m=>m.Key==chart && m.Nats.SequenceEqual([a,b])), "海图双方 "+chart);
+            if (era=="tyw") Ok(charts.Any(m=>m.Key=="tyw_3" && m.Nats.SequenceEqual(["tm","nd"])),"料罗湾");
+        }
+        else if (middle) {
             var (map,a,b)=era switch {
                 "em"=>("em_1","um","eb"),"hm"=>("hm_0","sg","hj"),_=>("lm_4","lv","ot")
             };
@@ -100,7 +109,7 @@ public partial class SeaUiTest
             m.Nats.ToHashSet().SetEquals(nats)), "敖仓为楚汉推演");
         else Ok(charts.Length == 7 && charts[1].Nats.SequenceEqual(["gk","gs"])
             && charts[3].Nats.SequenceEqual(["qn","gc"]), "阿吉纽西是雅典对斯巴达，江关是秦对楚");
-        var last = charts.Single(m => m.Key == M.Arg("chart", era=="em" ? "em_1" : era=="hm" ? "hm_0" : era=="lm" ? "lm_4" : polis ? "gp_3" : era=="rr" ? "rr_4" : "re_5"));
+        var last = charts.Single(m => m.Key == M.Arg("chart", era=="tyw" ? "tyw_2" : era=="syw" ? "syw_3" : era=="nap" ? "nap_3" : era=="em" ? "em_1" : era=="hm" ? "hm_0" : era=="lm" ? "lm_4" : polis ? "gp_3" : era=="rr" ? "rr_4" : "re_5"));
         foreach (var t in Push("遭遇战")) yield return t;
         yield return .6f;
         if (!Sh.OnSea) foreach (var t in Push("海战")) yield return t;
@@ -122,7 +131,7 @@ public partial class SeaUiTest
             var s = panes[0].S;
             Ok(s.Nat == n && s.Army.Count > 0 && s.Army.Keys.All(k => SeaDb.Get.Ship[k].Nats.Contains(n))
                 && SeaShop.Cost(s.Army) <= s.Funds, name + "选取本国船型");
-            if(middle) { yield return .35f; Look1("s_navy_"+n); }
+            if(middle || powder) { yield return .35f; Look1("s_navy_"+n); }
         }
         foreach (var m in charts.OrderBy(m => m == last))
         {
@@ -138,17 +147,20 @@ public partial class SeaUiTest
             for (int j = 0; j < 200 && (v.Busy || v.Now?.Set?.Map != m.Key); j++) yield return .05f;
             Ok(panes.Select(p => p.S.Nat).SequenceEqual(expected)
                 && panes.All(p => p.S.Army.Count > 0 && SeaShop.Cost(p.S.Army) <= p.S.Funds), m.Name + " 配舰双方");
+            string[] fleets=SeaOpt.IsTrafalgar(m) ? ["gb","gb","fr","ep"] : expected;
             Ok(!v.Busy && v.Err == "" && v.Now?.Set?.Map == m.Key && string.IsNullOrEmpty(v.Now.Bad)
-                && v.Now.Set.Fleets.Select(f => f.Nation).SequenceEqual(expected)
+                && v.Now.Set.Fleets.Select(f => f.Nation).SequenceEqual(fleets)
                 && v.Now.Set.Fleets.All(f => f.Ships.Count > 0)
-                && Find("开战") is Button { Disabled: false }, m.Name + "预览两支舰队，允许开战");
+                && Find("开战") is Button { Disabled: false }, m.Name + $"预览 {fleets.Length} 支舰队，允许开战");
             yield return .25f; Look1("s_" + m.Key);
         }
-        int count = panes.Sum(p => SeaShop.Ships(p.S.Army));
+        var purchase=Prefs.LoadLast<SeaMeet>("sea_meet");
+        var ordered=Enumerable.Range(0,2).SelectMany(i=>Enumerable.Range(0,purchase.Count(i)).Select(j=>purchase.At(i,j))).ToArray();
+        int count=ordered.Sum(s=>SeaShop.Ships(s.Army));
         foreach (var t in Push("开战")) yield return t;
         foreach (var t in Loaded()) yield return t;
         if (P == null) yield break;
-        Ok(P.S.Setup.Map == last.Key && P.S.Setup.Fleets.Select(f => f.Nation).SequenceEqual(last.Nats)
+        Ok(P.S.Setup.Map == last.Key && P.S.Setup.Fleets.Select(f => f.Nation).SequenceEqual(ordered.Select(s=>s.Nat))
             && P.S.Ships.Count() == count, $"{last.Name}开战，双方共 {count} 艘到场");
         if (P.Paused) Ky(Key.Space);
         yield return 1.5f;

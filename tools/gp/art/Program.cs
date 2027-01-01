@@ -4,7 +4,7 @@ using Era.Io;
 
 Directory.SetCurrentDirectory(args[0]);
 string only = args.ElementAtOrDefault(3) ?? "";
-string era = only switch { "em" or "hm" or "lm"=>only, "eb" or "et"=>"em", "hj" or "hk"=>"hm", "lt" or "lv"=>"lm", "rr"=>"rr", "re" or "rome" or "kingdoms"=>"re", _=>"gp" };
+string era = only switch { "tyw" or "syw" or "nap"=>only, "pl" or "tm" or "tq"=>"tyw", "ss" or "sr"=>"syw", "no" or "ni"=>"nap", "em" or "hm" or "lm"=>only, "eb" or "et"=>"em", "hj" or "hk"=>"hm", "lt" or "lv"=>"lm", "rr"=>"rr", "re" or "rome" or "kingdoms"=>"re", _=>"gp" };
 var keys = JsonNode.Parse(File.ReadAllText($"tools/{era}/spec.json"))["kinds"].AsObject();
 if (era == "gp")
     foreach (string name in new[] { "gk_hop", "gk_arc", "gk_ekd", "gk_pel", "gk_gen" })
@@ -14,13 +14,16 @@ if (era == "re") {
     foreach (string name in new[] { "ri_arc", "ri_aux", "ri_pra" })
         keys[name] = new JsonObject { ["as"]=name };
 }
+bool powder = era is "tyw" or "syw" or "nap";
 bool medieval = era is "em" or "hm" or "lm";
 var plan = keys.Where(k => only switch {
-    "em" or "hm" or "lm" => true,
+    "em" or "hm" or "lm" or "tyw" or "syw" or "nap" => true,
     "greek" => Model.Infantry(k.Key), "generals" => Model.Strategos(k.Key),
     "rr" => k.Key[..2] is "rc" or "rh", "rome" => k.Key.StartsWith("ri_"),
     "kingdoms" => k.Key[..2] is "rw" or "rl" or "rd", "re" => true, _ => k.Key.StartsWith(only)
 }).ToDictionary(k=>k.Key,k=>k.Key switch {
+    "no_sip" => "ep_garr", // 无马铠的布衣枪骑
+    "no_lev" => "ep_guer", // 燧发枪，另配头巾
     "hk_ha" => "jn_cav", // 保留日本骑手和鞍具，下面换和弓和骑射骨架。
     "eb_cat" => "mo_lan", // 甲骑用带马铠的长槊骨架。
     _ => (string)k.Value["as"]
@@ -59,8 +62,9 @@ Parallel.ForEach(plan,
     }
     if (args[2] != "pack") throw new InvalidDataException(args[2]);
     var f = UnitFile.Read(raw);
-    var bow = key=="hk_ha" ? UnitFile.Read(Read("units","jn_yumi")) : null;
-    if (bow!=null) UnitFile.Read(Read("fine","jn_yumi"),bow);
+    string donor = key switch { "hk_ha"=>"jn_yumi", "no_jan"=>"fr_line", "pl_hus"=>"mi_cav", _=>null };
+    var gear = donor!=null ? UnitFile.Read(Read("units",donor)) : null;
+    if (gear!=null) UnitFile.Read(Read("fine",donor),gear);
     UnitFile.Read(Source("fine"), f);
     byte[] header = JsonSerializer.SerializeToUtf8Bytes(h);
     foreach (string folder in new[]{"units", "fine"})
@@ -73,12 +77,13 @@ Parallel.ForEach(plan,
             if (Model.Infantry(key)) unit.Outfit(m);
             else if (Model.Strategos(key)) unit.OfficerHelm(m);
             else if (era=="re") unit.Empire(m);
-            else if (medieval) unit.Medieval(m, bow?.Tiers[k]);
+            else if (medieval) unit.Medieval(m, gear?.Tiers[k]);
+            else if (powder) unit.Powder(m, gear?.Tiers[k]);
             parts.Add((k, MeshCodec.Encode(m, 5)));
         }
         if (folder == "units") {
             parts.Add(("c",key == src && era!="re" ? f.Color : File.ReadAllBytes(tmp + key + ".webp")));
-            parts.Add(("n", key is "ri_pra" or "eb_spr" or "hk_ha" or "hk_spr" or "hk_gen" or "hk_cav" ? File.ReadAllBytes(tmp+key+".n") : f.Normal));
+            parts.Add(("n", key is "ri_pra" or "eb_spr" or "pl_hus" or "hk_ha" or "hk_spr" or "hk_gen" or "hk_cav" ? File.ReadAllBytes(tmp+key+".n") : f.Normal));
         }
         UnitFile.Write($"data/{folder}/{key}.u", header, parts);
     }
@@ -99,6 +104,13 @@ sealed partial class Model
     record Palette(int Main, int Dark, int Edge, string Shirts, string Pants);
     static readonly Dictionary<string,Palette> Colors = new()
     {
+        ["pl"] = new(0x9d2537,0x402432,0xe6b956,"a3313b 823133 913c45 405476","452f32 433639 242c3e"),
+        ["tq"] = new(0xc39932,0x283a55,0xecc766,"a07526 b7903f 364e76 86322c","23324b 313141 2c3951"),
+        ["tm"] = new(0xa53024,0x293548,0xdcb257,"a12821 9a2820 7c231b 9a3220","293246 3c3530 493133"),
+        ["sr"] = new(0x244a38,0x8e251e,0xe9bd6d,"244a38 234436","8e251e 8c2820"),
+        ["ss"] = new(0xe3ddca,0x9c261a,0xe9b865,"dcd8c6 e7dfcb","d9d1ba d3d0ba"),
+        ["no"] = new(0x1d6657,0x952222,0xe2b356,"2c5847 226254 405473 86312e 694534","243452 473233 40363b"),
+        ["ni"] = new(0xc05b1a,0x84272c,0xebb656,"cd8136 ccbc94 a24226 ccc3a8 643132","412c2c e5d6b4 823c27"),
         ["eb"] = new(0x672453,0x391833,0xe8ba61,"61204f 70224e 834568 963f39 583559","403038 735332 432733 584e48"),
         ["et"] = new(0x2e6483,0x17334b,0xe6d29b,"24516e 486e88 26607a 475756 7b5639","362922 432c1f 41352a 26282e"),
         ["hj"] = new(0xad6022,0x331e18,0xe7b955,"774327 946523 9e5621 774a35 602d26","342c28 44261e 423b2e 302620"),
@@ -131,6 +143,7 @@ sealed partial class Model
         if (k==src) return;
         h["k"] = id; h["meta"]["name"] = id;
         h["meta"]["as"] ??= src;
+        if(nat=="ni") h["meta"]["sk"]=JsonNode.Parse("[0.36,0.166,0.083]");
         var d = h["meta"]["dye"]; dye = d != null;
         if (dye) {
             JsonNode List(string v) => JsonSerializer.SerializeToNode(v.Split(' ').Select(c => "#"+c));
@@ -240,6 +253,10 @@ sealed partial class Model
         int r=c[i],g=c[i+1],b=c[i+2],hi=Math.Max(r,Math.Max(g,b));
         if (hi<18) return;
         if (horse) x*=2;
+        if (nat is "pl" or "tm" or "tq" or "sr" or "ss" or "no" or "ni") {
+            Uniform(c,i,x,y,hi);
+            return;
+        }
         if (nat=="gm" && !large && x>.835f && x<.985f && y>.411f && y<.451f) {
             int ink = x<.875f ? p.Main : x<.913f ? 0xe4d4b0 : x<.95f ? p.Edge : 0x135751;
             Set(c,i,ink,1); c[i+3]=dye?(byte)200:(byte)255;

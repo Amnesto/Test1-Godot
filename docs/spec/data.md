@@ -97,26 +97,29 @@ Keys in display order. "kinds" = purchasable kinds available in that era. One ge
 | key | name | years | nations: key(count) | kinds |
 |---|---|---|---|---|
 | bz | 青铜时代 | 约前1600–前1000 | eg(7) ht(5) my(6) yi(6) zw(5) | 29 |
-| ia | 亚述与春秋 | 前900–前500 | nv(7) el(6) ji(6) cu(6) | 25 |
-| gp | 城邦与战国 | 前500–前221 | gk(6) mk(5) pe(7) qn(6) zo(6) xn(4) | 34 |
+| ia | 亚述与春秋 | 前900–前480 | nv(7) el(6) bb(8) ji(6) cu(6) gw(6) qi(6) | 45 |
+| gp | 城邦与战国 | 前500–前221 | gk(5) gs(6) gt(5) mk(5) pe(7) gm(7) qn(6) zo(6) gc(7) gv(6) gq(7) xn(4) | 71 |
 | rr | 罗马争霸 | 前300–前146 | ro(6) ca(7) se(9) ga(6) mk(4) rc(7) rh(7) | 46 |
 | re | 罗马帝国 | 前133–280 | ri(7) pa(4) de(5) ha(5) xn(4) ga(5) rw(7) rl(7) rd(7) | 51 |
 | em | 中世纪早期 | 500–1066 | mf(5) um(6) vk(5) ag(4) nm(4) eb(6) tg(6) et(5) | 41 |
 | hm | 十字军与蒙古 | 1071–1291 | cr(6) ay(5) mo(5) sg(6) hj(6) hk(5) | 33 |
 | lm | 百年战争 | 1337–1453 | en(5) fq(6) ot(6) mg(7) mo(4) lt(6) lv(6) | 40 |
 | dis | 大航海 | 1492–1600 | es(10) fv(8) az(5) pt(7) te(8) jn(7) mi(9) ic(7) | 61 |
-| tyw | 三十年战争 | 1618–1648 | sw(6) hr(6) sp(5) fb(6) ec(7) nd(6) | 36 |
-| syw | 七年战争 | 1740–1763 | px(8) au(8) fk(8) ge(7) | 31 |
-| nap | 拿破仑战争 | 1792–1815 | fr(12) gb(12) pr(9) ep(10) ao(11) ru(11) am(10) | 75 |
+| tyw | 三十年战争 | 1618–1648 | sw(6) hr(6) sp(5) fb(6) ec(7) nd(6) pl(7) tq(6) tm(7) | 56 |
+| syw | 七年战争 | 1740–1763 | px(8) au(8) fk(8) ge(7) sr(8) ss(8) | 47 |
+| nap | 拿破仑战争 | 1792–1815 | fr(12) gb(12) pr(9) ep(10) ao(11) ru(11) am(10) no(9) ni(9) | 93 |
 | in | 线膛枪时代 | 1853–1871 | us(5) cs(5) pk(7) fi(8) ah(6) bc(8) rs(7) qb(8) bk(7) | 61 |
 | bx | 帝国黄昏 | 1879–1900 | bx(7) zu(3) qg(7) jp(5) bw(9) fz(8) gz(9) uz(7) | 55 |
 | ww | 第一次世界大战 | 1914–1918 | wb(12) wf(13) wd(14) wu(13) wi(13) wr(12) wa(12) | 89 |
 | w2 | 第二次世界大战 | 1937–1945 | xb(20) xf(19) xd(24) xu(19) xi(18) xr(24) xj(21) xc(21) | 166 |
 | c6 | 冷战 · 60 年代 | 1961–1973 | va(20) vb(19) vr(23) vc(19) vn(20) | 101 |
 | c8 | 冷战 · 80 年代 | 1981–1989 | za(22) zb(19) zr(24) zc(25) | 90 |
+| m0 | 21 世纪初 · 2000 年代 | 2001–2010 | ua(25) ub(18) ur(22) uc(22) | 87 |
+| m2 | 2020 年代 | 2020–2026 | ya(28) yb(17) yr(23) yc(23) yk(23) yp(21) | 135 |
 
-- 18 eras, 103 nations.
-- Unique purchasable kinds: 981. Cross-check by regex: BUY entries 473 (old) + 63 (MORE) + 89 (ww) + 166 (w2) + 191 (cw) = 982, which includes `nl_line` (priced but in no nation list).
+- The Godot database contains 20 eras, 140 nations and 1,527 kind records. The nation rosters include 1,384 distinct purchasable entries.
+- The optional `fullReach` flag in `phys/melee.json` uses the weapon's `r` for the opening mounted charge. Only `kopiaC` opts in. After the lance strike the rider returns to the normal 2.7 m engagement threshold. Legacy lancers retain their 3.4 m charge threshold.
+- The original web dataset had 18 eras, 103 nations and 981 distinct purchasable kinds. Cross-check by regex: BUY entries 473 (old) + 63 (MORE) + 89 (ww) + 166 (w2) + 191 (cw) = 982, which includes `nl_line` (priced but in no nation list).
 - Plus 103 generals and `kg_lite` = about 1086 KIND keys. `nl_line` and `kg_lite` are used only by the Waterloo scenario.
 - A nation may belong to two eras (`NAT.era` is then an array, first item = home era): `mk` [gp,rr], `ga` [rr,re], `xn` [re,gp], `mo` [hm,lm]. **A faction is therefore the pair (nation, era).** `KIND.eras` filters its kinds.
 - Per-era counts can be lower against a given foe because of `vs`/`not`.

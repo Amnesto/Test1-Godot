@@ -137,6 +137,7 @@ public static class ShipPaint
     // 1805 年前后各国怎么刷；七年战争那会儿船腰是刷松油的木头本色
     public static string Of(ShipType t, string nat, string era, string name, int seed)
     {
+        if (t.Raw.TryGetProperty("livery", out var livery)) return livery.GetString();
         if (t.Raw.TryGetProperty("fam", out _)) return ""; bool nap = era is "nap"; if (t.Key == "s136") return "trin"; string P(params string[] a) => a[(seed * 7 + 3) % a.Length];
         if (name != null && name.Contains("Victory")) return "vic"; if (!nap) return nat switch { "gb" => "geo", "fr" => "lou", _ => P("geo", "lou") }; return nat switch { "gb" => "gb", "fr" => P("fy", "fy1", "fr1", "fr2"), "ru" or "rn" => "rus", _ when t.Key.StartsWith('s') => P("sy", "sr", "sy", "blk"), _ when t.Key.StartsWith('b') => "gb", _ => P("fy", "fr2", "fy1") };
     }

@@ -24,7 +24,9 @@ static class MedievalArtTest
             foreach(var entry in header.RootElement.EnumerateObject())
                 skeletons[entry.Name]=entry.Value.GetProperty("bones").GetInt32();
         }
-        foreach(string nat in new[] {"eb","et","hj","hk","lt","lv"})
+        bool powder=args.Contains("powder");
+        string[] nations=powder ? ["pl","tq","tm","sr","ss","no","ni"] : ["eb","et","hj","hk","lt","lv"];
+        foreach(string nat in nations)
         {
             var nation=db.Nat[nat];
             foreach(string id in nation.Kinds.Append(nation.Gens[0])) {
@@ -32,9 +34,11 @@ static class MedievalArtTest
                 byte[] Read(string dir)=>File.ReadAllBytes(Path.Combine(Paths.Data,dir,id+".u"));
                 var u=UnitFile.Read(Read("units"));
                 UnitFile.Read(Read("fine"),u);
+                // 没有通条的炮手使用 inf 动作的前 22 根骨骼。
+                bool gunner=k.GunKey!=null && u.Set=="inf" && u.Rod==0 && u.Bones==22;
                 if(u.K!=id || u.Set!=k.Set || u.Cav!=k.Horse || u.Tiers.Count!=6 ||
                     u.Color.Length<1000 || u.Normal.Length<1000 ||
-                    skeletons.GetValueOrDefault(u.Set)!=u.Bones)
+                    skeletons.GetValueOrDefault(u.Set)!=u.Bones+(gunner?1:0))
                     throw new InvalidDataException($"{id} 动作组 {u.Set}/{k.Set} 或模型引用不一致");
                 models++;
                 foreach(var t in u.Tiers.Values) {
@@ -53,9 +57,30 @@ static class MedievalArtTest
                             (id=="hk_ha" && (u.Bones!=46 || t.Name=="k1" && !t.J.Contains((byte)45))))
                             throw new InvalidDataException($"{id} {t.Name} 和弓或箭尾绑定");
                     }
+                    if(id is "pl_hus" or "no_jan" or "no_alb" or "no_lev" or "ni_sk" or "no_new" or "ni_gren" or "ni_line") {
+                        float low=float.PositiveInfinity, high=float.NegativeInfinity, wing=0;
+                        foreach(int i in t.I) {
+                            int j=t.J[i*4];
+                            if(j!=19 && j!=2) continue;
+                            float y=t.Min[1]+t.P[i*3+1]*t.Ext[1]/65535;
+                            if(j==2) { wing=Math.Max(wing,y); continue; }
+                            low=Math.Min(low,y);
+                            high=Math.Max(high,y);
+                        }
+                        if(id=="pl_hus") {
+                            if(Math.Abs(high-3.95f)>.002f || Math.Abs(low+.85f)>.002f || wing<2.12f)
+                                throw new InvalidDataException($"{t.Name} 翼骑兵长枪或单翼丢失 {low} {high} {wing}");
+                        }
+                        else if(t.Name!="l3" && (high<.93f || (id is "no_new" or "ni_line" or "ni_gren" ? high<1.30f : high>1.12f)))
+                            throw new InvalidDataException($"{id} {t.Name} 火枪长度或刺刀不符 {high}");
+                    }
                     tiers++;
                 }
             }
+        }
+        if(powder) {
+            Console.WriteLine($"三十年战争到拿破仑战争，新增兵模 {models}，网格 {tiers}，羽翼、长枪和刺刀已核对");
+            return models==61 && tiers==366?0:1;
         }
         Console.WriteLine($"中世纪兵模 {models}，网格 {tiers}，骑射与步射和弓已核对");
         return models==40 && tiers==240?0:1;

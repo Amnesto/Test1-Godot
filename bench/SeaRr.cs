@@ -55,14 +55,22 @@ public static class SeaRr
             var n = db.NavyOf(k, era); var ships = SeaShop.Pool(k, era, false);
             Check(ships.Length == types, $"{k} 应有 {types} 种，实有 {ships.Length}");
             Check(n.Flag == k + "E" && tx.Ensign(k) == n.Flag, $"{k} 舰队旗 {n.Flag} 船模旗 {tx.Ensign(k)}");
-            Check(tx.Flag(n.Flag) == (768,448,.84f) && Png(tx.FlagPng(n.Flag),768,448), "海旗 " + k);
+            float flip = k is "sr" or "ss" or "no" ? 0 : .84f;
+            Check(tx.Flag(n.Flag) == (768,448,flip) && Png(tx.FlagPng(n.Flag),768,448), "海旗 " + k);
             var mask = flags.Json.GetProperty("zib").GetProperty(k);
             Check(Png(flags.Get(k),512,448) && mask[0].GetSingle() == .5f && mask[1].GetSingle() == .285f, "陆旗 " + k);
             foreach (var t in ships)
             {
                 Check(t.Eras is [var e] && e == era && t.Nats is [var nat] && nat == k && SeaShop.About(t).Length > 8, t.Key);
                 var p = ShipPack.Open(t);
-                Check(p.J.GetProperty("view").GetProperty("en").GetArrayLength() == 4, t.Name + " 船旗位置");
+                var view = p.J.GetProperty("view");
+                if (t.Raw.TryGetProperty("livery", out var livery))
+                {
+                    Check(tx.Paints(t.Key).Contains(livery.GetString()) && tx.Stern(t.Key) != null, t.Name + " 船艉彩绘");
+                    var peak = view.GetProperty("pk");
+                    Check(peak.GetProperty("i").GetInt32() >= 0 && peak.GetProperty("p").GetArrayLength() == 3, t.Name + " 后桅旗位置");
+                }
+                else Check(view.GetProperty("en").GetArrayLength() == 4, t.Name + " 船旗位置");
             }
             Console.WriteLine($"{n.Name} {n.Flag}  " + string.Join("、", ships.Select(t => t.Name)));
         }
