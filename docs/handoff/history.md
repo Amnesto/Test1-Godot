@@ -31,3 +31,12 @@ dotnet bench\bin\Release\net10.0\Bench.dll storytest war n=6    # 双方交给�
 & D:\Claude\tools\g.ps1 -Dir <工程> -Res 1600x900 dev=UiTest scene=hist real=1 me=1 noback=1 out=<已有的目录>          # 滑铁卢，从菜单走到战报再换一方
 & D:\Claude\tools\g.ps1 -Dir <工程> -Res 1600x900 dev=UiTest scene=hist real=1 me=0 sea=1 noback=1 out=<已有的目录>    # 特拉法加
 ```
+
+## 选择页的配图
+
+两张图是游戏里拍的（3840×2160 拍，缩成 2560×1440），放在 `data/tex/card_wat.webp` 和 `data/tex/card_traf.webp`。模型改了想重拍，用下面两条，拍完把图复制过去：
+
+```powershell
+& D:\Claude\tools\g.ps1 -Dir <工程> dev=CardShot map=滑铁卢 story=waterloo hour=14 sky=Clear t=1 run=4 viewport=3840x2160 size=2560x1440 ext=webp out=<已有的目录> 'at=card_wat:2,13,-.6,5,36,1.5'
+& D:\Claude\tools\g.ps1 -Dir <工程> dev=CardShot sea=nap_2 story=trafalgar t=300 run=4 viewport=3840x2160 size=2560x1440 ext=webp out=<已有的目录> 'at=card_traf:38,175,-1.1,4,32,24,12'
+```
