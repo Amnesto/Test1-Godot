@@ -25,8 +25,6 @@ public partial class Shell
         Dim(0); var s = new ColorRect { Color = new Color(.063f, .059f, .047f, .80f), MouseFilter = Control.MouseFilterEnum.Stop }; s.Add(new SeaReportView(this, r)).Full(); _over?.QueueFree(); _over = s; s.Theme = Look.Theme; State = St.Result; Root.AddChild(s.Full()); Root.MoveChild(s, Screen.GetIndex() + 1); SeaPlay?.Hud?.Rebuild();
     }
     public void SeaGaze() { State = St.Battle; SeaPlay.Gaze(true); _over.Visible = false; }
-    // 名仗：换一边再打
-    public void SeaFlip() { var c = _sq?.Meet; if (c == null || c.Scene == "") return; c.Me = 1 - c.Me; c.Nat = [c.Nat[1], c.Nat[0]]; Prefs.SaveLast("sea_meet", c); BeginSea(SeaMatch.Of(c, _sq.O.Seed * 7 + 13)); }
 }
 
 // 说明的正文：按键表总在；按船说的那几节折起来，点标题打开。配置页上要先把船建出来，在后台做
@@ -58,7 +56,7 @@ public partial class SeaReportView : MarginContainer
         v.AddChild(Mid(Look.Text(r.Head, _low ? 40 : 64, state > 0 ? new Color("f7f2e4") : state < 0 ? new Color("e3a596") : Look.Ink, Look.Black))); var sub = Mid(Look.Text(r.Sub, 17, Look.Ink, null, true)); v.AddChild(sub); v.AddChild(Mid(Look.Text(SeaTxt.List([r.Map, SeaTxt.Clock(r.Hour, r.T) + " 收兵", "打了 " + SeaTxt.Mins(r.T), r.Sub.Contains(r.Why) ? "" : r.Why], "　"), 13, Look.Dim)));
         var top = v.Add(Look.Row(12)); var tb = top.Add(Look.Panel(Look.Deep, 16, 8, 16, 10)); tb.SizeFlagsVertical = SizeFlags.ShrinkBegin; tb.Fill(); tb.SizeFlagsStretchRatio = 1.7f; tb.AddChild(Total()); var ch = top.Add(Look.Panel(Look.Deep, 14, 8, 16, 8)); ch.Fill(); var cv = ch.Add(Look.Col(4)); cv.AddChild(Look.Text("战力变化　受伤也算", 13, Look.Dim)); cv.Add(new Curve { R = r, C = Col }).Min(300, _low ? 96 : 132).Fill(true, true);
         _det = v.Add(Look.Col(6)); _det.Fill(true, true); Detail();
-        var bs = v.Add(Look.Row(10)); bs.Alignment = BoxContainer.AlignmentMode.Center; bs.AddChild(Look.Push("再战一次", sh.Again, "Go")); if (r.Scene != "") bs.AddChild(Look.Push("换一方指挥", sh.SeaFlip)); bs.AddChild(Look.Push(r.Sides.Length > 2 ? "调整各方" : "调整两军", () => sh.Leave())); bs.AddChild(Look.Push("看看战场", sh.SeaGaze)); bs.AddChild(Look.Push("主菜单", () => sh.Leave(true))); foreach (Button b in bs.GetChildren()) b.CustomMinimumSize = new Vector2(116, 0);
+        var bs = v.Add(Look.Row(10)); bs.Alignment = BoxContainer.AlignmentMode.Center; bs.AddChild(Look.Push("再战一次", sh.Again, "Go")); bs.AddChild(Look.Push(r.Sides.Length > 2 ? "调整各方" : "调整两军", () => sh.Leave())); bs.AddChild(Look.Push("看看战场", sh.SeaGaze)); bs.AddChild(Look.Push("主菜单", () => sh.Leave(true))); foreach (Button b in bs.GetChildren()) b.CustomMinimumSize = new Vector2(116, 0);
     }
     int State() { if (R.Watch) return 0; if (R.Head is "你赢了" or "大获全胜" or "胜利" or "小胜" or "虽败犹荣") return 1; return R.Head is "未分胜负" ? 0 : -1; }
     static Label Mid(Label l) { l.HorizontalAlignment = HorizontalAlignment.Center; return l; }

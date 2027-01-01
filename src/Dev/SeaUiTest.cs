@@ -70,14 +70,62 @@ public partial class SeaUiTest : Node, IDev
 
     IEnumerable<float> Run(string scene)
     {
-        yield return .5f; var it = scene switch { "allies" => Allies(), "gp" => CityFleets(), "m0" or "m2" => ModernSea(scene), "life" => Life(), "meet" => Meet(), "brawl" => Brawl(), "pages" => Pages(), "hud" => Hud(), "input" => Hands(), "air" => Fly(), "missiles" => Missiles(), "flow" => Flow(), "ghost" => Rumor(), "cost" => Cost(), _ => null }; if (it == null) { Ok(false, "没有这个场景 " + scene); yield break; } foreach (var x in it) yield return x;
+        yield return .5f; var it = scene switch { "allies" => Allies(), "traf" => EditableTrafalgar(), "gp" => CityFleets(), "m0" or "m2" => ModernSea(scene), "life" => Life(), "meet" => Meet(), "brawl" => Brawl(), "pages" => Pages(), "hud" => Hud(), "input" => Hands(), "air" => Fly(), "missiles" => Missiles(), "flow" => Flow(), "ghost" => Rumor(), "cost" => Cost(), _ => null }; if (it == null) { Ok(false, "没有这个场景 " + scene); yield break; } foreach (var x in it) yield return x;
     }
 
     // ---- 配置页 ----
+    IEnumerable<float> EditableTrafalgar()
+    {
+        Prefs.SaveLast("sea_meet", new SeaMeet { Era = "nap", Scene = SeaOpt.Trafalgar, Nat = ["gb", "fr"] });
+        Prefs.SaveLast("meet_at", new Shell.MeetAt { Sea = true });
+        foreach (var x in Push("遭遇战")) yield return x;
+        yield return 1.4f;
+        SeaMeet Last() => Prefs.LoadLast<SeaMeet>("sea_meet");
+        var c = Last();
+        Ok(c.Scene == "" && SeaOpt.IsTrafalgar(c.MapDef) && c.Members(0).SequenceEqual(["gb"])
+            && c.Members(1).SequenceEqual(["fr", "ep"]), "旧存档还原为英国对法国、西班牙");
+        Ok(Find("特拉法加海战") == null && Find("指挥法西舰队") == null && Find("换成当年的双方") != null, "没有固定舰队入口");
+        var pane = All<SeaPane>().OrderBy(p => p.GlobalPosition.X).Last();
+        IEnumerable<float> Click(Button b)
+        {
+            Bring(b);
+            yield return .14f;
+            foreach (var t in Tap(b.GetGlobalRect().GetCenter())) yield return t;
+            yield return .25f;
+        }
+        foreach (var t in Click(Walk(pane.Tools).OfType<Button>().Single(b => b.Text == SeaShop.Short("ep", "nap")))) yield return t;
+        Ok(pane.S.Nat == "ep" && pane.S.Army.Count > 0, "可以单独编辑西班牙舰队");
+        Look1("s_traf");
+        foreach (var t in Click(Walk(pane).OfType<Button>().First(b => b.Text == "清空"))) yield return t;
+        Ok(Last().At(1, 1).Army.Count == 0 && Find("开战") is Button { Disabled: true }, "西班牙可以独立清空");
+        foreach (var t in Click(Walk(pane).OfType<Button>().First(b => b.Text == "＋" && !b.Disabled))) yield return t;
+        var chosen = Last().At(1, 1).Army;
+        Ok(chosen.Count == 1 && chosen.Values.Single() == 1, "手选一支西班牙船队");
+        foreach (var t in Push("换成当年的双方")) yield return t;
+        yield return .3f;
+        var v = All<SeaView>().Single();
+        for (int i = 0; i < 200 && v.Busy; i++) yield return .05f;
+        Ok(Last().At(1, 1).Army.SequenceEqual(chosen) && Find("开战") is Button { Disabled: false }, "重选国家保留手选舰队");
+        foreach (var t in Push("开战")) yield return t;
+        foreach (var t in Loaded()) yield return t;
+        if (P == null) yield break;
+        var b = P.S.Host.Battle;
+        Ok(!P.M.Scene && b.Fac.Select(x => x.Nation).SequenceEqual(["gb", "fr", "ep"])
+            && b.Foe(0, 1) && !b.Foe(1, 2) && P.S.Setup.Fleets[2].Ships.Count == SeaShop.Ships(chosen),
+            "特拉法加按三国两队实战，西班牙实到舰数符合选购");
+        if (P.Paused) Ky(Key.Space);
+        yield return 1.5f;
+        Ok(P.S.B.T > 0, "普通海战推进");
+        Pic("s_traf_battle");
+    }
     IEnumerable<float> Meet()
     {
         Pic("s_menu"); Ok(Find("海战") == null, "主菜单没有单独的海战按钮"); foreach (var x in Push("遭遇战")) yield return x; yield return 1; Ok(!Sh.OnSea && Sh.State == Shell.St.Skirmish, "头一回进遭遇战是陆战那一格"); Look1("s_meet_land"); string era0 = Prefs.LoadLast<SkirmishCfg>("skirmish").Era; foreach (var x in Push("海战")) yield return x; for (int i = 0; i < 100 && !Sh.OnSea; i++) yield return .1f; yield return 2.2f; Ok(Sh.OnSea && Sh.State == Shell.St.Skirmish, "换到海战那一格"); Ok(Prefs.LoadLast<SeaMeet>("sea_meet").Era == era0, "年代跟着过去"); Look1("s_meet"); { var b = All<Button>().FirstOrDefault(c => c.ThemeTypeVariation == "Bare" && c.TooltipText.Contains("点一下看介绍")); Ok(b != null, "有船型可以展开"); if (b != null) foreach (var x in Tap(b.GetGlobalRect().GetCenter())) yield return x; } yield return .3f; Look1("s_meet_open");
-        foreach (var x in Push("特拉法加海战")) yield return x; yield return 1.4f; Look1("s_meet_traf"); foreach (var x in Push("指挥法西舰队")) yield return x; yield return 1.2f; Look1("s_meet_traf_fr");
+        foreach (var x in Push("特拉法加角")) yield return x;
+        foreach (var x in Push("换成当年的双方")) yield return x;
+        yield return 1.4f;
+        Ok(Prefs.LoadLast<SeaMeet>("sea_meet").Total == 3, "特拉法加按普通三国海战配舰");
+        Look1("s_meet_traf");
         foreach (var e in M.Arg("eras", "bz,dis,ww,w2,c8,m0").Split(',')) { foreach (var x in Push(GameDb.Get.Era[e].Name)) yield return x; yield return 1.8f; Look1("s_meet_" + e); }
         { var o = All<OptionButton>().FirstOrDefault(); if (o != null) { foreach (var x in Tap(o.GetGlobalRect().GetCenter())) yield return x; yield return .3f; Pic("s_meet_drop"); Ky(Key.Escape); yield return .2f; } }
     }

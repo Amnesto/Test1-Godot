@@ -158,11 +158,50 @@ public static class SeaUiTextTest
         drill.Preset(75, true);
         Ok(early.No0.Split(',').Contains("yr_885") && drill.Opt(75).Sides[0].Fleet.ContainsKey("yr_885"), "按推演切换双方时保留手选的其他年份舰型");
     }
+    static void TrafalgarFleets()
+    {
+        var map = Db.Maps.Single(SeaOpt.IsTrafalgar);
+        Eq(map.Name, "特拉法加角", "使用普通海图");
+        foreach (int me in new[] { 0, 1 })
+        {
+            var m = new SeaMeet { Scene = SeaOpt.Trafalgar, Map = "nap_0", Era = "nap", Me = me };
+            m.Fix(52);
+            int franco = 1 - me;
+            Ok(m.Scene == "" && m.Map == map.Key && !m.CanDuo && m.Total == 3
+                && m.Members(me).SequenceEqual(["gb"]) && m.Members(franco).SequenceEqual(["fr", "ep"]),
+                $"旧版特拉法加存档换成三国两队，我在第 {me + 1} 端");
+            var opt = m.Opt(7);
+            Ok(opt.Scenario == null && opt.Sides.Select(s => s.Nation).SequenceEqual(["gb", "fr", "ep"])
+                && opt.Sides.Single(s => s.Human).Nation == (me == 0 ? "gb" : "fr")
+                && opt.Sides[0].Team != opt.Sides[1].Team && opt.Sides[1].Team == opt.Sides[2].Team,
+                "保留旧档指挥一方，法西独立配舰");
+            foreach (var s in opt.Sides)
+                Ok(s.Fleet.Count > 0 && SeaShop.Cost(s.Fleet) <= m.Funds &&
+                    s.Fleet.Keys.All(k => SeaShop.Pool(s.Nation, "nap", false).Any(t => t.Key == k)), s.Nation + " 本国可选船");
+            var live = SeaSkirmish.Build(opt);
+            Ok(!live.Scenario && live.Fleets.Count == 3 && live.Fleets.All(f => f.Ships.Count > 0), "普通特拉法加角三国部署");
+            Go("特拉法加角自由编队", opt, m.Why());
+            m.Lead(franco, 1);
+            m.Army[franco] = new() { [opt.Sides[2].Fleet.Keys.First()] = 1 };
+            m.At(franco, 1).Army.Clear();
+            m.Add(me, "ru", 7);
+            Ok(m.CanDuo, "切换指挥国和添加盟国后可恢复参战国");
+            m.Preset(9, true);
+            Ok(!m.CanDuo && m.Total == 3 && m.At(franco, 1).Army.Values.SequenceEqual([1])
+                && m.Army[franco].Count == 0 && m.Why(false) != "", "重选后保留西班牙的手选编队和法国的空名单");
+            m.Drop(franco, 1); m.Fix(10);
+            Ok(m.Total == 2 && m.CanDuo && m.Army[franco].Count == 0, "移除西班牙后读档不会自动加回来");
+        }
+        var simple = new SeaMeet { Map = map.Key }; simple.Fix(36);
+        Ok(simple.Total == 3 && simple.Nat[0] == "gb", "首次进入特拉法加角可指挥英国对阵法西");
+        simple.Scene = "old"; simple.Fix(8);
+        Ok(simple.Scene == "" && simple.Opt(8).Scenario == null, "不再让旧剧本字段接管编队");
+    }
     static void Saves()
     {
         if (Db.Real) AlliedFleets();
         // 遭遇战：null 是未配兵，空字典是玩家清空。存读和海图预览都要分清两者。
-        var clear = new SeaMeet(); clear.Fix(5);
+        var clear = new SeaMeet { Map = "nap_0" }; clear.Fix(5);
         int foe = SeaShop.Ships(clear.Army[1]);
         clear.Army[0] = [];
         clear = JsonSerializer.Deserialize<SeaMeet>(JsonSerializer.Serialize(clear, Js), Js);
@@ -182,8 +221,7 @@ public static class SeaUiTextTest
         string[] badM = ["{}", """{"Sides":null,"Map":"x"}""", """{"Sides":[null,null,null]}""", """{"Sides":[{"Nat":"gb","Era":"nap"}]}""", """{"Sides":[{"Nat":"gb","Era":"nap","Team":2},{"Nat":"fr","Era":"nap","Team":2}]}""", """{"Sides":[{"Nat":"gb","Era":"nap","Human":true,"Color":3,"Funds":7},{"Nat":"fr","Era":"nap","Human":true,"Color":3,"Skill":9}]}""", """{"Sides":[{"Nat":"zz","Era":"nap"},{"Nat":"gb","Era":"qq"},{"Nat":"wd","Era":"ww","Army":{"s_bb":500}}]}""", $$"""{"Sides":[{{string.Join(",", Enumerable.Repeat("""{"Nat":"gb","Era":"nap"}""", 30))}}]}""", """{"Dist":-1,"Minutes":-9,"Hour":-7,"Sky":null}""", """{"Sides":[{"Nat":"us","Era":"c8","Form":77,"Pre":"zzz"},{"Nat":"us","Era":"w2","Team":-9}]}"""];
         foreach (var s in badM) { var m = JsonSerializer.Deserialize<SeaMelee>(s, Js); m.Fix(5); Ok(m.Sides.Count is >= 2 and <= SeaC.MaxFac, "几方 " + s); Ok(m.Sides.Count(q => q.Human) <= 1, "两个人 " + s); Eq(m.Sides.Select(q => q.Color).Distinct().Count(), m.Sides.Count, "颜色重了"); Go("大乱斗 " + s, m.Opt(3), m.Ships > SeaC.MaxShips ? "" : m.Why()); var back = JsonSerializer.Deserialize<SeaMelee>(JsonSerializer.Serialize(m, Js), Js); string x = JsonSerializer.Serialize(m, Js); back.Fix(5); Eq(JsonSerializer.Serialize(back, Js), x, "存了再读变样 "); }
         var z = new SeaMelee(); z.Fix(1); Eq(z.Sides.Count, 2, "默认一对一"); Ok(z.Sides[0].Human && !z.Sides[1].Human, "默认我对电脑"); var seats = new List<SeaMelee.Seat> { new(0, false, .55f, 4), new(1, true, 1, 2), new(0, false, 1.35f, 7), new(1, false, 1, 1), new(-1, false, 1, 0) }; z.Take(seats, 9); Ok(z.Seats().SequenceEqual(seats), "从陆战换过来：几方、分队、谁是人、难度"); z.Fix(9); Ok(z.Seats().SequenceEqual(seats), "换过来再修还是一样"); Eq(z.Me, 1, "我是第几方"); while (z.Sides.Count < 8) z.Grow(4); Go("八方", z.Opt(1), z.Ships > SeaC.MaxShips ? "" : z.Why());
-        // 名仗
-        var tr = new SeaMeet { Scene = SeaOpt.Trafalgar, Era = "nap" }; tr.Fix(1); Eq(tr.Scene, SeaOpt.Trafalgar, "名仗留得住"); Eq(tr.Opt(1).Scenario, SeaOpt.Trafalgar, "名仗传得进去");
+        if (Db.Real) TrafalgarFleets();
     }
     static void Go(string at, SeaSkirmish.Options o, string why)
     {

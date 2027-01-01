@@ -9,7 +9,10 @@ namespace Era.Sim.Sea;
 public sealed class SeaSide { public string Nat, Era, Pre = "bal"; public int Team = -1, Funds = 6000, Color, Form; public bool Human; public float Skill = 1; public Dictionary<string, int> Army; }
 public static class SeaOpt // 选项表
 {
-    public const string Trafalgar = "trafalgar"; public static readonly (int v, string t)[] Funds = [(4000, "4,000"), (6000, "6,000"), (9000, "9,000"), (13000, "13,000")], FundsAll = [(3000, "3,000"), .. Funds], Times = [(80, "80 分钟"), (120, "2 小时"), (180, "3 小时")];
+    public const string Trafalgar = "trafalgar"; // 旧版存档名
+    internal const string TrafalgarMap = "nap_2";
+    public static bool IsTrafalgar(SeaMapDef m) => m?.Key == TrafalgarMap;
+    public static readonly (int v, string t)[] Funds = [(4000, "4,000"), (6000, "6,000"), (9000, "9,000"), (13000, "13,000")], FundsAll = [(3000, "3,000"), .. Funds], Times = [(80, "80 分钟"), (120, "2 小时"), (180, "3 小时")];
     public static readonly (float v, string t)[] Dist = [(.62f, "近"), (1, "标准"), (1.5f, "远")], Wind = [(-1, "按海图"), (5, "微风 5 节"), (10, "和风 10 节"), (17, "劲风 17 节")], Hours = [(-1, "按海图"), (6, "清晨"), (12, "中午"), (18.6f, "黄昏"), (22.5f, "夜晚")], Skills = [(.55f, "从容"), (1, "标准"), (1.35f, "严酷")];
     public static readonly (string v, string t)[] Skies = [("", "按海图"), ("Sun", "晴天"), ("Clear", "晴间多云"), ("Dull", "阴天"), ("Mist", "薄雾"), ("Rain", "下雨"), ("Snow", "下雪")]; public static readonly (int v, string t)[] Forms = [((int)SeaForm.Auto, "自动"), ((int)SeaForm.Line, "一字纵列"), ((int)SeaForm.Two, "两路纵队"), ((int)SeaForm.Abreast, "横队"), ((int)SeaForm.Wedge, "楔形")];
     // 难度的档位和陆战共用（.55 1 1.35），海战里乘在船员本事上的是这个：只动人，不动射程、装填
@@ -40,12 +43,12 @@ public static class SeaOpt // 选项表
 // 遭遇战页：一个年代、两队。Nat、Form、Army 保留两队主国以兼容已有存档。
 public sealed class SeaMeet
 {
-    public string Era = "nap", Map = "", Scene = "", Sky = ""; public int Me, Funds = 6000, Minutes = 120; public float Hour = -1, Wind = -1, Dist = 1, Skill = 1; public string[] Nat = [null, null]; public int[] Form = [0, 0]; public Dictionary<string, int>[] Army = [null, null]; // 0 是我军，1 是敌军；Me 我在海图的哪一头；Scene 名仗（特拉法加）
+    public string Era = "nap", Map = "", Scene = "", Sky = ""; public int Me, Funds = 6000, Minutes = 120; public float Hour = -1, Wind = -1, Dist = 1, Skill = 1; public string[] Nat = [null, null]; public int[] Form = [0, 0]; public Dictionary<string, int>[] Army = [null, null]; // 0 是我军，1 是敌军；Me 我在海图的哪一头；Scene 仅用于迁移旧版存档
     [JsonIgnore] public SeaMapDef MapDef => SeaOpt.MapOf(Map) ?? SeaOpt.Home(Era);
 
     public List<SeaSide>[] Allies = [[], []];
     public void ClearAllies() => Allies = [[], []];
-    public int Count(int i) => Scene == "" ? 1 + Allies[i].Count : 1;
+    public int Count(int i) => 1 + Allies[i].Count;
     [JsonIgnore] public int Total => Count(0) + Count(1);
     // Me 表示我方所在的海图端点。预览、开战和指挥都按海图端点、队内顺序展开。
     public int Index(int team, int slot = 0) => (team == Me ? 0 : Count(Me)) + slot;
@@ -77,31 +80,49 @@ public sealed class SeaMeet
     {
         int j = Array.IndexOf(Members(i), n);
         if (j >= 0) return j;
-        if (Scene != "" || Total >= SeaC.MaxFac || string.IsNullOrEmpty(n) || !SeaShop.Has(n, Era)) return -1;
+        if (Total >= SeaC.MaxFac || string.IsNullOrEmpty(n) || !SeaShop.Has(n, Era)) return -1;
         j = Count(i);
         Allies[i].Add(new SeaSide { Nat = n });
         At(i, j).Army = Fill(i, "bal", seed, j);
         return j;
     }
-    // 重选战例时只改参战国家。同队原来有该国时连同其编队保留。
+    string[][] PresetTeams()
+    {
+        var pair = Duo();
+        string[][] teams = [[pair[0]], [pair[1]]];
+        if (SeaOpt.IsTrafalgar(MapDef) && Era == "nap" && SeaShop.Has("ep", Era))
+            teams[1 - Me] = ["fr", "ep"];
+        return teams;
+    }
+    // 只重选参战国家。已有独立舰队随国保留，含手动清空的编队。
     public void Preset(uint seed, bool keep)
     {
-        var next = Duo();
+        var next = PresetTeams();
+        SeaSide[] Before(int i) => keep ? [At(i, 0), .. Allies[i]] : [];
+        SeaSide[][] old = [Before(0), Before(1)];
         for (int i = 0; i < 2; i++)
         {
-            int j = keep ? Array.IndexOf(Members(i), next[i]) : -1;
-            if (j >= 0) Lead(i, j); else Put(i, 0, new SeaSide { Nat = next[i] });
+            SeaSide Get(string n) => old[i].FirstOrDefault(s => s.Nat == n)
+                ?? (SeaOpt.IsTrafalgar(MapDef) ? old[1 - i].FirstOrDefault(s => s.Nat == n) : null)
+                ?? new SeaSide { Nat = n };
+            Put(i, 0, Get(next[i][0]));
+            Allies[i] = [.. next[i].Skip(1).Select(Get)];
         }
-        ClearAllies();
         Refit(seed);
     }
     public void Fix(uint seed)
     {
         var G = GameDb.Get; if (Era == null || !G.Era.ContainsKey(Era)) Era = "nap"; if (!SeaShop.Nations(Era).Any(n => SeaShop.Has(n, Era))) Era = G.SeaEras.Select(e => e.Key).FirstOrDefault(e => SeaShop.Nations(e).Any(n => SeaShop.Has(n, e))) ?? "nap"; Me = Me == 1 ? 1 : 0; Skill = SeaOpt.Skill(Skill); SeaOpt.Fix(ref Sky, ref Hour, ref Wind, ref Dist, ref Minutes); int f = Funds; if (!SeaOpt.Funds.Any(q => q.v == f)) Funds = 6000;
-        if (Scene != SeaOpt.Trafalgar || !SeaShop.Has("gb", "nap") || !SeaShop.Has("fr", "nap")) Scene = ""; if (Scene != "") { Era = "nap"; Nat = Me == 1 ? ["fr", "gb"] : ["gb", "fr"]; } if (SeaOpt.MapOf(Map) is not { } m || Array.IndexOf(m.Eras, Era) < 0) Map = SeaOpt.Home(Era).Key;
-        if (Nat is not { Length: 2 } || !Nat.All(n => n != null && SeaShop.Has(n, Era))) { Nat = Duo(); Army = [null, null]; Form = [0, 0]; } if (Form is not { Length: 2 }) Form = [0, 0]; for (int i = 0; i < 2; i++) if (!SeaOpt.Form(Form[i])) Form[i] = 0;
+        bool legacy = Scene == SeaOpt.Trafalgar && SeaOpt.MapOf(SeaOpt.TrafalgarMap) != null;
+        Scene = "";
+        if (legacy) { Era = "nap"; Map = SeaOpt.TrafalgarMap; }
+        if (SeaOpt.MapOf(Map) is not { } m || Array.IndexOf(m.Eras, Era) < 0) Map = SeaOpt.Home(Era).Key;
+        bool fresh = Nat is not { Length: 2 } || !Nat.All(n => n != null && SeaShop.Has(n, Era));
+        if (fresh) { Nat = Duo(); Army = [null, null]; Form = [0, 0]; }
+        if (Form is not { Length: 2 }) Form = [0, 0];
+        for (int i = 0; i < 2; i++) if (!SeaOpt.Form(Form[i])) Form[i] = 0;
         if (Army is not { Length: 2 }) Army = [null, null];
-        if (Scene != "" || Allies is not { Length: 2 }) ClearAllies();
+        if (Allies is not { Length: 2 }) ClearAllies();
         int left = SeaC.MaxFac - 2;
         for (int i = 0; i < 2; i++)
         {
@@ -109,7 +130,8 @@ public sealed class SeaMeet
             Allies[i] = [.. (Allies[i] ?? []).Where(s => s?.Era == Era && !string.IsNullOrEmpty(s.Nat) && SeaShop.Has(s.Nat, Era) && seen.Add(s.Nat)).Take(left)];
             left -= Allies[i].Count;
         }
-        Refit(seed);
+        if (legacy || fresh && SeaOpt.IsTrafalgar(MapDef)) Preset(seed, true);
+        else Refit(seed);
     }
     // 空字典表示玩家明确清空。资金或水域改变后只重配确实失效的舰队。
     public void Refit(uint seed)
@@ -130,13 +152,21 @@ public sealed class SeaMeet
     {
         var L = SeaShop.Nations(Era).Where(n => SeaShop.Has(n, Era)).ToArray(); if (L.Length == 0) return [null, null]; var m = MapDef; string At(int i) => m.Nats.Length > i && m.Nats[i] is { } k && L.Contains(k) ? k : null; string a = At(0), b = At(1); a ??= b == null ? L[0] : L.FirstOrDefault(n => n != b) ?? L[0]; b ??= L.FirstOrDefault(n => n != a) ?? a; return Me == 1 ? [b, a] : [a, b];
     }
-    // 现在选的不是当年的双方，而且当年的双方都有船
-    [JsonIgnore] public bool CanDuo { get { var m = MapDef; if (m.Nats.Length < 2 || !m.Nats.Take(2).All(n => n != null && SeaShop.Has(n, Era))) return false; var d = Duo(); return Total > 2 || d[0] != Nat[0] || d[1] != Nat[1]; } }
+    [JsonIgnore] public bool CanDuo
+    {
+        get
+        {
+            var m = MapDef;
+            if (m.Nats.Length < 2 || !m.Nats.Take(2).All(n => n != null && SeaShop.Has(n, Era))) return false;
+            var next = PresetTeams();
+            return !Members(0).SequenceEqual(next[0]) || !Members(1).SequenceEqual(next[1]);
+        }
+    }
     SeaSkirmish.Side Side(int i, int j)
     {
         var a = At(i, j);
         return new SeaSkirmish.Side { Nation = a.Nat, Era = Era, Funds = Funds, Form = (SeaForm)a.Form, Human = a.Human,
-            Team = Total > 2 ? i : -1, Skill = SeaOpt.SkillOf(a.Skill), Fleet = Scene == "" && a.Army != null ? new(a.Army) : null };
+            Team = Total > 2 ? i : -1, Skill = SeaOpt.SkillOf(a.Skill), Fleet = a.Army != null ? new(a.Army) : null };
     }
     public Dictionary<string, int> Fill(int i, string pre, uint seed, int j = 0)
     {
@@ -147,7 +177,6 @@ public sealed class SeaMeet
     }
     public string Why(bool fit = true)
     {
-        if (Scene != "") return "";
         int ships = 0;
         for (int i = 0; i < 2; i++)
             for (int j = 0; j < Count(i); j++)
@@ -164,7 +193,7 @@ public sealed class SeaMeet
     public SeaSkirmish.Options Opt(uint seed)
     {
         var m = MapDef;
-        var o = new SeaSkirmish.Options { Map = m, Seed = seed, Minutes = Minutes, Sky = Sky == "" ? null : SeaOpt.SkyOf(m, Sky), Hour = Hour, WindKt = Wind, Scenario = Scene == "" ? null : Scene };
+        var o = new SeaSkirmish.Options { Map = m, Seed = seed, Minutes = Minutes, Sky = Sky == "" ? null : SeaOpt.SkyOf(m, Sky), Hour = Hour, WindKt = Wind };
         foreach (int i in new[] { Me, 1 - Me })
             for (int j = 0; j < Count(i); j++)
             {

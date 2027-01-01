@@ -12,28 +12,23 @@ public partial class SeaPane : PanelContainer
 {
     public SeaSide S; public Action Changed; public Action<string> NatPicked; public Func<string, Dictionary<string, int>> Fill; public Action<string> Say; public string Who = "我军", Bars = ""; // Bars 数值条和谁比：年代键是和同年代的比，空是全年代一把尺
     public readonly VBoxContainer Tools = Look.Col(5); readonly VBoxContainer _nat = Look.Col(6), _list = Look.Col(2); readonly HFlowContainer _pre = Look.Flow(4, 4); readonly Label _title = Look.Text("", 21, null, Look.Serif), _money = Look.Text("", 17, null, Look.Bold), _num = Look.Text("", 13, Look.Dim); readonly Meter _bar = new(5); readonly PanelContainer _head = Look.Panel(Look.Solid, 14, 9, 14, 10);
-    readonly Dictionary<string, (Label n, Button sub, Button add, Control row, ShipType t)> _rows = []; string _key, _natKey; readonly bool _pickNat; bool _lake; ShipType[] _pool = []; OptionButton _form; SeaForm _auto; ScrollContainer _sc; Control _shop; VBoxContainer _roll;
+    readonly Dictionary<string, (Label n, Button sub, Button add, Control row, ShipType t)> _rows = []; string _key, _natKey; readonly bool _pickNat; bool _lake; ShipType[] _pool = []; OptionButton _form; SeaForm _auto; ScrollContainer _sc; Control _shop;
 
     // 一栏多宽。船名比兵种名长得多，比陆战的宽一点
     public static float Wide(float w) => w > 1700 ? 430 : w > 1450 ? 392 : w > 1350 ? 340 : 316;
     public SeaPane(bool pickNat)
     {
         _pickNat = pickNat; AddThemeStyleboxOverride("panel", Look.Box(Look.Deep)); var v = this.Add(Look.Col(0)); v.AddChild(_head); var h = _head.Add(Look.Col(7)); _title.ClipText = true; h.AddChild(_title); h.AddChild(_nat); _nat.Visible = pickNat; h.AddChild(Tools); _shop = v.Add(Look.Col(0)); _shop.Fill(true, true); var m = _shop.Add(Look.Margin(14, 9, 14, 6)).Add(Look.Col(7)); var r = m.Add(Look.Row(8)); r.AddChild(_money); r.AddChild(Look.Push()); _num.ClipText = false; r.AddChild(_num); m.AddChild(_bar); m.AddChild(_pre);
-        var f = m.Add(Look.Row(8)); var fl = f.Add(Look.Text("队形", 13, Look.Dim)); fl.VerticalAlignment = VerticalAlignment.Center; fl.SizeFlagsVertical = SizeFlags.Fill; _form = f.Add(Look.Pick(SeaOpt.Forms, 0, q => { S.Form = q; Tip(); Changed?.Invoke(); })); _form.Fill(); _sc = _shop.Add(Look.Scroll()); _sc.VerticalScrollMode = ScrollContainer.ScrollMode.Reserve; _sc.Fill(true, true); _sc.Add(Look.Margin(6, 0, 6, 8).Fill()).Add(_list.Fill()); _roll = v.Add(Look.Col(0)); _roll.Fill(true, true); _roll.Visible = false;
+        var f = m.Add(Look.Row(8)); var fl = f.Add(Look.Text("队形", 13, Look.Dim)); fl.VerticalAlignment = VerticalAlignment.Center; fl.SizeFlagsVertical = SizeFlags.Fill; _form = f.Add(Look.Pick(SeaOpt.Forms, 0, q => { S.Form = q; Tip(); Changed?.Invoke(); })); _form.Fill(); _sc = _shop.Add(Look.Scroll()); _sc.VerticalScrollMode = ScrollContainer.ScrollMode.Reserve; _sc.Fill(true, true); _sc.Add(Look.Margin(6, 0, 6, 8).Fill()).Add(_list.Fill());
     }
     public void Set(SeaSide s, bool lake)
     {
-        S = s; _shop.Visible = true; _roll.Visible = false; _nat.Visible = _pickNat; string N = SeaShop.NatName(s.Nat, s.Era); _title.Text = _pickNat ? Who + "　" + N : N + "　" + SeaOpt.ShortEra(s.Era); Head(Tint ?? Col(s.Nat));
+        S = s; _nat.Visible = _pickNat; string N = SeaShop.NatName(s.Nat, s.Era); _title.Text = _pickNat ? Who + "　" + N : N + "　" + SeaOpt.ShortEra(s.Era); Head(Tint ?? Col(s.Nat));
         string nk = s.Era + s.Nat; if (_pickNat && nk != _natKey) { _natKey = nk; foreach (var q in _nat.GetChildren()) q.QueueFree(); var f = _nat.Add(Look.Flow(3, 3)); var g = new ButtonGroup(); foreach (var n in SeaShop.Nations(s.Era)) { bool ok = SeaShop.Has(n, s.Era); string full = SeaShop.NatName(n, s.Era), shor = GameDb.Get.Nat.TryGetValue(n, out var nn) ? nn.Short ?? nn.Name : full; var b = Look.Push(shor, null, "Seg", ok ? full : SeaShop.NoFleet(n, s.Era)); b.AddThemeFontSizeOverride("font_size", 13); var k = n; if (ok) { b.ToggleMode = true; b.ButtonGroup = g; b.ButtonPressed = n == s.Nat; b.Pressed += () => { if (k != S.Nat) NatPicked?.Invoke(k); }; } else { Grey(b); b.Pressed += () => Say?.Invoke(SeaShop.NoFleet(k, S.Era)); } f.AddChild(b); } }
         _lake = lake; string key = s.Nat + "|" + s.Era + "|" + lake; if (key != _key) { _key = key; _pool = SeaShop.Pool(s.Nat, s.Era, true); Rebuild(); } for (int i = 0; i < SeaOpt.Forms.Length; i++) if (SeaOpt.Forms[i].v == s.Form) _form.Selected = i; Tip(); Sync();
     }
     // 大乱斗里栏头用这一方选的颜色（和海图、战斗里一致），遭遇战用国色；太亮的压暗，白字才看得清
     public Color? Tint; void Head(Color c) => ((StyleBoxFlat)_head.GetThemeStylebox("panel")).BgColor = c.Darkened(Math.Clamp((c.Luminance - .12f) * 1.1f, .12f, .62f)) with { A = .97f };
-    // 名仗：船是定死的，只列名单
-    public void Roll(string title, Color c, IReadOnlyList<(string head, string body)> L)
-    {
-        _title.Text = title; Head(c); _shop.Visible = false; _nat.Visible = false; _roll.Visible = true; foreach (var q in _roll.GetChildren()) q.QueueFree(); var sc = _roll.Add(Look.Scroll()); sc.Fill(true, true); var v = sc.Add(Look.Margin(16, 10, 14, 12).Fill()).Add(Look.Col(10).Fill()); foreach (var (h, b) in L) { var d = v.Add(Look.Col(3)); d.AddChild(Look.Text(h, 14, Look.Note, Look.Serif)); d.AddChild(Look.Text(b, 13, Look.Body, null, true)); }
-    }
     // 自动会排成什么（摆船的算完才知道）
     public void AutoForm(SeaForm f) { if (f == _auto) return; _auto = f; _form.SetItemText(0, f == SeaForm.Auto ? "自动" : $"自动（{SeaTxt.FormName(f)}）"); }
     void Tip() { bool old = _pool.Length > 0 && _pool.All(SeaShop.Old); _form.TooltipText = MapList.Wrap(SeaTxt.FormTip((SeaForm)S.Form, old), 24); }
