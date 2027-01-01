@@ -24,7 +24,7 @@ sealed partial class Model
     }
 
     // 头部件局部尺寸用毫米。以额心向两侧展开，冠、盔壳和脸一起由第 4 号骨驱动。
-    sealed class Corinthian(Kit m, string kind, int lod)
+    sealed partial class Corinthian(Kit m, string kind, int lod)
     {
         readonly bool sparta = kind == "gs_spa", band = kind == "gt_sac";
         const int Brass = 0xdcb772, Bronze = 0xbc8b49, Shade = 0x704124;
@@ -118,6 +118,7 @@ sealed partial class Model
                     return Wall(side,a,y)+n*(4.8f*Sin(v*PI)*(1-u)+.5f);
                 },(u,v)=>new(side*Sin(1.57f*u),.2f,Cos(1.57f*u)),(u,v)=>v<.18f?Shade:Brass);
                 if (lod>1) continue;
+                if (Strategos(kind)) Cheek(side,Wall);
                 // 铜片边缘的压线，底边与颊侧跟着盔壳轮廓走。
                 Patch(cols,2,(u,v)=>{
                     float a=Angle(u);

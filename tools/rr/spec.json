@@ -1,0 +1,30 @@
+{
+  "era":"rr",
+  "yr":"前300–前146",
+  "tip":"罗马军团以重标枪开路，迎战汉尼拔的骑兵、马其顿方阵和高卢长剑。东方的楚汉两军从彭城战到垓下。",
+  "kinds":{
+    "rc_zi":{"as":"gc_dun","ph":"arm=hideH sh=rect mel=sw1","k":{"label":"江东子弟","tip":"提盾持剑，跟随项羽冲击敌阵。适合集中攻一处，别在弩手面前久站。","mor":118,"n":112,"atk":1.68,"def":1.17,"w":1.08,"wall":0,"fury":1,"spd":1.09,"cost":750},"names":[["吴中","会稽","江东"],6,"子弟"]},
+    "rc_ji":{"as":"gc_ji","ph":"arm=hideH mel=ji","k":{"label":"楚戟士","tip":"用长戟拦住敌骑，给冲入敌阵的剑盾兵守住侧后。","n":136,"w":1.15,"mor":98,"atk":1.4,"cost":695},"names":[["下相","彭城","下邳"],6,"戟士"]},
+    "rc_mao":{"as":"gc_mao","ph":"arm=cloth mel=sp2b","k":{"label":"淮泗矛手","tip":"轻装快步，趁对方正面接战时从侧面刺入。身上少甲，怕弓弩。","mor":86,"n":130,"w":0.67,"cost":525},"names":[["泗水","盱眙","淮阴"],6,"矛手"]},
+    "rc_arc":{"as":"gc_arc","ph":"arm=cloth w=bow_comp mel=dagger","k":{"label":"楚弓手","tip":"用复合弓接连放箭。把阵线拉开，给突骑留下冲锋的通路。","n":114,"w":0.81,"mor":90,"acc":0.81,"cost":585},"names":[["淮北","彭城","下邳"],6,"弓手"]},
+    "rc_xb":{"as":"gc_xb","ph":"arm=cloth w=xbow_h mel=dagger","k":{"label":"西楚弩手","tip":"瞄准披甲的步兵齐射。人数少，上弦慢，先找好撤退的路。","n":98,"w":0.44,"mor":86,"cost":625},"names":[["彭城","下邳","江东"],6,"弩手"]},
+    "rc_cav":{"as":"zo_lan","ph":"arm=qin mel=spH mel2=spHC","k":{"label":"楚军突骑","tip":"持矛冲破松动的阵线，回马再冲。遇到成排长兵，先绕到侧面。","n":62,"mor":111,"atk":2.2,"def":1.62,"cost":815},"names":[["项氏","彭城","淮北"],6,"突骑"]},
+    "rc_ha":{"as":"gc_cav","ph":"arm=hanL w=bow_horse mel=sabre","k":{"label":"淮北游骑","tip":"在翼侧骑射，诱开护卫敌军弓弩手的骑兵。近战吃亏，见好就收。","n":52,"mor":92,"spd":1.17,"acc":0.61,"cost":520},"names":[["淮北","下相","彭城"],6,"游骑"]},
+    "rc_gen":{"as":"zo_gen","ph":"arm=qinS mel=sw1"},
+    "rh_ji":{"as":"ha_ji","ph":"arm=hanL sh=rect mel=ji","k":{"label":"关中戟盾兵","tip":"列盾挡箭，长戟拦骑。站稳正面，让两侧的弩手把弦上好。","n":140,"mor":97,"w":1.35,"cost":725},"names":[["栎阳","雍","杜县"],6,"戟盾"]},
+    "rh_dun":{"as":"qn_rui","ph":"arm=qinS sh=rect mel=sw1","k":{"label":"沛县剑盾兵","tip":"跟随刘邦起兵的老卒。等敌军逼近弩阵，再提盾上前接战。","n":106,"mor":111,"atk":1.5,"def":1.19,"spd":1.04,"w":0.7,"cost":745},"names":[["沛县","丰邑","泗上"],6,"剑盾"]},
+    "rh_pi":{"as":"qn_pi","ph":"arm=hanL mel=pikeS","k":{"label":"关中长铍兵","tip":"排成密阵，长锋朝外逼退骑兵。转向慢，身边要有剑盾兵接应。","n":132,"mor":94,"w":0.72,"cost":675},"names":[["咸阳","雍","频阳"],6,"长铍"]},
+    "rh_xb":{"as":"qn_xb","ph":"arm=cloth w=xbow_h mel=dagger","k":{"label":"汉军强弩手","tip":"在戟盾兵的两侧展开，分队轮流齐射。敌兵近身前留出后撤的空当。","n":128,"mor":96,"w":1.31,"acc":1.4,"cost":915},"names":[["关中","汉中","巴郡"],6,"强弩"]},
+    "rh_arc":{"as":"cu_arc","ph":"arm=cloth w=bow_comp mel=dagger","k":{"label":"巴蜀弓手","tip":"从林边出击，持续放箭牵制轻兵。敌骑靠近就退入长铍阵后。","n":104,"mor":84,"w":0.53,"acc":0.71,"cost":495},"names":[["蜀郡","巴郡","汉中"],6,"弓手"]},
+    "rh_cav":{"as":"ha_cav","ph":"arm=han mel=spH mel2=spHC","k":{"label":"郎中骑兵","tip":"灌婴麾下的持矛骑兵。护住两翼，再追击撤退的敌人。","n":50,"atk":2.03,"def":1.51,"mor":101,"cost":640},"names":[["灌婴","李必","骆甲"],6,"郎中骑"]},
+    "rh_ha":{"as":"qn_cav","ph":"arm=hanL w=bow_horse mel=sabre","k":{"label":"关中骑射手","tip":"先用骑弓扰乱敌阵，交锋后绕到后方，拦截溃兵。","n":52,"mor":90,"acc":0.59,"cost":500},"names":[["重泉","栎阳","上郡"],6,"骑射"]},
+    "rh_gen":{"as":"qn_gen","ph":"arm=qinS mel=sw1"}
+  },
+  "nations":{
+    "rc":{"after":"ga","name":"西楚军","short":"西楚","css":"#a02d2a","css2":"#741f25","rgb":[1,0.51,0.35],"gen":["rc_gen","项羽","龙且"],"mix":[0.68,0.32,0],"kinds":["rc_zi","rc_ji","rc_mao","rc_arc","rc_xb","rc_cav","rc_ha"],"melee":1},
+    "rh":{"after":"rc","name":"汉军（楚汉之争）","short":"汉","css":"#43373a","css2":"#251f25","rgb":[0.92,0.8,0.76],"gen":["rh_gen","刘邦","韩信"],"mix":[0.82,0.18,0],"kinds":["rh_ji","rh_dun","rh_pi","rh_xb","rh_arc","rh_cav","rh_ha"]}
+  },
+  "keepOrder":true,
+  "fame":[],
+  "mapsFile":"maps.json"
+}

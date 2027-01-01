@@ -99,8 +99,8 @@ Keys in display order. "kinds" = purchasable kinds available in that era. One ge
 | bz | 青铜时代 | 约前1600–前1000 | eg(7) ht(5) my(6) yi(6) zw(5) | 29 |
 | ia | 亚述与春秋 | 前900–前500 | nv(7) el(6) ji(6) cu(6) | 25 |
 | gp | 城邦与战国 | 前500–前221 | gk(6) mk(5) pe(7) qn(6) zo(6) xn(4) | 34 |
-| rr | 罗马争霸 | 前300–前146 | ro(6) ca(7) se(9) ga(6) mk(4) | 32 |
-| re | 罗马与秦汉 | 前133–200 | ri(6) pa(4) de(5) ha(5) xn(4) ga(5) | 29 |
+| rr | 罗马争霸 | 前300–前146 | ro(6) ca(7) se(9) ga(6) mk(4) rc(7) rh(7) | 46 |
+| re | 罗马帝国 | 前133–200 | ri(6) pa(4) de(5) ha(5) xn(4) ga(5) | 29 |
 | em | 中世纪早期 | 500–1066 | mf(5) um(6) vk(5) ag(4) nm(4) tg(6) | 30 |
 | hm | 十字军与蒙古 | 1071–1291 | cr(6) ay(5) mo(5) sg(6) | 22 |
 | lm | 百年战争 | 1337–1453 | en(5) fq(6) ot(6) mg(7) mo(4) | 28 |

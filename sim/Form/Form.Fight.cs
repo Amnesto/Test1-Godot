@@ -25,7 +25,10 @@ public sealed partial class FormBrain
         if (u.Charge)
         {
             gx = ex; gz = ez; float gap = d - u.Hd - Deep(e); if (u.Cls == Cls.Cav && Blocks(e)) { if (gap < 5) Bounce(e, ref gx, ref gz, ref gd); } else if (gap < 30 && _shocked != e.Id) { _shocked = e.Id; _shT = t; Shock(e); }
-            if (gap < 14) Rush(); if (_shocked >= 0 && gap > 60 && t - _shT > 20) _shocked = -1; return;
+            if (gap < 14) Rush(); if (_shocked >= 0 && gap > 60 && t - _shT > 20) _shocked = -1;
+            if (u.Charge && e.Brain is FormBrain { House: < 0 } && e.Form != Form.Garrison)
+                Front(e, ref gx, ref gz, ref gd);
+            return;
         }
         float k = Jav ? .45f : 1; bool ha = u.HorseArcher, sk = u.Form == Form.Skirm;
         if (ha || sk)
@@ -36,6 +39,57 @@ public sealed partial class FormBrain
             if (ha) { if (!los || d > K.Range * .72f + (u.Still > 1 ? 16 : 0)) { gx = ex; gz = ez; u.Run = true; } else u.Run = false; return; } u.Run = u.Order.Run;
         }
         float rg = K.Range > 150 && K.Proj == null ? K.Range * .62f : MathF.Min(K.Range * .66f, 80); if (!los || d > rg + (u.Still > 1 ? 14 : 0)) { gx = ex; gz = ez; }
+    }
+    // 队心停在离敌阵边沿半个纵深的位置，让两边的第一排接触。多队合击时按来向分开，外侧绕到翼端。
+    void Front(Unit e, ref float gx, ref float gz, ref float gd)
+    {
+        var u = U; float x = u.Px - e.Px, z = u.Pz - e.Pz, d = M0.Hyp(x, z);
+        if (d > 120) return;
+        if (d < .1f) { gd = u.Dir; x = -MathF.Sin(u.Dir); z = -MathF.Cos(u.Dir); }
+        float a = MathF.Atan2(x, z), left = 0, right = 0;
+        var (es, ec) = MathF.SinCos(e.Dir);
+        bool mounted = u.Horse || e.Horse;
+        foreach (var v in B.Units)
+        {
+            if (v == u || v.Order.T != Ord.Attack || v.Order.Target != e.Id || !v.Charge || v.Brain is not FormBrain ||
+                v.State != UState.Ok || !v.Here || B.Foe(u, v)) continue;
+            float vx = v.Px - e.Px, vz = v.Pz - e.Pz;
+            if (M0.Hyp(vx, vz) > d + 20) continue;
+            if (mounted)
+            {
+                if (!v.Horse && !e.Horse) continue;
+                float lateral = (vx - x) * ec - (vz - z) * es;
+                if (lateral > 0 || lateral == 0 && v.Id > u.Id) left += v.Hw;
+                else right += v.Hw;
+                continue;
+            }
+            float delta = M0.Wrap(MathF.Atan2(vx, vz) - a);
+            float room = MathF.Min(1.55f, 2 * MathF.Atan2(u.Hw + v.Hw + 1, MathF.Min(e.Hw, e.Hd) * 2 + u.Hd + v.Hd));
+            if (delta > 0 || delta == 0 && v.Id > u.Id) left = MathF.Max(left, room - delta);
+            else right = MathF.Max(right, room + delta);
+        }
+        if (mounted)
+        {
+            // 骑兵要冲过接触线，保留冲速，只把合击的几队沿正面错开。
+            if (left == right) return;
+            float shift = right - left;
+            if (MathF.Abs(shift) > 40 || Barred(gx, gz, gx + ec * shift, gz - es * shift)) return;
+            gx += ec * shift; gz -= es * shift;
+            gd = MathF.Atan2(gx - u.X, gz - u.Z);
+            return;
+        }
+        var (s, c) = MathF.SinCos(a + right - left);
+        // 取队列矩形在三条轴上刚接触的最短队心间距，免得斜攻很宽的横队时停在空地上。
+        float f = MathF.Abs(c * ec + s * es), h = MathF.Abs(s * ec - c * es);
+        float r = u.Hd + MathF.Min(f * e.Hd + h * e.Hw,
+            MathF.Min((e.Hd + h * u.Hw) / MathF.Max(f, .001f), (e.Hw + f * u.Hw) / MathF.Max(h, .001f)));
+        // 散兵排距五米，第一排到阵形外沿比密集队列多约两米。
+        if (u.Form == Form.Skirm) r -= 2;
+        if (e.Form == Form.Skirm) r -= 2;
+        gx = e.Px + s * r; gz = e.Pz + c * r;
+        float dist = M0.Hyp(gx - u.X, gz - u.Z);
+        if (dist < .15f || u.Engaged > 0 && MathF.Abs(d - r) < 1) gx = float.NaN;
+        else if (d > r + 3) gd = MathF.Atan2(gx - u.X, gz - u.Z); // 接敌后后退整队也要朝敌，不能原地转身
     }
     void Rush() { if (ChT <= 0) for (int i = 0; i < F.Length; i++) F[i].Chg = 1; ChT = 5; }                                                                 // 冲锋的劲头：每人用一次冲锋那一下
 

@@ -11,7 +11,7 @@ namespace Era.Bench;
 // 复用 newnat 的逐行写表与船体改漆，保留原有船号、武器、船体几何和物理参数。
 static partial class NewNat
 {
-    public static int FleetGp(string specPath)
+    public static int AddFleets(string specPath, string era, string shipAfter, string navyAfter, int firstMap)
     {
         string sd = Path.Combine(Paths.Data, "sea"), ph = Path.Combine(Paths.Phys, "sea");
         var spec = JsonNode.Parse(File.ReadAllText(specPath)); var navy = spec["navy"].AsObject();
@@ -27,14 +27,22 @@ static partial class NewNat
             var ns = new JsonArray(); for (int i = 1; i <= 56; i++) ns.Add($"{o["name"]}第{i}号");
             o["nmfL"] = ns; o["max"] = 99;
         }
-        Edit(db, "gk", o => o["name"] = "雅典");
-        Edit(db, "gk_mar", o => { o["name"] = "雅典载兵三列桨舰"; Names(o, new JsonArray("雅典娜|Athena", "比雷埃夫斯|Piraeus", "阿提卡|Attika", "伊里索斯|Ilissos")); });
+        if (era == "gp")
+        {
+            Edit(db, "gk", o => o["name"] = "雅典");
+            Edit(db, "gk_mar", o => { o["name"] = "雅典载兵三列桨舰"; Names(o, new JsonArray("雅典娜|Athena", "比雷埃夫斯|Piraeus", "阿提卡|Attika", "伊里索斯|Ilissos")); });
+        }
         var pools = navy.ToDictionary(p => p.Key, p => new JsonArray());
-        string after = "qn_zou";
+        string after = shipAfter;
         foreach (var (k, v) in spec["ships"].AsObject())
         {
             string src = (string)v["as"], nation = k[..2]; var o = Get(db, src); var phys = Get(pr, src);
-            o["nats"] = new JsonArray(nation); o["eras"] = new JsonArray("gp"); o["name"] = v["name"].DeepClone();
+            o["nats"] = new JsonArray(nation); o["eras"] = new JsonArray(era); o["name"] = v["name"].DeepClone();
+            if (v["pack"] is JsonValue pack)
+            {
+                o["pack"] = pack.DeepClone();
+                o["unit"] = (int)pack * (float)o["cost"];
+            }
             Names(o, v["nm"]); pools[nation].Add(k);
             var paint = navy[nation]["paint"];
             var pal = new JsonArray(o["pl"].DeepClone(), o["fl"]?.DeepClone());
@@ -45,6 +53,8 @@ static partial class NewNat
             }
             Color("hu", 0); Color("tr", 1); Color("wall", 1); Color("pil", 1); Color("bn", 1);
             Color("scr", 2); Color("eye", 2); Color("aph", 2);
+            if (v["colors"] is JsonObject custom) foreach (var (field, index) in custom)
+                colors[(string)o["pl"][field]] = paint[(int)index].DeepClone();
             if (o["fl"] is JsonArray fl) foreach (var f in fl) colors[(string)f[3]] = paint[1].DeepClone();
             var before = S(pal); foreach (var (a,b) in colors) before = before.Replace(a, (string)b);
             var afterPaint = JsonNode.Parse(before); o["pl"] = afterPaint[0].DeepClone();
@@ -55,32 +65,37 @@ static partial class NewNat
             Insert(db, after, k, S(o)); Insert(pr, after, k, S(phys));
             Insert(tx, "ship." + after, "ship." + k, S(v["tip"])); after = k;
         }
-        after = "qn";
+        after = navyAfter;
         foreach (var (n, v) in navy)
         {
             var o = Get(db, (string)v["as"]); Set(o, v["set"]);
             Insert(db, after, n, S(o), db.FindIndex(q => q.StartsWith("\"NAT\":")));
             Edit(db, "LIST", q => q[n] = pools[n].DeepClone());
-            Edit(db, "POOL", q => q["gp"][n] = pools[n].DeepClone());
+            Edit(db, "POOL", q => q[era][n] = pools[n].DeepClone());
             Edit(db, "ENS", q => q[n] = v["ens"].DeepClone());
-            Edit(pe, "gp", q => q[n] = v["people"].DeepClone());
-            Insert(tx, "nat." + after + ".gp", "nat." + n + ".gp", S(v["tip"])); after = n;
+            Edit(pe, era, q => q[n] = v["people"].DeepClone());
+            Insert(tx, $"nat.{after}.{era}", $"nat.{n}.{era}", S(v["tip"])); after = n;
         }
-        // 原先一边空着的江关、双方都用希腊船的阿吉纽西，改为分别使用各自船队。
-        int start = maps.FindIndex(q => q.StartsWith("\"gp\":")) + 1;
+        int start = maps.FindIndex(q => q.StartsWith($"\"{era}\":")) + 1;
+        if (start == 0) throw new InvalidDataException("没有海图年代 " + era);
         void Change(int i, string name, Action<JsonObject> change)
         {
             int j = start + i; var o = JsonNode.Parse(maps[j].TrimEnd().TrimEnd(',')).AsObject();
             if ((string)o["n"] != name) throw new InvalidDataException(name);
             change(o); maps[j] = S(o) + ",";
         }
-        Change(0, "萨拉米斯", o => o["who"] = new JsonArray("雅典及盟军", "波斯舰队"));
-        Change(1, "阿吉纽西", o => { o["nat"][1] = "gs"; o["no"] = new JsonArray(new JsonArray("gk_fir"), new JsonArray()); });
-        Change(3, "江关", o => { o["nat"][1] = "gc"; o["drill"] = 1; });
-        int idx = 4;
+        if (era == "gp")
+        {
+            // 原先一边空着的江关、双方都用希腊船的阿吉纽西，改为分别使用各自船队。
+            Change(0, "萨拉米斯", o => o["who"] = new JsonArray("雅典及盟军", "波斯舰队"));
+            Change(1, "阿吉纽西", o => { o["nat"][1] = "gs"; o["no"] = new JsonArray(new JsonArray("gk_fir"), new JsonArray()); });
+            Change(3, "江关", o => { o["nat"][1] = "gc"; o["drill"] = 1; });
+        }
+        int idx = firstMap;
+        if (idx > 0) maps[start + idx - 1] = maps[start + idx - 1].TrimEnd().TrimEnd(',') + ",";
         foreach (var m in spec["maps"].AsArray())
         {
-            m["i"] = idx; string line = S(m) + (idx == 3 + spec["maps"].AsArray().Count ? "" : ",");
+            m["i"] = idx; string line = S(m) + (idx == firstMap + spec["maps"].AsArray().Count - 1 ? "" : ",");
             if (maps[start + idx].StartsWith("{")) {
                 if (!maps[start + idx].StartsWith("{\"n\":" + S(m["n"]) + ",")) throw new InvalidDataException("海图编号被占用");
                 maps[start + idx] = line;
@@ -107,7 +122,7 @@ public static class SeaGp
     static void Check(bool ok, string what) { if (!ok) throw new InvalidDataException(what); }
     public static int Run(string[] args)
     {
-        if (args.FirstOrDefault() == "build") return NewNat.FleetGp(args.Length > 1 ? args[1] : "tools/gp/sea.json");
+        if (args.FirstOrDefault() == "build") return NewNat.AddFleets(args.Length > 1 ? args[1] : "tools/gp/sea.json", "gp", "qn_zou", "qn", 4);
         Registry.Init(); var db = SeaDb.Get;
         var fleets = new Dictionary<string, int> { ["gk"]=4, ["gs"]=4, ["gt"]=3, ["gc"]=5, ["gv"]=4, ["gq"]=4, ["gm"]=4 };
         Check(db.Navies.Count(t => t.Era == "gp") == 10, "城邦与战国的十支船队");

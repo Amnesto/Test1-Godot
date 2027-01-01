@@ -14,7 +14,7 @@ namespace Era.Sim;
 // 人是圆（半径 .265），马是胶囊（半长 .80，半径 .40），别的是长方形。敌人之间是硬的，自己人之间是软的
 public sealed partial class Bodies
 {
-    const float CELL = 1.6f, RF = .265f, RH = .40f, HH = .80f; const int HB = (1 << 15) + 1024, NB = 20, CH = 384, ITER = 4;
+    const float CELL = 1.6f, RF = .265f, RH = .40f, HH = .80f; const int HB = (1 << 15) + 1280, NB = 20, CH = 384, ITER = 4;
     const MethodImplOptions FAST = MethodImplOptions.AggressiveOptimization;               // 一上来就编译成最快的：否则开场二十来秒跑的是带统计的慢代码，每刻多花半毫秒到一毫秒
     public float[] Sup;                                                                   // 身后顶着几排人（0..6）：决定撞不撞得倒
     float[] _dep, _dp1, _v0,                                                              // _dep 身后一共几排（0..16），上一刻的；_dp1 这一刻新数的：决定推不推得动
@@ -55,10 +55,13 @@ public sealed partial class Bodies
     public int Bad; void Mend(int i) { var M = B.M; if (!float.IsFinite(M.Px[i] + M.Pz[i])) { bool k = _okV[i] >= 0; M.Px[i] = k ? _okX[i] : 0; M.Pz[i] = k ? _okZ[i] : 0; } M.X[i] = M.Px[i]; M.Z[i] = M.Pz[i]; M.V[i] = 0; if (!float.IsFinite(M.Dir[i])) M.Dir[i] = float.IsFinite(M.Pdir[i]) ? M.Pdir[i] : 0; System.Threading.Interlocked.Increment(ref Bad); }
 
     // ---- 3 排序：一行格子（东西向）在桶里是连着的，各行错开散列；撞在一起的远处的人靠距离剔掉 ----
-    static int Row(int cz) => cz * 977 & 32767; static int Cx(float v) => (int)((v + 800) / CELL);
+    // 大地图边长 1920 米，溃兵还要走出界 40 米。散列后横向留足 1280 格和相邻格的余量。
+    float _bias;
+    static int Row(int cz) => cz * 977 & 32767; int Cx(float v) => (int)((v + _bias) / CELL);
     void Sort()
     {
-        var M = B.M; Array.Clear(_bc); int n = 0; for (int i = 0; i < M.N; i++) { if (!M.Here(i) || M.Mnt[i] is Mount.Elephant or Mount.Chariot) continue; M.X[i] = Math.Clamp(M.X[i], -780, 780); M.Z[i] = Math.Clamp(M.Z[i], -780, 780); int h = Row(Cx(M.Z[i])) + Cx(M.X[i]); _tk[n] = h; _ti[n++] = i; _bc[h]++; }
+        _bias = MathF.Max(800, B.Half + 64); float span = MathF.Max(780, B.Half + 48);
+        var M = B.M; Array.Clear(_bc); int n = 0; for (int i = 0; i < M.N; i++) { if (!M.Here(i) || M.Mnt[i] is Mount.Elephant or Mount.Chariot) continue; M.X[i] = Math.Clamp(M.X[i], -span, span); M.Z[i] = Math.Clamp(M.Z[i], -span, span); int h = Row(Cx(M.Z[i])) + Cx(M.X[i]); _tk[n] = h; _ti[n++] = i; _bc[h]++; }
         _n = n; int s = 0; for (int i = 0; i < HB; i++) { _bk[i] = s; s += _bc[i]; _bc[i] = _bk[i]; } _bk[HB] = s; for (int i = 0; i < n; i++) _id[_bc[_tk[i]]++] = _ti[i];
     }
     // 在哪一层：地面 0，城头、台子上 1，屋里每层各算各的。不同层的人碰不着

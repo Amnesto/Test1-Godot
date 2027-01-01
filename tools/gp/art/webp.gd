@@ -6,14 +6,21 @@ func _initialize():
     var folder = args[0]
     var work = args[1]
     var decode = args[2] == "decode"
-    var kinds = JSON.parse_string(FileAccess.get_file_as_string(folder + "/tools/gp/spec.json")).kinds
-    for name in ["gk_hop","gk_arc","gk_ekd","gk_pel"]:
-        kinds[name] = {"as": name}
+    var only = args[3] if args.size() > 3 else ""
+    var spec = "/tools/rr/spec.json" if only == "rr" else "/tools/gp/spec.json"
+    var kinds = JSON.parse_string(FileAccess.get_file_as_string(folder + spec)).kinds
+    if only != "rr":
+        for name in ["gk_hop","gk_arc","gk_ekd","gk_pel","gk_gen"]:
+            kinds[name] = {"as": name}
     var seen = {}
     for id in kinds:
-        if args.size() > 3 and args[3] == "greek":
+        if only == "greek":
             if id.left(2) not in ["gk","gs","gt"] or id.right(4) in ["_cav","_gen"]: continue
-        elif args.size() > 3 and not id.begins_with(args[3]): continue
+        elif only == "generals":
+            if id not in ["gk_gen","gs_gen","gt_gen"]: continue
+        elif only == "rr":
+            if id.left(2) not in ["rc","rh"]: continue
+        elif not id.begins_with(only): continue
         var n = kinds[id]["as"]
         if decode and seen.has(n): continue
         seen[n] = 1

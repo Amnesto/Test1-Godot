@@ -328,6 +328,8 @@
  "gv_wu":"arm=qinS sh=rect mel=sw1", "gv_pi":"arm=hanL mel=pikeS", "gv_ji":"arm=hanL mel=ji", "gv_xb":"arm=qinS w=xbow_h mel=dagger", "gv_cav":"arm=qin mel=spH mel2=spHC", "gv_ch":"arm=qin w=bow_char mel=ge", "gv_gen":"arm=qinS",
  "gq_ji":"arm=hanL mel=ji", "gq_jiang":"arm=qin sh=rect mel=sw1", "gq_lai":"arm=hideL mel=sp2b", "gq_xb":"arm=cloth", "gq_arc":"arm=cloth w=bow_comp", "gq_cav":"arm=hanL", "gq_ch":"arm=qin w=bow_char mel=ge", "gq_gen":"arm=qinS",
  "gm_swd":"arm=quilt sh=thur mel=sw1", "gm_spr":"arm=quilt sh=spara mel=sp1", "gm_arc":"arm=cloth w=bow_long", "gm_jav":"arm=cloth sh=pelta w=jav_l mel=swS", "gm_cav":"arm=cloth sh=targ", "gm_ch":"arm=quilt w=bow_char mel=sp2", "gm_ele":"arm=quilt beast=eleA w=bow_ele mel=trunk mel2=tusk", "gm_gen":"arm=quilt mel=sw1",
+ "rc_zi":"arm=hideH sh=rect mel=sw1", "rc_ji":"arm=hideH mel=ji", "rc_mao":"arm=cloth mel=sp2b", "rc_arc":"arm=cloth w=bow_comp mel=dagger", "rc_xb":"arm=cloth w=xbow_h mel=dagger", "rc_cav":"arm=qin mel=spH mel2=spHC", "rc_ha":"arm=hanL w=bow_horse mel=sabre", "rc_gen":"arm=qinS mel=sw1",
+ "rh_ji":"arm=hanL sh=rect mel=ji", "rh_dun":"arm=qinS sh=rect mel=sw1", "rh_pi":"arm=hanL mel=pikeS", "rh_xb":"arm=cloth w=xbow_h mel=dagger", "rh_arc":"arm=cloth w=bow_comp mel=dagger", "rh_cav":"arm=han mel=spH mel2=spHC", "rh_ha":"arm=hanL w=bow_horse mel=sabre", "rh_gen":"arm=qinS mel=sw1",
 "cu_gdn":"arm=hide sh=rect mel=ge1", "cu_jit":"arm=hideL mel=ge", "cu_wng":"arm=hideH sh=rect mel=sw1", "cu_man":"arm=cloth mel=sp2b", "cu_ch":"arm=hideH w=bow_char mel=ge", "cu_gen":"arm=hideH mel=sw1",
 
 "gk_hop":"arm=hopl sh=aspis", "gk_spa":"arm=hopl sh=aspis", "gk_ekd":"arm=capbr sh=aspis", "gk_cav":"arm=hopl", "gk_gen":"arm=hoplB", "gk_arc":"arm=cloth w=bow_self",

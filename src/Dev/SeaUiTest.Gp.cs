@@ -76,14 +76,16 @@ public partial class SeaUiTest
     }
 
     // dev=SeaUiTest scene=gp [chart=gp_1]。所有地图都验预览，最后进指定海图，默认江关。
-    IEnumerable<float> CityFleets()
+    IEnumerable<float> CityFleets(string era)
     {
-        const string era = "gp";
-        string[] nats = ["gs","gt","gc","gv","gq","gm","gk"];
+        bool polis = era == "gp";
+        string[] nats = !polis ? ["rc","rh"] : ["gs","gt","gc","gv","gq","gm","gk"];
         var charts = SeaOpt.Maps(era).Where(m => m.Eras.Length == 1).ToArray();
-        Ok(charts.Length == 7 && charts[1].Nats.SequenceEqual(["gk","gs"])
+        if (!polis) Ok(charts.Length == 5 && charts.Any(m => m.Key == "rr_4" && SeaOpt.Drill(m) &&
+            m.Nats.ToHashSet().SetEquals(nats)), "敖仓为楚汉推演");
+        else Ok(charts.Length == 7 && charts[1].Nats.SequenceEqual(["gk","gs"])
             && charts[3].Nats.SequenceEqual(["qn","gc"]), "阿吉纽西是雅典对斯巴达，江关是秦对楚");
-        var last = charts.Single(m => m.Key == M.Arg("chart", "gp_3"));
+        var last = charts.Single(m => m.Key == M.Arg("chart", polis ? "gp_3" : "rr_4"));
         foreach (var t in Push("遭遇战")) yield return t;
         yield return .6f;
         if (!Sh.OnSea) foreach (var t in Push("海战")) yield return t;
@@ -91,7 +93,7 @@ public partial class SeaUiTest
         foreach (var t in Push(GameDb.Get.Era[era].Name)) yield return t;
         yield return .5f;
         var panes = All<SeaPane>().OrderBy(p => p.GlobalPosition.X).ToArray();
-        Ok(panes.Length == 2 && panes.All(p => p.S.Era == era), "进入城邦与战国配舰页");
+        Ok(panes.Length == 2 && panes.All(p => p.S.Era == era), "进入" + GameDb.Get.Era[era].Name + "配舰页");
         if (panes.Length != 2) yield break;
         foreach (var n in nats)
         {
@@ -108,16 +110,20 @@ public partial class SeaUiTest
         }
         foreach (var m in charts.OrderBy(m => m == last))
         {
+            // 缺少对应舰队的旧图（如希俄斯的罗得岛）沿用玩家原来的两队。
+            bool historical = m.Nats.Length == 2 && m.Nats.All(n => n != null && SeaShop.Has(n, era));
+            var expected = historical ? m.Nats : panes.Select(p => p.S.Nat).ToArray();
             foreach (var t in Push(m.Name)) yield return t;
             yield return .2f;
             string select = SeaOpt.Drill(m) ? "使用推演双方" : "换成当年的双方";
+            if (!historical) Ok(Find(select) == null, m.Name + "缺少历史一方时保持自选");
             if (Find(select) != null) foreach (var t in Push(select)) yield return t;
             var v = All<SeaView>().Single();
             for (int j = 0; j < 200 && (v.Busy || v.Now?.Set?.Map != m.Key); j++) yield return .05f;
-            Ok(panes.Select(p => p.S.Nat).SequenceEqual(m.Nats)
+            Ok(panes.Select(p => p.S.Nat).SequenceEqual(expected)
                 && panes.All(p => p.S.Army.Count > 0 && SeaShop.Cost(p.S.Army) <= p.S.Funds), m.Name + " 配舰双方");
             Ok(!v.Busy && v.Err == "" && v.Now?.Set?.Map == m.Key && string.IsNullOrEmpty(v.Now.Bad)
-                && v.Now.Set.Fleets.Select(f => f.Nation).SequenceEqual(m.Nats)
+                && v.Now.Set.Fleets.Select(f => f.Nation).SequenceEqual(expected)
                 && v.Now.Set.Fleets.All(f => f.Ships.Count > 0)
                 && Find("开战") is Button { Disabled: false }, m.Name + "预览两支舰队，允许开战");
             yield return .25f; Look1("s_" + m.Key);
@@ -130,7 +136,7 @@ public partial class SeaUiTest
             && P.S.Ships.Count() == count, $"{last.Name}开战，双方共 {count} 艘到场");
         if (P.Paused) Ky(Key.Space);
         yield return 1.5f;
-        Ok(P.S.B.T > 0, "城邦与战国海战开始推进");
+        Ok(P.S.B.T > 0, "海战开始推进");
         Pic("s_" + last.Key + "_battle");
     }
 }

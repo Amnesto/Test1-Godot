@@ -283,7 +283,7 @@ void fragment() {
 		}
 	}
 	#endif
-	#if KIND == 0 && NEAR < 2
+	#if (KIND == 0 || KIND == 1) && NEAR < 2
 	// 中远景新增的盔冠、披风等只有顶点色，不读取图集左上角，也不套用衣裤染色。
 	if (vm.w > .249 && vm.w < .41) { od = 0.0; c = lin(vc.rgb); me = vm.y; ro = vm.z; }
 	#endif

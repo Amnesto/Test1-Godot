@@ -3,17 +3,22 @@ using System.Text.Json.Nodes;
 using Era.Io;
 
 Directory.SetCurrentDirectory(args[0]);
-var keys = JsonNode.Parse(File.ReadAllText("tools/gp/spec.json"))["kinds"].AsObject();
-foreach (string name in new[] { "gk_hop", "gk_arc", "gk_ekd", "gk_pel" })
-    keys[name] = new JsonObject { ["as"] = name };
 string only = args.ElementAtOrDefault(3) ?? "";
-Parallel.ForEach(keys.Where(k => only == "greek" ? Model.Infantry(k.Key) : k.Key.StartsWith(only)),
+bool chuHan = only == "rr";
+var keys = JsonNode.Parse(File.ReadAllText(chuHan ? "tools/rr/spec.json" : "tools/gp/spec.json"))["kinds"].AsObject();
+if (!chuHan)
+    foreach (string name in new[] { "gk_hop", "gk_arc", "gk_ekd", "gk_pel", "gk_gen" })
+        keys[name] = new JsonObject { ["as"] = name };
+Parallel.ForEach(keys.Where(k => only switch {
+    "greek" => Model.Infantry(k.Key), "generals" => Model.Strategos(k.Key),
+    "rr" => k.Key[..2] is "rc" or "rh", _ => k.Key.StartsWith(only)
+}),
     new ParallelOptions { MaxDegreeOfParallelism = 4 }, kv =>
 {
     string key = kv.Key, src = (string)kv.Value["as"], tmp = args[1] + "/";
-    if (!key.StartsWith('g') || (key == src && !key.StartsWith("gk_"))) throw new InvalidDataException(key);
+    if ((!chuHan && !key.StartsWith('g')) || (key == src && !key.StartsWith("gk_"))) throw new InvalidDataException(key);
     byte[] Read(string dir, string name) => File.ReadAllBytes($"data/{dir}/{name}.u");
-    // 四份雅典母本与成品分开，防止下次生成时重复叠加头盔和甲片。
+    // 雅典母本与成品分开，防止下次生成时重复叠加头盔和甲片。
     byte[] Source(string dir) {
         string path = $"tools/gp/base/{dir}/{src}.u";
         return File.Exists(path) ? File.ReadAllBytes(path) : Read(dir, src);
@@ -44,6 +49,7 @@ Parallel.ForEach(keys.Where(k => only == "greek" ? Model.Infantry(k.Key) : k.Key
             if ((k == "k1") != (folder == "fine")) continue;
             if (key != src) unit.Paint(m);
             if (Model.Infantry(key)) unit.Outfit(m);
+            else if (Model.Strategos(key)) unit.OfficerHelm(m);
             parts.Add((k, MeshCodec.Encode(m, 5)));
         }
         if (folder == "units") {
@@ -71,6 +77,8 @@ sealed partial class Model
     {
         ["gs"] = new(0x96251e,0x501821,0xd6a351,"ad3023 7d1d17 9a231d 862018 74271c","562725 352522 752f2a 853326"),
         ["gt"] = new(0x44447f,0x232345,0xe0c988,"414983 4a3e73 605683 394967 565182","242b4d 282638 503346 696359"),
+        ["rc"] = new(0xa52c1c,0x381b17,0xeab558,"a8301e 711b12 8f2116 733327 9a4232","472b24 482623 2f1b18 5c281d"),
+        ["rh"] = new(0x26282b,0xac3420,0xdfaa5c,"2a2824 343134 433634 3d4344 392b27","463d36 363333 292621 292e31"),
         ["gc"] = new(0x9f3024,0x261b1a,0xd89948,"95251b 782019 9b3927 482825 b4412b","362629 26201e 4c2c27 221d19"),
         ["gv"] = new(0xb47a33,0x46271c,0xe1bb72,"bf8f47 be8c47 a06a36 846038 9f773b","514233 382b1e 5f4231 554435"),
         ["gq"] = new(0x663463,0x2b202f,0xe1bf81,"733967 5d315f 713e66 805071 58305e","322938 493447 3c2732 54404a"),
@@ -85,7 +93,7 @@ sealed partial class Model
         if (k == src) return;
         p = Colors[nat];
         horse = (int)h["cav"] == 1; large = (int)h["big"] == 1; officer = k.EndsWith("_gen");
-        shield = src is "gk_spa" or "gk_ekd" or "gk_hop" or "gk_pel" or "ca_ibe" or "ca_jav" or "zo_dun" or "qn_rui" or "pe_spa";
+        shield = src is "gk_spa" or "gk_ekd" or "gk_hop" or "gk_pel" or "ca_ibe" or "ca_jav" or "zo_dun" or "gc_dun" or "ha_ji" or "qn_rui" or "pe_spa";
         h["k"] = id; h["meta"]["name"] = id;
         h["meta"]["as"] ??= src;
         var d = h["meta"]["dye"]; dye = d != null;
@@ -139,6 +147,16 @@ sealed partial class Model
         if (border>.925f) return p.Dark;
         if (border>.83f) return border>.865f ? p.Main : p.Edge;
         float motif = u + v*.75f;
+        if (nat=="rc") {
+            float wing = MathF.Abs(v - (.07f + .49f*u + .105f*MathF.Sin(8*u)));
+            if (wing<.032f || u<.026f || motif<.13f) return p.Edge;
+            return wing<.115f || v+u<.31f ? p.Dark : p.Main;
+        }
+        if (nat=="rh") {
+            float lozenge = MathF.Abs(u*1.3f + v - .67f);
+            if (lozenge<.022f || u+v<.11f || u<.025f && v>.5f) return p.Edge;
+            return lozenge<.113f || border>.76f || u+v<.26f ? p.Dark : p.Main;
+        }
         if (nat=="gc") {
             float curl = MathF.Abs(v - (.3f + .16f*MathF.Sin(u*6)));
             if (curl<.033f || MathF.Abs(x)<.034f) return p.Edge;

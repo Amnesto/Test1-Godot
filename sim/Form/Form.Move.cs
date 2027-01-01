@@ -9,7 +9,58 @@ public sealed partial class FormBrain
 {
     // ---------- 路线（寻路放在并行阶段算，下一刻用上）----------
     List<NavWay> _path, _ap; int _pi, _ai, _rq, _pathV; float _apx, _apz, _apT = -99, _rx, _rz, _planT;
-    void Plan() { _path = null; _rq = 1; _rx = U.Order.X; _rz = U.Order.Z; _planT = B.T; }
+    bool _spread;
+    void Plan() { _path = null; _rq = 1; _rx = U.Order.X; _rz = U.Order.Z; _planT = B.T; _spread = U.Order.T == Ord.Move; }
+    // 右键多选本来就各有落点。只有单独下令、指挥官等把几队送到同一点时，才在寻路前按来向排开。
+    void SpreadGoals()
+    {
+        if (!_spread) return;
+        _spread = false;
+        if (U.Order.T != Ord.Move || U.Order.Face || U.State != UState.Ok) return;
+        Span<int> ids = stackalloc int[B.Units.Count];
+        float x = _rx, z = _rz, dx = x - U.Px, dz = z - U.Pz, reserved = 0;
+        int n = 1; ids[0] = U.Id;
+        foreach (var v in B.Units)
+        {
+            if (v == U || !v.Here || v.State != UState.Ok || v.Brain is not FormBrain b || B.Foe(U, v)) continue;
+            if (v.Order.T == Ord.Move && !v.Order.Face && M0.Hyp(v.Order.X - x, v.Order.Z - z) < .5f)
+            {
+                if (!b._spread) { reserved = MathF.Max(reserved, v.Hw); continue; }
+                b._spread = false; ids[n++] = v.Id; dx += x - v.Px; dz += z - v.Pz;
+            }
+            else if (v.Order.T == Ord.Hold && M0.Hyp(v.Px - x, v.Pz - z) < .5f)
+                reserved = MathF.Max(reserved, v.Hw);
+        }
+        if (n == 1 && reserved == 0) return;
+        var (s, c) = MathF.SinCos(M0.Hyp(dx, dz) < .1f ? U.Order.Dir : MathF.Atan2(dx, dz));
+        float w = reserved, h = 0;
+        if (B.Nav.Width(Cl, x, z) < 2 * U.Hw) return;
+        for (int i = 0; i < n; i++)
+        {
+            var v = B.Units[ids[i]]; float a = c * v.Px - s * v.Pz;
+            var (sn, cs) = MathF.SinCos(v.Order.Dir); float f = MathF.Abs(cs * c + sn * s), g = MathF.Abs(sn * c - cs * s);
+            w = MathF.Max(w, f * v.Hw + g * v.Hd); h = MathF.Max(h, g * v.Hw + f * v.Hd);
+            int j = i;
+            while (j > 0)
+            {
+                var old = B.Units[ids[j - 1]];
+                if (c * old.Px - s * old.Pz <= a) break;
+                ids[j] = old.Id; j--;
+            }
+            ids[j] = v.Id;
+        }
+        for (int i = 0; i < n; i++)
+        {
+            var v = B.Units[ids[i]]; var b = (FormBrain)v.Brain;
+            int cols = Math.Min(5, reserved > 0 ? n + 1 : n), k = i + (reserved > 0 && i >= cols / 2 ? 1 : 0);
+            float a = (k % cols - cols / 2) * (2 * w + 1), r = k / cols * (2 * h + 1);
+            if (a == 0 && r == 0) continue;
+            float gx = x + c * a - s * r, gz = z - s * a - c * r;
+            // 桥头、窄路、工事旁优先保证原来的目的地可达。
+            if (MathF.Abs(gx) > B.Edge || MathF.Abs(gz) > B.Edge || !B.Nav.Stand(gx, gz, .7f) || Barred(x, z, gx, gz)) continue;
+            v.Order.X = b._rx = gx; v.Order.Z = b._rz = gz;
+        }
+    }
     void Seek()
     {
         if (_rq == 0) return; int k = _rq; _rq = 0; var P = B.Nav.Route(Cl, U.X, U.Z, _rx, _rz, MathF.Min(U.Hw, 16)); _pathV = B.Nav.Version; if (k == 1) { _path = P; _pi = 0; } else { _ap = P; _ai = 0; _apx = _rx; _apz = _rz; _apT = B.T + .5f * B.M.Rnd[U.O]; }
@@ -154,7 +205,9 @@ public sealed partial class FormBrain
                         if (cav && u.Charge && u.Speed > 4 && !B.Bodies.Refusing(m)) { W1 = 1; hd = u.Dir; q = vm; }
                         else { if (W1 == 1) W1 = 0; f.Tw = 1; if (!cav && !gar && f.Ng <= 0 && M.Sw[m] > .75f) { if (e < (pk ? 1.6f : .8f) && rn * 31 % 1 < .7f) { W1 = 5; f.Ng = .35f; } else if (e > (pk ? 3.1f : 1.45f) && ef.Form != Form.Garrison) { W1 = 2; f.Ng = .3f; } } }
                     }
-                    else if (seek && !sq && !gar)
+                    else if (seek && !sq && !gar &&
+                        (ef.Brain is not FormBrain || ef.Form == Form.Garrison || Q.In[foe] >= 0 ||
+                         CanStepOut(p, u, dx, dz, ex, ez, c, s, reach)))
                     {
                         own = true; if (e < 4) eng++; W1 = 1; hd = MathF.Atan2(ex, ez); q = MathF.Min(vm, e * 1.6f + u.Speed * .55f); float gx = M.Px[foe], gz = M.Pz[foe]; if (Q.In[foe] >= 0) { var n = B.L.Now(Q.In[foe]); var g = n == null ? null : Rooms.Entry(n, x, z, 0, 0, true, out _); if (g != null && !cav) { Rooms.Out(n.H, g, 0, out gx, out gz); hd = MathF.Atan2(gx - x, gz - z); float gd = M0.Hyp(gx - x, gz - z); q = MathF.Min(vm, gd * 1.6f + .5f); if (gd < 1.5f) { f.Hit = 3; _doors = true; if (gd < .5f) { W1 = 0; td = hd; } } } else { W1 = 0; q = 0; td = hd; } } else if (ef.Form == Form.Garrison) { if (!Storm(ef, x, z, ref gx, ref gz)) { W1 = 0; q = 0; td = hd; } else { hd = MathF.Atan2(gx - x, gz - z); q = MathF.Min(vm, M0.Hyp(gx - x, gz - z) * 1.6f + .5f); } }
                         if (W1 == 1 && e > 2.4f && Via(ref f, rn, x, z, gx, gz, out float w1, out float w2)) { if (f.Vk == 2) q = MathF.Min(q, 1); else { hd = MathF.Atan2(w1 - x, w2 - z); q = vm; } }
@@ -210,6 +263,17 @@ public sealed partial class FormBrain
             M.Set(m, go ? cav ? V > 7 ? u.Charge && !rout ? Do.Charge : Do.Gallop : V > 3.6f ? Do.Run : Do.March : V > 2.9f ? u.Charge && !rout ? Do.Charge : Do.Run : Do.March : W != null && M.Load[m] == 0 && !u.Spent && !rout && u.Engaged <= 0 && u.Speed < .3f && W1 == 0 ? Do.Reload : cav ? Do.Idle : kn ? Do.Kneel : guard ? Do.Guard : ready ? Do.Ready : Do.Idle, t);
         }
         done: _mov = mov > 0; _dis = cnt > 0 ? dis / cnt : 0; _eng = eng > MathF.Max(2, cnt * .03f) || eng > 0 && eng >= cnt ? 1 : MathF.Max(0, _eng - dt * .7f); if (K.Sar) Mt = Math.Clamp(Mt + (_eng > 0 ? dt : -dt * .5f), 0, 30); if (rout) _eng = 0; else if (u.Still > 6 && _eng <= 0 && (_dis > (cav ? .8f : .5f) || jam > 0) && !gar && (tick + u.Id * 7) % 160 == 0) _asg |= 2;                               // 有人被同伴挡在外头进不来：整排挪一位，谁也不用横穿
+    }
+
+    // 后排照常补空位；只有接敌那一面的兵能离阵追上几步，走太远就先归队。够得着的随时都能打。
+    static bool CanStepOut(in Slot p, Unit u, float dx, float dz, float ex, float ez, float c, float s, float reach)
+    {
+        float front = ex * s + ez * c, side = ex * c - ez * s;
+        bool free = u.Horse || u.Form == Form.Skirm;
+        if (!free && !(p.R == 0 && front > 0 || p.R == u.Ranks - 1 && front < 0 ||
+              MathF.Abs(p.A) > u.Hw - .6f && side * p.A > 0)) return false;
+        float x = ex - dx, z = ez - dz, r = reach + (u.Horse ? 5 : free ? 4 : 2.2f);
+        return x * x + z * z < r * r && MathF.Abs(x * c - z * s) < r - 1;
     }
 
     // 离得最近的敌人。大象、战车从身边算起

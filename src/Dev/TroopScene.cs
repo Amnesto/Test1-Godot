@@ -11,6 +11,7 @@ namespace Era.Dev;
 // 士兵部件的演示：真的开一仗，脑子换成照本子走的，走正式的快照和插值。
 //   dev=TroopScene a=fr_line:120 b=br_line:120 play=line            两队列：行进、齐射、冲锋、白刃、溃散
 //   dev=TroopScene a=wb_rif b=wd_rif play=squad                     两个班：跃进、卧倒、匍匐、射击、装弹、投弹、边走边打、白刃
+//   play=contact 使用实际的队列、寻敌和碰撞。甲方各队攻击乙方第一队，加 counter=1 双方相向冲锋。
 //   play=still 站着不动；play=march 一直往前走；play=gun 炮组；play=dead 全倒下；a=兵种*队数:人数,…
 //   play=trench 两个班进战壕（地图要有战壕，at 自动挑最长的那条）：壕沿上走、跳下去、沿壕走、站着和蹲着打
 //   play=row ks=兵种,兵种;第二排 gap=1.2 clip=idle yaw=0 不管模拟，任意兵种包各摆一个站一排，看样子用
@@ -31,7 +32,18 @@ public sealed class TroopScene : IDev
             float side = f == 0 ? 1 : -1; int per = (int)m.Num("per", 8); for (int i = 0; i < us.Count; i += per) { var g = us.Skip(i).Take(per).ToArray(); float w = g.Sum(q => q.w + 4) - 4; x = -w / 2; foreach (var (u, uw) in g) { u.X = at[0] + x + uw / 2; u.Z = at[1] + z0 + row * side; x += uw + 4; fs.Units.Add(u); } row += m.Num("rows", 14); }
             set.Factions.Add(fs);
         }
-        Script.Play = play; Battle.Brains.Insert(0, (b, u) => new Script(b, u)); var bt = new Battle(set); float warm = m.Num("t", 0); if (play == "trench") { var tr = bt.L.D.Trenches.Where(q => q.Dug > .5f).OrderByDescending(q => q.L.Len).First(); Script.Line0 = tr.L; bool Open(float s) { for (float q = -18; q <= 26; q++) { Script.On(s + q, out var a, out var c, out _, out _); if (bt.L.Deep(a, c) < 1.2f) return false; } return true; } Script.Mid = Enumerable.Range(0, (int)tr.L.Len).Select(q => (float)q).Where(q => q > 20 && q < tr.L.Len - 28 && Open(q)).OrderBy(q => MathF.Abs(q - tr.L.Len / 2)).First(); Script.On(Script.Mid, out at[0], out at[1], out _, out _); GD.Print($"战壕 {tr.K} 长 {tr.L.Len:F0} 米，在 {at[0]:F0},{at[1]:F0}，深 {bt.L.Deep(at[0], at[1]):F2} 米"); } while (bt.T < warm) bt.Step();
+        Script.Play = play;
+        if (play != "contact") Battle.Brains.Insert(0, (b, u) => new Script(b, u));
+        var bt = new Battle(set);
+        if (play == "contact")
+        {
+            foreach (var f in bt.Fac) f.Cmd = null;
+            int target = bt.Units.First(u => u.Fac == 1).Id;
+            foreach (var u in bt.Units)
+                if (u.Fac == 0 || m.Args.ContainsKey("counter"))
+                    bt.Cmd(u, Order.Attack(u.Fac == 0 ? target : 0, true, true));
+        }
+        float warm = m.Num("t", 0); if (play == "trench") { var tr = bt.L.D.Trenches.Where(q => q.Dug > .5f).OrderByDescending(q => q.L.Len).First(); Script.Line0 = tr.L; bool Open(float s) { for (float q = -18; q <= 26; q++) { Script.On(s + q, out var a, out var c, out _, out _); if (bt.L.Deep(a, c) < 1.2f) return false; } return true; } Script.Mid = Enumerable.Range(0, (int)tr.L.Len).Select(q => (float)q).Where(q => q > 20 && q < tr.L.Len - 28 && Open(q)).OrderBy(q => MathF.Abs(q - tr.L.Len / 2)).First(); Script.On(Script.Mid, out at[0], out at[1], out _, out _); GD.Print($"战壕 {tr.K} 长 {tr.L.Len:F0} 米，在 {at[0]:F0},{at[1]:F0}，深 {bt.L.Deep(at[0], at[1]):F2} 米"); } while (bt.T < warm) bt.Step();
         _h = new SimHost(bt) { Speed = m.Num("speed", 1) }; _s = new Stage { Root = m, Scenario = m.GetWorld3D().Scenario, Cam = m.Cam, SeeAll = true, Shot = m.Args.ContainsKey("shot") }; _s.Q.Level = (int)m.Num("q", 2); _s.Rain = m.Num("rain", 0); _s.Snow = m.Num("snow", 0); _s.Add(new TroopPart()); m.TreeExiting += () => { _s?.Close(); _s = null; };
         _s.Open(_h); _o = new Vector3(at[0], _s.Ground.Y(at[0], at[1]), at[1]); Env(m, at[0], at[1]); var sw = System.Diagnostics.Stopwatch.StartNew(); _s.Prepare(); long t1 = sw.ElapsedMilliseconds; _s.LoadAll(); _load = sw.Elapsed.TotalMilliseconds; GD.Print($"{bt.M.N} 人 {bt.Units.Count} 队；读取 {t1} ms，上传 {_load - t1:F0} ms");
         if (m.Args.TryGetValue("seq", out var sq)) foreach (var s in sq.Split(';')) { var p = s.Split('@'); _seq.Add((F(p[0]), Main.Vec(p[1]), Main.Vec(p[2]), p.Length > 3 ? int.Parse(p[3]) : -1)); } _out = m.Arg("out", null); _bench = m.Args.ContainsKey("bench"); if (_seq.Count > 0) { _s.Shot = true; Aim(_seq[0].c, _seq[0].l, _seq[0].u); } else if (m.Args.TryGetValue("cam", out var cc)) Aim(Main.Vec(cc), Main.Vec(m.Arg("look", "0,1,0")));

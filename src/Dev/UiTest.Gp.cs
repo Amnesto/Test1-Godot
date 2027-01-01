@@ -74,19 +74,19 @@ public partial class UiTest
     }
 
     // dev=UiTest scene=gp real noback。先逐个选国，再切换战例，最后部署。
-    IEnumerable<float> CityArmies()
+    IEnumerable<float> CityArmies(string era)
     {
-        const string era = "gp";
+        bool polis = era == "gp";
         Prefs.SaveLast("skirmish", new SkirmishCfg { Funds = 10000 });
         foreach (var x in Push("遭遇战")) yield return x;
         yield return 1;
         foreach (var x in Push(GameDb.Get.Era[era].Name)) yield return x;
         yield return .7f;
         var panels = LandPanels();
-        Ok(panels.Length == 2 && panels.All(p => p.S.Era == era), "进入城邦与战国选兵页");
+        Ok(panels.Length == 2 && panels.All(p => p.S.Era == era), "进入" + GameDb.Get.Era[era].Name + "选兵页");
         if (panels.Length != 2) yield break;
-        string[] keys = ["gs", "gt", "gc", "gv", "gq", "gm", "qn", "zo", "xn", "mk", "pe", "gk"];
-        Ok(GameDb.Get.Nations(era).Select(n => n.Key).ToHashSet().SetEquals(keys), "十二方可选");
+        string[] keys = !polis ? ["rc", "rh", "ro", "ca", "se", "ga", "mk"] : ["gs", "gt", "gc", "gv", "gq", "gm", "qn", "zo", "xn", "mk", "pe", "gk"];
+        Ok(GameDb.Get.Nations(era).Select(n => n.Key).ToHashSet().SetEquals(keys), $"{keys.Length} 方可选");
         foreach (var id in keys)
         {
             var n = GameDb.Get.Nat[id];
@@ -97,9 +97,9 @@ public partial class UiTest
             var s = panels[0].S;
             Ok(s.Nat == id && s.Army.Count > 0 && s.Army.Keys.All(n.Kinds.Contains), n.Name + "只选本国兵");
         }
-        string last = M.Arg("deploy", "印度河渡口");
+        string last = M.Arg("deploy", polis ? "印度河渡口" : "垓下");
         var battles = Skirmish.Battles(era);
-        Ok(battles.Count == 12 && battles.Any(f => f.MapId == last), "十二张地图");
+        Ok(battles.Any(f => f.MapId == last) && (polis ? battles.Count == 12 : battles.Any(f => f.MapId == "彭城")), "地图齐全");
         foreach (var f in battles.OrderBy(f => f.MapId == last))
         {
             foreach (var x in Push(f.Name)) yield return x;
@@ -114,7 +114,7 @@ public partial class UiTest
                 Ok(cfg.Army[i].Count > 0 && cfg.Allies[i].Select(s => s.Nat).Prepend(cfg.Nat[i]).SequenceEqual(f.Members(i)),
                     f.Name + " " + f.SideName(i) + " 参战名单");
             }
-            if (f.MapId == last || f.Name is "喀罗尼亚" or "留克特拉" or "马陵" or "印度河渡口" or "蕲南") Shot("u_" + f.Map.File);
+            if (f.MapId == last || f.Name is "彭城" or "喀罗尼亚" or "留克特拉" or "马陵" or "印度河渡口" or "蕲南") Shot("u_" + f.Map.File);
             if (f.Name is "喀罗尼亚" or "普拉提亚")
             {
                 bool mine = f.Name == "普拉提亚";

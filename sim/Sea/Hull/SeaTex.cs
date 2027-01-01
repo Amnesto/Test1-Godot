@@ -41,6 +41,7 @@ public sealed class SeaTex
     {
         "ua" or "ya" => "us50", "ub" or "yb" => "gbE", "ur" or "yr" => "ruE", "uc" or "yc" => "cnP",
         "gs" => "gsR", "gt" => "gtR", "gc" => "cuE", "gv" => "gvE", "gm" => "gmR",
+        "rc" => "rcE", "rh" => "rhE",
         "gw" => "wuE", "qi" or "gq" => "qiE", "yk" => "ukr", "yp" => "irn", _ => null
     });   // 哪个国家挂哪面；空是不挂旗
     string Real(string k) => k.StartsWith("a:") ? _flag.ContainsKey(k[2..]) ? k[2..] : "burgE" : k;

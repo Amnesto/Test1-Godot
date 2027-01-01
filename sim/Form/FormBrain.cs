@@ -84,7 +84,7 @@ public sealed partial class FormBrain : Brain
         {
             case Ord.Move:
                 {
-                    Leave(); var q = Order.Of(Ord.Move); q.X = Math.Clamp(o.X, 10 - B.Half, B.Half - 10); q.Z = Math.Clamp(o.Z, -B.Half, B.Half); q.Dir = o.HasDir ? M0.Wrap(o.Dir) : M0.Hyp(o.X - U.X, o.Z - U.Z) > 1 ? MathF.Atan2(o.X - U.X, o.Z - U.Z) : U.Dir; q.HasDir = true; q.Run = o.Run; q.Files = o.Files; U.Order = q; U.Run = o.Run; U.Charge = false; U.Tgt = null; Kite = 0;
+                    Leave(); var q = Order.Of(Ord.Move); q.X = Math.Clamp(o.X, 10 - B.Half, B.Half - 10); q.Z = Math.Clamp(o.Z, -B.Half, B.Half); q.Dir = o.HasDir ? M0.Wrap(o.Dir) : M0.Hyp(o.X - U.X, o.Z - U.Z) > 1 ? MathF.Atan2(o.X - U.X, o.Z - U.Z) : U.Dir; q.HasDir = true; q.Face = o.Face; q.Run = o.Run; q.Files = o.Files; U.Order = q; U.Run = o.Run; U.Charge = false; U.Tgt = null; Kite = 0;
                     if (o.Files > 0 && U.Cls != Cls.Gen && U.Form is Form.Line or Form.Skirm or Form.Column) Reform(U.Form, Math.Clamp(o.Files, Math.Min(U.N, U.Cls == Cls.Inf ? 6 : 4), Math.Max(4, (int)MathF.Ceiling(U.N / (U.Form == Form.Column ? 3f : 1))))); if (U.Form == Form.Square) Reform(Form.Column); Plan(); return true;
                 }
             case Ord.Attack:
@@ -112,7 +112,7 @@ public sealed partial class FormBrain : Brain
         Q.Step(); float dt = C.DT, t = B.T; U.Dis = _dis; U.Engaged = _eng; U.Recent *= .99247f; U.Shock *= .98489f; if (ChT > 0) ChT -= dt; if (_tc > 0) _tc -= dt; Press(); if (B.Tick % 10 == U.Id % 10) Ground();
         if (_shrink > 0) { U.Files = _shrink; _shrink = 0; Layout(); _asg |= 1; } if (_relay) { _relay = false; Layout(); _asg |= 1; }
         if (U.State == UState.Rout) { Flee(); if (U.State == UState.Rout) Morale(); return; }
-        var foe = Nearest(); var u = U; var o = u.Order;
+        SpreadGoals(); var foe = Nearest(); var u = U; var o = u.Order;
         // 骑射手站着也不会傻等：被人扑上来就自己拉开
         if (u.HorseArcher && Shoots && o.T == Ord.Hold && u.Will && foe.E != null && foe.L && foe.E.Cls != Cls.Art && foe.E.State == UState.Ok && u.Engaged <= 0 && foe.D < (BigBrain.FastMount(foe.E) ? 110 : 38) * (Jav ? .55f : 1)) { var q = Order.Of(Ord.Attack); q.Target = foe.E.Id; u.Order = o = q; u.Charge = false; Kite = 0; }
         if (Th != null && (!u.Spent || ThT > 0)) Pilum(foe);
