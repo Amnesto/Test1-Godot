@@ -141,7 +141,7 @@ public static class Lang
             }
             return (Tidy(b), all);
         }
-        Miss.Add(s); return (s, false);
+        if (_try == 0) Miss.Add(s); return (s, false);
     }
     static List<(string s, bool sep, int at)> Parts(string s, string cut)
     {
