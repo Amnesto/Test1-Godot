@@ -1,0 +1,28 @@
+{
+  "era":"hm",
+  "yr":"1071–1291",
+  "tip":"骑士和马穆鲁克争夺圣地，宋军长枪强弩迎战金军铁浮屠，蒙古大军东征直抵镰仓武士守卫的海滩。",
+  "kinds":{
+    "hj_pi":{"as":"sg_spear","ph":"arm=songL mel=pikeS","k":{"label":"金军长枪兵","tip":"列枪守住弩手两侧，为出击的女真骑兵看住退路。","n":138,"mor":87,"w":1.12,"cost":715},"names":[["燕京","河北","河东"],6,"长枪"]},
+    "hj_dao":{"as":"sg_dao","ph":"arm=songL sh=rect mel=sw1","k":{"label":"金军刀盾兵","tip":"顶着飞箭前进，贴近后用刀破开对手的弓弩阵。","n":112,"mor":95,"w":0.84,"cost":680},"names":[["辽东","燕京","中都"],6,"刀盾"]},
+    "hj_xb":{"as":"sg_xbow","ph":"arm=cloth w=xbow_h mel=dagger","k":{"label":"河北弩手","tip":"隔着开阔地向披甲步兵发弩。弦上得慢，需留刀盾兵接应。","n":106,"mor":84,"w":0.71,"acc":1.29,"cost":680},"names":[["真定","大名","河间"],6,"弩手"]},
+    "hj_bow":{"as":"sg_bow","ph":"arm=cloth w=bow_comp mel=dagger","k":{"label":"金军步弓手","tip":"从步阵两翼抛射，逼轻骑转向，给己方重骑让开冲锋的路。","n":116,"mor":88,"acc":0.73,"w":0.84,"cost":525},"names":[["辽东","河北","河东"],6,"弓手"]},
+    "hj_ha":{"as":"mo_ha","ph":"arm=mongL w=bow_horse mel=sabre","k":{"label":"女真骑射手","tip":"从两翼兜向侧后，迫使敌军转向，露出破绽给铁浮屠。","n":62,"mor":99,"range":110,"reload":5.9,"cost":660},"names":[["会宁","辽阳","上京"],6,"骑射"]},
+    "hj_lan":{"as":"mo_lan","ph":"arm=mongH beast=front mel=kontos mel2=kontosC","k":{"label":"铁浮屠","tip":"金军披重甲的精骑。让弓骑牵开敌方长兵，选准缺口持槊冲入。","n":54,"mor":111,"atk":2.3,"spd":1.01,"cost":865},"names":[["左军","中军","右军"],6,"铁浮屠"]},
+    "hj_gen":{"as":"tg_gen","ph":"arm=mongH mel=sabre"},
+    "hk_spr":{"as":"jn_sam","ph":"arm=songL mel=sp2","k":{"label":"御家人从兵","tip":"随武士出阵的步卒。两手持矛，为正在张弓的同伴拦住来骑。","n":118,"mor":88,"w":1.12,"atk":1.23,"def":1.08,"pbul":0,"cost":565},"names":[["筑前","筑后","肥前"],6,"矛手"]},
+    "hk_nag":{"as":"jn_sohe","ph":"arm=monk mel=nagi","k":{"label":"薙刀武者","tip":"挥薙刀截击冲近的敌骑，趁乱从侧面切入。缺少盾牌，先避开箭雨。","n":98,"mor":106,"w":0.75,"cost":595},"names":[["肥后","丰后","筑前"],6,"薙刀"]},
+    "hk_bow":{"as":"jn_yumi","ph":"arm=capfe w=bow_yumi mel=kata","k":{"label":"和弓步射手","tip":"持长和弓据坡放箭。让矛手护住前沿，避免被敌骑逼到岸边。","n":118,"mor":91,"w":1.36,"acc":0.78,"cost":565},"names":[["筑前","肥后","丰后"],6,"步射"]},
+    "hk_ha":{"as":"tg_ha","ph":"arm=songM w=bow_hy mel=kata","k":{"label":"骑射武士","tip":"以和弓在马上射击。兜向敌阵外侧射散轻兵，再拔刀追击落单的对手。","n":52,"mor":107,"range":114,"reload":6.4,"acc":0.74,"atk":1.84,"def":1.58,"spd":1.1,"cost":710},"names":[["少贰","菊池","岛津"],6,"骑射"]},
+    "hk_cav":{"as":"jn_cav","ph":"arm=songM mel=spH mel2=lanceLC","k":{"label":"御家人突骑","tip":"把武士近战时的突击单列成一队。守在弓手旁，出击追杀溃兵。","n":46,"mor":102,"cost":580},"names":[["少贰","菊池","大友"],6,"突骑"]},
+    "hk_gen":{"as":"jn_gen","ph":"arm=songM mel=kata"}
+  },
+  "nations":{
+    "hj":{"after":"sg","name":"金军","short":"金","css":"#95611b","css2":"#67410f","rgb":[1,0.78,0.35],"gen":["hj_gen","完颜宗弼","完颜阿骨打"],"vs":{"mo":"完颜承裕"},"mix":[0.47,0.53,0],"kinds":["hj_pi","hj_dao","hj_xb","hj_bow","hj_ha","hj_lan"]},
+    "hk":{"after":"hj","name":"镰仓日本军","short":"镰仓日本","css":"#27467a","css2":"#172e56","rgb":[0.59,0.68,1],"gen":["hk_gen","少贰景资","菊池武房"],"mix":[0.65,0.35,0],"kinds":["hk_spr","hk_nag","hk_bow","hk_ha","hk_cav"]}
+  },
+  "patchNat":{"sg":{"vs":{"hj":"岳飞"}},"mo":{"vs":{"sg":"伯颜丞相","mg":"马哈木","hj":"成吉思汗","hk":"忻都"}}},
+  "keepOrder":true,
+  "fame":[],
+  "mapsFile":"maps.json"
+}

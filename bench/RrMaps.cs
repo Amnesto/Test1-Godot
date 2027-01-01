@@ -11,8 +11,8 @@ using static System.MathF;
 
 namespace Era.Bench;
 
-// 楚汉、三国的离线制图。村舍和夯土营垒取自同一建筑样式的已打包地图。
-// dotnet Bench.dll rrmaps tools/rr/maps.json 或 tools/re/maps.json
+// 离线制图。按地貌选同建筑样式的村舍和夯土营垒，河道、道路、山势、植被另造。
+// dotnet Bench.dll rrmaps tools/<rr|re|em|hm|lm>/maps.json
 static class RrMaps
 {
     const int N = LandData.NN, H = LandData.HN, P = 496;
@@ -56,6 +56,8 @@ static class RrMaps
             {
                 "彭城" => (138,133), "垓下" => (139,136),
                 "夷陵" => (140,136), "街亭" => (141,133),
+                "突袭阴山" => (142,33), "雅尔穆克" => (143,28),
+                "郾城" => (144,133), "博多湾" => (145,42), "安卡拉" => (146,15),
                 _ => throw new ArgumentException("未登记的地图 " + name)
             };
             Build(id, name, desc, kit);
@@ -69,13 +71,17 @@ static class RrMaps
         var source = LandData.Load(Paths.Map(kit));
         var view = Pak.Read(File.ReadAllBytes(Path.ChangeExtension(Paths.Map(kit), ".view")));
         var j = JsonNode.Parse(source.Json.GetRawText()); var v = JsonNode.Parse(view.Json.GetRawText());
-        var d = JsonNode.Parse(LandData.Common(Path.GetDirectoryName(target)).GetProperty("STY").GetProperty("zhou").GetRawText());
+        var style = (string)desc["st"];
+        var d = JsonNode.Parse(LandData.Common(Path.GetDirectoryName(target)).GetProperty("STY").GetProperty(style).GetRawText());
         foreach (var (k,x) in desc.AsObject()) d[k] = x.DeepClone();
         int seed = (int)d["sd"]; var rng = new Rand((uint)seed, 0, number, Use.Setup);
         d["n"] = name; j["id"] = name; v["id"] = name; j["n"] = number; j["sd"] = seed; j["desc"] = d;
         var hills = Areas(d,"h"); var woods = Areas(d,"wd"); var shrubs = Areas(d,"sb"); var bogs = Areas(d,"ms");
         var roads = d["rd"].AsArray().Select(PathOf).ToArray();
         var r = d["rv"][0]; var river = PathOf(r["p"]); float half = (float)r["w"]/2; bool deep = r["d"] != null;
+        float shore = d["sea"] == null ? float.PositiveInfinity : (float)d["sea"][2];
+        if(float.IsFinite(shore)) j["sea"] = JsonSerializer.SerializeToNode(new { nx=0, nz=-1, d=shore, y=0 });
+        float Coast(float x,float z) => z+shore+10*Ripples(x*.47f,z*.42f);
         j["roads"] = JsonSerializer.SerializeToNode(roads.Select(line => new { L = Points(line), w = 2.4f, k = "dirt" }));
         j["rivers"] = JsonSerializer.SerializeToNode(new[] { new { L = Points(river), lv = new float[river.N], hw = half, deep } });
         j["bridges"] = new JsonArray(); j["fords"] = new JsonArray(); j["passages"] = new JsonArray();
@@ -103,7 +109,24 @@ static class RrMaps
             }
             var rec = v["recs"][house.Rec]; rec[1] = house.X + move.X; rec[2] = house.Z + move.Y;
         }
-        var fort = source.Forts.SingleOrDefault();
+        var fort = d["ft"]==null ? null : source.Forts.SingleOrDefault();
+        // 村舍组件以外的营垒不随村子迁移。先核对它确为最后一条记录，免得挪动房屋索引。
+        if (fort==null && source.Forts.Length!=0)
+        {
+            var recs=v["recs"].AsArray();
+            if(source.Forts.Length!=1 || recs.Count!=source.Houses.Length+1 || (string)recs.Last()[0]!="f") throw new InvalidDataException("建筑组件含额外物件 "+kit);
+            recs.RemoveAt(recs.Count-1); j["forts"]=new JsonArray();
+        }
+        // 炊烟按所属村舍一起平移。
+        var smoke=v["smoke"].AsArray();
+        for(int i=smoke.Count-1;i>=0;i--)
+        {
+            var plume=smoke[i];
+            float x=(float)plume[0],z=(float)plume[2];
+            int g=Array.FindIndex(before,b=>b.Distance(x,z)<=25);
+            if(g<0) { smoke.RemoveAt(i); continue; } // 原营垒的炊烟
+            plume[0]=x+shifts[g].X; plume[2]=z+shifts[g].Y;
+        }
         if (fort != null) j["forts"][0]["name"] = d["ft"][0][5].DeepClone();
         byte[] Structures(int lod)
         {
@@ -112,13 +135,15 @@ static class RrMaps
             foreach (var row in v["parts"+lod].AsArray())
             {
                 var m = meshes[i++]; int rec = (int)row[0];
-                if (rec < 0) continue; // 桥和原村外零散物件不跟来
+                if (rec < 0 || rec>=v["recs"].AsArray().Count) continue;
                 m.Min[0] += offsets[rec].X; m.Min[2] += offsets[rec].Y;
                 keep.Add(m); parts.Add(row.DeepClone());
             }
             v["parts"+lod] = parts; return RMesh.Join(keep);
         }
 
+        // 草原帐篷落在起伏的坡地上，按各帐外沿接坡，避免把整圈山地削平。
+        var tents=style=="step" ? source.Houses.Select(h=>(X:h.X+offsets[h.Rec].X,Z:h.Z+offsets[h.Rec].Y,h.R)).ToArray() : [];
         // 河岸与河床共用同一条中线。浅滩处抬高河底，两侧渐变到深水。
         float Height(float x, float z)
         {
@@ -129,10 +154,24 @@ static class RrMaps
             for (int g = 0; g < villages.Length; g++)
             {
                 float u = villages[g].Distance(x,z);
+                if(tents.Length>0)
+                {
+                    if(u>=100) continue;
+                    float near=tents.Min(h=>Sqrt(Sq(x-h.X)+Sq(z-h.Z))-h.R);
+                    y+=S(96,6,near)*(source.Bare(x-shifts[g].X,z-shifts[g].Y)-y);
+                    continue;
+                }
                 if (u < 56) y += S(56,24,u) * (source.Bare(x-shifts[g].X,z-shifts[g].Y)-y);
             }
             if (fort != null) y += S(78,44,Max(Abs(x-fort.X),Abs(z-fort.Z))) * (source.Bare(x,z)-y);
             var o = river.At(x,z); float bank = o.D - half;
+            float beach=Coast(x,z);
+            if (beach<36)
+            {
+                float sea=beach<0 ? Max(-13,beach*.16f) : beach*.08f;
+                y=sea+S(0,36,beach)*(y-sea);
+                if(beach<0) return y;
+            }
             if (bank >= 33) return y; // 超出河网索引时距离是 1e9，不能参与高程插值
             float depth = .43f + (deep ? 1.47f*S(span/2,span/2+16,Abs(o.S-crossing)) : 0);
             float bed = bank <= 0 ? -depth*S(0,-half*.64f,bank) : bank*.11f;
@@ -153,7 +192,7 @@ static class RrMaps
         {
             float x=k%N*4-698, z=k/N*4-698, wiggle=7*Ripples(x,z)+3*Ripples(x*3,z*3);
             float rd = roads.Min(l => l.At(x,z).D)-2.4f;
-            var o=river.At(x,z); float bank=o.D-half; bool ford=Abs(o.S-crossing)<span/2;
+            var o=river.At(x,z); float beach=Coast(x,z), bank=Min(o.D-half,beach); bool ford=Abs(o.S-crossing)<span/2;
             float by=houses.Min(h => Sqrt(Sq(h.X-x)+Sq(h.Z-z))-h.R);
             float compound=fort==null? 999 : Max(Abs(x-fort.X)-fort.W/2,Abs(z-fort.Z)-fort.D/2);
             float area=Min(compound,by-4);
@@ -162,15 +201,15 @@ static class RrMaps
             float edge=Max(wood.Distance(x,z)+wiggle,Max(-area+2,Max(-rd+1,-bank+2)));
             float scrub=shrubs.Min(b=>b.Distance(x,z))+wiggle;
             water[k]=Dist(bank); road[k]=Dist(rd); forest[k]=Dist(edge); yard[k]=Dist(area); marsh[k]=Dist(wet);
-            int c=bank<0 ? (deep && !ford ? 4 : 3) : by<0 ? 8 : area<0 ? 11 : rd<0 ? 6 : wet<0 ? 5 : edge<0 ? 1 : scrub<0 ? 2 : 0;
+            int c=bank<0 ? (beach<0 || deep && !ford ? 4 : 3) : by<0 ? 8 : area<0 ? 11 : rd<0 ? 6 : wet<0 ? 5 : edge<0 ? 1 : scrub<0 ? 2 : 0;
             gc[k]=(byte)c;
-            if (c==0 && Ripples(Floor(x/57)*37,Floor(z/71)*65) < field-.5f) crop[k]=(byte)Round((float)d["cr"][(int)Abs(Floor(x/57)+Floor(z/71)*3)%4][1]*100);
+            if (c==0 && field>0 && Ripples(Floor(x/57)*37,Floor(z/71)*65) < field-.5f) crop[k]=(byte)Round((float)d["cr"][(int)Abs(Floor(x/57)+Floor(z/71)*3)%d["cr"].AsArray().Count][1]*100);
             if (c==2) brush[k]=(byte)(S(3,-7,scrub)*255);
-            bool willow=bank>4 && bank<17 && !ford;
+            bool willow=bank>4 && bank<17 && !ford && beach>17;
             bool tree=c==1 ? rng.P(.27f) : (c==0 || c==5) && rng.P(willow ? .17f : .00035f);
             if (tree || c==2 && rng.P(.42f))
             {
-                string sp = !tree ? "haw" : willow ? "willow" : wood.Tree;
+                string sp = !tree ? (string)d["bs"] : willow && codes.ContainsKey("willow") ? "willow" : wood.Tree;
                 float scale=rng.R(.74f,1.2f), tx=x+rng.Tri()*1.55f, tz=z+rng.Tri()*1.55f;
                 (tree?trees:bushes).Add(new Plant(codes[sp],false,tx,tz,scale,rng.F()*C.TAU));
                 if (tree) trunks.AddRange([tx,tz,source.Tall[sp]*.014f*scale]);
@@ -189,13 +228,13 @@ static class RrMaps
         Pak.Write(Path.ChangeExtension(target,".view"),Json(v),[
             new("ROAD",Pak.Bytes(road),2,N),new("WOOD",Pak.Bytes(forest),2,N),new("BOG",Pak.Bytes(marsh),2,N),new("YARD",Pak.Bytes(yard),2,N),
             new("PAD",Pak.Bytes(Enumerable.Repeat((short)32000,N*N).ToArray()),2,N),new("BUSHC",brush,1,N),new("ROCKC",new byte[N*N],1,N),new("ICE",new byte[N*N],1,N),
-            new("FART",view.Get("FART")),new("PLAN",Plan(gc,hgt,fort,trees,bushes,road,water,forest,marsh)),new("H0",near),new("H1",farMesh)],9);
+            new("FART",view.Get("FART")),new("PLAN",Plan(gc,hgt,fort,trees,bushes,road,water,forest,marsh,style)),new("H0",near),new("H1",farMesh)],9);
         Console.WriteLine($"m{number} {name}  村舍 {houses.Length}，树 {trees.Count}，灌木 {bushes.Count}，高度 {lo:f1} 至 {hi:f1} 米");
     }
 
     // 俯视图与战场共用河岸、树林及村舍位置。田垄只做底纹，不作为障碍。
     static byte[] Plan(byte[] gc, float[] h, Fort fort, List<Plant> trees, List<Plant> bushes,
-        short[] road, short[] water, short[] forest, short[] marsh)
+        short[] road, short[] water, short[] forest, short[] marsh, string style)
     {
         var pixels=new byte[P*P*4];
         static float Noise(float a, float b)
@@ -219,7 +258,10 @@ static class RrMaps
             float ridge=Min(Abs(u-Round(u)),Abs(v-Round(v)));
             float fleck=Noise(x,z)-.5f, ripple=Ripples(x*5,z*5);
             var color=Vector3.Lerp(Tint(0x9c9567),Tint(0xc8b58b),.53f+.21f*Ripples(x,z)+.25f*ripple);
-            if(tone>.41f)
+            if(style=="dry") color=Vector3.Lerp(Tint(0xbb925f),Tint(0xe8d4ab),.62f+.26f*Ripples(x,z)+.21f*ripple);
+            if(style=="step") color=Vector3.Lerp(Tint(0x737445),Tint(0xb8aa80),.66f+.27f*Ripples(x,z)+.18f*ripple);
+            if(style=="jp") color=Vector3.Lerp(Tint(0x7e8a47),Tint(0xc2b883),.46f+.21f*Ripples(x,z)+.25f*ripple);
+            if(tone>(style switch { "step"=>1f,"dry"=>.88f,"jp"=>.63f,_=>.41f }))
             {
                 color=Vector3.Lerp(Tint(0x9f935e),Tint(0xe1c48d),(tone-.41f)*1.7f);
                 color*=.89f+.11f*S(0,.025f,ridge)+.018f*Sin(v*160);
@@ -233,6 +275,14 @@ static class RrMaps
             float bank=water[q]/800f;
             color=Vector3.Lerp(color,Tint(0xd3bf8b),S(9,1,bank+fuzz*.2f));
             if(bank<0) color=Vector3.Lerp(Tint(0x425e66),Tint(0x739093),gc[q]==3?.65f:.22f*S(-9,0,bank));
+            if(style=="jp" && z< -456)
+            {
+                float waves=Sin(z*1.5f+Sin(.1f*x)+.5f*Ripples(x,z));
+                color=Vector3.Lerp(color,Tint(0xdac38a),S(29,5,bank));
+                var sea=Vector3.Lerp(Tint(0x34556a),Tint(0x789a94),S(-39,0,bank));
+                sea+=new Vector3(4*waves+9*ripple+fuzz*.26f+47*S(5,0,Abs(bank+3+waves)));
+                color=Vector3.Lerp(color,sea,S(2,-3,bank+fuzz*.19f));
+            }
             if(gc[q]==8) color=Tint(0x72553e);
             if(fort!=null)
             {

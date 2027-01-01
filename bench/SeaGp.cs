@@ -14,7 +14,8 @@ static partial class NewNat
     public static int AddFleets(string specPath, string era, string shipAfter, string navyAfter, int firstMap)
     {
         string sd = Path.Combine(Paths.Data, "sea"), ph = Path.Combine(Paths.Phys, "sea");
-        var spec = JsonNode.Parse(File.ReadAllText(specPath)); var navy = spec["navy"].AsObject();
+        var root = JsonNode.Parse(File.ReadAllText(specPath));
+        var spec = root[era] ?? root; var navy = spec["navy"].AsObject();
         var db = Read(Path.Combine(sd, "db.json")); var tx = Read(Path.Combine(sd, "text.json"));
         var pr = Read(Path.Combine(ph, "ship.json")); var pe = Read(Path.Combine(ph, "people.json"));
         var maps = Read(Path.Combine(sd, "maps.json"));
@@ -82,7 +83,7 @@ static partial class NewNat
         {
             int j = start + i; var o = JsonNode.Parse(maps[j].TrimEnd().TrimEnd(',')).AsObject();
             if ((string)o["n"] != name) throw new InvalidDataException(name);
-            change(o); maps[j] = S(o) + ",";
+            change(o); maps[j] = S(o) + (maps[j].TrimEnd().EndsWith(',') ? "," : "");
         }
         if (era == "gp")
         {
@@ -91,8 +92,10 @@ static partial class NewNat
             Change(1, "阿吉纽西", o => { o["nat"][1] = "gs"; o["no"] = new JsonArray(new JsonArray("gk_fir"), new JsonArray()); });
             Change(3, "江关", o => { o["nat"][1] = "gc"; o["drill"] = 1; });
         }
+        if (spec["match"] is JsonArray changes)
+            foreach (var m in changes) Change((int)m["i"], (string)m["n"], o => Set(o, m["set"]));
         int idx = firstMap;
-        if (idx > 0) maps[start + idx - 1] = maps[start + idx - 1].TrimEnd().TrimEnd(',') + ",";
+        if (idx > 0 && spec["maps"].AsArray().Count > 0) maps[start + idx - 1] = maps[start + idx - 1].TrimEnd().TrimEnd(',') + ",";
         foreach (var m in spec["maps"].AsArray())
         {
             m["i"] = idx; string line = S(m) + (idx == firstMap + spec["maps"].AsArray().Count - 1 ? "" : ",");

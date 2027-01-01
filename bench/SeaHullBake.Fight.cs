@@ -21,6 +21,7 @@ public static partial class SeaHullBake
         // step：这一档位置取整的格子（米）。返回叠着的面积（平方米）
         public static float Run(Soup s, float step, bool fix = true)
         {
+            const float clearance = .03f; // 非漆面间距，米
             int nt = s.Tris, nb = s.NB; float same = MathF.Max(.0035f, step * .9f), lift = MathF.Max(.006f, step * 2 + .0036f), most = MathF.Max(.15f, lift * 3.2f); Vector3 V(int t, int k) { int v = s.I[t * 3 + k] * 3; return new(s.P[v], s.P[v + 1], s.P[v + 2]); }
             // 同色、同一个零件、位置连着的点算一个角；薄板两面背对背，各算各的角，不然朝前抬了又被背面拉回去
             int count = 0; var key = new Dictionary<(int, int, int, long), List<(Vector3 n, int id)>>(); var own = new int[s.Verts]; for (int i = 0; i < own.Length; i++) { int b = i * nb; long c = s.B[b] | (long)s.B[b + 1] << 8 | (long)s.B[b + 2] << 16 | (long)s.B[b + ShipPack.Mat] << 24 | (long)s.B[b + ShipPack.Kind] << 32 | (long)s.Num(i, ShipPack.Part) << 40; var k = ((int)MathF.Round(s.P[i * 3] * 2000), (int)MathF.Round(s.P[i * 3 + 1] * 2000), (int)MathF.Round(s.P[i * 3 + 2] * 2000), c); var m = new Vector3(s.N[i * 3], s.N[i * 3 + 1], s.N[i * 3 + 2]); int q = -1; if (!key.TryGetValue(k, out var L)) key[k] = L = []; foreach (var (w, e) in L) if (Vector3.Dot(w, m) > -.5f) { q = e; break; } if (q < 0) L.Add((m, q = count++)); own[i] = q; }
@@ -37,12 +38,16 @@ public static partial class SeaHullBake
             var pair = new Dictionary<(int t, int u), (float top, float low, float over, float under, float level)>(); float bad = 0;
             for (int t = 0; t < nt; t++)
             {
-                if (!ok[t] || a[t] < .0004f) continue; int pt = Root(t); bool paint = flat[pt]; float far = paint ? Deep : same; Vector3 A = V(t, 0), U = V(t, 1) - A, W = V(t, 2) - A; int m = Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(MathF.Max(U.LengthSquared(), MathF.Max(W.LengthSquared(), (U - W).LengthSquared()))) / .8f), 2, 14); float each = a[t] / (m * m);
+                if (!ok[t] || a[t] < .0004f) continue; int pt = Root(t); bool paint = flat[pt]; float far = paint ? Deep : same;
+                // 远档一格已经比板间距大，底板抬高后可能碰到原在搜索范围外的盖板。
+                // 只在粗量化时多找一层候选，量成品仍按原距离。
+                float below = paint ? .16f : fix && step >= clearance ? 2 * lift : clearance;
+                Vector3 A = V(t, 0), U = V(t, 1) - A, W = V(t, 2) - A; int m = Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(MathF.Max(U.LengthSquared(), MathF.Max(W.LengthSquared(), (U - W).LengthSquared()))) / .8f), 2, 14); float each = a[t] / (m * m);
                 for (int i = 0; i < m; i++) for (int j = 0; j < 2 * (m - i) - 1; j++)
                 {
                     float x = (i + ((j & 1) == 0 ? 1 / 3f : 2 / 3f)) / m, y = (j / 2 + ((j & 1) == 0 ? 1 / 3f : 2 / 3f)) / m; var p = A + U * x + W * y; if (!slab.TryGetValue((int)MathF.Floor(p.Z * 4), out var L)) continue; bool hit = false; foreach (int u in L)
                     {
-                        if (u == t || Vector3.Dot(n[t], n[u]) < (paint ? .9985f : .9995f)) continue; var q = V(u, 0) - p; float h = Vector3.Dot(q, n[u]); if (h < (paint ? -.16f : -.03f) || h > far || !Unlike(t, u)) continue; int pu = Root(u); if (pu == pt) continue; var B = V(u, 1) - p; var C = V(u, 2) - p; if (Vector3.Dot(n[u], Vector3.Cross(q, B)) < 0 || Vector3.Dot(n[u], Vector3.Cross(B, C)) < 0 || Vector3.Dot(n[u], Vector3.Cross(C, q)) < 0) continue;
+                        if (u == t || Vector3.Dot(n[t], n[u]) < (paint ? .9985f : .9995f)) continue; var q = V(u, 0) - p; float h = Vector3.Dot(q, n[u]); if (h < -below || h > far || !Unlike(t, u)) continue; int pu = Root(u); if (pu == pt) continue; var B = V(u, 1) - p; var C = V(u, 2) - p; if (Vector3.Dot(n[u], Vector3.Cross(q, B)) < 0 || Vector3.Dot(n[u], Vector3.Cross(B, C)) < 0 || Vector3.Dot(n[u], Vector3.Cross(C, q)) < 0) continue;
                         if (MathF.Abs(h) < same) hit = true; if (size[pt] > size[pu] || size[pt] == size[pu] && pt < pu) continue; pair.TryGetValue((pt, pu), out var o); if (o.over + o.under + o.level == 0) { o.top = -1; o.low = 1; } o.top = MathF.Max(o.top, h); if (h > same * .3f) { o.under += each; o.low = MathF.Min(o.low, h); } else if (h < -same) o.over += each; else o.level += each; pair[(pt, pu)] = o;
                     }
                     if (hit) bad += each;
@@ -52,7 +57,13 @@ public static partial class SeaHullBake
             // 一片压着一片又垫着一片（甲板上连着几道油渍）要多理几遍，直到谁也不用再抬
             var raise = new Dictionary<int, float>(); var sink = new Dictionary<int, float>(); var order = pair.GroupBy(q => q.Key.t).OrderByDescending(g => size[g.Key]).ThenBy(g => g.Key).ToArray(); bool again = true; for (int pass = 0; pass < 6 && again; pass++) { again = false; foreach (var g in order)
             {
-                float r = 0, low = 0; foreach (var (k, o) in g) { if (o.under > (o.over + o.level) * 1.5f) { low = MathF.Max(low, lift - o.low); continue; } /* 大半埋在底下的本来就是里层：离面上那层不到一格就再往里沉，免得取整以后和它并到一起 */ float b = raise.GetValueOrDefault(k.u) + o.top; if (b > -lift * .97f) r = MathF.Max(r, b + lift); } sink.Remove(g.Key); r = MathF.Max(r, raise.GetValueOrDefault(g.Key)); if (r > most) continue; if (r > raise.GetValueOrDefault(g.Key) + 1e-5f) { raise[g.Key] = r; again = true; } if (r <= 0) { if (low > 0) sink[g.Key] = low; continue; }
+                float r = 0, low = 0; foreach (var (k, o) in g) { if (o.under > (o.over + o.level) * 1.5f) { low = MathF.Max(low, lift - o.low); continue; } /* 大半埋在底下的本来就是里层：离面上那层不到一格就再往里沉，免得取整以后和它并到一起 */
+                    // 伯克级垂发底板被甲板顶高时，舱盖原来的间隔可能足够，移动后却会和底板量化到同一层。
+                    float b = raise.GetValueOrDefault(k.u) + o.top;
+                    // 留 0.1 毫米给坐标相减的舍入误差（如舰桥侧窗名义间距正好 3 厘米）。
+                    if (b > -lift * .97f && (flat[k.t] || b >= -clearance - .0001f)) r = MathF.Max(r, b + lift);
+                }
+                sink.Remove(g.Key); r = MathF.Max(r, raise.GetValueOrDefault(g.Key)); if (r > most) continue; if (r > raise.GetValueOrDefault(g.Key) + 1e-5f) { raise[g.Key] = r; again = true; } if (r <= 0) { if (low > 0) sink[g.Key] = low; continue; }
                 foreach (var (k, o) in g) if (flat[k.u] && size[k.u] < 60 && o.under > (o.over + o.level) * 1.5f && r + lift - o.low is float b && b < most && b > raise.GetValueOrDefault(k.u) + 1e-5f) { raise[k.u] = b; again = true; }
             } }
             var move = new Dictionary<int, Vector3>(); for (int t = 0; t < nt; t++) if (ok[t] && raise.TryGetValue(Root(t), out float r)) for (int k = 0; k < 3; k++) { int q = own[s.I[t * 3 + k]]; var d = move.GetValueOrDefault(q); float have = Vector3.Dot(d, n[t]); if (have < r - 1e-5f) move[q] = d + n[t] * (r - have); } else if (ok[t] && sink.TryGetValue(Root(t), out r)) for (int k = 0; k < 3; k++) { int q = own[s.I[t * 3 + k]]; if (!move.ContainsKey(q)) move[q] = n[t] * -r; }

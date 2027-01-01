@@ -45,6 +45,23 @@ dotnet $bench searun side=rl:re,rd:re map=re_5 serial seed=22 min=120 limit=120
 * `searr`、`seagp` 回归通过。`seadatatest` 110,189 项、`seatest` 35,593 项、`seauitexttest` 152,452 项、`seahulltest` 常规检查 366,430 项均通过。13 个新船包共 1,036,650 字节，精细档原始三角合计 152,362。新船四档重叠面 52 项全部通过。
 * 陆战旗包 93 面增至 96 面，原图和原字区参数逐项核对无变化。按陆海着色器的背面翻转范围抽查六面新旗，字形都在翻字区内。此项检查依据贴图，未启动图形界面。
 
-## 单独复现的旧船问题
+## 伯克 I 型远景重叠面修复
 
-原来的重叠面检查每六种抽一种。加入新船后，文件排序改变，首次复测抽中了原有现代驱逐舰 `ya_bur`，第 2 档重叠面达 125.9 平方米，超过约 107.9 平方米的标准。常规回归现在保留加入三国前的 125 型样本，再全查 13 型新船。新增按船名检查的命令沿用相同阈值，运行 `dotnet $bench seahulltest layers ya_bur` 仍有四项中的一项失败，返回值为 1。本轮未修改这艘现代舰。
+三国新船改变了抽样顺序，暴露了 2020 年代的 `ya_bur` 问题。2000 年代的 `ua_bur` 也有同样的问题。用原烘焙器从各自的原始模型重烘，文件与原包逐字节一致。两船第 0–3 档的异色重叠面积均为 0、0、125.909、48.919 平方米，第 2 档超出原约 107.9 平方米的标准。
+
+前后两组垂直发射单元的底板被甲板顶高，原来离得较远的舱盖没有跟着移动。远景坐标取整后，盖板与底板落到同一高度。第 3 档另有一处舰桥侧窗间距恰为 3 厘米，受浮点舍入影响漏检。现在 `SeaHullBake.Fight.cs` 在量化步长达到 3 厘米时扩大候选范围，用底板移动后的间距决定舱盖是否也需要外移。成品的测量方法保持不变。
+
+原始模型按 [2000 年代](naval-m0.md) 和 [2020 年代](naval-m2.md) 交接中的流程生成后，只需重烘这两个包。
+
+```powershell
+dotnet build bench/Bench.csproj -c Release
+$bench = 'bench/bin/Release/net10.0/Bench.dll'
+dotnet $bench SeaHullBake shots/inspect/naval00/raw ua_bur q=9
+dotnet $bench SeaHullBake shots/inspect/naval20/raw ya_bur q=9
+dotnet $bench seahulltest layers ua_bur ya_bur
+dotnet $bench seahulltest skin
+```
+
+重烘后两船四档的测量值均为 0 平方米。两船各档三角数仍为 43,268、17,917、8,523、6,371。逐顶点对照，第 0、1 档完全不变，第 2 档只移动舱盖的 1,152 个顶点，第 3 档还移动了桥窗的 20 个顶点。索引、贴图坐标、法线、颜色、其他部件和船体资料均未变。
+
+`seahulltest skin` 保留三国加入前的 125 型样本，固定加查两个年代的伯克 I 型，并全查三国 13 型和中世纪新增 14 型。伯克两船各档上限收紧到 0.5 平方米，低于一个垂发舱盖的面积。

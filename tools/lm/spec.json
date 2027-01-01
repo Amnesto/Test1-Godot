@@ -1,0 +1,28 @@
+{
+  "era":"lm",
+  "yr":"1337–1453",
+  "tip":"英法以长弓、重甲争胜，威尼斯雇兵列阵北意大利。安卡拉平原上，帖木儿的弓骑迎战奥斯曼军。",
+  "kinds":{
+    "lt_spr":{"as":"ot_azb","ph":"arm=cloth sh=round mel=sp1","k":{"label":"河中矛盾兵","tip":"步兵守在阵心，为远出包抄的骑兵留一个接应点。","n":132,"mor":81,"w":1,"cost":475},"names":[["撒马尔罕","布哈拉","渴石"],6,"矛盾"]},
+    "lt_bow":{"as":"ay_bow","ph":"arm=cloth w=bow_comp mel=dagger","k":{"label":"呼罗珊步弓手","tip":"让矛盾兵护住侧翼，在坡头或林边持续放箭。","n":124,"mor":86,"w":1.1,"acc":0.73,"cost":555},"names":[["赫拉特","巴尔赫","梅尔夫"],6,"步弓"]},
+    "lt_ha":{"as":"ot_aki","ph":"arm=mongL w=bow_horse mel=sabre","k":{"label":"河中游骑","tip":"分队绕射，不要在敌军正面停留。把追兵引向埋伏的重骑。","n":66,"mor":93,"acc":0.65,"range":108,"cost":650},"names":[["渴石","费尔干纳","河中"],6,"游骑"]},
+    "lt_gd":{"as":"mo_kes","ph":"arm=mongH beast=leather w=bow_horse mel=sabre","k":{"label":"帖木儿亲卫弓骑","tip":"披甲骑射，压住敌方轻骑。待敌人转身应付侧翼，拔刀冲入。","n":54,"mor":115,"cost":845},"names":[["御帐","中军","后军"],6,"亲卫"]},
+    "lt_lan":{"as":"mo_lan","ph":"arm=mongH beast=front mel=kontos mel2=kontosC","k":{"label":"察合台重骑","tip":"以长矛冲击最先动摇的一翼。马匹披甲，宜短途急冲。","n":54,"mor":107,"spd":1.02,"cost":825},"names":[["河中","渴石","撒马尔罕"],6,"重骑"]},
+    "lt_cav":{"as":"ot_sip","ph":"arm=mailS sh=targ beast=front mel=spH mel2=spHC","k":{"label":"波斯枪骑","tip":"跟在游骑后方，冲开拦路的敌骑，掩护同伴脱离近战。","n":50,"mor":98,"cost":675},"names":[["设拉子","大不里士","伊斯法罕"],6,"枪骑"]},
+    "lt_gen":{"as":"ot_gen","ph":"arm=dmail mel=sabre"},
+    "lv_pi":{"as":"fq_inf","ph":"arm=quilt mel=pikeS","k":{"label":"威尼斯领地长矛兵","tip":"用密集的枪尖守住平地，替弩手争取上弦时间。两翼要有人接应。","n":142,"mor":78,"w":1.09,"cost":495},"names":[["帕多瓦","维罗纳","维琴察"],6,"长矛"]},
+    "lv_bill":{"as":"en_bill","ph":"arm=jackP mel=hbP","k":{"label":"意大利钩镰兵","tip":"用钩镰截击冲到阵前的骑兵。敌人落马后，交给身后的重甲兵。","n":112,"mor":91,"w":0.78,"cost":615},"names":[["布雷西亚","贝加莫","维罗纳"],6,"钩镰"]},
+    "lv_maa":{"as":"fq_maa","ph":"arm=plate mel=poll","k":{"label":"佣兵队下马重甲兵","tip":"披板甲持长柄斧，在路口和窄地稳住战线。追击留给轻骑。","n":98,"mor":102,"w":0.67,"cost":845},"names":[["伦巴第","威尼托","罗马涅"],6,"重甲"]},
+    "lv_xb":{"as":"fq_xbow","ph":"arm=capfe w=xbow_w mel=dagger","k":{"label":"圣马可弩手","tip":"用绞盘弩压制重甲步兵。分成两队交替发弩，免得同时低头上弦。","n":118,"mor":87,"w":1.34,"acc":1.38,"cost":605},"names":[["威尼斯","特雷维索","帕多瓦"],6,"弩手"]},
+    "lv_kn":{"as":"fq_kn","ph":"arm=plate beast=plt mel=sabre mel2=lanceC","k":{"label":"意大利佣兵重骑","tip":"雇佣队长麾下的披甲骑兵。以骑枪突击阵线缺口，避开站稳的长矛阵。","n":48,"mor":104,"atk":2.47,"cost":910},"names":[["伦巴第","罗马涅","威尼托"],6,"重骑"]},
+    "lv_cav":{"as":"en_hob","ph":"arm=quiltH mel=spH mel2=spHC","k":{"label":"威尼斯轻骑","tip":"沿田间小路侦察，追赶离群的弓弩手，遇到重骑立刻回撤。","n":56,"mor":89,"cost":540},"names":[["弗留利","特雷维索","维罗纳"],6,"轻骑"]},
+    "lv_gen":{"as":"fq_gen","ph":"arm=plate mel=sabre"}
+  },
+  "nations":{
+    "lt":{"after":"ot","name":"帖木儿帝国军","short":"帖木儿帝国","css":"#1d706e","css2":"#164944","rgb":[0.36,0.89,0.83],"gen":["lt_gen","帖木儿","沙哈鲁"],"mix":[0.23,0.77,0],"kinds":["lt_spr","lt_bow","lt_ha","lt_gd","lt_lan","lt_cav"]},
+    "lv":{"after":"fq","name":"威尼斯共和国军","short":"威尼斯","css":"#ac302c","css2":"#7e201e","rgb":[1,0.52,0.4],"gen":["lv_gen","卡尔马尼奥拉","加塔梅拉塔"],"mix":[0.67,0.33,0],"kinds":["lv_pi","lv_bill","lv_maa","lv_xb","lv_kn","lv_cav"]}
+  },
+  "keepOrder":true,
+  "fame":[],
+  "mapsFile":"maps.json"
+}

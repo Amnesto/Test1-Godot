@@ -1,0 +1,28 @@
+{
+  "era":"em",
+  "yr":"500–1066",
+  "tip":"盾墙与长斧守住阵线，拜占庭重骑纵马突击。草原上，突厥骑射手来回袭扰大唐的劲弩和陌刀。",
+  "kinds":{
+    "eb_spr":{"as":"nm_spear","ph":"arm=mailS sh=kite mel=sp1","k":{"label":"拜占庭矛盾步兵","tip":"列盾抵住敌军，给步弓手留出射界。锋线一稳，重骑就能从两侧出击。","n":132,"mor":94,"w":1.45,"cost":675},"names":[["色雷斯","安纳托利亚","亚美尼亚"],6,"矛盾"]},
+    "eb_axe":{"as":"ag_husc","ph":"arm=mailN mel=ax2","k":{"label":"瓦兰吉近卫","tip":"十世纪末起为皇帝效力的近卫。挥长斧守住中军，或趁双方接战突入缺口。","n":96,"mor":117,"w":0.48,"cost":820},"names":[["大宫","御前","内廷"],6,"近卫"]},
+    "eb_bow":{"as":"um_bow","ph":"arm=cloth w=bow_comp mel=dagger","k":{"label":"拜占庭步弓手","tip":"轻装持复合弓，在矛盾阵的掩护下射击敌方骑兵。","n":120,"mor":85,"w":0.97,"acc":0.73,"cost":535},"names":[["卡帕多基亚","奇里乞亚","亚美尼亚"],6,"步弓"]},
+    "eb_cat":{"as":"tg_cav","ph":"arm=mongH beast=front mel=kontos mel2=kontosC","k":{"label":"拜占庭甲骑","tip":"人马披甲，持长矛集中冲开一处。先让骑射手调开对面的长兵。","n":48,"mor":109,"cost":815},"names":[["御前","中军","禁卫"],6,"甲骑"]},
+    "eb_ha":{"as":"um_ha","ph":"arm=mongL w=bow_horse mel=sabre","k":{"label":"拜占庭骑射手","tip":"游走在矛盾阵外侧，边退边射，把追兵带到甲骑面前。","n":54,"mor":90,"acc":0.64,"cost":555},"names":[["色雷斯","亚美尼亚","安纳托利亚"],6,"骑射"]},
+    "eb_cav":{"as":"nm_kn","ph":"arm=mailN sh=kite mel=sabre mel2=lanceC","k":{"label":"拜占庭枪骑兵","tip":"带盾冲击暴露的翼侧，刺过第一排后拔刀近战。","n":52,"mor":97,"atk":2.12,"def":1.75,"cost":695},"names":[["卡帕多基亚","比提尼亚","色雷斯"],6,"枪骑"]},
+    "eb_gen":{"as":"nm_gen","ph":"arm=mailN mel=sabre"},
+    "et_spr":{"as":"mo_inf","ph":"arm=cloth sh=round mel=sp1","k":{"label":"部落矛盾兵","tip":"留在营前守住步弓手。阵形散了就难挡重骑，不宜远追。","n":122,"mor":81,"w":1.12,"cost":415},"names":[["金山","漠北","阴山"],6,"矛盾"]},
+    "et_bow":{"as":"um_bow","ph":"arm=cloth w=bow_comp mel=dagger","k":{"label":"突厥步弓手","tip":"下马张弓，守住隘口，向追赶游骑的敌军侧面放箭。","n":108,"mor":87,"acc":0.76,"w":0.88,"cost":510},"names":[["金山","漠北","阴山"],6,"步弓"]},
+    "et_ha":{"as":"tg_ha","ph":"arm=mongL w=bow_horse mel=sabre","k":{"label":"突厥弓骑","tip":"散开绕射两翼，拖着敌人的骑兵远离步阵。若被追上，尽快脱身。","n":66,"mor":97,"spd":1.18,"acc":0.67,"cost":675},"names":[["漠北","阴山","金山"],6,"弓骑"]},
+    "et_gd":{"as":"mo_kes","ph":"arm=mongH beast=leather w=bow_horse mel=sabre","k":{"label":"附离亲卫","tip":"可汗帐下的披甲亲卫。先骑射消耗，敌阵一散就拔刀追入。","n":48,"mor":113,"reload":5.8,"range":110,"cost":755},"names":[["牙帐","左翼","右翼"],6,"附离"]},
+    "et_lan":{"as":"mo_lan","ph":"arm=mongH beast=leather mel=kontos mel2=kontosC","k":{"label":"突厥甲槊骑","tip":"持长槊切入战线，接应退下的弓骑。绕过正面列阵的长枪兵。","n":50,"mor":103,"cost":725},"names":[["金山","漠北","阴山"],6,"甲槊"]},
+    "et_gen":{"as":"tg_gen","ph":"arm=mongH mel=sabre"}
+  },
+  "nations":{
+    "eb":{"after":"nm","name":"拜占庭军","short":"拜占庭","css":"#713b80","css2":"#4f295e","rgb":[0.85,0.61,1],"gen":["eb_gen","巴西尔二世","贝利撒留"],"vs":{"um":"狄奥多罗斯"},"mix":[0.59,0.41,0],"kinds":["eb_spr","eb_axe","eb_bow","eb_cat","eb_ha","eb_cav"]},
+    "et":{"after":"tg","name":"突厥军","short":"突厥","css":"#277999","css2":"#195570","rgb":[0.47,0.88,1],"gen":["et_gen","颉利可汗","木杆可汗"],"mix":[0.21,0.79,0],"kinds":["et_spr","et_bow","et_ha","et_gd","et_lan"]}
+  },
+  "patchNat":{"um":{"vs":{"tg":"齐亚德·伊本·萨利赫","eb":"哈立德·本·瓦利德"}},"tg":{"vs":{"et":"李靖"}}},
+  "keepOrder":true,
+  "fame":[],
+  "mapsFile":"maps.json"
+}

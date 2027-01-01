@@ -79,9 +79,19 @@ public partial class SeaUiTest
     IEnumerable<float> CityFleets(string era)
     {
         bool polis = era == "gp";
-        string[] nats = era=="re" ? ["rw","rl","rd"] : !polis ? ["rc","rh"] : ["gs","gt","gc","gv","gq","gm","gk"];
+        bool middle=era is "em" or "hm" or "lm";
+        string[] nats = era=="em" ? ["eb"] : era=="hm" ? ["hk","hj"] : era=="lm" ? ["lv"] :
+            era=="re" ? ["rw","rl","rd"] : !polis ? ["rc","rh"] : ["gs","gt","gc","gv","gq","gm","gk"];
         var charts = SeaOpt.Maps(era).Where(m => m.Eras.Length == 1).ToArray();
-        if (era=="re") {
+        if (middle) {
+            var (map,a,b)=era switch {
+                "em"=>("em_1","um","eb"),"hm"=>("hm_0","sg","hj"),_=>("lm_4","lv","ot")
+            };
+            Ok(charts.Length==(era=="hm"?4:5) && charts.Any(m=>m.Key==map && m.Nats.SequenceEqual([a,b])),
+                "海图和当年的双方");
+            Ok(!SeaShop.Has("et","em") && !SeaShop.Has("lt","lm"),"突厥和帖木儿只参加陆战");
+        }
+        else if (era=="re") {
             var rivers=charts.Where(m=>m.Key is "re_4" or "re_5").ToArray();
             Ok(charts.Length==6 && rivers.Length==2 && rivers.All(SeaOpt.Drill) &&
                 rivers.SelectMany(m=>m.Nats).ToHashSet().SetEquals(nats), "濡须口、夷陵江面可用魏蜀吴");
@@ -90,7 +100,7 @@ public partial class SeaUiTest
             m.Nats.ToHashSet().SetEquals(nats)), "敖仓为楚汉推演");
         else Ok(charts.Length == 7 && charts[1].Nats.SequenceEqual(["gk","gs"])
             && charts[3].Nats.SequenceEqual(["qn","gc"]), "阿吉纽西是雅典对斯巴达，江关是秦对楚");
-        var last = charts.Single(m => m.Key == M.Arg("chart", polis ? "gp_3" : era=="rr" ? "rr_4" : "re_5"));
+        var last = charts.Single(m => m.Key == M.Arg("chart", era=="em" ? "em_1" : era=="hm" ? "hm_0" : era=="lm" ? "lm_4" : polis ? "gp_3" : era=="rr" ? "rr_4" : "re_5"));
         foreach (var t in Push("遭遇战")) yield return t;
         yield return .6f;
         if (!Sh.OnSea) foreach (var t in Push("海战")) yield return t;
@@ -112,6 +122,7 @@ public partial class SeaUiTest
             var s = panes[0].S;
             Ok(s.Nat == n && s.Army.Count > 0 && s.Army.Keys.All(k => SeaDb.Get.Ship[k].Nats.Contains(n))
                 && SeaShop.Cost(s.Army) <= s.Funds, name + "选取本国船型");
+            if(middle) { yield return .35f; Look1("s_navy_"+n); }
         }
         foreach (var m in charts.OrderBy(m => m == last))
         {

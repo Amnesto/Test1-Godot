@@ -101,9 +101,9 @@ Keys in display order. "kinds" = purchasable kinds available in that era. One ge
 | gp | 城邦与战国 | 前500–前221 | gk(6) mk(5) pe(7) qn(6) zo(6) xn(4) | 34 |
 | rr | 罗马争霸 | 前300–前146 | ro(6) ca(7) se(9) ga(6) mk(4) rc(7) rh(7) | 46 |
 | re | 罗马帝国 | 前133–280 | ri(7) pa(4) de(5) ha(5) xn(4) ga(5) rw(7) rl(7) rd(7) | 51 |
-| em | 中世纪早期 | 500–1066 | mf(5) um(6) vk(5) ag(4) nm(4) tg(6) | 30 |
-| hm | 十字军与蒙古 | 1071–1291 | cr(6) ay(5) mo(5) sg(6) | 22 |
-| lm | 百年战争 | 1337–1453 | en(5) fq(6) ot(6) mg(7) mo(4) | 28 |
+| em | 中世纪早期 | 500–1066 | mf(5) um(6) vk(5) ag(4) nm(4) eb(6) tg(6) et(5) | 41 |
+| hm | 十字军与蒙古 | 1071–1291 | cr(6) ay(5) mo(5) sg(6) hj(6) hk(5) | 33 |
+| lm | 百年战争 | 1337–1453 | en(5) fq(6) ot(6) mg(7) mo(4) lt(6) lv(6) | 40 |
 | dis | 大航海 | 1492–1600 | es(10) fv(8) az(5) pt(7) te(8) jn(7) mi(9) ic(7) | 61 |
 | tyw | 三十年战争 | 1618–1648 | sw(6) hr(6) sp(5) fb(6) ec(7) nd(6) | 36 |
 | syw | 七年战争 | 1740–1763 | px(8) au(8) fk(8) ge(7) | 31 |

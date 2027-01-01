@@ -4,7 +4,7 @@ using Era.Io;
 
 Directory.SetCurrentDirectory(args[0]);
 string only = args.ElementAtOrDefault(3) ?? "";
-string era = only switch { "rr"=>"rr", "re" or "rome" or "kingdoms"=>"re", _=>"gp" };
+string era = only switch { "em" or "hm" or "lm"=>only, "eb" or "et"=>"em", "hj" or "hk"=>"hm", "lt" or "lv"=>"lm", "rr"=>"rr", "re" or "rome" or "kingdoms"=>"re", _=>"gp" };
 var keys = JsonNode.Parse(File.ReadAllText($"tools/{era}/spec.json"))["kinds"].AsObject();
 if (era == "gp")
     foreach (string name in new[] { "gk_hop", "gk_arc", "gk_ekd", "gk_pel", "gk_gen" })
@@ -14,11 +14,17 @@ if (era == "re") {
     foreach (string name in new[] { "ri_arc", "ri_aux", "ri_pra" })
         keys[name] = new JsonObject { ["as"]=name };
 }
+bool medieval = era is "em" or "hm" or "lm";
 var plan = keys.Where(k => only switch {
+    "em" or "hm" or "lm" => true,
     "greek" => Model.Infantry(k.Key), "generals" => Model.Strategos(k.Key),
     "rr" => k.Key[..2] is "rc" or "rh", "rome" => k.Key.StartsWith("ri_"),
     "kingdoms" => k.Key[..2] is "rw" or "rl" or "rd", "re" => true, _ => k.Key.StartsWith(only)
-}).ToDictionary(k=>k.Key,k=>(string)k.Value["as"]);
+}).ToDictionary(k=>k.Key,k=>k.Key switch {
+    "hk_ha" => "jn_cav", // 保留日本骑手和鞍具，下面换和弓和骑射骨架。
+    "eb_cat" => "mo_lan", // 甲骑用带马铠的长槊骨架。
+    _ => (string)k.Value["as"]
+});
 if (args[2]=="plan") {
     File.WriteAllBytes(Path.Combine(args[1],"plan.json"), JsonSerializer.SerializeToUtf8Bytes(plan));
     return;
@@ -37,6 +43,8 @@ Parallel.ForEach(plan,
     var raw = Source("units");
     var h = JsonNode.Parse(raw.AsSpan(8, BitConverter.ToInt32(raw, 4)));
     var unit = new Model(key, src, h);
+    if (key is "hk_ha" or "hk_spr" or "hk_gen" or "hk_cav") h["meta"]["sk"]=JsonNode.Parse("[0.49,0.27,0.15]");
+    if (key=="hk_ha") { h["set"]="hbw"; h["meta"]["bones"]=46; }
     if (args[2] == "paint")
     {
         byte[] rgba = File.ReadAllBytes(tmp + src + ".rgba");
@@ -51,6 +59,8 @@ Parallel.ForEach(plan,
     }
     if (args[2] != "pack") throw new InvalidDataException(args[2]);
     var f = UnitFile.Read(raw);
+    var bow = key=="hk_ha" ? UnitFile.Read(Read("units","jn_yumi")) : null;
+    if (bow!=null) UnitFile.Read(Read("fine","jn_yumi"),bow);
     UnitFile.Read(Source("fine"), f);
     byte[] header = JsonSerializer.SerializeToUtf8Bytes(h);
     foreach (string folder in new[]{"units", "fine"})
@@ -63,23 +73,24 @@ Parallel.ForEach(plan,
             if (Model.Infantry(key)) unit.Outfit(m);
             else if (Model.Strategos(key)) unit.OfficerHelm(m);
             else if (era=="re") unit.Empire(m);
+            else if (medieval) unit.Medieval(m, bow?.Tiers[k]);
             parts.Add((k, MeshCodec.Encode(m, 5)));
         }
         if (folder == "units") {
             parts.Add(("c",key == src && era!="re" ? f.Color : File.ReadAllBytes(tmp + key + ".webp")));
-            parts.Add(("n",key=="ri_pra" ? File.ReadAllBytes(tmp+"ri_pra.n") : f.Normal));
+            parts.Add(("n", key is "ri_pra" or "eb_spr" or "hk_ha" or "hk_spr" or "hk_gen" or "hk_cav" ? File.ReadAllBytes(tmp+key+".n") : f.Normal));
         }
         UnitFile.Write($"data/{folder}/{key}.u", header, parts);
     }
     var check = UnitFile.Read(Read("units", key));
     UnitFile.Read(Read("fine", key), check);
-    if (check.K != key || check.Set != f.Set || check.Tiers.Count != 6 || check.Color.Length < 1000 ||
-        check.Bones != f.Bones || check.View != f.View || check.Big != f.Big) throw new InvalidDataException(key);
+    if (check.K != key || check.Set != (key=="hk_ha" ? "hbw" : f.Set) || check.Tiers.Count != 6 || check.Color.Length < 1000 ||
+        check.Bones != f.Bones + (key=="hk_ha" ? 1 : 0) || check.View != f.View || check.Big != f.Big) throw new InvalidDataException(key);
     foreach (var m in check.Tiers.Values) {
         if (m.I.Any(i => i < 0 || i >= m.Verts) || m.I.Length % 3 != 0 ||
             m.J.Any(j => j >= check.Bones)) throw new InvalidDataException(key+" "+m.Name);
     }
-    Console.WriteLine($"{key} ← {src} | {f.Set} {check.Bones} 根骨骼 {check.Tiers.Count} 档，近景 {check.Tiers["k1"].Tris} 面");
+    Console.WriteLine($"{key} ← {src} | {check.Set} {check.Bones} 根骨骼 {check.Tiers.Count} 档，近景 {check.Tiers["k1"].Tris} 面");
 });
 
 sealed partial class Model
@@ -88,6 +99,12 @@ sealed partial class Model
     record Palette(int Main, int Dark, int Edge, string Shirts, string Pants);
     static readonly Dictionary<string,Palette> Colors = new()
     {
+        ["eb"] = new(0x672453,0x391833,0xe8ba61,"61204f 70224e 834568 963f39 583559","403038 735332 432733 584e48"),
+        ["et"] = new(0x2e6483,0x17334b,0xe6d29b,"24516e 486e88 26607a 475756 7b5639","362922 432c1f 41352a 26282e"),
+        ["hj"] = new(0xad6022,0x331e18,0xe7b955,"774327 946523 9e5621 774a35 602d26","342c28 44261e 423b2e 302620"),
+        ["hk"] = new(0x27375e,0x191927,0xecc37d,"364269 323457 38466c 594035 4b293a","313248 2c2937 3e3836 362c2c"),
+        ["lt"] = new(0x117068,0x132e39,0xdfb15e,"196e6c 23615e 173b51 295a70 1c4649","493928 3a2d2f 34282b 24232f"),
+        ["lv"] = new(0x971e1c,0x561a1b,0xe9b557,"98221b a93624 87251c a64a2f 9a3528","352025 433029 29343c 393c42"),
         ["gs"] = new(0x96251e,0x501821,0xd6a351,"ad3023 7d1d17 9a231d 862018 74271c","562725 352522 752f2a 853326"),
         ["gt"] = new(0x44447f,0x232345,0xe0c988,"414983 4a3e73 605683 394967 565182","242b4d 282638 503346 696359"),
         ["ri"] = new(0x922619,0x492322,0xeac675,"9f3022 a33828 882719 c2ab82","3b2a22 624234 963529"),
@@ -110,7 +127,7 @@ sealed partial class Model
         if (k == src && nat!="ri") return;
         p = Colors[nat];
         horse = (int)h["cav"] == 1; large = (int)h["big"] == 1; officer = k.EndsWith("_gen");
-        shield = src is "gk_spa" or "gk_ekd" or "gk_hop" or "gk_pel" or "ca_ibe" or "ca_jav" or "zo_dun" or "gc_dun" or "ha_ji" or "ha_dao" or "qn_rui" or "ri_cav" or "ro_pri" or "pe_spa";
+        shield = k is "eb_spr" or "eb_cav" or "eb_gen" or "et_spr" or "hj_dao" or "lt_spr" or "lt_cav" || src is "gk_spa" or "gk_ekd" or "gk_hop" or "gk_pel" or "ca_ibe" or "ca_jav" or "zo_dun" or "gc_dun" or "ha_ji" or "ha_dao" or "qn_rui" or "ri_cav" or "ro_pri" or "pe_spa";
         if (k==src) return;
         h["k"] = id; h["meta"]["name"] = id;
         h["meta"]["as"] ??= src;
@@ -126,6 +143,7 @@ sealed partial class Model
     {
         float r = MathF.Sqrt(x*x + y*y), a = MathF.Atan2(y,x), u=MathF.Abs(x), v=MathF.Abs(y);
         const int ivory = 0xeed9aa;
+        if (nat is "eb" or "et" or "hj" or "lt") return PaintedShield(x,y,r,a);
         if (nat is "gs" or "gt") {
             if (id == "gs_spa") {
                 float d = Math.Abs(u-(y+.69f)*.475f);
@@ -233,6 +251,7 @@ sealed partial class Model
             Set(c,i,Badge(u,v),light); c[i+3]=dye?(byte)200:(byte)255;
             return;
         }
+        if (nat is "eb" or "et" or "hj" or "hk" or "lt" or "lv") { Heraldry(c,i,x,y,hi); return; }
         if (nat=="ri") return;
         if (id == "gs_spa" && x is > .498f and < .706f && y is > .59f and < .75f) {
             float hem = Math.Abs(y - .729f);

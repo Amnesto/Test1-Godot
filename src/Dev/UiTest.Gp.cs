@@ -85,7 +85,11 @@ public partial class UiTest
         var panels = LandPanels();
         Ok(panels.Length == 2 && panels.All(p => p.S.Era == era), "进入" + GameDb.Get.Era[era].Name + "选兵页");
         if (panels.Length != 2) yield break;
-        string[] keys = era=="re" ? ["ri","ha","ga","de","pa","xn","rw","rl","rd"] : !polis ? ["rc", "rh", "ro", "ca", "se", "ga", "mk"] : ["gs", "gt", "gc", "gv", "gq", "gm", "qn", "zo", "xn", "mk", "pe", "gk"];
+        bool middle = era is "em" or "hm" or "lm";
+        string[] keys = era=="em" ? ["eb","et","mf","um","vk","ag","nm","tg"] :
+            era=="hm" ? ["hj","hk","cr","ay","mo","sg"] :
+            era=="lm" ? ["lt","lv","en","fq","ot","mg","mo"] :
+            era=="re" ? ["ri","ha","ga","de","pa","xn","rw","rl","rd"] : !polis ? ["rc", "rh", "ro", "ca", "se", "ga", "mk"] : ["gs", "gt", "gc", "gv", "gq", "gm", "qn", "zo", "xn", "mk", "pe", "gk"];
         Ok(GameDb.Get.Nations(era).Select(n => n.Key).ToHashSet().SetEquals(keys), $"{keys.Length} 方可选");
         foreach (var id in keys)
         {
@@ -96,6 +100,17 @@ public partial class UiTest
             yield return .1f;
             var s = panels[0].S;
             Ok(s.Nat == id && s.Army.Count > 0 && s.Army.Keys.All(n.Kinds.Contains), n.Name + "只选本国兵");
+            if (middle) CheckArmyPane(panels[0],id,era,n.Name);
+            if (id is "eb" or "et" or "hj" or "hk" or "lt" or "lv")
+            {
+                foreach (var x in ClickIn(panels[0], "清空")) yield return x;
+                foreach (var k in n.Kinds)
+                    foreach (var x in AddOne(panels[0],k)) yield return x;
+                Ok(s.Army.Count==n.Kinds.Length && s.Army.Values.All(q=>q==1), n.Name+"可自选全兵表");
+                yield return .12f;
+                Shot("u_"+id);
+                foreach (var x in ClickIn(panels[0], "均衡")) yield return x;
+            }
             if (id=="ri")
             {
                 CheckArmyPane(panels[0], id, era, n.Name);
@@ -107,9 +122,9 @@ public partial class UiTest
                 Shot("u_equites");
             }
         }
-        string last = M.Arg("deploy", polis ? "印度河渡口" : era=="rr" ? "垓下" : "夷陵");
+        string last = M.Arg("deploy", era=="em" ? "雅尔穆克" : era=="hm" ? "博多湾" : era=="lm" ? "安卡拉" : polis ? "印度河渡口" : era=="rr" ? "垓下" : "夷陵");
         var battles = Skirmish.Battles(era);
-        Ok(battles.Any(f => f.MapId == last) && (polis ? battles.Count == 12 : battles.Count==7 && battles.Any(f => f.MapId == (era=="rr" ? "彭城":"街亭"))), "地图齐全");
+        Ok(battles.Any(f => f.MapId == last) && (middle ? battles.Count == (era=="em" ? 6 : 5) : polis ? battles.Count == 12 : battles.Count==7 && battles.Any(f => f.MapId == (era=="rr" ? "彭城":"街亭"))), "地图齐全");
         foreach (var f in battles.OrderBy(f => f.MapId == last))
         {
             foreach (var x in Push(f.Name)) yield return x;
@@ -124,7 +139,7 @@ public partial class UiTest
                 Ok(cfg.Army[i].Count > 0 && cfg.Allies[i].Select(s => s.Nat).Prepend(cfg.Nat[i]).SequenceEqual(f.Members(i)),
                     f.Name + " " + f.SideName(i) + " 参战名单");
             }
-            if (f.MapId == last || f.Name is "夷陵" or "街亭" or "彭城" or "喀罗尼亚" or "留克特拉" or "马陵" or "印度河渡口" or "蕲南") Shot("u_" + f.Map.File);
+            if (middle || f.MapId == last || f.Name is "夷陵" or "街亭" or "彭城" or "喀罗尼亚" or "留克特拉" or "马陵" or "印度河渡口" or "蕲南") Shot("u_" + f.Map.File);
             if (f.Name is "喀罗尼亚" or "普拉提亚")
             {
                 bool mine = f.Name == "普拉提亚";
