@@ -8,10 +8,10 @@ using Sky = Era.Sim.Sky;
 
 namespace Era.Ui;
 
-// 界面总管：主菜单 → 遭遇战或大乱斗设置 → 载入 → 部署 → 战斗 → 战报。弹窗、提示、帧数、界面缩放也归它
+// 界面总管：主菜单 → 遭遇战、大乱斗设置或历史战役 → 载入 → 部署 → 战斗 → 战报。弹窗、提示、帧数、界面缩放也归它
 public partial class Shell : CanvasLayer
 {
-    public enum St { Menu, Skirmish, Brawl, Loading, Battle, Result }
+    public enum St { Menu, Skirmish, Brawl, Hist, Loading, Battle, Result }
     public Main M; public St State; public Control Root, Screen; public Play Play; public CameraRig Rig; public Loader Load; public bool Test; readonly List<ILoad> _drop = []; readonly List<(Control c, Action off)> _pops = []; Label _fps, _say; double _ft, _sayT; int _fn; Vector2I _size; Report _rep;
     public Loader Back; float _bT, _bA, _bAge; int _bLook = -1; double _bWait = .6; TextureRect _cover; ColorRect _black; Control _shade; string _bMap; static readonly Random _rnd = new();
     // 界面在主循环前处理输入和镜头；旗标、面板要等画面走完这一帧再动
@@ -30,7 +30,7 @@ public partial class Shell : CanvasLayer
     public bool Dropping => _drop.Count > 0;
     // ---- 换画面 ----
     void Swap(Control c, St s) { foreach (var p in _pops) p.c.QueueFree(); _pops.Clear(); Screen?.QueueFree(); State = s; Screen = c; c.Theme = Look.Theme; Root.AddChild(c.Full()); Root.MoveChild(c, 2); }
-    public void Rebuild() { Rig.Size = GetViewport().GetVisibleRect().Size; _say.Visible = false; if (OnSea && State != St.Menu) { RebuildSea(); return; } switch (State) { case St.Menu: Menu(); break; case St.Skirmish: Skirm(); break; case St.Brawl: Brawl(); break; case St.Loading: LoadingScreen(); break; case St.Result: Play.Rebuild(); Result(_rep); break; case St.Battle: Play.Rebuild(); break; } }
+    public void Rebuild() { Rig.Size = GetViewport().GetVisibleRect().Size; _say.Visible = false; if (OnSea && State != St.Menu) { RebuildSea(); return; } switch (State) { case St.Menu: Menu(); break; case St.Skirmish: Skirm(); break; case St.Brawl: Brawl(); break; case St.Hist: Hist(); break; case St.Loading: LoadingScreen(); break; case St.Result: Play.Rebuild(); Result(_rep); break; case St.Battle: Play.Rebuild(); break; } }
     public void Skirm() { OnSea = false; Dim(.80f); Swap(new SetupPage(this), St.Skirmish); }
     public void Rebuild2Menu() => Menu();
     public void Brawl() { OnSea = false; Dim(.80f); Swap(new BrawlPage(this), St.Brawl); }
@@ -51,7 +51,7 @@ public partial class Shell : CanvasLayer
     {
         OnSea = false; Dim(0); var s = new Control { MouseFilter = Control.MouseFilterEnum.Ignore }; s.AddChild(Shade(true)); s.AddChild(Shade(false)); var v = s.Add(Look.Col(0)); v.SetAnchorsPreset(Control.LayoutPreset.LeftWide, true); v.OffsetLeft = 84; v.OffsetRight = 1124; v.OffsetTop = 0; v.OffsetBottom = -64; v.Alignment = BoxContainer.AlignmentMode.End; bool low = GetWindow().Size.Y / Look.Scale < 720;
         var t = v.Add(Look.Text("千年战阵", low ? 64 : 84, new Color("f7f2e4"), Look.Black)); t.AddThemeColorOverride("font_shadow_color", new Color(0, 0, 0, .55f)); t.AddThemeConstantOverride("shadow_outline_size", 12); v.AddChild(Look.Text("从青铜时代打到 21 世纪初", 26, new Color("e8e0cc"), Look.Serif)); v.AddChild(Look.Gap(0, low ? 24 : 46));
-        var r = v.Add(Look.Row(14)); r.AddChild(Card("遭遇战", "两军或者两支舰队对阵。挑年代、国家和战场，自己配兵，也能重打历史上的名仗", "CardEarth", SkirmLast)); r.AddChild(Card("大乱斗", "任挑两个年代的军队对打，也能拉上最多八方，结盟或者各打各的，陆海都行", "CardBlue", BrawlLast)); v.AddChild(Look.Gap(0, 20));
+        var r = v.Add(Look.Row(14)); float cw = Math.Clamp((GetViewport().GetVisibleRect().Size.X - 84 - 24 - 28) / 3, 220, 330); Button Card(string a, string b, string k, Action act) { var q = Shell.Card(a, b, k, act); q.CustomMinimumSize = new Vector2(cw, cw < 300 ? 176 : 152); return q; } r.AddChild(Card("遭遇战", "两军或者两支舰队对阵。挑年代、国家和战场，自己配兵", "CardEarth", SkirmLast)); r.AddChild(Card("大乱斗", "任挑两个年代的军队对打，也能拉上最多八方，结盟或者各打各的，陆海都行", "CardBlue", BrawlLast)); r.AddChild(Card("历史战役", "照当年的地形、兵力和时间摆好，挑一方来指挥。滑铁卢，1815；特拉法加，1805", "CardRed", Hist)); v.AddChild(Look.Gap(0, 20));
         var l = v.Add(Look.Row(22)); l.AddChild(Look.Push("怎么操作", Help, "Link")); l.AddChild(Look.Push("设置", Settings, "Link")); l.AddChild(Look.Push("退出游戏", () => GetTree().Quit(), "Link")); foreach (var b in l.GetChildren()) ((Button)b).AddThemeFontSizeOverride("font_size", 16); Swap(s, St.Menu);
     }
     static Control Shade(bool left) { var g = new Gradient { Offsets = left ? [0, .55f, 1] : [0, .42f, 1], Colors = left ? [new Color(.063f, .059f, .047f, .70f), new Color(.063f, .059f, .047f, .14f), new Color(.063f, .059f, .047f, 0)] : [new Color(.063f, .059f, .047f, .74f), new Color(.063f, .059f, .047f, 0), new Color(.063f, .059f, .047f, 0)] }; var t = new GradientTexture2D { Gradient = g, FillFrom = left ? new Vector2(0, 0) : new Vector2(0, 1), FillTo = left ? new Vector2(1, 0) : new Vector2(0, 0), Width = left ? 256 : 4, Height = left ? 4 : 256 }; return new TextureRect { Texture = t, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = Control.MouseFilterEnum.Ignore }.Full(); }
@@ -62,7 +62,7 @@ public partial class Shell : CanvasLayer
     public void Begin(Match q) { _match = q; Quit3D(); Load = new Loader(M, q); LoadingScreen(); }
     void LoadingScreen()
     {
-        Dim(.90f); _cover.Texture = Plans.Big(_match.O.Map.File, Skirmish.Wide(_match.O)); var s = new Control { MouseFilter = Control.MouseFilterEnum.Ignore }; var c = s.Add(new CenterContainer()).Full(); var v = c.Add(Look.Col(12)); float h = MathF.Min(520, Rig.Size.Y - 330); var o = _match.O; v.AddChild(Mid(Look.Text(_match.Title, 38, null, Look.Black))); v.AddChild(Mid(Look.Text($"{Txt.Map(o.Map.Id)}　{Match.HourName(o.Hour)}　{Match.SkyName(o.Sky.ToString())}　限时 {o.Minutes:0} 分", 15, Look.Dim))); _lm = v.Add(new MapView()).Min(h, h); _lm.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter; _lm.Show(o, _match.Cols, o.Sides.Select(x => x.Name ?? GameDb.Get.Nat[x.Nation].Short ?? GameDb.Get.Nat[x.Nation].Name).ToArray(), _match.Me);
+        Dim(.90f); _cover.Texture = Plans.Big(_match.O.Map.File, Skirmish.Wide(_match.O)); var s = new Control { MouseFilter = Control.MouseFilterEnum.Ignore }; var c = s.Add(new CenterContainer()).Full(); var v = c.Add(Look.Col(12)); float h = MathF.Min(520, Rig.Size.Y - 330); var o = _match.O; v.AddChild(Mid(Look.Text(_match.Title, 38, null, Look.Black))); v.AddChild(Mid(Look.Text(o.Story != null ? HistWar.Of(o.Story) is var w ? w.When + "　" + w.Info : "" : $"{Txt.Map(o.Map.Id)}　{Match.HourName(o.Hour)}　{Match.SkyName(o.Sky.ToString())}　限时 {o.Minutes:0} 分", 15, Look.Dim))); _lm = v.Add(new MapView()).Min(h, h); _lm.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter; _lm.Show(o, _match.Cols, o.Sides.Select(x => x.Name ?? GameDb.Get.Nat[x.Nation].Short ?? GameDb.Get.Nat[x.Nation].Name).ToArray(), _match.Me);
         var g = Mid(Look.Text(_match.Goal, 15, Look.Body)); v.AddChild(g); _lb = v.Add(new Meter(3) { Col = Look.Ink }); _lb.CustomMinimumSize = new Vector2(560, 3); _lb.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter; _lt = v.Add(Mid(Look.Text("", 13, Look.Dim))); v.Add(Mid(Look.Text(Tips[(int)(o.Seed % (uint)Tips.Length)], 13, Look.Note))); Swap(s, St.Loading);
     }
     static Label Mid(Label l) { l.HorizontalAlignment = HorizontalAlignment.Center; return l; }
@@ -70,14 +70,14 @@ public partial class Shell : CanvasLayer
     void Fight() { Rig.Free = true; M.Stage = Load.Stage; var p = Play = new Play(this, Load); Load = null; Dim(0); _cover.Texture = null; Swap(p.Hud, St.Battle); p.Open(); }
     // 离开战斗：卸掉画面，回到配兵或主菜单
     void Quit3D() { DropReport(); QuitSea(); if (Play != null) { Play.Close(); Play = null; } if (Load != null) { _drop.Add(Load); Load = null; } if (Back != null) { if (M.Stage == Back.Stage) M.Stage = null; _drop.Add(Back); Back = null; } _bWait = .6; Prefs.Render(GetViewport(), new Quality { Scale = 1 }); }
-    public void Leave(bool menu = false) { if (OnSea) { LeaveSea(menu); return; } bool br = _match?.Brawl ?? false; Quit3D(); if (menu) Menu(); else if (br) Brawl(); else Skirm(); }
+    public void Leave(bool menu = false) { if (OnSea) { LeaveSea(menu); return; } bool br = _match?.Brawl ?? false; Quit3D(); if (menu) Menu(); else if (_match?.O.Story != null) Hist(); else if (br) Brawl(); else Skirm(); }
     public void Again() { if (OnSea) { AgainSea(); return; } var q = _match; q.O.Seed = q.O.Seed * 7 + 13; Begin(q); }
     public void Finish(Report r) { _rep = r; Result(r); }
 
     // ---- 主菜单背后的战斗：两家电脑自己打，镜头慢慢绕 ----
     void BackStep(double dt)
     {
-        bool want = Prefs.Backdrop && State is St.Menu or St.Skirmish or St.Brawl && !M.Args.ContainsKey("noback"); if (_bMap == null) NextBack(); if (_cover.Texture == null && _bA < 1 && _backQ != null) _cover.Texture = Plans.Big(_backQ.O.Map.File); if (_cover.Texture != null) { _cover.Modulate = new Color(.62f, .60f, .55f, 1 - _bA); _cover.Visible = _bA < .995f && Now == null; float z = 1.12f + .05f * MathF.Sin((float)(Time.GetTicksMsec() % 1000000) * .00006f); _cover.PivotOffset = Rig.Size / 2; _cover.Scale = new Vector2(z, z); }
+        bool want = Prefs.Backdrop && State is St.Menu or St.Skirmish or St.Brawl or St.Hist && !M.Args.ContainsKey("noback"); if (_bMap == null) NextBack(); if (_cover.Texture == null && _bA < 1 && _backQ != null) _cover.Texture = Plans.Big(_backQ.O.Map.File); if (_cover.Texture != null) { _cover.Modulate = new Color(.62f, .60f, .55f, 1 - _bA); _cover.Visible = _bA < .995f && Now == null; float z = 1.12f + .05f * MathF.Sin((float)(Time.GetTicksMsec() % 1000000) * .00006f); _cover.PivotOffset = Rig.Size / 2; _cover.Scale = new Vector2(z, z); }
         if (!want) { if (Back != null && Play == null) { if (M.Stage == Back.Stage) M.Stage = null; _drop.Add(Back); Back = null; _bA = 0; } return; }
         if (Back == null) { if ((_bWait -= dt) > 0 || _drop.Count > 0) return; if (State != St.Menu) return; Back = new Loader(M, _backQ); _bAge = 0; return; } if (Back.Err != null) { _drop.Add(Back); Back = null; _bWait = 1e9; return; }
         if (!Back.Ready) { Back.Step(6); if (Back.Ready) { M.Stage = Back.Stage; Back.Stage.SeeAll = true; Back.Stage.Host.Paused = false; _bLook = -1; _bT = 0; Rig.Free = false; Rig.Ground = Back.Stage.Ground; BackLook(true); Prefs.ApplyView(GetViewport(), Back.Stage.Q); } return; }
@@ -110,7 +110,7 @@ public partial class Shell : CanvasLayer
     public override void _Input(InputEvent e)
     {
         if (Only >= 0 && e.Device != Only) return; if (e is InputEventMouse mm) Mouse = mm.Position;
-        if (e is InputEventKey { Pressed: true, Echo: false } k) { if (k.Keycode == Key.Escape && _pops.Count > 0) { ClosePop(); GetViewport().SetInputAsHandled(); } else if (k.Keycode == Key.Escape && State is St.Skirmish or St.Brawl && k.Keycode == Key.Escape) { Menu(); GetViewport().SetInputAsHandled(); } else if (k.Keycode == Key.F11 || k.Keycode == Key.Enter && k.AltPressed) { Prefs.Window = Prefs.Window == 0 ? 1 : 0; Prefs.Save(); Prefs.ApplyWindow(GetWindow(), false); GetViewport().SetInputAsHandled(); } }
+        if (e is InputEventKey { Pressed: true, Echo: false } k) { if (k.Keycode == Key.Escape && _pops.Count > 0) { ClosePop(); GetViewport().SetInputAsHandled(); } else if (k.Keycode == Key.Escape && State is St.Skirmish or St.Brawl or St.Hist && k.Keycode == Key.Escape) { Menu(); GetViewport().SetInputAsHandled(); } else if (k.Keycode == Key.F11 || k.Keycode == Key.Enter && k.AltPressed) { Prefs.Window = Prefs.Window == 0 ? 1 : 0; Prefs.Save(); Prefs.ApplyWindow(GetWindow(), false); GetViewport().SetInputAsHandled(); } }
     }
     public override void _UnhandledInput(InputEvent e) { if (Now != null && State == St.Battle && _pops.Count == 0) Now.Input(e); }
     public void QualityChanged() { if (Now != null) Now.Requality(); else if (Back is { Ready: true }) { M.Stage = null; _drop.Add(Back); Back = null; _bA = 0; _bWait = .3; } }

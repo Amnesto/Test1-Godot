@@ -10,7 +10,7 @@ namespace Era.Ui;
 public sealed class Groups
 {
     public sealed class G { public string Name; public readonly List<int> Ids = []; public bool Own; } static readonly string[] Cn = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二", "十三", "十四", "十五", "十六"];
-    readonly Play P; public readonly List<G> L = []; readonly List<G> _base = []; public int Ver; int _lp = -1; double _lt; public Groups(Play p) { P = p; if (p.Obs) return; foreach (var g in p.U.Where(u => u.Fac == p.Me).GroupBy(u => Txt.ClassName(u.K)).OrderBy(g => g.Min(u => Txt.ClassRank(u.K)))) { var q = new G { Name = g.Key }; q.Ids.AddRange(g.Select(u => u.Id)); _base.Add(q); } Reset(); }
+    readonly Play P; public readonly List<G> L = []; readonly List<G> _base = []; public int Ver; int _lp = -1; double _lt; public Groups(Play p) { P = p; if (p.Obs) return; var F = p.S.Setup.Factions[p.Me].Units; int o = p.U.First(u => u.Fac == p.Me).Id; string By(Unit u) => p.Tale != null ? F[u.Id - o].Group ?? "" : Txt.ClassName(u.K); foreach (var g in p.U.Where(u => u.Fac == p.Me).GroupBy(By).OrderBy(g => p.Tale != null ? g.Key == "将领" ? 1 : 0 : g.Min(u => Txt.ClassRank(u.K)))) { var q = new G { Name = g.Key }; q.Ids.AddRange(g.Select(u => u.Id)); _base.Add(q); } Reset(); }
     G Copy(G g) { var q = new G { Name = g.Name, Own = g.Own }; q.Ids.AddRange(g.Ids); return q; }
     public void Reset() { L.Clear(); foreach (var g in _base) L.Add(Copy(g)); Ver++; } public IEnumerable<int> Order => L.SelectMany(g => g.Ids);
     void Changed() { L.RemoveAll(g => g.Ids.Count == 0); Ver++; } void Out(List<int> ids) { foreach (var g in L) g.Ids.RemoveAll(ids.Contains); } List<int> Sorted() => Order.Where(P.Sel.Contains).ToList();

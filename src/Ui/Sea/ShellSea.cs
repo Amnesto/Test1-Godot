@@ -51,7 +51,7 @@ public partial class Shell
     }
     void RebuildSea() { switch (State) { case St.Skirmish: SeaSetup(false); break; case St.Brawl: SeaSetup(true); break; case St.Loading: SeaLoading(); break; default: SeaPlay?.Rebuild(); break; } }
     void QuitSea() { if (SeaPlay != null) { SeaPlay.Close(); SeaPlay = null; } if (SeaLoad != null) { _drop.Add(SeaLoad); SeaLoad = null; } }
-    void LeaveSea(bool menu) { bool br = _sq?.Brawl ?? false; Quit3D(); if (menu) Menu(); else SeaSetup(br); }
+    void LeaveSea(bool menu) { bool br = _sq?.Brawl ?? false; Quit3D(); if (menu) Menu(); else if (_sq?.Scene == true) Hist(); else SeaSetup(br); }
     void AgainSea() { _sq.O.Seed = _sq.O.Seed * 7 + 13; BeginSea(_sq); }
     public void DropLater(ILoad l) => _drop.Add(l);
 }

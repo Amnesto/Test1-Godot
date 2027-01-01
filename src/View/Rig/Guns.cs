@@ -39,7 +39,7 @@ public sealed partial class RigPart
         var A = CollectionsMarshal.AsSpan(_s.A.Guns); var L = CollectionsMarshal.AsSpan(_s.B.Guns); while (_gun.Count < L.Length) _gun.Add(new GunState()); for (int i = 0; i < L.Length; i++)
         {
             ref var b = ref L[i]; ref var a = ref (i < A.Length && A[i].Un == b.Un ? ref A[i] : ref b); if (b.Model == null) continue; var st = _gun[i]; if (st.Un != b.Un || st.Model != b.Model) { var k = _s.Units[b.Un].K; st = _gun[i] = new GunState { Un = b.Un, Model = b.Model, K = k, Mg = B(k, "mg"), Mor = B(k, "mo"), Rk = B(k, "rk"), Lob = B(k, "lob"), Seed = Fr(b.Un * .13f + i * .071f) }; if (k.GunKey == b.Model) st.Tow = TowOf(k); }
-            if (st.V == null) { var gk = GunKey(b.Model); if (gk == null) continue; st.V = View(gk); if (st.V == null) continue; } if (!_s.Shown(b.Un)) continue; Piece(st, a, b);
+            if (st.V == null) { var gk = GunKey(b.Model); if (gk == null) continue; st.V = View(gk); if (st.V == null) continue; } if (b.Off || !_s.Shown(b.Un)) continue; Piece(st, a, b);
         }
     }
 

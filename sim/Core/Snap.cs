@@ -12,7 +12,7 @@ public struct USnap // 一个编队给画面和界面看的样子
     public bool AirReady, AirReturning; public int RearmSec; // 按模拟时间向上取整，地勤完成前至少还剩一秒
     public int O, N0, N, Tgt, RideIn, Files; public byte Fac; public UState State; public Form Form; public Ord Ord; public bool Run, Charge, Will, Volley, Danger, Low, Pinned, Spent, CanFire, Engaged; public uint SeenBy; public float X, Z, Dir, Hw, Hd, Morale, MoraleMax, MoraleTrend, Fat, Sup, Shock, Cover, Ammo, Dis, Speed, Still, ShotT, LastHit, OrdX, OrdZ, OrdDir; public int GunO, GunN, Veh, AirO, AirN;
 }
-public struct GSnap { public int Un; public string Model; public float X, Y, Z, Dir, Pitch, T0, Roll, Odo, LimX, LimZ, LimDir; public int Crew; public uint Nags; public bool Set, Limbered, Moving, Dead; public Hand6 Hand; }
+public struct GSnap { public int Un; public string Model; public float X, Y, Z, Dir, Pitch, T0, Roll, Odo, LimX, LimZ, LimDir; public int Crew; public uint Nags; public bool Set, Limbered, Moving, Dead, Off; public Hand6 Hand; } // Off：这支炮队还没到场，不画
 public struct VSnap { public int Un; public string Key; public float X, Y, Z, Dir, Pitch, Roll, Sp, OdoL, OdoR, FireT, DeadT, Hp, Soot, TossT; public bool Dead, Burning, Immobile; public byte TrackL, TrackR; public bool Impact, Pierced, Stunned, Opt, Ring, Gun; public Tur8 Tur, El, ShotT; public int Holes; }
 public struct PSnap { public int Un, I; public string Key; public float X, Y, Z, H, P, R, V, Rotor, ShotT, DeadT; public bool Dead, Burning, Gone, Gear; public uint Cut; public int Bombs, Rockets; }
 [System.Runtime.CompilerServices.InlineArray(8)] public struct Tur8 { float _a; }
@@ -36,7 +36,7 @@ public sealed class Snap
                 q.FpvMax = team.FpvMax; q.FpvStock = team.FpvStock; q.FpvBusy = team.FpvBusy; q.FpvBlocked = team.FpvBlocked;
                 if (!q.FpvBusy && q.FpvStock > 0) q.FpvSec = Math.Max(0, (int)MathF.Ceiling(team.FpvReady - T));
             }
-            if (u.Guns != null && u.State != UState.Wait) foreach (var g in u.Guns) Guns.Add(new GSnap { Un = i, Model = g.Model, X = g.X, Y = g.Y, Z = g.Z, Dir = g.Dir, Pitch = g.Pitch, T0 = g.T0, Roll = g.Roll, Odo = g.Odo, LimX = g.LimX, LimZ = g.LimZ, LimDir = g.LimDir, Nags = g.Nags, Crew = g.Crew, Hand = g.Hand, Set = g.Set, Limbered = g.Limbered, Moving = g.Moving, Dead = g.Dead }); q.GunN = Guns.Count - q.GunO;
+            if (u.Guns != null) foreach (var g in u.Guns) Guns.Add(new GSnap { Off = u.State == UState.Wait, Un = i, Model = g.Model, X = g.X, Y = g.Y, Z = g.Z, Dir = g.Dir, Pitch = g.Pitch, T0 = g.T0, Roll = g.Roll, Odo = g.Odo, LimX = g.LimX, LimZ = g.LimZ, LimDir = g.LimDir, Nags = g.Nags, Crew = g.Crew, Hand = g.Hand, Set = g.Set, Limbered = g.Limbered, Moving = g.Moving, Dead = g.Dead }); q.GunN = Guns.Count - q.GunO;
             if (u.Veh is { } v) { q.Veh = Vehs.Count; var s = new VSnap { Un = i, Key = v.Key, X = v.X, Y = v.Y, Z = v.Z, Dir = v.Dir, Pitch = v.Pitch, Roll = v.Roll, Sp = v.Sp, OdoL = v.OdoL, OdoR = v.OdoR, FireT = v.FireT, DeadT = v.DeadT, Hp = v.Hp, Soot = v.Soot, TossT = v.TossT, Dead = v.Dead, Burning = v.Burning, Immobile = v.Immobile, TrackL = v.TrackL, TrackR = v.TrackR,
                 Impact = b.T - v.ImpactT < 3, Pierced = v.Pierced, Stunned = v.Stun > 0, Opt = v.Opt > 0, Ring = v.Ring > 1,
                 Gun = v.Ty != null && (uint)v.Ty.Gun < v.Wp.Length && v.Wp[v.Ty.Gun].Ko, Holes = v.Holes.Count }; for (int k = 0; k < 8; k++) { s.Tur[k] = v.Tur[k]; s.El[k] = v.El[k]; s.ShotT[k] = v.ShotT[k]; } Vehs.Add(s); }

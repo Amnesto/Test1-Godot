@@ -35,7 +35,7 @@ public sealed partial class Battle
     // 结算画面要的全部数字。界面用 Host.Ask 来要
     public Report Report()
     {
-        NeedTally(); var R = new Report { Winner = Winner, Why = Why, Time = T, Sides = new SideReport[Fac.Count] }; var L = new List<TeamReport>(); for (int f = 0; f < Fac.Count; f++)
+        NeedTally(); var R = new Report { Winner = Winner, Why = Why, Time = Over ? OverT : T, Sides = new SideReport[Fac.Count] }; var L = new List<TeamReport>(); for (int f = 0; f < Fac.Count; f++)
         {
             var F = Fac[f]; var s = R.Sides[f] = new SideReport { I = f, Team = F.Team, Place = PlaceOf(f), OutAt = OutAt(f), Course = _course[f].ToArray(), Name = F.Name, Nation = F.Nation, Era = F.Era.Key, Lost = F.Lost, Kills = F.Kills, Str = F.Str, All = new UnitReport[F.Units.Count] }; for (int i = 0; i < 5; i++) s.Causes[i] = _cause[f, i]; int k = 0;
             foreach (var u in F.Units)

@@ -25,7 +25,7 @@ public sealed partial class Battle
     public float Edge => Half - 12;
     public readonly BattleSetup Setup; public readonly GameDb Db = GameDb.Get; public readonly PhysDb Ph = PhysDb.Get; public readonly LandState L; public readonly Men M; public readonly List<Unit> Units = []; public readonly List<Faction> Fac = []; public readonly Grid Grid;
     public readonly Phys Phys; public readonly Bodies Bodies; public readonly Sight Sight; public readonly Nav Nav; public readonly Cover Cover; public readonly List<IHulls> Hulls = []; public readonly List<ISystem> Systems = [];
-    public readonly uint Seed; public float T; public int Tick; public bool Over; public int Winner = -1; public bool Serial;                // Serial：测试用，全部单线程
+    public readonly uint Seed; public float T, OverT; public int Tick; public bool Over; public int Winner = -1; public bool Serial;                // Serial：测试用，全部单线程
     public readonly List<Ev> Events = [];                             // 这一刻发生的事；取走后清空
     public float SightMax; public Vector3 Wind;
 

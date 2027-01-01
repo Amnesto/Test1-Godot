@@ -134,14 +134,15 @@ public sealed class Match
     public void Tune(Battle b) { if (EnemyMorale != 0 && Me >= 0) foreach (var u in b.Units) if (b.Foe(u.Fac, (byte)Me)) u.Morale = MathF.Max(20, u.Morale + EnemyMorale); }
 }
 
-// 布阵区和据点：Skirmish 按设置算出来的，开局前就画给人看。要读整张地图、绕圈摆还要建路网，所以放在后台，算过的记着
+// 布阵区和据点（历史战役没有布阵区，画开场时各部队站的地方，Men）：Skirmish 按设置算出来的，开局前就画给人看。要读整张地图、绕圈摆还要建路网，所以放在后台，算过的记着
 public sealed class Plot
 {
-    public Zone[] Z; public Skirmish.Strong? Point; public int[] Team; static readonly Dictionary<string, Task<Plot>> _all = [];
-    public static string Key(Skirmish.Options o) => $"{o.Map.File}|{Skirmish.Wide(o)}|{Skirmish.Defender(o)}|{Skirmish.SightOf(o.Sky, o.Hour < 5.5f || o.Hour > 19.5f)}|{o.Sides.Any(s => GameDb.Get.Era[s.Era].Modern)}|{string.Join(",", Skirmish.TeamOf(o.Sides))}";
+    public Zone[] Z; public Skirmish.Strong? Point; public int[] Team; public (float x, float z, float dir, float w, float d, int fac)[] Men; static readonly Dictionary<string, Task<Plot>> _all = [];
+    public static string Key(Skirmish.Options o) => $"{o.Story}|{o.Map.File}|{Skirmish.Wide(o)}|{Skirmish.Defender(o)}|{Skirmish.SightOf(o.Sky, o.Hour < 5.5f || o.Hour > 19.5f)}|{o.Sides.Any(s => GameDb.Get.Era[s.Era].Modern)}|{string.Join(",", Skirmish.TeamOf(o.Sides))}";
     public static Task<Plot> Get(Skirmish.Options o) { var k = Key(o); if (_all.TryGetValue(k, out var t)) return t; if (_all.Count > 200) _all.Clear(); return _all[k] = Task.Run(() => Of(o)); }
     static Plot Of(Skirmish.Options o)
     {
+        if (o.Story != null) { var s = Skirmish.Build(o); var q = s.Point is { } a ? new Skirmish.Strong(a.x, a.z, a.r, a.name, -1) : (Skirmish.Strong?)null; return new Plot { Team = Skirmish.TeamOf(o.Sides), Z = [], Point = q, Men = [.. s.Factions.SelectMany((f, i) => f.Units.Where(u => !u.Wait).Select(u => { bool col = u.Form is Form.Column or Form.Garrison or Form.Skirm, gun = u.Form == Form.Battery; return (u.X, u.Z, u.Dir, col ? 7f : gun ? 20f : Math.Clamp(u.Men * .14f, 4, 20), col ? 11f : gun ? 3f : 5f, i); }))] }; }
         var p = new Plot { Team = Skirmish.TeamOf(o.Sides), Z = Skirmish.Zones(o).Select(a => new Zone(a.P)).ToArray() }; int d = Skirmish.Defender(o); if (p.Team.Max() > 1) p.Point = Skirmish.Middle(Skirmish.Field.Of(o.Map.Path, Skirmish.Wide(o))); else if (d >= 0) p.Point = Skirmish.PointOf(LandData.Load(o.Map.Path, Skirmish.Wide(o)), d); return p;
     }
 }

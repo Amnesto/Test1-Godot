@@ -85,7 +85,7 @@ public sealed partial class Battle
     // win 是赢的那一队，−1 打平；tie：打平时战斗力差多少以内算并列第一
     void End(int win, string why, float tie = 0, float fallBest = -1)
     {
-        Over = true; Why = why; Winner = -1;
+        Over = true; OverT = T; Why = why; Winner = -1;
         if (win >= 0) foreach (var f in Fac) if (f.Team == win && !f.Out && (Winner < 0 || f.Str > Fac[Winner].Str)) Winner = f.I;
         // 名次：赢的在前，其次还没垮的看剩多少，垮了的看谁撑得久
         float best = 0; foreach (var f in Fac) if (!Lost(f.Team)) best = MathF.Max(best, TeamStr(f.Team)); float Since(int t) { if (!Lost(t)) return 1e6f; float m = -1; foreach (var f in Fac) if (f.Team == t) m = MathF.Max(m, _out[f.I]); return m; }

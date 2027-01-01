@@ -42,17 +42,17 @@ public partial class Hud : Control
     }
     public void Banner()
     {
-        foreach (var c in _banV.GetChildren()) c.QueueFree(); bool dep = P.Deploy, pau = P.Paused && !dep; _ban.Visible = (dep || pau) && !P.Look_; if (_ban.Visible) { var t = _banV.Add(Look.Text(dep ? P.Obs ? "观战" : "部署阶段" : "战斗暂停", 22, null, Look.Black)); t.HorizontalAlignment = HorizontalAlignment.Center; if (dep) { var g = _banV.Add(Look.Text(P.Goal ?? "", 14, Look.Body, null, true)); g.HorizontalAlignment = HorizontalAlignment.Center; g.CustomMinimumSize = new Vector2(MathF.Min(460, P.Rig.Size.X - 700), 0); if (!P.Obs) { var h = _banV.Add(Look.Text("拖着部队挪位置，或者选中后右键点；右键拖一条线排开", 13, Look.Note)); h.HorizontalAlignment = HorizontalAlignment.Center; } } else { var h = _banV.Add(Look.Text("暂停中照样能下命令", 13, Look.Dim)); h.HorizontalAlignment = HorizontalAlignment.Center; } var b = _banV.Add(Look.Push(dep ? "开战（空格）" : "继续（空格）", P.Space, "Go")); b.SizeFlagsHorizontal = SizeFlags.ShrinkCenter; b.AddThemeFontSizeOverride("font_size", 17); } _pause.Icon = Ico.Get(dep || pau ? "play" : "pause", 18); _pause.SetPressedNoSignal(pau); foreach (var (b, v) in _sp) b.SetPressedNoSignal(!dep && !pau && P.Speed == v);
+        foreach (var c in _banV.GetChildren()) c.QueueFree(); bool tale = P.Tale != null && !P.Obs && P.S.T < .1f && P.Paused, dep = P.Deploy || tale, pau = P.Paused && !dep; _ban.Visible = (dep || pau) && !P.Look_; if (_ban.Visible) { var t = _banV.Add(Look.Text(dep ? P.Obs ? "观战" : tale ? P.Q.Title : "部署阶段" : "战斗暂停", 22, null, Look.Black)); t.HorizontalAlignment = HorizontalAlignment.Center; if (dep) { var g = _banV.Add(Look.Text(P.Goal ?? "", 14, Look.Body, null, true)); g.HorizontalAlignment = HorizontalAlignment.Center; g.CustomMinimumSize = new Vector2(MathF.Min(460, P.Rig.Size.X - 700), 0); if (!P.Obs) { var h = _banV.Add(Look.Text(tale ? "各部队已经照当年的位置站好。现在就能下命令，开战后照着走" : "拖着部队挪位置，或者选中后右键点；右键拖一条线排开", 13, Look.Note)); h.HorizontalAlignment = HorizontalAlignment.Center; } } else { var h = _banV.Add(Look.Text("暂停中照样能下命令", 13, Look.Dim)); h.HorizontalAlignment = HorizontalAlignment.Center; } var b = _banV.Add(Look.Push(dep ? "开战（空格）" : "继续（空格）", P.Space, "Go")); b.SizeFlagsHorizontal = SizeFlags.ShrinkCenter; b.AddThemeFontSizeOverride("font_size", 17); } _pause.Icon = Ico.Get(dep || pau ? "play" : "pause", 18); _pause.SetPressedNoSignal(pau); foreach (var (b, v) in _sp) b.SetPressedNoSignal(!dep && !pau && P.Speed == v);
     }
     public void Busy(string t) { _busyBox.Visible = t != null; if (t != null && _busy.Text != t) _busy.Text = t; } public void Chip(int u, string t) => Flags.Chip(u, t);
 
-    // ---- 消息 ---- 新的在上，最多六条，九秒后淡掉
-    readonly List<(Button b, double t)> _rows = [];
+    // ---- 消息 ---- 新的在上，最多六条，九秒后淡掉；大事多留六秒
+    readonly List<(Button b, double t, bool big)> _rows = [];
     public void Log(string t, char k, int u, bool big) { var m = new Play.Said_ { T = t, K = k, U = u, Big = big, At = P.Now }; P.Said.Insert(0, m); if (P.Said.Count > 6) P.Said.RemoveRange(6, P.Said.Count - 6); Row(m, true); }
     void Row(Play.Said_ m, bool top = false)
     {
         var b = new Button { ThemeTypeVariation = "Pane", FocusMode = FocusModeEnum.None, Alignment = HorizontalAlignment.Left, AutowrapMode = TextServer.AutowrapMode.WordSmart, Text = m.T, SizeFlagsHorizontal = SizeFlags.Fill }; if (m.Big) { b.AddThemeFontSizeOverride("font_size", 15); b.AddThemeFontOverride("font", Look.Bold); } foreach (var s in new[] { "normal", "hover", "pressed" }) { var x = Look.Box(s == "normal" ? Look.Pan : Look.Btn, 10, 4, 10, 5); if (m.K != ' ') { x.BorderWidthLeft = 4; x.BorderColor = m.K == 'b' ? Look.Bad : Look.Ok; } b.AddThemeStyleboxOverride(s, x); } if (m.U >= 0) { int u = m.U; b.TooltipText = "点一下镜头过去"; b.Pressed += () => P.Focus(u); } else b.MouseFilter = MouseFilterEnum.Ignore;
-        _log.AddChild(b); if (top) _log.MoveChild(b, 0); _rows.Insert(top ? 0 : _rows.Count, (b, m.At)); while (_rows.Count > 6) { _rows[^1].b.QueueFree(); _rows.RemoveAt(_rows.Count - 1); }
+        _log.AddChild(b); if (top) _log.MoveChild(b, 0); _rows.Insert(top ? 0 : _rows.Count, (b, m.At + (m.Big ? 6 : 0), m.Big)); while (_rows.Count > 6) { int k = _rows.FindLastIndex(r => !r.big); if (k < 0) k = _rows.Count - 1; _rows[k].b.QueueFree(); _rows.RemoveAt(k); } // 挤掉最旧的，大事留着
     }
 
     // ---- 每帧 ----
@@ -63,11 +63,11 @@ public partial class Hud : Control
         _tip.Tick(P, dt); _coach.Step();
     }
     // 旗标不画在面板底下
-    readonly List<Rect2> _blk = []; Control _tp, _rt; void Blocks() { _blk.Clear(); void A(Control c) { if (c is { Visible: true }) _blk.Add(c.GetGlobalRect()); } A(_tp); A(_rt); A(_point); A(_fol); A(_tools); A(_data); foreach (var (b, _) in _rows) A(b); if (Prefs.Fps) _blk.Add(new Rect2(0, 0, 86, 30)); A(_str); A(_ban); A(_info); A(_map); if (_cards != null) A(_cards); if (_ord.Visible) { var r = new Rect2(); foreach (var (b, _) in _btn) if (b.Visible) r = r.Size.X == 0 ? b.GetGlobalRect() : r.Merge(b.GetGlobalRect()); if (r.Size.X > 0) _blk.Add(r); } }
+    readonly List<Rect2> _blk = []; Control _tp, _rt; void Blocks() { _blk.Clear(); void A(Control c) { if (c is { Visible: true }) _blk.Add(c.GetGlobalRect()); } A(_tp); A(_rt); A(_point); A(_fol); A(_tools); A(_data); foreach (var (b, _, _) in _rows) A(b); if (Prefs.Fps) _blk.Add(new Rect2(0, 0, 86, 30)); A(_str); A(_ban); A(_info); A(_map); if (_cards != null) A(_cards); if (_ord.Visible) { var r = new Rect2(); foreach (var (b, _) in _btn) if (b.Visible) r = r.Size.X == 0 ? b.GetGlobalRect() : r.Merge(b.GetGlobalRect()); if (r.Size.X > 0) _blk.Add(r); } }
     public bool Under(Rect2 q) { foreach (var b in _blk) if (b.Intersects(q)) return true; return false; }
     void Slow()
     {
-        var S = P.S; float lim = S.Setup.TimeLimit; string c = lim > 0 ? Look.Clock(MathF.Max(0, lim - (P.Deploy ? 0 : S.T))) : Look.Clock(S.T); if (_clock.Text != c) _clock.Text = c; string l = lim > 0 ? $"限时 {lim / 60:0} 分" : ""; if (_limit.Text != l) _limit.Text = l; _str.Step(); string t = null; if (P.Main is { } g) { t = P.GoalText(g); int f = g.Taker >= 0 ? g.Taker : g.Owner; _point.AddThemeColorOverride("font_color", P.Counts(g) ? Look.Note : f >= 0 ? P.Col(f).Lerp(Colors.White, .5f) : Look.Ink); } _point.Visible = t != null; if (t != null && _point.Text != t) _point.Text = t;
+        var S = P.S; float lim = S.Setup.TimeLimit; string c = lim > 0 ? Look.Clock(MathF.Max(0, lim - (P.Deploy ? 0 : S.T))) : Look.Clock(S.T), l = lim > 0 ? $"限时 {lim / 60:0} 分" : ""; if (P.Tale is { } tale) { c = Story.Hm(tale.Clock(S.T)); l = "离天黑 " + Look.Clock(MathF.Max(0, lim - S.T)); var (ev, left) = tale.Next(S.T); if (ev != null && left < lim - S.T - 1) l += $"　{ev} {Look.Clock(left)} 后到"; } if (_clock.Text != c) _clock.Text = c; if (_limit.Text != l) _limit.Text = l; _str.Step(); string t = null; if (P.Main is { } g) { t = P.GoalText(g); int f = g.Taker >= 0 ? g.Taker : g.Owner; _point.AddThemeColorOverride("font_color", P.Counts(g) ? Look.Note : f >= 0 ? P.Col(f).Lerp(Colors.White, .5f) : Look.Ink); } _point.Visible = t != null; if (t != null && _point.Text != t) _point.Text = t;
     }
     void Orders()
     {
@@ -184,8 +184,9 @@ public partial class Coach : PanelContainer
         }
         else
         {
-            L.Add(("现在是部署阶段。点一张部队卡片，或在战场上拖框，选中几个营", () => P.Sel.Count > 0 || !P.Deploy)); L.Add(("右键点白框里面，部队直接到位；按住右键拖动，画出战线的宽度和朝向", () => P.Has("move") || !P.Deploy)); L.Add(("摆好了就按空格开战。火炮放高处，步兵别挡在炮口前", () => !P.Deploy)); L.Add(def ? ("守住就行，别急着冲出去。骑兵冲来，长矛兵站住别动；没有长枪的就结方阵（3）", () => P.Has("square") || Long(30)) : ("纵队（2）走得快，横队（1）火力大。快到射程时换成横队", () => P.Has("line") || P.Has("column") || Long(40))); L.Add(("白色弧线是射程，红色那段被自己人挡着。旗标带橙框的敌军现在就打得着；鼠标停上去，能看到是正面还是侧翼", () => Long(14))); L.Add(("士气归零前部队就会溃退。选中一支部队，左下角会写明士气为什么在掉", () => Long(14)));
+            if (P.Tale != null) { L.Add(("部队已经照当年的位置站好，时间停着。点一张部队卡片，或在战场上拖框，选中几个营", () => P.Sel.Count > 0 || !P.Paused)); L.Add(("右键点地面行军，点敌人交战；按住右键拖动，画出战线的宽度和朝向", () => P.Has("move") || !P.Paused)); L.Add(("下好命令就按空格开战。卡片上写着钟点的部队还在路上，到时候自己进场", () => !P.Paused)); }
+            else { L.Add(("现在是部署阶段。点一张部队卡片，或在战场上拖框，选中几个营", () => P.Sel.Count > 0 || !P.Deploy)); L.Add(("右键点白框里面，部队直接到位；按住右键拖动，画出战线的宽度和朝向", () => P.Has("move") || !P.Deploy)); L.Add(("摆好了就按空格开战。火炮放高处，步兵别挡在炮口前", () => !P.Deploy)); } L.Add(def ? ("守住就行，别急着冲出去。骑兵冲来，长矛兵站住别动；没有长枪的就结方阵（3）", () => P.Has("square") || Long(30)) : ("纵队（2）走得快，横队（1）火力大。快到射程时换成横队", () => P.Has("line") || P.Has("column") || Long(40))); L.Add(("白色弧线是射程，红色那段被自己人挡着。旗标带橙框的敌军现在就打得着；鼠标停上去，能看到是正面还是侧翼", () => Long(14))); L.Add(("士气归零前部队就会溃退。选中一支部队，左下角会写明士气为什么在掉", () => Long(14)));
         }
-        if (pt is { } p) L.Add((P.Teams > 2 ? $"正中间的{p.Name}谁都能占：站满二十秒占下来，再守一分半钟就赢。有人来夺，读秒就停" : def ? $"守住{p.Name}，熬到时间就赢" : $"站在{p.Name}的圈里二十秒把它占下来，再守一分钟就赢", () => Long(14)));
+        if (P.Tale != null) L.Add(("这一仗的目标：" + P.Goal, () => Long(14))); else if (pt is { } p) L.Add((P.Teams > 2 ? $"正中间的{p.Name}谁都能占：站满二十秒占下来，再守一分半钟就赢。有人来夺，读秒就停" : def ? $"守住{p.Name}，熬到时间就赢" : $"站在{p.Name}的圈里二十秒把它占下来，再守一分钟就赢", () => Long(14)));
     }
 }

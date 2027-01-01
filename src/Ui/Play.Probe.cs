@@ -136,9 +136,15 @@ public sealed partial class Play
     }
 
     // ---- 要点 ---- 归谁、占到几成、守了多久都由模拟每秒算一次，快照里带着
-    public GoalSnap? Main => S.B.Goals is { Length: > 0 } g && g[0].K == GoalK.Point ? g[0] : null; public float HoldNeed => Teams > 2 ? 90 : 60; int _def = -2; public int DefT { get { if (_def == -2) { _def = -1; if (S.Setup.Rule == Rule.Hold) foreach (var f in S.Setup.Factions) if (!f.Attacker) { _def = f.Team; break; } } return _def; } }
+    public GoalSnap? Main => S.B.Goals is { Length: > 0 } g && g[0].K == GoalK.Point ? g[0] : null; public float HoldNeed => Tale?.Hold ?? (Teams > 2 ? 90 : 60); int _def = -2; public int DefT { get { if (_def == -2) { _def = -1; if (S.Setup.Rule == Rule.Hold) foreach (var f in S.Setup.Factions) if (!f.Attacker) { _def = f.Team; break; } } return _def; } }
     public bool Counts(in GoalSnap g) => g.Owner >= 0 && (Teams > 2 || Team(g.Owner) != DefT);              // 占着它正在读秒吗：守方守着自己的据点不读
     public string GoalText(in GoalSnap g)
+    {
+        // 滑铁卢要两处都拿下才读秒，所以农庄也写上
+        if (Tale is Waterloo) { int k = Array.FindIndex(S.B.Goals, q => q.K == GoalK.Fort && M0.Hyp(q.X - Waterloo.FarmX, q.Z - Waterloo.FarmZ) < 60); if (k >= 0) { var q = S.B.Goals[k]; string farm = "拉海圣：" + (q.Contested ? "争夺中" : q.Owner >= 0 || S.T < 2 ? FacName(Math.Max(q.Owner, S.T < 2 ? 1 : 0)) + "守着" : "空着"); string s = Counts(g) && q.Owner >= 0 && Team(q.Owner) != DefT ? "" : Counts(g) && g.Taker < 0 ? $"{g.Name}：{TeamName(Team(g.Owner))}占着，还差拉海圣" : ""; return s != "" ? farm + "　" + s : farm + "　" + Point(g); } }
+        return Point(g);
+    }
+    string Point(in GoalSnap g)
     {
         string n = g.Name; if (g.Taker >= 0) return $"{n}：{TeamName(Team(g.Taker))}正在占领 {g.Cap * 100:0}%"; if (g.Owner < 0) return n + (g.Contested ? "：争夺中" : "：还没人占住"); string o = TeamName(Team(g.Owner)); if (!Counts(g)) return $"{n}：{o}守着"; string left = $"再守 {MathF.Max(0, MathF.Ceiling(HoldNeed - g.Hold)):0} 秒就赢"; return $"{n}：{o}占着，{(g.Contested ? "有人来夺，停住了，" : "")}{left}";
     }

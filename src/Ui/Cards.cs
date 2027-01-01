@@ -59,6 +59,7 @@ public partial class CardBar : Control
             bool split = q.RearmSec > 0 && Look.Sans.GetStringSize(_st, HorizontalAlignment.Left, -1, small ? 11 : 12).X > w - (small ? 6 : 9);
             string status = split ? "补弹中" : _st;
             if (split) n = Txt.Sec(q.RearmSec);
+            if (small && q.State == UState.Wait && P.Tale != null) { split = true; n = _st[.._st.IndexOf(' ')]; } // 小卡片只写几点到
             if (live && q.FpvMax > 0)
             {
                 // 双排最窄只有 40 像素，保留图标、剩余架数和秒数。

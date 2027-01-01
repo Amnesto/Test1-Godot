@@ -41,7 +41,7 @@ sealed class Wear
             float ox = _mx[i], oz = _mz[i], dx = x - ox, dz = z - oz, d = dx * dx + dz * dz; if (d < .25f) continue; if (float.IsNaN(ox) || d > 400) { ox = x; oz = z; } _mx[i] = x; _mz[i] = z; Add(ox, oz, x, z, ride ? .62f : .40f, .42f + .58f * Rnd());
         }
         // 车辙两道
-        for (int i = 0; i < b.Vehs.Count; i++) { var v = b.Vehs[i]; if (v.Dead) continue; Track(i, v.X, v.Z, v.Dir, 1.25f, .42f, 1, v.Un); } for (int i = _frame & 3; i < b.Guns.Count; i += 4) { var g = b.Guns[i]; if (g.Moving) Track(100000 + i, g.X, g.Z, g.Dir, .72f, .26f, .9f, g.Un); }
+        for (int i = 0; i < b.Vehs.Count; i++) { var v = b.Vehs[i]; if (v.Dead) continue; Track(i, v.X, v.Z, v.Dir, 1.25f, .42f, 1, v.Un); } for (int i = _frame & 3; i < b.Guns.Count; i += 4) { var g = b.Guns[i]; if (g.Moving && !g.Off) Track(100000 + i, g.X, g.Z, g.Dir, .72f, .26f, .9f, g.Un); }
         // 草着了火，慢慢往外烧，下风头快
         for (int i = _fire.Count - 1; i >= 0; i--) { var f = _fire[i]; float t = s.T - f.T0; if (t - f.Last < .8f) continue; f.Last = t; _fire[i] = f; float k = MathF.Min(1, t / 40), r = f.R * (.25f + .75f * MathF.Sqrt(k)); Add(f.X, f.Z, f.X + s.Wind.X * .5f * f.R * k * .4f, f.Z + s.Wind.Z * .5f * f.R * k * .4f, r, .35f, 0, .5f + .5f * k); if (k >= 1) _fire.RemoveAt(i); }
         if (_n == 0) return; var D = Gpu.D; D.BufferUpdate(_q, 0, (uint)_n * 32, MemoryMarshal.AsBytes(_st.AsSpan(0, _n))); Span<int> pc = [_n, 0, 0, 0]; var l = D.ComputeListBegin(); D.ComputeListBindComputePipeline(l, _pp); D.ComputeListBindUniformSet(l, _set, 0); D.ComputeListSetPushConstant(l, MemoryMarshal.AsBytes(pc), 16); D.ComputeListDispatch(l, (uint)(_n + 31) / 32, 1, 1); D.ComputeListEnd(); _n = 0;

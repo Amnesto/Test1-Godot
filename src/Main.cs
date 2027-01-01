@@ -54,7 +54,7 @@ public partial class Main : Node3D
     // side=国家:年代[:资金],… 第 0 个是玩家
     public Skirmish.Options FromArgs()
     {
-        var o = new Skirmish.Options { Map = Skirmish.Map(Arg("map", "m000")), Seed = (uint)Num("seed", 1), Minutes = Num("min", 20), Hour = Num("hour", 12), Sky = Enum.Parse<Sim.Sky>(Arg("sky", "Clear"), true) };
+        var o = new Skirmish.Options { Map = Skirmish.Map(Arg("map", "m000")), Seed = (uint)Num("seed", 1), Minutes = Num("min", 20), Hour = Num("hour", 12), Sky = Enum.Parse<Sim.Sky>(Arg("sky", "Clear"), true), Story = Args.GetValueOrDefault("story") }; // story=waterloo：历史战役的剧本，side 不用写
         foreach (var s in Arg("side", "fr:nap,gb:nap").Split(',')) { var p = s.Split(':'); o.Sides.Add(new Skirmish.Side { Nation = p[0], Era = p[1], Funds = p.Length > 2 ? int.Parse(p[2]) : 10000, Human = false }); } return o;
     }
 
@@ -68,7 +68,7 @@ public partial class Main : Node3D
     // sea=海图键 side=国家:年代[:资金][/队号][=船型*几条+…],…（写法见 SeaSkirmish.Parse，和 seatest、searun 一样） wind=节
     public Sim.Sea.SeaSkirmish.Options SeaArgs()
     {
-        var db = Sim.Sea.SeaDb.Get; string m = Arg("sea", "1"); var o = new Sim.Sea.SeaSkirmish.Options { Map = db.Map.GetValueOrDefault(m) ?? db.Maps[0], Seed = (uint)Num("seed", 1), Minutes = Num("min", 120), Hour = Num("hour", -1), Sep = Num("sep", 0), WindKt = Num("wind", -1), Sky = Args.TryGetValue("sky", out var k) ? Enum.Parse<Sim.Sky>(k, true) : null };
+        var db = Sim.Sea.SeaDb.Get; string m = Arg("sea", "1"); var o = new Sim.Sea.SeaSkirmish.Options { Map = db.Map.GetValueOrDefault(m) ?? db.Maps[0], Seed = (uint)Num("seed", 1), Minutes = Num("min", 120), Hour = Num("hour", -1), Sep = Num("sep", 0), WindKt = Num("wind", -1), Sky = Args.TryGetValue("sky", out var k) ? Enum.Parse<Sim.Sky>(k, true) : null, Scenario = Args.GetValueOrDefault("story") };
         o.Sides.AddRange(Sim.Sea.SeaSkirmish.Parse(Arg("side", "fr:nap,gb:nap"))); return o;
     }
     public void BeginSea(Sim.Sea.SeaSkirmish.Options o)

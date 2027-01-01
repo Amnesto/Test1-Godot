@@ -19,9 +19,11 @@ public sealed class Waterloo : Story
     public static float ClockAt(float t) { for (int i = 1; i < Key0.Length; i++) if (t <= Key0[i].t || i == Key0.Length - 1) { var (a, b) = (Key0[i - 1], Key0[i]); return b.m + (t - b.t) / (b.t - a.t) * (b.m - a.m); } return 0; }
     static float At(int h, int m) { float v = h * 60 + m; for (int i = 1; i < Key0.Length; i++) if (v <= Key0[i].m) { var (a, b) = (Key0[i - 1], Key0[i]); return a.t + (v - a.m) / (b.m - a.m) * (b.t - a.t); } return End; }
     static readonly float Lam = At(15, 20), Ney = At(15, 58), Adm = At(17, 20), Grd = At(18, 45), Pru = At(19, 28);
-    static readonly (string n, float t)[] Due = [("兰伯特旅", Lam), ("内伊的骑兵", Ney), ("亚当旅", Adm), ("近卫军", Grd), ("普军", Pru), ("天黑", End)];
+    static readonly (string n, float t)[] Events = [("兰伯特旅", Lam), ("内伊的骑兵", Ney), ("亚当旅", Adm), ("近卫军", Grd), ("普军", Pru), ("天黑", End)];
     public override float Clock(float t) => ClockAt(t);
-    public override (string name, float left) Next(float t) { foreach (var (n, d) in Due) if (t < d) return (n, d - t); return (null, 0); }
+    public override (string name, float left) Next(float t) { foreach (var (n, d) in Events) if (t < d) return (n, d - t); return (null, 0); }
+    public override float Due(int unit) => _by[unit].At;
+    public override string Past(bool won, int me, float t) => won == (me == 1) ? "当年拉海圣在 18:00 过后失守，近卫军 19:30 出击被打退，天黑前法军全线崩溃。你这一仗打到 " + Hm(ClockAt(t)) + "。" : "当年法军拿下了拉海圣，却没能撕开山脊，天黑前全线崩溃。这一回法军在 " + Hm(ClockAt(t)) + " 改写了结局。";
 
     // ---- 山脊：奥安路在每个横坐标上的纵坐标 ----
     static readonly float[] Road = [-172, -181, -192.6f, -208.5f, -225.2f, -238, -248.5f, -256.8f, -263.1f, -268.6f, -269.5f, -265.4f, -259];
@@ -92,16 +94,16 @@ public sealed class Waterloo : Story
     public override void Second()
     {
         float t = B.T; B.Setup.Wet = t < Ney;                                       // 上午下过大雨，地还是软的，炮弹弹不起来；到四点才干
-        string cried = null; foreach (var p in _p) if (p.At > 0 && t >= p.At && p.U.State == UState.Wait) { B.Arrive(p.U); cried = p.Brig; if (p.Job == Errand.Prussia) _pru = true; if (p.Job == Errand.Ney) _ney = true; }
+        string cried = null; int who = -1; foreach (var p in _p) if (p.At > 0 && t >= p.At && p.U.State == UState.Wait) { B.Arrive(p.U); cried = p.Brig; if (who < 0) who = p.U.Id; if (p.Job == Errand.Prussia) _pru = true; if (p.Job == Errand.Ney) _ney = true; }
         switch (cried)
         {
-            case "兰伯特旅": Tell("兰伯特旅从布鲁塞尔方向赶到，在十字路口后面待命", 1, big: true); break;
-            case "亚当旅": Tell("亚当旅调到右翼，第52团就在近卫旅旁边", 1, big: true); break;
-            case "近卫军": Tell("皇帝把近卫军交给内伊，五个营沿大路西侧出发", 0, big: true); Tell("拿破仑放出了最后的本钱：近卫军正沿大路西侧上来", 1, big: true); break;
+            case "兰伯特旅": Tell("兰伯特旅从布鲁塞尔方向赶到，在十字路口后面待命", 1, who, true); break;
+            case "亚当旅": Tell("亚当旅调到右翼，第52团就在近卫旅旁边", 1, who, true); break;
+            case "近卫军": Tell("皇帝把近卫军交给内伊，五个营沿大路西侧出发", 0, who, true); Tell("拿破仑放出了最后的本钱：近卫军正沿大路西侧上来", 1, big: true); break;
             case "齐腾军":
                 Tell("齐腾的普鲁士军从帕普洛特那边杀了进来！", big: true); Tell("“有人出卖了我们！”法军右翼动摇了");
                 foreach (var u in B.Units) if (u.State == UState.Ok) if (u.Fac == 0) u.Dm(Why.Pru, 9); else u.Morale = MathF.Min(u.MoraleMax, u.Morale + 8); break;
-            case not null when _ney: _ney = false; Tell("内伊亲自带着胸甲骑兵和近卫轻骑兵上来了", 0, big: true); Tell("内伊以为英国人在后撤，把胸甲骑兵和近卫轻骑兵压了上来。步兵快结方阵！", 1, big: true); break;
+            case not null when _ney: _ney = false; Tell("内伊亲自带着胸甲骑兵和近卫轻骑兵上来了", 0, who, true); Tell("内伊以为英国人在后撤，把胸甲骑兵和近卫轻骑兵压了上来。步兵快结方阵！", 1, big: true); break;
         }
         // 近卫军五个营里退下来两个，全军就散了心
         if (!Broken && t >= Grd) { int bad = 0; foreach (var p in _p) if (p.Job == Errand.Guard && p.U.State is UState.Rout or UState.Gone) bad++; if (bad >= 2) { Broken = true; Tell("“近卫军退了！”喊声传遍法军全线", big: true); foreach (var u in B.Units) if (u.Fac == 0 && u.State == UState.Ok) u.Dm(Why.Guard, 26); } }

@@ -157,7 +157,7 @@ public sealed partial class SeaBars : Control
     }
     void T(Font f, float x, float y, string s, float w, int z, Color c, bool r = false) => SeaBox.Fit(this, f, s, x, y, w, z, c, r);
     static string Say(in Cnt c) => $"还能打 {c.Fit}　折损 {SeaTxt.Pct(c.Loss)}" + (c.Fled > 0 ? $"　走脱 {c.Fled}" : "");
-    string[] _sn; string Sn(int f) { _sn ??= P.M.Meet != null ? [.. P.S.Setup.Fleets.Select(q => q.Name)] : SeaShop.Names([.. P.S.Setup.Fleets.Select(q => (q.Nation, q.Era))]); return _sn[f]; }
+    string[] _sn; string Sn(int f) { _sn ??= P.M.Meet != null || P.M.Scene ? [.. P.S.Setup.Fleets.Select(q => q.Name)] : SeaShop.Names([.. P.S.Setup.Fleets.Select(q => (q.Nation, q.Era))]); return _sn[f]; }
     public override void _Draw()
     {
         float w = Size.X, h = Size.Y; DrawRect(new Rect2(0, 0, w, h), Look.Pan); if (_two)

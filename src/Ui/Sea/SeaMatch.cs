@@ -32,5 +32,5 @@ public sealed class SeaMatch
     public static SeaMatch Demo(bool brawl) { if (brawl) { var b = new SeaMelee(); b.Fix(5); return new SeaMatch { O = b.Opt(5), Me = b.Me, Title = "海战", Goal = b.Goal(b.Me), Brawl = true, Cols = [.. b.Sides.Select(s => BrawlPage.Pal[s.Color])] }; } var c = new SeaMeet(); c.Fix(5); return Of(c, 5); }
     // 在后台线程调用
     public SeaBattle Make() { var s = SeaSkirmish.Build(O); for (int i = 0; i < s.Fleets.Count && Cols != null; i++) { var f = s.Fleets[i]; (f.R, f.G, f.B) = (Cols[i].R, Cols[i].G, Cols[i].B); } return new SeaBattle(s); }
-    public string Info() { var o = O; return SeaTxt.List([When, SeaOpt.HourName(SeaOpt.HourOf(o.Map, o.Hour)), SeaTxt.SeaSkyName(o.Sky ?? o.Map.Sky), $"限时 {SeaTxt.Mins(o.Minutes * 60)}"], "　"); }
+    public string Info() { var o = O; if (Scene) return When + "　上午 11:45 打到下午 5:00，最快能放到 30 倍"; return SeaTxt.List([When, SeaOpt.HourName(SeaOpt.HourOf(o.Map, o.Hour)), SeaTxt.SeaSkyName(o.Sky ?? o.Map.Sky), $"限时 {SeaTxt.Mins(o.Minutes * 60)}"], "　"); }
 }

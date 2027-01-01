@@ -23,6 +23,7 @@ public sealed partial class Play
         Sh = sh; Q = l.Q; S = l.Stage; Rig = sh.Rig; Me = Q.Me; Obs = Me < 0; Goal = Q.Goal; int n = U.Length; Gave = new Given[n]; EchoT = new float[n]; EWill = new sbyte[n]; EVolley = new sbyte[n]; ERun = new sbyte[n]; RunPref = new bool[n]; Stance = new byte[n]; FloorV = new byte[n]; Teams = S.Setup.Factions.Select(f => f.Team).Distinct().Count(); _home0 = new (float, float, float, Form, int, int)[n]; _lost = new Last[n]; Array.Fill(EchoT, -99);
         { int i = 0; foreach (var f in S.Setup.Factions) foreach (var q in f.Units) { RunPref[i] = U[i].K.Modern; _home0[i++] = (q.X, q.Z, q.Dir, q.Form, q.House, q.Fort); } } Mark = S.Part<MarkPart>(); if (Mark != null) Mark.Paint = Paint; Prefs.ApplyView(sh.GetViewport(), S.Q); MakeZones(); Groups = new Groups(this); _probe = new Info[n]; Hud = new Hud(this);
     }
+    public Story Tale => S.Setup.Story;                                     // 历史战役：部队照当年的位置站好，没有部署这一步
     public bool Mine(int u) => !Obs && U[u].Fac == Me; public bool Live(int u) { ref var q = ref S.B.U[u]; return q.State is UState.Ok or UState.Rout && (q.N > 0 || U[u].Cls == Cls.Air && q.AirN > 0); } public bool Friend(int u) => Obs || U[u].Fac == Me || SameTeam(U[u].Fac, Me);
     public bool SameTeam(int a, int b) => Team(a) == Team(b); public int Team(int f) => S.Setup.Factions[f].Team; public int Teams { get; private set; }
     public Color Col(int f) => S.FacCol((byte)f); public string FacName(int f) => S.Setup.Factions[f].Name ?? S.Db.Nat[S.Setup.Factions[f].Nation].Name;
@@ -32,6 +33,7 @@ public sealed partial class Play
     {
         Rig.Ground = S.Ground; Rig.Cut = h => Hp?.CutY(h) ?? float.PositiveInfinity; var f = S.Setup.Factions[Obs ? 0 : Me]; if (Obs) { Rig.Jump(0, 120, 620, MathF.PI, .8f); Rig.Go(0, 60, 420, MathF.PI, .62f); Deploy = true; Hud.Rebuild(); return; } float x = 0, z = 0; int n = 0; foreach (var u in U) if (u.Fac == Me && u.Cls != Cls.Air) { x += S.B.U[u.Id].X; z += S.B.U[u.Id].Z; n++; } if (n > 0) { x /= n; z /= n; } var (s, c) = MathF.SinCos(f.HomeDir); Rig.Jump(x, z, 430, f.HomeDir, .62f); Rig.Go(x + s * 30, z + c * 30, n > 0 ? 300 : 420, f.HomeDir, .5f); Hud.Rebuild(); StartCoach();
         if (Q.Me >= 0 && !S.Units.Any(u => u.Fac == Me)) Msg("这一方没有部队", 'b');
+        if (Tale != null) { Deploy = false; Paused = true; (float vx, float vz, float vd) = Me == 0 ? (120f, 250f, 215f) : (110f, -225f, 190f); Rig.Jump(vx, vz, vd * 1.5f, f.HomeDir, .56f); Rig.Go(vx, vz, vd, f.HomeDir, .42f); Hud.Rebuild(); }
     }
     void MakeZones() { int bound = S.Land.Radius - 15; Zones = S.Setup.Factions.Select(f => new Zone(f.Zone ?? [new(-bound, -bound), new(bound, -bound), new(bound, bound), new(-bound, bound)])).ToArray(); if (!Obs) _zone = Zones[Me]; }
     // ---- 每帧：先输入和镜头，画面走完再动旗标和面板 ----
@@ -118,11 +120,12 @@ public sealed partial class Play
     {
         bool U_(int a) => a >= 0 && a < U.Length; switch (e.T)
         {
-            case EvT.Msg: if (e.S == _out1) { _out1 = null; break; } if (e.Fac == 255 || !Obs && e.Fac == Me || Obs) Msg(e.S, ' ', U_(e.A) ? e.A : -1, e.F > 0); break;
+            case EvT.Msg: if (e.S == _out1) { _out1 = null; break; } if (e.S.EndsWith(" 溃退") || e.S.EndsWith(" 阵亡") || e.S.EndsWith(" 重新集结")) break; // 这三样另有事件，下面会说，不报两遍
+                if (e.Fac == 255 || !Obs && e.Fac == Me || Obs) Msg(e.S, ' ', U_(e.A) ? e.A : -1, e.F > 0); break;
             case EvT.Chip: if (U_(e.A) && S.Shown(e.A)) { var t = e.S ?? Txt.Reason(e.C, U[e.A].K.Modern); if (t != "") Hud.Chip(e.A, t); } break;
             case EvT.Break: if (U_(e.A) && S.Shown(e.A)) { if (Mine(e.A)) Msg($"{U[e.A].Name} 溃退了", 'b', e.A); else if (Friend(e.A)) Msg($"盟军 {U[e.A].Name} 溃退了", 'b', e.A); else Msg($"{Who(e.A)} 溃退了", 'g', e.A); } break;
             case EvT.Rally: if (U_(e.A) && Mine(e.A)) Msg($"{U[e.A].Name} 重新整好了队", 'g', e.A); break;
-            case EvT.General: if (U_(e.A) && S.Shown(e.A)) { string r = U[e.A].K.Modern ? "连长" : "将军"; Msg(Mine(e.A) ? $"{r} {U[e.A].Name} 倒下了，旁边的部队士气大跌" : $"{Who(e.A)} 的{r}倒下了", Friend(e.A) ? 'b' : 'g', e.A, true); } break;
+            case EvT.General: if (U_(e.A) && S.Shown(e.A)) { string r = U[e.A].K.Modern ? "连长" : "将军"; Msg(Mine(e.A) ? $"{r} {U[e.A].Name} 倒下了，旁边的部队士气大跌" : U[e.A].K.Modern ? $"{Who(e.A)} 的{r}倒下了" : $"{Who(e.A)} 倒下了", Friend(e.A) ? 'b' : 'g', e.A, true); } break;
             case EvT.HullDead: if (U_(e.A) && S.Shown(e.A)) Msg(Mine(e.A) ? $"{U[e.A].Name} 被击毁" : $"打掉了{Who(e.A)}", Friend(e.A) ? 'b' : 'g', e.A); break;
             case EvT.AirDead: if (U_(e.A) && S.Shown(e.A)) Msg(Mine(e.A) ? $"{U[e.A].Name} 被打下来一架" : $"打下{Who(e.A)}一架", Friend(e.A) ? 'b' : 'g', e.A); break;
             case EvT.Capture: { bool own = !Obs && SameTeam(e.Fac, Me); Msg($"{(own && e.Fac == Me ? "我军" : FacName(e.Fac))}占住了{e.S}" + (e.F > 0 ? $"，守满 {e.F:0} 秒就赢" : ""), own ? 'g' : 'b', -1, true); break; }
@@ -142,7 +145,7 @@ public sealed partial class Play
             var g = new Report.Group { Place = t.Place, Str = t.Str, Name = TeamName(t.Team), Men0 = t.Men, Lost = t.Lost, Kills = t.Kills, Me = !Obs && t.Team == Team(Me) }; foreach (var s in t.Sides.OrderByDescending(s => s.I == Me && !Obs).ThenByDescending(s => s.OutAt < 0 ? 1e9f : s.OutAt).ThenByDescending(s => s.Str)) g.Rows.Add(new Report.Row { I = s.I, Men0 = s.Men, Lost = s.Lost, Kills = s.Kills, Units = s.Units, Routed = s.Broken, Veh = s.VehLost, Air = s.PlaneLost, Own = s.Own, Value = (int)(MathF.Round(s.CostLost / 10) * 10), Name = FacName(s.I), Nation = ShortName(s.I), Era = S.Db.Era[s.Era].Name, C = Col(s.I), Str = s.Str, OutT = s.OutAt, Me = s.I == Me && !Obs, Ally = !Obs && s.I != Me && SameTeam(s.I, Me), Hist = s.Course, Causes = s.Causes }); R.Teams.Add(g);
         }
         foreach (var u in q.Sides.Where(s => Obs || s.I == Me).SelectMany(s => s.All.Select(u => (s, u))).Where(p => p.u.Kills + p.u.Wrecks > 0).OrderByDescending(p => p.u.Kills + p.u.Wrecks * 4).Take(4)) R.Top.Add(((Obs ? ShortName(u.s.I) + " " : "") + u.u.Name, u.u.Kills, u.u.Wrecks, u.u.N0 - u.u.N, u.u.Cls is Cls.Veh or Cls.Air));
-        int win = q.Winner >= 0 ? Team(q.Winner) : -1; R.State = win < 0 || Obs ? 0 : win == Team(Me) ? 1 : -1; R.Head = win < 0 ? Obs ? "打成平手" : "平局" : Obs ? TeamName(win) + "获胜" : R.State > 0 ? "胜利" : R.Many ? $"第 {R.Teams.Find(g => g.Me)?.Place} 名" : "败北"; return R;
+        int win = q.Winner >= 0 ? Team(q.Winner) : -1; R.State = win < 0 || Obs ? 0 : win == Team(Me) ? 1 : -1; if (Tale != null && !Obs) { R.Past = Tale.Past(R.State > 0, Me, q.Time); R.Map = HistWar.Of(Tale.Key).Name + "　" + Story.Hm(Tale.Clock(q.Time)) + " 收兵"; } R.Head = win < 0 ? Obs ? "打成平手" : "平局" : Obs ? TeamName(win) + "获胜" : R.State > 0 ? "胜利" : R.Many ? $"第 {R.Teams.Find(g => g.Me)?.Place} 名" : "败北"; return R;
     }
     public void Gaze(bool on) { Look_ = on; Hud.Rebuild(); }
     public struct Said_ { public string T; public char K; public int U; public bool Big; public double At; } public readonly List<Said_> Said = []; public int CoachAt = -1; public bool Modern => !Obs && S.Db.Era[S.Setup.Factions[Me].Era].Modern;

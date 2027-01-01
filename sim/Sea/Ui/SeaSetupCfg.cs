@@ -9,8 +9,8 @@ namespace Era.Sim.Sea;
 public sealed class SeaSide { public string Nat, Era, Pre = "bal"; public int Team = -1, Funds = 6000, Color, Form; public bool Human; public float Skill = 1; public Dictionary<string, int> Army; }
 public static class SeaOpt // 选项表
 {
-    public const string Trafalgar = "trafalgar"; // 旧版存档名
-    internal const string TrafalgarMap = "nap_2";
+    public const string Trafalgar = "trafalgar"; // 历史战役的代号；遭遇战的旧存档里也有这个名字
+    public const string TrafalgarMap = "nap_2";
     public static bool IsTrafalgar(SeaMapDef m) => m?.Key == TrafalgarMap;
     public static readonly (int v, string t)[] Funds = [(4000, "4,000"), (6000, "6,000"), (9000, "9,000"), (13000, "13,000")], FundsAll = [(3000, "3,000"), .. Funds], Times = [(80, "80 分钟"), (120, "2 小时"), (180, "3 小时")];
     public static readonly (float v, string t)[] Dist = [(.62f, "近"), (1, "标准"), (1.5f, "远")], Wind = [(-1, "按海图"), (5, "微风 5 节"), (10, "和风 10 节"), (17, "劲风 17 节")], Hours = [(-1, "按海图"), (6, "清晨"), (12, "中午"), (18.6f, "黄昏"), (22.5f, "夜晚")], Skills = [(.55f, "从容"), (1, "标准"), (1.35f, "严酷")];
