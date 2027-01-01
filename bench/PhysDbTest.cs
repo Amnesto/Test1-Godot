@@ -171,6 +171,14 @@ public static class PhysDbTest
     // ---- 10 真开几仗，查每个兵手里的东西
     static void Equip()
     {
+        // 公民精锐和圣队穿青铜胸甲，普通肩襻甲重步兵仍穿麻甲。五种都持大圆盾。
+        foreach (string id in new[] { "gs_spa", "gt_sac", "gk_hop", "gs_hop", "gt_hop" })
+        {
+            var panoply = Db.Bodies[Db.Of(G.Kind[id]).Body];
+            string armour = id is "gs_spa" or "gt_sac" ? "hoplB" : "hopl";
+            Ok(panoply.Man.Key == armour && panoply.Shield?.Key == "aspis", id + " 重步兵甲盾");
+        }
+
         // 两个班沿用原武器键，选兵表、士兵手中导弹和实际飞行弹必须一同换型。
         foreach (string id in new[] { "za_rif", "za_drg" })
         {

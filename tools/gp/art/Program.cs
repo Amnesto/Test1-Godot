@@ -4,13 +4,21 @@ using Era.Io;
 
 Directory.SetCurrentDirectory(args[0]);
 var keys = JsonNode.Parse(File.ReadAllText("tools/gp/spec.json"))["kinds"].AsObject();
-Parallel.ForEach(keys.Where(k => k.Key.StartsWith(args.ElementAtOrDefault(3) ?? "")),
+foreach (string name in new[] { "gk_hop", "gk_arc", "gk_ekd", "gk_pel" })
+    keys[name] = new JsonObject { ["as"] = name };
+string only = args.ElementAtOrDefault(3) ?? "";
+Parallel.ForEach(keys.Where(k => only == "greek" ? Model.Infantry(k.Key) : k.Key.StartsWith(only)),
     new ParallelOptions { MaxDegreeOfParallelism = 4 }, kv =>
 {
     string key = kv.Key, src = (string)kv.Value["as"], tmp = args[1] + "/";
-    if (key == src || !key.StartsWith('g') || key.StartsWith("gk_")) throw new InvalidDataException(key);
+    if (!key.StartsWith('g') || (key == src && !key.StartsWith("gk_"))) throw new InvalidDataException(key);
     byte[] Read(string dir, string name) => File.ReadAllBytes($"data/{dir}/{name}.u");
-    var raw = Read("units", src);
+    // 四份雅典母本与成品分开，防止下次生成时重复叠加头盔和甲片。
+    byte[] Source(string dir) {
+        string path = $"tools/gp/base/{dir}/{src}.u";
+        return File.Exists(path) ? File.ReadAllBytes(path) : Read(dir, src);
+    }
+    var raw = Source("units");
     var h = JsonNode.Parse(raw.AsSpan(8, BitConverter.ToInt32(raw, 4)));
     var unit = new Model(key, src, h);
     if (args[2] == "paint")
@@ -26,7 +34,7 @@ Parallel.ForEach(keys.Where(k => k.Key.StartsWith(args.ElementAtOrDefault(3) ?? 
     }
     if (args[2] != "pack") throw new InvalidDataException(args[2]);
     var f = UnitFile.Read(raw);
-    UnitFile.Read(Read("fine", src), f);
+    UnitFile.Read(Source("fine"), f);
     byte[] header = JsonSerializer.SerializeToUtf8Bytes(h);
     foreach (string folder in new[]{"units", "fine"})
     {
@@ -34,11 +42,12 @@ Parallel.ForEach(keys.Where(k => k.Key.StartsWith(args.ElementAtOrDefault(3) ?? 
         foreach (var (k,m) in f.Tiers)
         {
             if ((k == "k1") != (folder == "fine")) continue;
-            unit.Paint(m);
+            if (key != src) unit.Paint(m);
+            if (Model.Infantry(key)) unit.Outfit(m);
             parts.Add((k, MeshCodec.Encode(m, 5)));
         }
         if (folder == "units") {
-            parts.Add(("c",File.ReadAllBytes(tmp + key + ".webp")));
+            parts.Add(("c",key == src ? f.Color : File.ReadAllBytes(tmp + key + ".webp")));
             parts.Add(("n",f.Normal));
         }
         UnitFile.Write($"data/{folder}/{key}.u", header, parts);
@@ -72,7 +81,9 @@ sealed partial class Model
     readonly Palette p;
     public Model(string k, string src, JsonNode h)
     {
-        id = k; nat = id[..2]; p = Colors[nat];
+        id = k; nat = id[..2];
+        if (k == src) return;
+        p = Colors[nat];
         horse = (int)h["cav"] == 1; large = (int)h["big"] == 1; officer = k.EndsWith("_gen");
         shield = src is "gk_spa" or "gk_ekd" or "gk_hop" or "gk_pel" or "ca_ibe" or "ca_jav" or "zo_dun" or "qn_rui" or "pe_spa";
         h["k"] = id; h["meta"]["name"] = id;
@@ -90,12 +101,22 @@ sealed partial class Model
         float r = MathF.Sqrt(x*x + y*y), a = MathF.Atan2(y,x), u=MathF.Abs(x), v=MathF.Abs(y);
         const int ivory = 0xeed9aa;
         if (nat is "gs" or "gt") {
+            if (id == "gs_spa") {
+                float d = Math.Abs(u-(y+.69f)*.475f);
+                if (r>.899f || (y is >-.69f and <.53f && d<.070f)) return 0xdab06c;
+                return 0x8c221a;
+            }
+            if (id == "gt_sac" && r<.8f) {
+                float w=.052f+.104f*Math.Clamp((.16f-y)*2.1f,0,1);
+                bool club = y is >-.61f and <.55f && (u<w || (y>.46f && u<.084f));
+                return club ? 0xe5c88b : 0x20264b;
+            }
             if (r > .94f) return 0xad8245;
             if (r > .895f || r is >.785f and <.81f) return p.Dark;
             if (r > .81f) return MathF.Cos(a*36) > .48f ? p.Edge : p.Main;
             if (nat == "gs") {
                 bool lambda = y is >-.60f and <.42f && Math.Abs(u-(y+.59f)*.469f)<.099f;
-                return lambda ? p.Main : id == "gs_spa" ? 0xb18b4c : 0xd3bb8b;
+                return lambda ? p.Main : 0xd3bb8b;
             }
             // 两侧开缺的椭圆盾作盾徽，中心做铜质盾钉。
             float oval = x*x*4 + y*y*2.3f, notch=(u-.525f)*(u-.525f)+y*y;
@@ -105,7 +126,7 @@ sealed partial class Model
                 if (v<.018f || r is >.124f and <.151f) return p.Edge;
                 return p.Dark;
             }
-            return id=="gt_sac" ? 0x34326b : p.Main;
+            return p.Main;
         }
         if(nat == "gm") {
             if(r>.91f || r is >.75f and <.79f) return p.Edge;
@@ -134,6 +155,7 @@ sealed partial class Model
     }
     public void Tint(byte[] c,int i,float x,float y)
     {
+        if (nat == "gk") return;
         int r=c[i],g=c[i+1],b=c[i+2],hi=Math.Max(r,Math.Max(g,b));
         if (hi<18) return;
         if (horse) x*=2;
@@ -146,6 +168,12 @@ sealed partial class Model
             float u=(x-.925f)/.075f,v=(y-.672f)/.072f;
             float light = .99f-.07f*v + MathF.Sin(x*3200f+y*1123f)*.015f;
             Set(c,i,Badge(u,v),light); c[i+3]=dye?(byte)200:(byte)255;
+            return;
+        }
+        if (id == "gs_spa" && x is > .498f and < .706f && y is > .59f and < .75f) {
+            float hem = Math.Abs(y - .729f);
+            int linen = hem < .003f || hem is > .006f and < .0075f ? 0x77231a : 0xe3cda6;
+            Set(c,i,linen,Math.Clamp(hi/143f,.55f,1.13f));
             return;
         }
         bool red = r > g*1.9f && r > b*1.45f;

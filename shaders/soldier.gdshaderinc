@@ -66,6 +66,11 @@ void vertex() {
 	#endif
 	vec3 p = vec3(dot(A, v), dot(B, v), dot(C, v)); vec3 n = vec3(dot(A.xyz, n0), dot(B.xyz, n0), dot(C.xyz, n0));
 	#if KIND == 0
+	// 披风后幅（15，远档 79）下摆随髋骨摆动。人体倒平时垂向地面，避免像硬板一样悬空。
+	if ((abs(CUSTOM3.w*255.-15.) < .5 || abs(CUSTOM3.w*255.-79.) < .5) && vb.y < 1.) {
+		float fall = (1.-smoothstep(.14,.72,abs(B.y))) * (1.-smoothstep(.21,.98,vb.y));
+		p.y = mix(p.y, min(p.y, .042+.024*sin(vb.x*53.)), fall);
+	}
 	float ft = fract(INSTANCE_CUSTOM.x), fk = fract(COLOR.x);
 	if (ft + fk > 0.0) { // 行进射击：上身自己转，腿不动
 		float tw = torso(jf.x) * w.x + torso(jf.y) * w.y + torso(jf.z) * w.z + torso(jf.w) * w.w;
@@ -146,6 +151,73 @@ vec3 eagle(vec2 p) {
 }
 #endif
 
+#if KIND == 0 && NEAR > 0
+// 盾面纹章。绘制范围跟盾面 UV 一起运动，雅典士兵按各自固定的外观编号选用个人纹章。
+vec3 aspis(vec2 q, float stamp, float look, vec3 base, inout float metal, inout float rough) {
+    float r=length(q), ax=abs(q.x), y=q.y;
+    float aa=clamp(fwidth(r)*.75,.003,.055);
+    float patina=texture(g_noise,q*2.2).r;
+    float grainy=texture(g_noise,q*11.6).g;
+    float wear=patina*.47+grainy*.53;
+    vec3 bronze=vec3(.68,.39,.132)*(.76+.38*patina);
+    vec3 paint=vec3(.255,.017,.011);
+    float cut=1.;
+    if (stamp<240.5) {
+        // Λ 的两条斜边在顶点交汇。
+        cut=max(abs(ax-(y+.645)*.482)-.064,y-.536);
+        cut=max(cut,-.738-y+.46*ax);
+    } else if (stamp<241.5) {
+        // 赫拉克勒斯的木棒，宽头、枝节和缠绳的握柄。
+        paint=vec3(.026,.036,.094);
+        float w=.050+.08*(1.-smoothstep(-.42,.16,y));
+        float bark=.014*sin(51.*y+4.*q.x)*smoothstep(.055,.115,w);
+        cut=max(abs(q.x+.022*sin(7.*y))-w-bark,abs(y+.01)-.54);
+        cut=min(cut,length(q-vec2(-.006,-.525))-.125);
+        cut=min(cut,length(q-vec2(.014,.521))-.079);
+        cut=min(cut,length(q-vec2(.105,-.29))-.066);
+        cut=min(cut,length(q-vec2(-.121,-.116))-.044);
+        if (y>.14 && y<.449) { cut=max(cut,.004-abs(fract((y+q.x*.38)*16.)-.5)*.062); }
+    } else {
+        float seal=fract(look*31.37);
+        if (seal<.36) { return base; }
+        float a=atan(q.y,q.x+.00001);
+        if (seal<.69) {
+            paint=vec3(.035,.054,.060);
+            cut=min(r-.175,max(r-.642,abs(sin(6.*a))*r-.172+.231*r));
+            cut=max(cut,.018-abs(r-.14));
+        } else {
+            paint=vec3(.207,.040,.022);
+            // 猫头鹰的双眼、喙、翅羽与栖枝。保留铜色线条之间的底漆。
+            vec2 p=vec2(ax,y);
+            float head=(length((p-vec2(0.,-.255))*vec2(.70,1.))-.249);
+            float body=length((p-vec2(0.,.16))*vec2(1.21,.88))-.32;
+            float wing=abs(ax-(.192+.062*cos(7.*(y-.19))));
+            body=max(body,min(.018-wing,min(y-.017,.426-y)));
+            float quill=.014-abs(fract((y-.96*ax)*9.)-.5)*.111;
+            body=max(body,min(quill,min(.167-ax,min(y-.05,.38-y))));
+            float eye=length(p-vec2(.149,-.266));
+            cut=min(head,body);
+            cut=max(cut,min(.119-eye,eye-.084));
+            cut=max(cut,.046-eye);
+            cut=max(cut,min(.051-ax-.52*(y+.201),y+.201));
+            cut=min(cut,max(abs(y-.548)-.022,ax-.41));
+            cut=min(cut,max(abs(ax-.127)-.032,abs(y-.518)-.075));
+            cut=min(cut,max(abs(y+.433+.24*ax)-.032,ax-.377));
+        }
+        cut=min(cut,abs(r-.73)-.016);
+    }
+    float ink=1.-smoothstep(-aa,aa,cut+(wear-.5)*.018);
+    float rim=smoothstep(.878-aa,.878+aa,r);
+    ink=max(ink,rim);
+    ink=max(ink,smoothstep(.733,.817,wear)*(.35+.65*smoothstep(.54,.9,r)));
+    metal=mix(.16,.86,ink);
+    rough=mix(.56,.37,ink)+.14*(wear-.5);
+    float rivet=length(vec2((fract(atan(q.y,q.x+.00001)*6.3662+.5)-.5)*.143,r-.909));
+    float rimlight=1.-.33*(1.-smoothstep(.003,.017,abs(r-.85)))+.34*(1.-smoothstep(.001,.017,rivet));
+    return mix(paint*(.57+.84*wear),bronze,ink)*rimlight;
+}
+#endif
+
 void fragment() {
 	vec3 N0 = normalize(NORMAL), N = N0, P = VERTEX, c; float D = length(P), od = 1.0, mk = 1.0, hr = 0.0, ro = 0.8, me = 0.0, ao = 1.0, sk = 0.0; vec3 nb = abs(normalize(vnb));
 	#if NEAR > 0 && KIND < 2
@@ -185,7 +257,7 @@ void fragment() {
 	#endif
 	#if NEAR > 1
 	if (vm.w < 0.5) { // 现做的零件：颜色在顶点上，木纹、皮面、布纹、铁锈现算
-		float kd = floor(vm.w * 255.0 + 0.5); if (kd > 31.5) { kd -= 32.0; mk = 0.0; }
+		float kd = floor(vm.w * 255.0 + 0.5); if (kd > 31.5) { kd -= 32.0; mk = 0.0; } else if (kd == 15.0) { kd = 3.0; }
 		od = 0.0; hr = 0.0; N = N0; c = lin(vc.rgb); me = vm.y; ro = vm.z; float k1 = 1.0 - smoothstep(5.0, 18.0, D), k2 = 1.0 - smoothstep(1.5, 6.0, D); vec3 q = vb, n = nb;
 		if (kd < 0.5) { float a = tri(q * 9.0 + vi.y, n), b2 = tri(q * vec3(70.0, 11.0, 70.0), n); c *= 1.0 + (a - 0.5) * 0.28 * k1 + (b2 - 0.5) * 0.16 * k2; ro = clamp(ro + (a - 0.5) * 0.22 * k1 + (b2 - 0.5) * 0.16 * k2, 0.14, 1.0); }
 		else if (kd < 1.5) { float a = texture(g_noise, vec2(q.x * 31.0 + q.z * 47.0, q.y * 1.9) + vi.y).g, b2 = texture(g_noise, vec2(q.x * 83.0 + q.z * 71.0, q.y * 5.3)).g; c *= 1.0 + (a - 0.5) * 0.75 * k1 + (b2 - 0.5) * 0.40 * k2; ro += (a - 0.5) * 0.18; N = normalize(mix(N, grain(N, P, (b2 - 0.5) * 0.0005), k2 * 0.7)); }
@@ -211,7 +283,16 @@ void fragment() {
 		}
 	}
 	#endif
+	#if KIND == 0 && NEAR < 2
+	// 中远景新增的盔冠、披风等只有顶点色，不读取图集左上角，也不套用衣裤染色。
+	if (vm.w > .249 && vm.w < .41) { od = 0.0; c = lin(vc.rgb); me = vm.y; ro = vm.z; }
+	#endif
 	#if KIND == 0 && NEAR > 0
+	if (vm.w > .939 && vm.w < .952) {
+		vec2 q=(UV-vec2(.925,.672))/vec2(.075,.072);
+		c=aspis(q,vm.w*255.,vi.y,c,me,ro);
+		N=N0;
+	}
 	if (field > 0.0 && D < 28.0 && vm.w > .98) {
 		// 保留脸、领口和原来的皮带等配件。手改为战术手套。
 		bool head = vb.y > 1.595 || (vb.y > 1.54 && vb.z < .076 && abs(vb.x) > .078);
