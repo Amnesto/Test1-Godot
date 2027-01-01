@@ -141,6 +141,7 @@ dotnet <工程>\bench\bin\Release\net10.0\Bench.dll landtest <工程>\data
 | `dev=类名` | 只跑 `src/Dev` 里的小场景 |
 | `map=m000` 或地名 | 直接开一仗。地图表在 `data/land/maps.json`，`ww` 为 1 的是近现代地图 |
 | `side=国家:年代[:资金],…` | 各方，2 到 8 个，年代可以不同。例：`fr:nap,wd:ww` |
+| `story=waterloo` 或 `story=trafalgar` | 历史战役，`side` 不用写。陆战配 `map=滑铁卢 hour=14 sky=Dull`，海战配 `sea=nap_2` |
 | `cam=x,y,z look=x,y,z` | 固定镜头 |
 | `shot=路径` | 画到第 `wait`（默认 45）帧存图退出 |
 | `bench=秒` | 量帧数后退出 |

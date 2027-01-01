@@ -68,11 +68,13 @@ public partial class CardBar : Control
             }
             float left = small ? 20 : 28, space = w - left - (small ? 5 : 7), yTop = small ? 16 : 21;
             int size = split ? small ? 11 : 12 : small ? 13 : 15;
+            bool tight = small && n != "" && !split && Look.Bold.GetStringSize(n, HorizontalAlignment.Left, -1, size).X > space; // 最窄的卡片：图标和字号都缩一点，不能把 140 切成 14
+            if (tight) { left = 16; space = w - left - 2; while (size > 9 && Look.Bold.GetStringSize(n, HorizontalAlignment.Left, -1, size).X > space) size--; }
             if (split && Look.Bold.GetStringSize(n, HorizontalAlignment.Left, -1, size).X > space)
                 DrawString(Look.Bold, new Vector2(2, yTop), n, HorizontalAlignment.Center, w - 4, size, sc);
             else
             {
-                DrawTextureRect(t, small ? new Rect2(4, 3, 16, 16) : new Rect2(6, 5, 22, 22), false, ink);
+                DrawTextureRect(t, tight ? new Rect2(3, 5, 12, 12) : small ? new Rect2(4, 3, 16, 16) : new Rect2(6, 5, 22, 22), false, ink);
                 if (n != "") DrawString(Look.Bold, new Vector2(left, yTop), n, HorizontalAlignment.Right, space, size, split ? sc : ink);
             }
             if (small) { if (warn) DrawRect(new Rect2(0, 0, 2, h), sc); DrawString(Look.Sans, new Vector2(4, 32), warn ? status : name, HorizontalAlignment.Left, w - 6, 11, warn ? sc : ink); }
