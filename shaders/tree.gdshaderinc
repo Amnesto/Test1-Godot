@@ -61,7 +61,7 @@ void fragment() {
 	vec3 N = normalize(NORMAL); float d = length(VERTEX), k = 1. - smoothstep(12., 45., d);
 	if (k > 0.) { vec3 a_ = dFdx(VERTEX), b_ = dFdy(VERTEX), r = cross(b_, N), q = cross(N, a_); float e = dot(a_, r), h = l * .030 * k; vec3 g = sign(e) * (dFdx(h) * r + dFdy(h) * q); vec3 v = abs(e) * N - g; if (dot(v, v) > 1e-18) N = normalize(mix(N, normalize(v), .85)); } // 边缘像素的导数会是零，不查就出坏点
 	vec3 wn = mat3(INV_VIEW_MATRIX) * N; float sn = max(snow, g_snow * .8); al = mix(al, vec3(.70, .74, .80), sn * smoothstep(.43, .88, wn.y + (l - .18) * .38)); al *= mix(1., .16, max(vI.z, 0.)); al *= 1. - .3 * g_wet;
-	FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = N; ROUGHNESS = .92; SPECULAR = .2; AO = .22 + .78 * COLOR.r; IRRADIANCE = vec4(g_amb(wn) + g_gnd.rgb * .12, 1.);
+	FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = N; ROUGHNESS = .92; SPECULAR = .2; AO = .22 + .78 * clamp(COLOR.r, 0., 1.); IRRADIANCE = vec4(g_amb(wn) + g_gnd.rgb * .12, 1.);
 }
 void light() { float s = ATTENUATION; if (LIGHT_IS_DIRECTIONAL) s *= g_cloud(vW.xz); DIFFUSE_LIGHT += LIGHT_COLOR / PI * s * max(dot(NORMAL, LIGHT), 0.); }
 
@@ -74,8 +74,10 @@ void fragment() {
 #ifdef NEAR
 	float k = 1. - smoothstep(60., 160., length(VERTEX)); if (k > 0.) { vec3 p1 = dFdx(VERTEX), p2 = dFdy(VERTEX); vec2 u1 = dFdx(UV), u2 = dFdy(UV); vec3 q1 = cross(p2, N), q2 = cross(N, p1), T = q1 * u1.x + q2 * u2.x, B = q1 * u1.y + q2 * u2.y; float iv = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12)); vec2 e = (m.xy * 2. - 1.) * 1.25; N = normalize(mix(N, normalize(T * iv * e.x + B * iv * e.y + N * sqrt(max(.05, 1. - dot(e, e)))), k * .9)); }
 #endif
-	vec3 al = t.rgb * tint * (.80 + .40 * COLOR.g); if (COLOR.a < .5) al = mix(al, dot(al, vec3(.33)) * vec3(2.1, 1.45, .80), .85); vec3 w0 = mat3(INV_VIEW_MATRIX) * n0; al = powder(al, vW, (mat3(INV_VIEW_MATRIX) * N).y, COLOR.r); al = mix(al, vec3(.020, .017, .014), smoothstep(0., .8, vI.z)); al = night_tint(al) * (1. - .22 * g_wet);
-	FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = N; ROUGHNESS = .8; SPECULAR = .0; vA = crown(vE, (COLOR.g - .5) * .5, length(VERTEX)); vH = m.z; LIGHT_VERTEX = VERTEX + n0 * .12 + mat3(VIEW_MATRIX) * g_sun.xyz * .18; IRRADIANCE = vec4(g_amb(mat3(INV_VIEW_MATRIX) * N) * .55 + g_amb(w0) * .45, 1.); AO = min(1., (tall < 4. ? .60 : .45) + .80 * COLOR.r);
+	// 细枝与叶片的边缘采样可能外推。亮度、遮挡和叶色只取顶点色合法范围。
+	vec4 leaf_color = clamp(COLOR, vec4(0.), vec4(1.));
+	vec3 al = t.rgb * tint * (.80 + .40 * leaf_color.g); if (leaf_color.a < .5) al = mix(al, dot(al, vec3(.33)) * vec3(2.1, 1.45, .80), .85); vec3 w0 = mat3(INV_VIEW_MATRIX) * n0; al = powder(al, vW, (mat3(INV_VIEW_MATRIX) * N).y, leaf_color.r); al = mix(al, vec3(.020, .017, .014), smoothstep(0., .8, vI.z)); al = night_tint(al) * (1. - .22 * g_wet);
+	FOG = g_haze(vW, CAMERA_POSITION_WORLD, al); ALBEDO = al; NORMAL = N; ROUGHNESS = .8; SPECULAR = .0; vA = crown(vE, (leaf_color.g - .5) * .5, length(VERTEX)); vH = m.z; LIGHT_VERTEX = VERTEX + n0 * .12 + mat3(VIEW_MATRIX) * g_sun.xyz * .18; IRRADIANCE = vec4(g_amb(mat3(INV_VIEW_MATRIX) * N) * .55 + g_amb(w0) * .45, 1.); AO = min(1., (tall < 4. ? .60 : .45) + .80 * leaf_color.r);
 	ALPHA = clamp((t.a - .46) / max(fwidth(t.a), .02) + .5, 0., 1.); ALPHA_SCISSOR_THRESHOLD = .04; // 边缘锐化到一个像素宽再交给多重采样，远处才不会变稀
 }
 #else
