@@ -68,7 +68,7 @@ public partial class SeaPage : Control
         bool drill = SeaOpt.Drill(m);
         _duo.Visible = !Scene && (drill || C0.CanDuo);
         _duo.Text = drill ? "使用推演双方" : "换成当年的双方";
-        _duo.TooltipText = drill ? $"按 {m.Year} 年的舰型重新配备双方舰队，覆盖当前选择。手选可用整个年代的舰型。" : "两边换成当年在这里交战的国家";
+        _duo.TooltipText = !drill ? "两边换成当年在这里交战的国家" : SeaOpt.ModernEra(C0.Era) ? $"按 {m.Year} 年的舰型重新配备双方舰队，覆盖当前选择。手选可用整个年代的舰型。" : "按推演背景重选双方和船队，覆盖当前选择。";
         for (int i = 0; i < _pk.Length - 1; i++) ((Control)_pk[i].GetParent()).Visible = !Scene; float hour = SeaOpt.HourOf(m, C0.Hour); bool night = SeaOpt.Night(hour) && !Scene;
         _desc.Text = Scene ? "1805 年 10 月 21 日，西班牙特拉法加角外海。纳尔逊把 27 艘主力舰分成两路，直插法西联合舰队 33 艘排成的长列。西北偏西的微风，浪头很长。" : SeaOpt.Sum(m, C0.Sky, C0.Hour, C0.Wind, C0.Minutes) + "。" + SeaOpt.Tip(m) + (night ? Dark() : ""); _goal.Text = SeaMatch.GoalOf(C0); var col = Cols(); bool r = C0.Me == 1; _mv.Show(C0.Opt(7), r ? [col[1], col[0]] : col, r ? ["敌军", "我军"] : ["我军", "敌军"], C0.Me); Told(); Prefs.SaveLast("sea_meet", C0);
     }

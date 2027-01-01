@@ -24,7 +24,7 @@ public static partial class Skirmish
         var f = new Fame { Era = era, Name = J.S(e, "n"), Hyp = J.I(e, "hyp") == 1, Brief = J.S(e, "brief"), MapId = J.S(e, "mapId"), Year = J.I(e, "y"), South = J.I(e, "me"), Attacker = J.S(e, "att") == "foe" ? 1 : 0, Nat = Two("nat"), Gens = Two("g"), SideNames = Two("sn"), No = J.Ss(e, "no"), Rule = J.S(e, "rule") == "hold" ? Rule.Hold : Rule.Meet, Sky = J.S(e, "wx") switch { "sun" => Sky.Sun, "dull" => Sky.Dull, "mist" => Sky.Mist, "rain" => Sky.Rain, "snow" => Sky.Snow, _ => Sky.Clear }, Ax = J.F(e, "ax", 1) };
         for (int i = 0; i < 2; i++) { f.Units[i] = At("hs", i); if (At("add", i) is { ValueKind: JsonValueKind.Object } a) f.Must[i] = a.EnumerateObject().ToDictionary(q => q.Name, q => q.Value.GetInt32()); } return f;
     }
-    // 这个年代的名仗，按年份先后
+    // 名仗保留数据里的编号，界面按年份排序
     public static IReadOnlyList<Fame> Battles(string era) => Fames.GetValueOrDefault(era) ?? [];
     // 在这张地图上打过的名仗（每张图至少一仗）
     public static IEnumerable<Fame> Battles(MapInfo m) => Fames.Values.SelectMany(l => l).Where(f => f.MapId == m.Id);
@@ -39,6 +39,13 @@ public static partial class Skirmish
     {
         var o = new Options { Map = f.Map, Seed = seed, Rule = f.Rule, Sky = f.Sky }; for (int i = 0; i < 2; i++) { int q = i == 0 ? f.South : 1 - f.South; bool att = f.Rule == Rule.Hold && f.Attacker == q; o.Sides.Add(new Side { Nation = f.Nat[q], Era = f.Era, Preset = preset, Funds = att ? (int)(funds * f.Ax) : funds, Attacker = att }); }
         for (int i = 0; i < 2; i++) o.Sides[i].Army = HistoricArmy(f, i == 0 ? f.South : 1 - f.South, seed * 31 + (uint)i, o.Sides[i].Funds, preset); return o;
+    }
+    // 历史配兵会先买指定的部队，其中可以包括其他城邦派来的援军。
+    public static IEnumerable<Kind> HistoricKinds(Fame f, int q)
+    {
+        var home = Kinds(f.Nat[q], f.Era, [f.Nat[1 - q]]);
+        var all = f.Must[q] == null ? home : home.Concat(f.Must[q].Keys.Select(id => GameDb.Get.Kind[id]));
+        return all.Where(k => !f.No.Contains(k.Id)).DistinctBy(k => k.Id);
     }
     public static Dictionary<string, int> HistoricArmy(Fame f, int q, uint seed, int funds = 10000, string preset = "bal") => Fill(new Buy { Nation = f.Nat[q], Era = f.Era, Foes = [f.Nat[1 - q]], Funds = funds, Preset = preset, No = f.No, Must = f.Must[q] }, seed);
     // 攻方在这张图上多带几成（网页版 ax）：只对当年那个年代的仗算

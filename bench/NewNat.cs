@@ -19,6 +19,13 @@ static partial class NewNat
     public static int Run(string[] a)
     {
         if (a.Length == 2 && a[0] == "shipcolors") return Colors(a[1]); if (a.Length < 2) { Console.WriteLine("用法见 bench/NewNat.cs 开头"); return 1; } var spec = JsonNode.Parse(File.ReadAllText(a[1])).AsObject();
+        if (a[0] == "data" && spec["mapsFile"] is JsonValue mf)
+        {
+            var file = Path.Combine(Path.GetDirectoryName(a[1]), mf.GetValue<string>());
+            var maps = JsonNode.Parse(File.ReadAllText(file));
+            foreach (var f in maps["fame"].AsArray()) spec["fame"].AsArray().Add(f.DeepClone());
+            spec["maps"] = maps["maps"].DeepClone();
+        }
         return a[0] == "units" ? Units(spec, a[2]) : a[0] == "sea" ? Sea(spec, a.Length > 2 ? a[2] : Era.Sim.Paths.Data) : a[0] == "flag" ? Flag(a[2], a[3]) : a[0] == "data" ? Data(spec, a.Length > 2 ? a[2] : Era.Sim.Paths.Data) : 1;
     }
 
@@ -42,18 +49,43 @@ static partial class NewNat
             string from = v["as"].GetValue<string>(); var o = K[from].DeepClone().AsObject(); if (v["k"] is JsonObject d) foreach (var (q, x) in d) if (x is JsonValue z && z.TryGetValue(out double f) && f == 0) o.Remove(q); else o[q] = x.DeepClone(); o["nat"] = k[..2]; Put(K, k, o);
             var r = R[from].DeepClone().AsObject(); r["model"] = k; Put(R, k, r);
         }
+        static JsonArray Names(JsonArray q)
+        {
+            var l = new JsonArray();
+            for (int j = 1; j <= q[1].GetValue<int>(); j++) foreach (var s in q[0].AsArray()) l.Add($"{s} {q[2]}{j}{(q.Count > 3 ? q[3] : "队")}");
+            return l;
+        }
+        // 旧阵营拆分时保留旧编号，替换能买的兵种和整份番号。
+        if (spec["patchNat"] is JsonObject patches)
+            foreach (var (id, patch) in patches)
+                foreach (var (key, x) in patch.AsObject())
+                {
+                    if (key != "names") { N[id][key] = x.DeepClone(); continue; }
+                    var names = new JsonObject();
+                    foreach (var (kd, q) in x.AsObject()) names[kd] = Names(q.AsArray());
+                    N[id][key] = names;
+                }
         foreach (var (k, v) in NS)
         {
             var o = new JsonObject { ["era"] = era }; foreach (var q in new[] { "name", "short", "css", "css2", "rgb", "melee", "gen", "vs", "mix", "kinds" }) if (v[q] != null) o[q] = v[q].DeepClone(); var names = new JsonObject(); o["names"] = names;
-            foreach (var kd in v["kinds"].AsArray().Select(x => x.GetValue<string>())) { var q = KS[kd]["names"].AsArray(); var l = new JsonArray(); for (int j = 1; j <= q[1].GetValue<int>(); j++) foreach (var s in q[0].AsArray()) l.Add($"{s} {q[2]}{j}{(q.Count > 3 ? q[3] : "队")}"); names[kd] = l; }
+            foreach (var kd in v["kinds"].AsArray().Select(x => x.GetValue<string>())) names[kd] = Names(KS[kd]["names"].AsArray());
             Put(N, k, o);
         }
         if (spec["tweak"] is JsonObject TW) foreach (var (k, v) in TW) foreach (var (q, x) in v.AsObject()) K[k][q] = x.DeepClone(); // 老兵种跟着调的造价
         // 次序：国家排在 after 那国后面；兵种接在表尾，免得原有兵种的编号变动
         JsonArray on = g["order"]["nat"].AsArray(), ok = g["order"]["kind"].AsArray(); foreach (var (k, v) in NS) { Drop(on, k); on.Insert(At(on, v["after"].GetValue<string>()) + 1, k); }
         foreach (var (k, _) in KS) if (At(ok, k) < 0) ok.Add(k);
-        var fame = g["FAME"][era].AsArray(); foreach (var f in spec["fame"].AsArray()) { string n = f["n"].GetValue<string>(); for (int i = fame.Count - 1; i >= 0; i--) if (fame[i]["n"].GetValue<string>() == n && fame[i]["y"].GetValue<int>() == f["y"].GetValue<int>()) fame.RemoveAt(i); var o = f.DeepClone(); o["mapId"] ??= n; fame.Add(o); }
-        g["FAME"][era] = new JsonArray(fame.OrderBy(f => f["y"].GetValue<int>()).Select(f => f.DeepClone()).ToArray());
+        var fame = g["FAME"][era].AsArray();
+        foreach (var f in spec["fame"].AsArray())
+        {
+            string n = f["n"].GetValue<string>();
+            int j = fame.ToList().FindIndex(q => q["n"].GetValue<string>() == n && q["y"].GetValue<int>() == f["y"].GetValue<int>());
+            var o = f.DeepClone(); o["mapId"] ??= n;
+            if (j >= 0) fame[j] = o; else fame.Add(o);
+        }
+        // 部分旧对照用名仗的下标作种子。
+        if (spec["keepOrder"]?.GetValue<bool>() != true)
+            g["FAME"][era] = new JsonArray(fame.OrderBy(f => f["y"].GetValue<int>()).Select(f => f.DeepClone()).ToArray());
         File.WriteAllText(gf, S(g), new UTF8Encoding(false));
 
         // 地图：定义里的 maps 接在目录末尾，编号就是出场次序；.land 和 .view 由 bench land 打包

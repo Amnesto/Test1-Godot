@@ -13,7 +13,7 @@ using SeaMeet = Era.Sim.Sea.SeaMeet;
 
 namespace Era.Dev;
 
-// 界面测试：dev=UiTest scene=menu|setup [era=]|clear|brawl|pages|input|follow|stance|fpv|old|ww|cw|brawl8|flow|words|bench out=目录。假的地面和脑子见 UiDemo.cs
+// 界面测试：dev=UiTest scene=menu|setup [era=]|gp|clear|brawl|pages|input|follow|stance|fpv|old|ww|cw|brawl8|flow|words|bench out=目录。假的地面和脑子见 UiDemo.cs
 // 鼠标键盘全部用注入的事件，走的是和真人一样的路
 public partial class UiTest : Node, IDev
 {
@@ -55,6 +55,7 @@ public partial class UiTest : Node, IDev
         yield return .5f; switch (scene)
         {
             case "menu": yield return 1; Shot("u_menu0"); yield return M.Num("sec", 9); Shot("u_menu"); break;
+            case "gp": foreach (var x in CityArmies()) yield return x; break;
             case "cover": foreach (var x in HoverCover()) yield return x; break;
             case "fpv": foreach (var x in FpvDrill()) yield return x; break;
             case "follow": foreach (var x in FollowDrill()) yield return x; break;

@@ -40,7 +40,8 @@ public sealed class SeaTex
     public string Ensign(string nation) => _ens.GetValueOrDefault(nation) ?? (nation switch
     {
         "ua" or "ya" => "us50", "ub" or "yb" => "gbE", "ur" or "yr" => "ruE", "uc" or "yc" => "cnP",
-        "gw" => "wuE", "qi" => "qiE", "yk" => "ukr", "yp" => "irn", _ => null
+        "gs" => "gsR", "gt" => "gtR", "gc" => "cuE", "gv" => "gvE", "gm" => "gmR",
+        "gw" => "wuE", "qi" or "gq" => "qiE", "yk" => "ukr", "yp" => "irn", _ => null
     });   // 哪个国家挂哪面；空是不挂旗
     string Real(string k) => k.StartsWith("a:") ? _flag.ContainsKey(k[2..]) ? k[2..] : "burgE" : k;
     public bool HasFlag(string k) => _flag.ContainsKey(Real(k)); public IEnumerable<string> Flags => _flag.Keys;

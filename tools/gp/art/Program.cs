@@ -1,0 +1,181 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Era.Io;
+
+Directory.SetCurrentDirectory(args[0]);
+var keys = JsonNode.Parse(File.ReadAllText("tools/gp/spec.json"))["kinds"].AsObject();
+Parallel.ForEach(keys.Where(k => k.Key.StartsWith(args.ElementAtOrDefault(3) ?? "")),
+    new ParallelOptions { MaxDegreeOfParallelism = 4 }, kv =>
+{
+    string key = kv.Key, src = (string)kv.Value["as"], tmp = args[1] + "/";
+    if (key == src || !key.StartsWith('g') || key.StartsWith("gk_")) throw new InvalidDataException(key);
+    byte[] Read(string dir, string name) => File.ReadAllBytes($"data/{dir}/{name}.u");
+    var raw = Read("units", src);
+    var h = JsonNode.Parse(raw.AsSpan(8, BitConverter.ToInt32(raw, 4)));
+    var unit = new Model(key, src, h);
+    if (args[2] == "paint")
+    {
+        byte[] rgba = File.ReadAllBytes(tmp + src + ".rgba");
+        int w = (int)h["size"][0], height = (int)h["size"][1];
+        if (rgba.Length != w * height * 4) throw new InvalidDataException(key);
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < w; x++)
+                unit.Tint(rgba, (x + y * w)*4, (x + .5f)/w, (y + .5f)/height);
+        File.WriteAllBytes(tmp + key + ".out", rgba);
+        return;
+    }
+    if (args[2] != "pack") throw new InvalidDataException(args[2]);
+    var f = UnitFile.Read(raw);
+    UnitFile.Read(Read("fine", src), f);
+    byte[] header = JsonSerializer.SerializeToUtf8Bytes(h);
+    foreach (string folder in new[]{"units", "fine"})
+    {
+        var parts = new List<(string, byte[])>();
+        foreach (var (k,m) in f.Tiers)
+        {
+            if ((k == "k1") != (folder == "fine")) continue;
+            unit.Paint(m);
+            parts.Add((k, MeshCodec.Encode(m, 5)));
+        }
+        if (folder == "units") {
+            parts.Add(("c",File.ReadAllBytes(tmp + key + ".webp")));
+            parts.Add(("n",f.Normal));
+        }
+        UnitFile.Write($"data/{folder}/{key}.u", header, parts);
+    }
+    var check = UnitFile.Read(Read("units", key));
+    UnitFile.Read(Read("fine", key), check);
+    if (check.K != key || check.Set != f.Set || check.Tiers.Count != 6 || check.Color.Length < 1000 ||
+        check.Bones != f.Bones || check.View != f.View || check.Big != f.Big) throw new InvalidDataException(key);
+    foreach (var m in check.Tiers.Values) {
+        if (m.I.Any(i => i < 0 || i >= m.Verts) || m.I.Length % 3 != 0 ||
+            m.J.Any(j => j >= check.Bones)) throw new InvalidDataException(key+" "+m.Name);
+    }
+    Console.WriteLine($"{key} ← {src} | {f.Set} {check.Bones} 根骨骼 {check.Tiers.Count} 档，近景 {check.Tiers["k1"].Tris} 面");
+});
+
+sealed partial class Model
+{
+    // 队伍的主色、深色、镶边、上衣和下装。保留母本的分区透明度、纹理明暗和布料磨损。
+    record Palette(int Main, int Dark, int Edge, string Shirts, string Pants);
+    static readonly Dictionary<string,Palette> Colors = new()
+    {
+        ["gs"] = new(0x96251e,0x501821,0xd6a351,"ad3023 7d1d17 9a231d 862018 74271c","562725 352522 752f2a 853326"),
+        ["gt"] = new(0x44447f,0x232345,0xe0c988,"414983 4a3e73 605683 394967 565182","242b4d 282638 503346 696359"),
+        ["gc"] = new(0x9f3024,0x261b1a,0xd89948,"95251b 782019 9b3927 482825 b4412b","362629 26201e 4c2c27 221d19"),
+        ["gv"] = new(0xb47a33,0x46271c,0xe1bb72,"bf8f47 be8c47 a06a36 846038 9f773b","514233 382b1e 5f4231 554435"),
+        ["gq"] = new(0x663463,0x2b202f,0xe1bf81,"733967 5d315f 713e66 805071 58305e","322938 493447 3c2732 54404a"),
+        ["gm"] = new(0x197267,0x183d39,0xe0ae4d,"d9c9a0 c6b383 478478 d5c7ab 499081","146259 276357 244b48 d3be95")
+    };
+    readonly string id, nat;
+    readonly bool horse, large, officer, shield, dye;
+    readonly Palette p;
+    public Model(string k, string src, JsonNode h)
+    {
+        id = k; nat = id[..2]; p = Colors[nat];
+        horse = (int)h["cav"] == 1; large = (int)h["big"] == 1; officer = k.EndsWith("_gen");
+        shield = src is "gk_spa" or "gk_ekd" or "gk_hop" or "gk_pel" or "ca_ibe" or "ca_jav" or "zo_dun" or "qn_rui" or "pe_spa";
+        h["k"] = id; h["meta"]["name"] = id;
+        h["meta"]["as"] ??= src;
+        var d = h["meta"]["dye"]; dye = d != null;
+        if (dye) {
+            JsonNode List(string v) => JsonSerializer.SerializeToNode(v.Split(' ').Select(c => "#"+c));
+            d["c"] = List(p.Shirts); d["t"] = List(p.Pants);
+        }
+    }
+
+    // 盾面是独立的 UV 岛。双圈包边内的图案随兵种变化，金属钉与盾背皮带由原网格保留。
+    int Badge(float x,float y)
+    {
+        float r = MathF.Sqrt(x*x + y*y), a = MathF.Atan2(y,x), u=MathF.Abs(x), v=MathF.Abs(y);
+        const int ivory = 0xeed9aa;
+        if (nat is "gs" or "gt") {
+            if (r > .94f) return 0xad8245;
+            if (r > .895f || r is >.785f and <.81f) return p.Dark;
+            if (r > .81f) return MathF.Cos(a*36) > .48f ? p.Edge : p.Main;
+            if (nat == "gs") {
+                bool lambda = y is >-.60f and <.42f && Math.Abs(u-(y+.59f)*.469f)<.099f;
+                return lambda ? p.Main : id == "gs_spa" ? 0xb18b4c : 0xd3bb8b;
+            }
+            // 两侧开缺的椭圆盾作盾徽，中心做铜质盾钉。
+            float oval = x*x*4 + y*y*2.3f, notch=(u-.525f)*(u-.525f)+y*y;
+            if (r < .083f) return p.Edge;
+            if (oval<1 && notch>.036f) {
+                if (oval>.82f || notch<.057f || u<.024f) return ivory;
+                if (v<.018f || r is >.124f and <.151f) return p.Edge;
+                return p.Dark;
+            }
+            return id=="gt_sac" ? 0x34326b : p.Main;
+        }
+        if(nat == "gm") {
+            if(r>.91f || r is >.75f and <.79f) return p.Edge;
+            if(r<.13f) return 0xba8339;
+            if(r<.2f || r>.79f) return p.Dark;
+            if (r < .46f + .2f*MathF.Cos(8*a)) return r < .38f + .19f*MathF.Cos(8*a) ? ivory : p.Edge;
+            return p.Main;
+        }
+        float border = MathF.Max(u,v);
+        if (border>.925f) return p.Dark;
+        if (border>.83f) return border>.865f ? p.Main : p.Edge;
+        float motif = u + v*.75f;
+        if (nat=="gc") {
+            float curl = MathF.Abs(v - (.3f + .16f*MathF.Sin(u*6)));
+            if (curl<.033f || MathF.Abs(x)<.034f) return p.Edge;
+            return curl<.157f || v+u<.215f ? p.Main : p.Dark;
+        }
+        if (nat=="gv") return motif is >.52f and <.57f || motif<.18f ? p.Edge : motif > .57f ? p.Dark : p.Main;
+        return MathF.Abs(v-.15f*MathF.Cos(x*8)-.4f)<.024f || u<.025f ? p.Edge : v>.56f ? p.Dark : p.Main;
+    }
+
+    static void Set(byte[] c,int i,int tint,float shade) {
+        c[i]=(byte)Math.Clamp((int)((tint>>16)*shade),0,255);
+        c[i+1]=(byte)Math.Clamp((int)((tint>>8&255)*shade),0,255);
+        c[i+2]=(byte)Math.Clamp((int)((tint&255)*shade),0,255);
+    }
+    public void Tint(byte[] c,int i,float x,float y)
+    {
+        int r=c[i],g=c[i+1],b=c[i+2],hi=Math.Max(r,Math.Max(g,b));
+        if (hi<18) return;
+        if (horse) x*=2;
+        if (nat=="gm" && !large && x>.835f && x<.985f && y>.411f && y<.451f) {
+            int ink = x<.875f ? p.Main : x<.913f ? 0xe4d4b0 : x<.95f ? p.Edge : 0x135751;
+            Set(c,i,ink,1); c[i+3]=dye?(byte)200:(byte)255;
+            return;
+        }
+        if(shield && x>=.85f && x<=1 && y>=.6f && y<=.744f) {
+            float u=(x-.925f)/.075f,v=(y-.672f)/.072f;
+            float light = .99f-.07f*v + MathF.Sin(x*3200f+y*1123f)*.015f;
+            Set(c,i,Badge(u,v),light); c[i+3]=dye?(byte)200:(byte)255;
+            return;
+        }
+        bool red = r > g*1.9f && r > b*1.45f;
+        bool violet = b > g*1.36f && r > g*1.15f;
+        bool blue = b > r*1.2f && b > g*1.12f;
+        bool green = g > r*1.28f && g>b*1.1f;
+        if (dye && Math.Abs(c[i+3]-200)>28) return;
+        if (large) {
+            if (id=="gm_ele") {
+                if (x < .65f && y < .49f) return;
+                float sx=(x-.63f)/.030f, sy=(y-.616f)/.069f;
+                if (sx*sx+sy*sy<.84f) { Set(c,i,Badge(sx,sy),.94f); return; }
+                if (x>.665f && y<.24f && hi>144 && hi<245 && Math.Abs(r-b)<32 && x<.82f)
+                    { Set(c,i,p.Main,.1f+hi/220f); return; }
+                if (red || violet || blue) Set(c,i,blue?p.Dark:p.Main,.15f+hi/134f);
+                return;
+            }
+            if (id=="gm_ch" && ((x is >.165f and <.334f && y<.05f && r>b*1.15f) ||
+                (x is >.50f and <.667f && y is >.499f and <.55f && r>g*1.28f))) {
+                Set(c,i,p.Main,.1f+hi/145f); return;
+            }
+            if (x>.32f && y<(id=="gm_ch"?.50f:.51f)) return;
+            if (red || violet || blue || green || id=="gm_ch" && r>g*1.46f && g>1.21f*b && x is >.33f and <.667f && y is >.495f and <.765f)
+                Set(c,i,p.Main,.10f+hi/145f);
+            return;
+        }
+        if (horse && x>1 && y<.56f) return;
+        if (red || violet || blue || green) {
+            bool cuff = y>.58f && y<.76f && x<.8f;
+            Set(c,i,cuff?p.Dark:p.Main,.09f+hi/148f);
+        }
+    }
+}

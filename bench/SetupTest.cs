@@ -9,7 +9,7 @@ using Era.Sim;
 
 namespace Era.Bench;
 
-// 开战前后的规矩：买兵、摆阵和网页版录下来的对不对得上；131 张地图上有没有站不得的地方；胜负。
+// 开战前后的规矩：买兵、摆阵和网页版录下来的对不对得上；全部地图上有没有站不得的地方；胜负。
 // setuptest [gold] [maps] [mixed] [many] [rules] [war] [-v]，不写就全跑：gold 和网页版的记录比；maps 131 张图的名仗；mixed 131 张图上两支随机年代的军队；many 131 张图上 2 对 2、1 对 3、4 对 4、三队、八方混战；rules 占点、胜负、战果、给界面的查询；war 用替身打完整场
 public static partial class SetupTest
 {
@@ -26,11 +26,18 @@ public static partial class SetupTest
     // 网页版录数据用的随机数（_stat.js 的 rnd）
     static Func<double> Web(uint s) => () => { unchecked { s += 0x6D2B79F5; uint t = s; t = (t ^ t >> 15) * (t | 1); t ^= t + (t ^ t >> 7) * (t | 61); return (t ^ t >> 14) / 4294967296.0; } };
 
-    sealed class Row { public int N, Own, Fill, U, D1, D10, D40, Bad; public double Dist, Cost, WCost; public readonly double[] C = new double[6], W = new double[6]; }
+    sealed class Row { public int N, Own, League, Fill, U, D1, D10, D40, Bad; public double Dist, Cost, WCost; public readonly double[] C = new double[6], W = new double[6]; }
     static int ClsOf(Kind k) => k.Hel ? 5 : k.Cls switch { Cls.Inf => 0, Cls.Cav => 1, Cls.Art => 2, Cls.Veh => 3, _ => 4 };
 
     // 造价在重做版里有意改过的国家，买兵不再和网页版逐一比：晋国加了吴、齐、新巴比伦以后垫底，便宜了约 5%（docs/handoff/ia-three.md）
     static readonly string[] Repriced = ["ji"];
+    // 网页仅有“希腊联军”。拆成三个城邦后，这两场要按实际参战的城邦逐队核对。
+    static Dictionary<string, int> Coalition(string era, string map, string old) => (era, map, old) switch
+    {
+        ("gp", "普拉提亚", "gk") => new() { ["gs_spa"] = 3, ["gk_hop"] = 2, ["gs_hop"] = 5, ["gs_ekd"] = 2, ["gs_jav"] = 1, ["gs_arc"] = 1 },
+        ("gp", "喀罗尼亚", "gk") => new() { ["gt_sac"] = 2, ["gt_hop"] = 1, ["gk_hop"] = 5, ["gk_pel"] = 3, ["gk_arc"] = 2, ["gk_ekd"] = 1, ["gk_cav"] = 1 },
+        _ => null
+    };
     // 和录下来的 381 场开局比：给同样的随机数，买的兵要一个不差；给同样的兵，位置要对得上
     static void Gold(bool v)
     {
@@ -44,8 +51,10 @@ public static partial class SetupTest
                 for (int i = 0; i < 2; i++)
                 {
                     var web = new Dictionary<string, int>(); foreach (var u in pos[i].EnumerateArray()) { var k = db.Kind[u[0].GetString()]; if (k.Cls != Cls.Gen) web[k.Id] = web.GetValueOrDefault(k.Id) + 1; }
-                    var me = Skirmish.Fill(new Skirmish.Buy { Nation = nat[i], Foes = [nat[1 - i]], Era = era, No = f.No, Must = f.Must[i] }, R); bool same = me.Count == web.Count && me.All(p => web.GetValueOrDefault(p.Key) == p.Value);
-                    var own = Skirmish.Fill(new Skirmish.Buy { Nation = nat[i], Foes = [nat[1 - i]], Era = era, No = f.No, Must = f.Must[i] }, (uint)(seed * 100 + i)); lock (lk) { row.N++; if (same) row.Fill++; else if (Repriced.Contains(nat[i])) { row.Fill++; row.Own++; } row.Cost += Skirmish.CostOf(own); row.WCost += Skirmish.CostOf(web); foreach (var (k, n) in own) row.C[ClsOf(db.Kind[k])] += db.Kind[k].Cost * n; foreach (var (k, n) in web) row.W[ClsOf(db.Kind[k])] += db.Kind[k].Cost * n; if (!same && v) far.Add($"{era} {map} {nat[i]}：买得不一样 我 {string.Join(" ", me.Select(p => p.Key + p.Value))} 网页 {string.Join(" ", web.Select(p => p.Key + p.Value))}"); }
+                    var me = Skirmish.Fill(new Skirmish.Buy { Nation = f.Nat[i], Foes = [f.Nat[1 - i]], Era = era, No = f.No, Must = f.Must[i] }, R); var league = Coalition(era, map, nat[i]);
+                    var expected = league ?? web;
+                    bool same = me.Count == expected.Count && me.All(p => expected.GetValueOrDefault(p.Key) == p.Value);
+                    var own = Skirmish.HistoricArmy(f, i, (uint)(seed * 100 + i)); lock (lk) { row.N++; if (same) { row.Fill++; if (league != null) row.League++; } else if (Repriced.Contains(nat[i])) { row.Fill++; row.Own++; } row.Cost += Skirmish.CostOf(own); row.WCost += Skirmish.CostOf(web); foreach (var (k, n) in own) row.C[ClsOf(db.Kind[k])] += db.Kind[k].Cost * n; foreach (var (k, n) in web) row.W[ClsOf(db.Kind[k])] += db.Kind[k].Cost * n; if (!same && v) far.Add($"{era} {map} {f.Nat[i]}：买得不一样 我 {string.Join(" ", me.Select(p => p.Key + p.Value))} 预期 {string.Join(" ", expected.Select(p => p.Key + p.Value))}"); }
                     o.Sides.Add(new Skirmish.Side { Nation = nat[i], Era = era, Army = web, Attacker = def >= 0 && def != i });
                 }
                 var b = Skirmish.Build(o); if (def >= 0) { var p = J.E(e, "point"); var q = b.Point.Value; if (MathF.Abs(q.x - p[0].GetSingle()) > .1f || MathF.Abs(q.z - p[1].GetSingle()) > .1f || q.r != p[2].GetSingle() || q.name != p[3].GetString()) lock (lk) far.Add($"{era} {map}：据点不一样 {q} {p.GetRawText()}"); } else if (b.Point != null) lock (lk) far.Add($"{map} 不该有据点");
@@ -61,7 +70,7 @@ public static partial class SetupTest
         });
         foreach (var s in far.OrderBy(s => s)) Console.WriteLine("   " + s); Console.WriteLine("  年代   军队 买得一样  位置：队 1米内 10米内 40米内 平均差  网页站在坏地方  | 花的钱 我/网页 | 步 骑 炮 车 机 直（占比，我/网页）");
         foreach (var e in Skirmish.Eras) { var r = rows[e.Key]; if (r.N == 0) continue; double sc = r.C.Sum(), sw = r.W.Sum(); Console.WriteLine($"  {e.Key,-4} {r.N,5} {100.0 * r.Fill / r.N,6:f0}%  {r.U,7} {100.0 * r.D1 / r.U,5:f0}% {100.0 * r.D10 / r.U,5:f0}% {100.0 * r.D40 / r.U,5:f0}% {r.Dist / r.U,6:f1} {r.Bad,8}  | {r.Cost / r.N,6:f0}/{r.WCost / r.N,-6:f0} | {string.Join("  ", Enumerable.Range(0, 6).Select(i => $"{100 * r.C[i] / sc:f0}/{100 * r.W[i] / sw:f0}"))}"); }
-        int n = rows.Values.Sum(r => r.N), fill = rows.Values.Sum(r => r.Fill); var old = Skirmish.Eras.Where(e => !e.Modern).Select(e => rows[e.Key]).ToArray(); var nw = Skirmish.Eras.Where(e => e.Modern).Select(e => rows[e.Key]).ToArray(); Ok(fill == n, $"买兵：{fill - rows.Values.Sum(r => r.Own)}/{n} 支军队和网页版一个不差，另有 {rows.Values.Sum(r => r.Own)} 支是造价有意改过的（{string.Join("、", Repriced.Select(q => db.Nat[q].Name))}）");
+        int n = rows.Values.Sum(r => r.N), fill = rows.Values.Sum(r => r.Fill); var old = Skirmish.Eras.Where(e => !e.Modern).Select(e => rows[e.Key]).ToArray(); var nw = Skirmish.Eras.Where(e => e.Modern).Select(e => rows[e.Key]).ToArray(); Ok(fill == n, $"买兵：{fill - rows.Values.Sum(r => r.Own + r.League)}/{n} 支军队和网页版一致，{rows.Values.Sum(r => r.League)} 支与分城邦后的联军名单一致，另有 {rows.Values.Sum(r => r.Own)} 支是造价有意改过的（{string.Join("、", Repriced.Select(q => db.Nat[q].Name))}）");
         double Sh(Row[] r, Func<Row, int> g) => 100.0 * r.Sum(g) / r.Sum(q => q.U); Ok(Sh(old, r => r.D10) > 90, $"1914 年以前的位置：{Sh(old, r => r.D1):f1}% 差不到 1 米，{Sh(old, r => r.D10):f1}% 不到 10 米"); Ok(Sh(nw, r => r.D40) > 60, $"1914 年以后的位置：{Sh(nw, r => r.D10):f1}% 不到 10 米，{Sh(nw, r => r.D40):f1}% 不到 40 米"); Ok(!far.Any(s => s.Contains("据点") || s.Contains("进驻")), "据点、进驻的队伍和网页版相同");
     }
 
@@ -93,7 +102,7 @@ public static partial class SetupTest
         Ok(r.Bad == 0 && r.Out == 0 && r.Cut == 0, $"站在水里、屋里、石头上、场外的 {r.Bad} 支，出了布阵区的 {r.Out} 支，走不到敌人那边的 {r.Cut} 支"); Ok(r.Lap == 0, $"叠在一起的 {r.Lap} 对，其中和别家叠着的 {r.Ally} 对{(r.LapWeb > 0 ? $"（网页版的位置 {r.LapWeb} 对）" : "")}"); if (r.Notes.Any(s => s.Contains("不合规矩") || s.Contains("超过"))) Ok(false, "主将、名字、番号或人数不合规矩");
     }
     static long Hash(BattleSetup b) { long h = 17; foreach (var f in b.Factions) { h = h * 31 + BitConverter.SingleToInt32Bits(f.HomeDir); foreach (var u in f.Units) h = h * 31 + ((long)BitConverter.SingleToInt32Bits(u.X) << 32 ^ (uint)BitConverter.SingleToInt32Bits(u.Z)) + u.Men * 7 + u.Kind.Length; } return h; }
-    // 131 张地图，照当年的双方
+    // 全部地图，照当年的双方
     static void Maps(bool v)
     {
         var r = new Look(); var lk = new object(); string dir = Path.Combine(Paths.Data, "local", "stat"); var web = Directory.Exists(dir) ? Directory.GetFiles(dir, "setup_*.json").SelectMany(f => JsonDocument.Parse(File.ReadAllBytes(f)).RootElement.EnumerateArray()).Where(e => J.I(e, "seed") == 1).ToLookup(e => J.S(e, "id")) : null; int none = 0;
@@ -106,7 +115,7 @@ public static partial class SetupTest
                 int lap = 0, see = 0; foreach (var S in P) for (int a = 0; a < S.Length; a++) for (int c = 0; c < a; c++) if (Skirmish.Overlap(S[a], S[c], -.02f)) lap++; for (int i = 0; i < 2; i++) foreach (var u in P[i]) if (P[1 - i].Any(q => M0.Hyp(u.X - q.X, u.Z - q.Z) < b.Sight && W.Los(u.X, u.Z, 1.7f, q.X, q.Z, 1.6f))) see++; lock (lk) { r.LapWeb += lap; r.SeeWeb += see; r.SeeWebN += P[0].Length + P[1].Length; }
             }
         });
-        Ok(none == 0, $"131 张地图里没有名仗的 {none} 张"); Tell("当年的双方", r, v);
+        Ok(none == 0, $"{Skirmish.Maps.Length} 张地图里没有名仗的 {none} 张"); Tell("当年的双方", r, v);
     }
     static Skirmish.Side Any(ref Rand g, Sim.Era[] E, int team, int funds) { var e = E[g.I(E.Length)]; var N = Skirmish.Nations(e.Key).ToArray(); var n = N[g.I(N.Length)]; var P = Skirmish.Presets(n.Key).ToArray(); return new Skirmish.Side { Nation = n.Key, Era = e.Key, Preset = P[g.I(P.Length)].key, Team = team, Size = g.P(.3f) ? 1.4f : 1, Funds = funds }; }
     static readonly Sim.Era[] Old = Skirmish.Eras.Where(e => !e.Modern).ToArray(), Late = Skirmish.Eras.Where(e => e.Modern).ToArray();
@@ -116,7 +125,7 @@ public static partial class SetupTest
     {
         for (int i = 0; i < o.Sides.Count; i++) { var s = o.Sides[i]; s.Army = Skirmish.Fill(s, o.Sides, o.Seed * 31 + (uint)i); string w = Skirmish.WrongArmy(s, o.Sides); if (w != null) lock (lk) r.Notes.Add($"{Who(o)} {s.Nation}:{s.Era} 自动买的军队不合规矩：{w}"); s.Army = null; } if (Hash(b) == Hash(Skirmish.Build(o))) lock (lk) same++;
     }
-    // 131 张地图，1 对 1，年代、国家、方子都随机，一半是古对今；遭遇、攻守各一场
+    // 全部地图，1 对 1，年代、国家、方子都随机，一半是古对今；遭遇、攻守各一场
     static void Mixed(bool v)
     {
         var r = new Look[4]; for (int i = 0; i < 4; i++) r[i] = new Look(); var lk = new object(); int same = 0;
@@ -130,7 +139,7 @@ public static partial class SetupTest
         });
         Tell("1 对 1，古对今，遭遇", r[0], v); Tell("1 对 1，古对今，攻守", r[1], v); Tell("1 对 1，都是古、都是今，遭遇", r[2], v); Tell("1 对 1，都是古、都是今，攻守", r[3], v); Ok(same == Skirmish.Maps.Length * 2, $"同样的设置摆两次一模一样：{same}/{Skirmish.Maps.Length * 2}"); Ok(r[0].Sets + r[1].Sets >= 85, $"古对今 {r[0].Sets + r[1].Sets} 场，共 {r.Sum(q => q.Sets)} 场");
     }
-    // 131 张地图，每张图五种分法，年代、国家随机
+    // 全部地图，每张图五种分法，年代、国家随机
     static readonly (string n, int[] t)[] Splits = [("2 对 2", [0, 0, 1, 1]), ("1 对 3", [0, 1, 1, 1]), ("4 对 4", [0, 1, 0, 1, 0, 1, 0, 1]), ("三队（2、2、1 家）", [0, 1, 2, 0, 1]), ("八方混战", [-1, -1, -1, -1, -1, -1, -1, -1]), ("三方混战", [-1, -1, -1]), ("四方混战", [-1, -1, -1, -1])];
     static void Many(bool v)
     {

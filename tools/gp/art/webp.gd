@@ -1,0 +1,39 @@
+# 只借 Godot 自带的 WebP 编解码，无需图形窗口。
+extends SceneTree
+
+func _initialize():
+    var args = OS.get_cmdline_user_args()
+    var folder = args[0]
+    var work = args[1]
+    var decode = args[2] == "decode"
+    var kinds = JSON.parse_string(FileAccess.get_file_as_string(folder + "/tools/gp/spec.json")).kinds
+    var seen = {}
+    for id in kinds:
+        if args.size() > 3 and not id.begins_with(args[3]): continue
+        var n = kinds[id]["as"]
+        if decode and seen.has(n): continue
+        seen[n] = 1
+        var f = FileAccess.open(folder + "/data/units/" + n + ".u", FileAccess.READ)
+        if f == null: push_error(n); quit(1); return
+        f.seek(4)
+        var h = JSON.parse_string(f.get_buffer(f.get_32()).get_string_from_utf8())
+        if decode:
+            var found = false
+            for i in f.get_32():
+                var key = f.get_buffer(f.get_8()).get_string_from_ascii()
+                var data = f.get_buffer(f.get_32())
+                if key != "c": continue
+                var im = Image.new()
+                if im.load_webp_from_buffer(data) != OK: push_error(n); quit(1); return
+                im.convert(Image.FORMAT_RGBA8)
+                FileAccess.open(work + "/" + n + ".rgba", FileAccess.WRITE).store_buffer(im.get_data())
+                found = true
+            if not found: push_error(n); quit(1); return
+        else:
+            var rgba = FileAccess.get_file_as_bytes(work + "/" + id + ".out")
+            if rgba.size() != h.size[0]*h.size[1]*4: push_error(id); quit(1); return
+            var src = Image.create_from_data(h.size[0], h.size[1], false, Image.FORMAT_RGBA8, rgba)
+            var packed = src.save_webp_to_buffer(true, .96)
+            if packed.is_empty(): push_error(id); quit(1); return
+            FileAccess.open(work + "/" + id + ".webp", FileAccess.WRITE).store_buffer(packed)
+    quit()
