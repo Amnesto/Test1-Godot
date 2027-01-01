@@ -162,6 +162,7 @@ public static class Assets
         string look = u.Meta.TryGetProperty("as", out var am) ? am.GetString() : u.K; /* 由别国兵种改出来的，长相规则跟母本 */ P("moust", Bare.IsMatch(look) ? 0f : Mus.GetValueOrDefault(look[..2], .46f)); P("iron", Med.IsMatch(look) ? 1f : 0f); P("strap", stk ? 1f : 0f); P("trou", u.K == "fr_line" ? 1f : .45f); if (u.K == "xb_des") P("drill", true); if (u.Cav && !u.Big) P("horse", true);
         if (u.Meta.TryGetProperty("field", out var field))
         {
+            P("tailored", u.Meta.TryGetProperty("outfit", out _));
             P("field", field.GetProperty("block").GetSingle());
             P("fabric", field.GetProperty("colors").EnumerateArray().Select(c => Hex(c.GetString())).Select(c => new Vector3(c.R, c.G, c.B)).ToArray());
             P("moust", .045f);

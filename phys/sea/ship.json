@@ -749,6 +749,15 @@
 "yp_alv": {"t":1540,"pr":"T2","se":["navr","t992","t184","esmu"],"src":"估，阿尔万德级护卫舰，装备代用见 docs/handoff/naval-m2-coast.md","mar":9,"kt":33,"tp":["u_mk46",6,6,480],"dr":3.25},
 "yp_sin": {"t":275,"pr":"D4","se":["navr","sps55","esmu"],"src":"估，西纳级导弹艇，装备代用见 docs/handoff/naval-m2-coast.md","kt":34,"dr":1.94},
 "yp_kil": {"t":2300,"ts":3040,"pr":"D1","se":["mgk400","navr","esmk"],"src":"估，塔里克级常规潜艇（877EKM 型），装备代用见 docs/handoff/naval-m2-coast.md","kt":10,"ks":17,"tp":["r53_65",6,18,600],"deep":300,"ph":[28,"hy80"]},
-"yp_fat": {"t":527,"ts":593,"pr":"D1","se":["mgk100","navr"],"src":"估，征服者级常规潜艇，装备代用见 docs/handoff/naval-m2-coast.md","kt":11,"ks":14,"tp":["r53_65",4,6,680],"deep":200,"ph":[19,"hy80"],"dr":3.69}
+"yp_fat": {"t":527,"ts":593,"pr":"D1","se":["mgk100","navr"],"src":"估，征服者级常规潜艇，装备代用见 docs/handoff/naval-m2-coast.md","kt":11,"ks":14,"tp":["r53_65",4,6,680],"deep":200,"ph":[19,"hy80"],"dr":3.69},
+"vf_cle": {"t":32800,"pr":"T2","kt":32,"dr":8.6,"se":["fr23","fr15","fr90","esmb"],"mar":76,"src":"估，克莱蒙梭级航空母舰（1967 年）。公开概况及游戏估值见 docs/handoff/naval-extra.md"},
+"vf_sur": {"t":3740,"pr":"T2","kt":34,"dr":4.6,"se":["fr20","fr31","fr10","esmb"],"mar":12,"src":"估，絮库夫级驱逐舰（T 47，领舰型）。公开概况及游戏估值见 docs/handoff/naval-extra.md","tp":["fr_l3",6,6,900]},
+"zf_cle": {"t":32800,"pr":"T2","kt":32,"dr":8.6,"se":["fr26","fr15","fr90","esmb"],"mar":76,"src":"估，克莱蒙梭级航空母舰（1987 年）。公开概况及游戏估值见 docs/handoff/naval-extra.md"},
+"zf_geo": {"t":4900,"pr":"G2","kt":30,"dr":4.9,"se":["fr15","fr90","esmu","fr03"],"mar":8,"src":"估，乔治·莱格级反潜护卫舰（F70）。公开概况及游戏估值见 docs/handoff/naval-extra.md","tp":["fr_l5",2,10,360]},
+"zi_osa": {"t":243,"pr":"D3","se":["rangout","mr104"],"src":"估，苏联同型艇，公开概况及游戏估值见 docs/handoff/naval-extra.md","kt":40},
+"zi_pb": {"t":102,"pr":"D2","kt":25,"dr":1.78,"se":["navr"],"mar":0,"src":"估，PB-90 型巡逻艇。公开概况及游戏估值见 docs/handoff/naval-extra.md"},
+"uf_cdg": {"t":42500,"pr":"N2","kt":27,"dr":9.43,"se":["fr26","fr15","frar","fr90","esm32"],"mar":80,"src":"估，戴高乐号核动力航空母舰（2003 年）。公开概况及游戏估值见 docs/handoff/naval-extra.md"},
+"uf_laf": {"t":3600,"pr":"D2","kt":25,"dr":4.1,"se":["fr15","fr90","esmu"],"mar":8,"src":"估，拉法耶特级轻型护卫舰（原型）。公开概况及游戏估值见 docs/handoff/naval-extra.md"},
+"uq_pb": {"t":102,"pr":"D2","kt":25,"dr":1.78,"se":["navr"],"mar":0,"src":"估，PB-90 型巡逻艇。公开概况及游戏估值见 docs/handoff/naval-extra.md"}
 }
 }

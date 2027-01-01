@@ -1,27 +1,31 @@
 import fs from 'node:fs';
 import { gen } from './load.mjs';
 const { ALL, arms, unit } = await gen('nv_fleet'), { HULL } = await gen('nv_hull');
-const { groups } = await gen('nv_guns'), { PAINT } = await gen('nv_data');
+const { groups, GUN } = await gen('nv_guns'), { PAINT } = await gen('nv_data');
 const raw = f => fs.readFileSync(f, 'utf8').replaceAll('\r\n', '\n'), json = JSON.stringify, read = f => JSON.parse(raw(f));
 const data = 'data/sea/', path = f => 'phys/sea/' + f + '.json';
-export async function generate({era, cw, sep, rad, nations, fleets, maps, equipment, dir}) {
+export async function generate({era, cw, sep, rad, nations, fleets, maps, equipment, dir, append = false}) {
   const db = read(data + 'db.json'), charts = read(data + 'maps.json'), text = read(data + 'text.json');
-  const phys = Object.fromEntries(['ship','air','missile','sensor','torp'].map(k => [k, read(path(k))]));
-  if (!db.order.includes(era)) db.order.push(era);
-  db.SEP[era] = sep; db.RAD[era] = rad;
-  db.EV[era] = { ...db.EV.c8, cw, see: sep };
-  db.POOL[era] = {};
+  const phys = Object.fromEntries(['ship','air','missile','sensor','torp','gun'].map(k => [k, read(path(k))]));
+  if (append) cw = db.EV[era].cw;
+  else {
+    if (!db.order.includes(era)) db.order.push(era);
+    db.SEP[era] = sep; db.RAD[era] = rad;
+    db.EV[era] = { ...db.EV.c8, cw, see: sep };
+    db.POOL[era] = {};
+  }
   for (const [nat, [base, name, flag, desc]] of Object.entries(nations)) {
     db.NAT[nat] = { ...db.NAT[base], name };
     db.ENS[nat] = flag; db.LIST[nat] = [];
     text['nat.' + nat + '.' + era] = desc;
   }
-  const additions = { people: { [era]: { ...read(path('people')).c8, src: '假想遭遇战，沿用冷战后期的士气及脱离战斗规则。' } } };
+  const additions = append ? {} : { people: { [era]: { ...read(path('people')).c8, src: '假想遭遇战，沿用冷战后期的士气及脱离战斗规则。' } } };
   function put(type, key, base, patch) {
     const rows = phys[type].rows;
     if (!rows[base]) throw Error(type + '/' + base);
     const row = { ...structuredClone(rows[base]), ...patch };
     delete row.ok;
+    if (type === 'gun') GUN[key] = { ...(GUN[base] ?? GUN.Xb40), n: row.name, cal: row.cal, len: row.len };
     (additions[type] ??= {})[key] = rows[key] = row;
   }
   equipment(put);
@@ -47,6 +51,8 @@ export async function generate({era, cw, sep, rad, nations, fleets, maps, equipm
   function aa(s) {
     const dp = {Xu54:2.2,Xu45:1.9,Xu3:1.3,Xb45:1.3,Xb8:1.7,Xr13:.5,Xr13a:1.9,Xr10:1.7,Xr10s:.8,Xr76:1.2,Xr76a:1.5,Xr15:.1,Xc13:.4,Xc10:.35,Xc10s:.5};
     const mg = {Xu76:3.6,Xr57:2.2,Xr57q:2.6,Xr57d:2.4,Xc57:1.4,Xb40:1.6,Xr45:.8,Xr30:1.2,Xc37:.5,Xr25:.35,Xc25:.35,Xv14:.15};
+    Object.assign(dp, {Xf10:1.7,Xf127:1.3});
+    Object.assign(mg, {Xf57:2.2,Xi20:.25});
     const sum = m => (s.mt || []).reduce((v, g) => v + (m[g.g] || 0) * g.n * g.p.length * ((g.m ?? (g.p[0][1] > 0)) ? 2 : 1), 0);
     let medium = sum(mg), light = 0;
     for (const [t, q,, mounts, o] of s.lay || []) if (t === 'aa') for (const p of mounts) {
@@ -85,7 +91,7 @@ export async function generate({era, cw, sep, rad, nations, fleets, maps, equipm
     db.POOL[era][nat] = db.LIST[nat].sort((a,b) => db.SHIP[b].unit - db.SHIP[a].unit);
   }
   maps({db, charts});
-  for (const m of charts[era]) text['map.' + era + '.' + m.i] = m.tip;
+  for (const m of charts[era]) if (m.tip != null) text['map.' + era + '.' + m.i] = m.tip;
   const pairs = o => Object.entries(o).map(([k,v]) => json(k) + ':' + json(v)).join(',\n');
   const files = {};
   files[data + 'db.json'] = '{\n' + Object.entries(db).map(([k, v]) => json(k) + ':' +
@@ -94,11 +100,13 @@ export async function generate({era, cw, sep, rad, nations, fleets, maps, equipm
   files[data + 'text.json'] = '{\n' + pairs(text) + '\n}\n';
   const ui = data + 'text_ui.json';
   const home = 'HOME.' + era;
-  const oldUI = raw(ui).split('\n').filter(line => !line.startsWith(' ' + json(home) + ':'));
-  const index = oldUI.findIndex(line => line.startsWith(' "HOME.' + (era === 'm0' ? 'c8' : 'm0') + '":'));
-  if (index < 0) throw Error('缺少上一年代的海图');
-  oldUI.splice(index + 1, 0, ' ' + json(home) + ': ' + json(charts[era][0].n) + ',');
-  files[ui] = oldUI.join('\n');
+  if (!append) {
+    const oldUI = raw(ui).split('\n').filter(line => !line.startsWith(' ' + json(home) + ':'));
+    const index = oldUI.findIndex(line => line.startsWith(' "HOME.' + (era === 'm0' ? 'c8' : 'm0') + '":'));
+    if (index < 0) throw Error('缺少上一年代的海图');
+    oldUI.splice(index + 1, 0, ' ' + json(home) + ': ' + json(charts[era][0].n) + ',');
+    files[ui] = oldUI.join('\n');
+  }
   // 保持原始表里人工对齐的数字和空行，只更新追加的行。
   for (const [type, rows] of Object.entries(additions)) {
     const f = path(type), tail = type === 'people' ? '\n}\n' : '\n}\n}\n';
@@ -108,7 +116,7 @@ export async function generate({era, cw, sep, rad, nations, fleets, maps, equipm
     files[f] = old.join('\n').replace(/,$/, '') + ',\n' + Object.entries(rows).map(([k,v]) => json(k)+': '+json(v)).join(',\n') + tail;
   }
   for (const doc of Object.values(files)) JSON.parse(doc);
-  if (JSON.parse(files[ui])[home] !== charts[era][0].n) throw Error('海图默认值');
+  if (!append && JSON.parse(files[ui])[home] !== charts[era][0].n) throw Error('海图默认值');
   for (const [f,doc] of Object.entries(files)) if (doc !== raw(f)) fs.writeFileSync(f,doc);
   console.log(era, keys.length, '型舰，', charts[era].length, '张海图');
 

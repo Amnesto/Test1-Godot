@@ -23,7 +23,7 @@ public static class SeaRr
         png[24] == 8 && png[25] == 6;
 
     // 陆战一整包旗共享同一个贴图数组。只换指定的几面，先核对其余旗逐字节不变。
-    internal static int Flags(string dir, string[] nations)
+    internal static int Flags(string dir, string[] nations, Func<string, float> flipWidth = null)
     {
         string temp = Path.Combine(Root, "shots", "inspect", dir), file = Path.Combine(temp, "flags.prc");
         var old = Pak.Read(File.ReadAllBytes(Standards));
@@ -34,7 +34,9 @@ public static class SeaRr
             var data = File.ReadAllBytes(Path.Combine(temp, k + ".png"));
             Check(Png(data, (int)meta["w"], (int)meta["h"]), k + " 旗面大小或格式");
             list.Add(new(k, data));
-            meta["zib"][k] = new JsonArray(.5, .285);
+            if (flipWidth == null) meta["zib"][k] = new JsonArray(.5, .285);
+            else if (flipWidth(k) > 0) meta["zib"][k] = new JsonArray(.5, flipWidth(k));
+            else meta["zib"].AsObject().Remove(k);
         }
         Pak.Write(file, Encoding.UTF8.GetBytes(meta.ToJsonString()), list, 9);
         var check = Pak.Read(File.ReadAllBytes(file));

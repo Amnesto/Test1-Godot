@@ -79,6 +79,23 @@ vec4 badge(vec2 d, float R, int k, float sd) {
 	if (k == 36) { float ds = ov(.52, w, r), bo = ov(1., f, a.x) * ov(.17, f, a.y), bi = step(a.x, .955) * step(a.y, .125); return vec4(vec3(.035, .038, .042), max(ds * smoothstep(-w * .6, w * .6, star(q / .47)), bo * (1. - bi) * (1. - ds))); }
 	if (k == 37) return vec4(r < .5 ? vec3(.20, .030, .026) : vec3(.022, .040, .10), ov(1., w, r));
 	if (k == 101) return vec4(mix(vec3(.014, .093, .32), yc, ov(.62, w, r)), ov(1., w, r)); // 乌克兰蓝黄机徽
+	if (k == 102) { // 伊拉克空军三角机徽，红色阿拉伯字母 ج 和白点
+		float outline = max(-q.y - .54, a.x * .866 + q.y * .5 - .46);
+		float band = max(abs(q.y - .04), a.x - .28);
+		float hook = max(abs(length(q - vec2(.03,-.15)) - .205), min(q.x - .03, q.y + .22));
+		vec3 ink = mix(g_, r_, ov(.065, w, min(band,hook)));
+		return vec4(mix(ink,w_,ov(.053,w,length(q-vec2(.05,-.15)))),ov(0.,w,outline));
+	}
+	if (k == 103) { // 法国海军航空兵，三色圆徽叠黑锚
+		vec3 disc = mix(mix(b_, w_, smoothstep(.32 - w, .32 + w, r)), r_, smoothstep(.68 - w, .68 + w, r));
+		float ring = abs(length(q - vec2(0., .69)) - .11);
+		float shaft = max(a.x, abs(q.y + .055) - .63);
+		float stock = max(a.x - .29, abs(q.y - .4));
+		float arms = max(abs(length(q + vec2(0., .04)) - .65), q.y + .34);
+		float tip = max(abs(a.x - .54) - .05, abs(q.y + .36) - .14 + abs(a.x - .54));
+		float ink = ov(.055, w, min(min(ring, shaft), min(stock, min(arms, tip))));
+		return vec4(mix(disc, vec3(.007), ink), ov(1., w, r));
+	}
 	if (k == 100) return vec4(q.x < 0. ? vec3(.20, .030, .026) : vec3(.022, .040, .10), step(a.x, 1.) * step(a.y, 1.));
 	if (k == 38) return vec4(w_, ov(.20, f, abs(q.y + .35 - a.x * .9)) * step(a.x, .85));
 	if (k >= 40 && k < 100) { // 号码：个位是数字，十位是颜色：4 白 5 红 6 黑 7 黄 8 蓝 9 红字白边。每辆车换一套数字，两边一样

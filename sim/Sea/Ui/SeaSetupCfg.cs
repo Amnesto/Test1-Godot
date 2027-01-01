@@ -24,7 +24,7 @@ public static class SeaOpt // 选项表
     public const string Modern = "m0", Recent = "m2";
     public static bool ModernEra(string era) => era is Modern or Recent;
     public static string ShortEra(string era) => era == Modern ? "2000 年代" : GameDb.Get.Era[era].Name;
-    public static string EraTip(string era) => era == Recent ? "2020 至 2026 年，美、英、俄、中、乌、伊六国舰队。福特级搭载 F-35C，山东舰搭载歼-15。年份用于自动配舰，手动可选全部舰型。" : era == Modern ? "2001 至 2010 年，美、英、俄、中四国舰队。六场假想推演可按年份自动配舰，也可手选这个年代的全部舰型。" : GameDb.Get.Era[era].Tip;
+    public static string EraTip(string era) => era == Recent ? "2020 至 2026 年，美、英、俄、中、乌、伊六国舰队。福特级搭载 F-35C，山东舰搭载歼-15。年份用于自动配舰，手动可选全部舰型。" : era == Modern ? "2001 至 2010 年，美国、英国、俄国、中国、法国和伊拉克。七场假想推演可按年份自动配舰，也可手选这个年代的全部舰型。" : GameDb.Get.Era[era].Tip;
     public static bool Drill(SeaMapDef m) => m.Eras is [Modern or Recent] || m.Raw.ValueKind == System.Text.Json.JsonValueKind.Object && J.B(m.Raw, "drill");
     public static string When(SeaMapDef m) => m.Year == 0 ? "" : Year(m.Year) + (Drill(m) ? " · 假想推演" : "");
     public static SeaMapDef[] Maps(string era) => [.. SeaDb.Get.Maps.Where(m => Array.IndexOf(m.Eras, era) >= 0)];

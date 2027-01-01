@@ -20,6 +20,9 @@ static class LandTest
         Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = 10 }, f =>
         {
             var d = LandData.Load(f); string id = Path.GetFileNameWithoutExtension(f), probe = Path.Combine(data, "local", "probe", id + ".json");
+            // 六场推演保留原战场地形和碰撞，用原版同一地貌的采样点和视线复测。
+            if (!File.Exists(probe) && ModernExtraTest.Sites.FirstOrDefault(s=>s.Index==d.N && s.Map==d.Id) is { Base: >0 } site)
+                probe=Path.Combine(data,"local","probe",$"m{site.Base:000}.json");
             if (!File.Exists(probe) && PowderMapsTest.Maps.Any(m=>id==$"m{m.Num:000}" && m.Name==d.Id))
             {
                 PowderMapsTest.Terrain(d);

@@ -17,10 +17,10 @@ public static partial class ModernTest
         bool recent = a.Contains("m2");
         string era = recent ? "m2" : "m0";
         var gen = recent ? Gen.Modern20 : Gen.Modern00;
-        var nations = recent ? new[] { "ya", "yb", "yr", "yc", "yk", "yp" } : new[] { "ua", "ub", "ur", "uc" };
+        var nations = recent ? new[] { "ya", "yb", "yr", "yc", "yk", "yp" } : new[] { "ua", "ub", "ur", "uc", "uf", "uq" };
         var plays = Skirmish.Battles(era);
         Check(db.Era[era].Gen == gen && db.SeaEras.Any(e => e.Key == era), "陆海年代");
-        Check(nations.SequenceEqual(db.Nations(era).Select(n => n.Key)) && plays.Count == (recent ? 8 : 6), "参战国与推演数量");
+        Check(nations.SequenceEqual(db.Nations(era).Select(n => n.Key)) && plays.Count == (recent ? 8 : 9), "参战国与推演数量");
         Check(db.Msl["fgm148"].Top && db.Msl["fgm148"].G == "fnf" && db.Arm["jvl"].Aam == "jvl" &&
             db.Arm["drg"].Msl == "drg" && db.Kind["za_rif"].Arms.Contains("drg"), "两种标枪与龙Ⅱ不得混用");
         if (a.Contains("missiles")) { VehTest.ModernRounds(); return 0; }

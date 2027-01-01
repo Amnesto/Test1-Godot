@@ -70,7 +70,7 @@ public partial class SeaUiTest : Node, IDev
 
     IEnumerable<float> Run(string scene)
     {
-        yield return .5f; var it = scene switch { "allies" => Allies(), "traf" => EditableTrafalgar(), "gp" or "rr" or "re" or "em" or "hm" or "lm" or "tyw" or "syw" or "nap" => CityFleets(scene), "m0" or "m2" => ModernSea(scene), "life" => Life(), "meet" => Meet(), "brawl" => Brawl(), "pages" => Pages(), "hud" => Hud(), "input" => Hands(), "air" => Fly(), "missiles" => Missiles(), "flow" => Flow(), "ghost" => Rumor(), "cost" => Cost(), _ => null }; if (it == null) { Ok(false, "没有这个场景 " + scene); yield break; } foreach (var x in it) yield return x;
+        yield return .5f; var it = scene switch { "allies" => Allies(), "traf" => EditableTrafalgar(), "kitc6" or "kitc8" or "kitm0" => CityFleets(scene[3..]), "gp" or "rr" or "re" or "em" or "hm" or "lm" or "tyw" or "syw" or "nap" => CityFleets(scene), "m0" or "m2" => ModernSea(scene), "life" => Life(), "meet" => Meet(), "brawl" => Brawl(), "pages" => Pages(), "hud" => Hud(), "input" => Hands(), "air" => Fly(), "missiles" => Missiles(), "flow" => Flow(), "ghost" => Rumor(), "cost" => Cost(), _ => null }; if (it == null) { Ok(false, "没有这个场景 " + scene); yield break; } foreach (var x in it) yield return x;
     }
 
     // ---- 配置页 ----

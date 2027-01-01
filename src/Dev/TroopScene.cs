@@ -14,6 +14,7 @@ namespace Era.Dev;
 //   play=contact 使用实际的队列、寻敌和碰撞。甲方各队攻击乙方第一队，加 counter=1 双方相向冲锋。
 //   play=still 站着不动；play=march 一直往前走；play=gun 炮组；play=dead 全倒下；a=兵种*队数:人数,…
 //   play=trench 两个班进战壕（地图要有战壕，at 自动挑最长的那条）：壕沿上走、跳下去、沿壕走、站着和蹲着打
+//   play=kit 按固定间距排齐，不做随机散开。用实际编制和持枪动作检视军服。
 //   play=row ks=兵种,兵种;第二排 spacing=1.2 gap=240 clip=idle yaw=0 不管模拟，任意兵种包各摆一个站一排，看样子用
 //   play=seat 别的部件交来的人和马（Extras）：拉炮的马、骑在马上的驭手、坐着和站着只露上半身的乘员；mark=1 在每队头 24 个人的枪口插一根红针，核对 Muzzle
 //   at=x,z 地点；t=秒 先走到这一刻；seq=秒@镜头@看哪@第几队;… 依次截图存成 out_序号.png；镜头坐标相对地点的地面，写了第几队就相对那队的队心，它往哪走跟到哪
@@ -95,7 +96,7 @@ public sealed class TroopScene : IDev
         public override void Deploy()
         {
             _z0 = U.Z; _dir = U.Dir; int n = U.N0; _a = new float[n]; _b = new float[n]; _tz = new float[n]; var g = Gap(U.K); _files = Files(U.K, n); _ranks = (n + _files - 1) / _files; U.Files = _files; U.Ranks = _ranks; U.Hw = _files * g.x / 2; U.Hd = MathF.Max(.5f, (_ranks - 1) * g.z / 2);
-            for (int i = 0; i < n; i++) { int r = i / _files, f = i % _files; float rn = B.M.Rnd[U.O + i]; _a[i] = (f - (Math.Min(_files, n - r * _files) - 1) / 2f) * g.x + (Mod ? (rn - .5f) * 1.6f : 0); _b[i] = U.Hd - r * g.z + (Mod ? (rn * 7 % 1 - .5f) * 3 : 0); int m = U.O + i; U.Spot(_a[i], _b[i], out B.M.X[m], out B.M.Z[m]); B.M.Mnt[m] = U.Big == BigK.Elephant ? Mount.Elephant : U.Big == BigK.Chariot ? Mount.Chariot : U.Horse ? Mount.Horse : Mount.Foot; }
+            for (int i = 0; i < n; i++) { int r = i / _files, f = i % _files; float rn = B.M.Rnd[U.O + i]; _a[i] = (f - (Math.Min(_files, n - r * _files) - 1) / 2f) * g.x + (Mod ? (rn - .5f) * 1.6f : 0); _b[i] = U.Hd - r * g.z + (Mod ? (rn * 7 % 1 - .5f) * 3 : 0); if (Play == "kit") { _a[i] = (f - (n - 1) / 2f) * 1.24f; _b[i] = 0; } int m = U.O + i; U.Spot(_a[i], _b[i], out B.M.X[m], out B.M.Z[m]); B.M.Mnt[m] = U.Big == BigK.Elephant ? Mount.Elephant : U.Big == BigK.Chariot ? Mount.Chariot : U.Horse ? Mount.Horse : Mount.Foot; }
             if (U.Cls == Cls.Art && U.K.GunKey != null) { int c = Mod ? 1 : Math.Max(1, n / 6); U.Guns = new GunPiece[c]; for (int k = 0; k < c; k++) { var q = U.Guns[k] = new GunPiece { Model = U.K.GunKey, Dir = U.Dir, Set = true, Crew = 6 }; U.Spot((k - (c - 1) / 2f) * 11, 0, out q.X, out q.Z); q.Y = B.L.Y(q.X, q.Z); q.Px = q.X; q.Py = q.Y; q.Pz = q.Z; q.Pdir = q.Dir; q.Tm = 3 + k; } for (int i = 0; i < n; i++) { int k = Math.Min(c - 1, i / 6); _a[i] = (k - (c - 1) / 2f) * 11 + (i % 6 - 2.5f) * .8f; _b[i] = -3; U.Spot(_a[i], _b[i], out B.M.X[U.O + i], out B.M.Z[U.O + i]); } }
         }
         public override bool Cmd(in Order o) => false;
@@ -131,7 +132,7 @@ public sealed class TroopScene : IDev
                 if (Mod && U.Guns == null) { if (Play == "trench") Dug(k, i, rn, t); else Squad(k, i, rn, t); continue; }
                 U.Spot(_a[k], _b[k], out float x, out float z); if (U.State == UState.Rout) { M.Dir[i] = M0.To(M.Dir[i], _dir + MathF.PI + (rn - .5f) * .8f, 4 * C.DT); x += MathF.Cos(_dir) * (rn - .5f) * 6; z += (rn * 13 % 1 - .5f) * 10; }
                 float dx = x - M.X[i], dz = z - M.Z[i], d = M0.Hyp(dx, dz), max = MathF.Max(1.2f, MathF.Abs(_v) * 1.25f + .4f), go = MathF.Min(d, max * C.DT); if (d > .01f) { M.X[i] += dx / d * go; M.Z[i] += dz / d * go; } M.V[i] = go / C.DT; if (U.State == UState.Rout) { M.Set(i, Do.Run, t); continue; }
-                if (U.Guns != null) { M.Set(i, Do.Idle, t); continue; } if (Play == "march") { M.Set(i, Do.March, t); continue; } if (Play is "still" or "dead") { M.Set(i, Do.Idle, t); continue; }
+                if (U.Guns != null) { M.Set(i, Do.Idle, t); continue; } if (Play == "march") { M.Set(i, Do.March, t); continue; } if (Play is "kit" or "still" or "dead") { M.Set(i, Do.Idle, t); continue; }
                 Fighter(k, i, rn, t);
             }
         }

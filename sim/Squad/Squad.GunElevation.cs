@@ -13,6 +13,8 @@ public sealed partial class SquadBrain
         public static MountArc For(Kind k) => !k.Lob || k.Mo || k.Rk > 0 ? default : k.GunKey switch
         {
             "za_m198" => new(1275 * 360f / 6400, 1.25f, 5.00575f), // M198、M777 共用模型
+            "zf_trf" => new(66, 1.25f, 5.00575f),
+            "vf_105" => new(70, .86f, 1.54775f),
             "vr_d30" or "zr_d30" or "zc_122" => new(70, .96f, 3.5811f),
             "zb_l118" => new(70, .92f, 3.21325f),
             "va_m102" => new(70, .8f, 2.46f),

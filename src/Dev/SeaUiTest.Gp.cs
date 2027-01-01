@@ -81,11 +81,17 @@ public partial class SeaUiTest
         bool polis = era == "gp";
         bool middle=era is "em" or "hm" or "lm";
         bool powder=era is "tyw" or "syw" or "nap";
-        string[] nats = era=="tyw" ? ["pl","tm","tq"] : era=="syw" ? ["sr","ss"] : era=="nap" ? ["no","ni"] :
+        bool recent=era is "c6" or "c8" or "m0";
+        string[] nats = era=="c6" ? ["vf"] : era=="c8" ? ["zf","zi"] : era=="m0" ? ["uf","uq"] : era=="tyw" ? ["pl","tm","tq"] : era=="syw" ? ["sr","ss"] : era=="nap" ? ["no","ni"] :
             era=="em" ? ["eb"] : era=="hm" ? ["hk","hj"] : era=="lm" ? ["lv"] :
             era=="re" ? ["rw","rl","rd"] : !polis ? ["rc","rh"] : ["gs","gt","gc","gv","gq","gm","gk"];
         var charts = SeaOpt.Maps(era).Where(m => m.Eras.Length == 1).ToArray();
-        if (powder) {
+        string today=era switch {"c6"=>"c6_8","c8"=>"c8_10",_=>"m0_6"};
+        if (recent) {
+            charts=charts.Where(m=>m.Key==today).ToArray();
+            Ok(charts.Length==1 && SeaOpt.Drill(charts[0]) && charts[0].Nats.SequenceEqual(era=="c6" ? ["vf","vr"] : nats),"现代海上推演 "+today);
+        }
+        else if (powder) {
             var (chart,a,b)=era switch {
                 "tyw"=>("tyw_2","pl","sw"),"syw"=>("syw_3","ss","ge"),_=>("nap_3","ru","no")
             };
@@ -109,7 +115,7 @@ public partial class SeaUiTest
             m.Nats.ToHashSet().SetEquals(nats)), "敖仓为楚汉推演");
         else Ok(charts.Length == 7 && charts[1].Nats.SequenceEqual(["gk","gs"])
             && charts[3].Nats.SequenceEqual(["qn","gc"]), "阿吉纽西是雅典对斯巴达，江关是秦对楚");
-        var last = charts.Single(m => m.Key == M.Arg("chart", era=="tyw" ? "tyw_2" : era=="syw" ? "syw_3" : era=="nap" ? "nap_3" : era=="em" ? "em_1" : era=="hm" ? "hm_0" : era=="lm" ? "lm_4" : polis ? "gp_3" : era=="rr" ? "rr_4" : "re_5"));
+        var last = charts.Single(m => m.Key == M.Arg("chart", recent ? today : era=="tyw" ? "tyw_2" : era=="syw" ? "syw_3" : era=="nap" ? "nap_3" : era=="em" ? "em_1" : era=="hm" ? "hm_0" : era=="lm" ? "lm_4" : polis ? "gp_3" : era=="rr" ? "rr_4" : "re_5"));
         foreach (var t in Push("遭遇战")) yield return t;
         yield return .6f;
         if (!Sh.OnSea) foreach (var t in Push("海战")) yield return t;
@@ -131,7 +137,7 @@ public partial class SeaUiTest
             var s = panes[0].S;
             Ok(s.Nat == n && s.Army.Count > 0 && s.Army.Keys.All(k => SeaDb.Get.Ship[k].Nats.Contains(n))
                 && SeaShop.Cost(s.Army) <= s.Funds, name + "选取本国船型");
-            if(middle || powder) { yield return .35f; Look1("s_navy_"+n); }
+            if(recent || middle || powder) { yield return .35f; Look1("s_navy_"+n); }
         }
         foreach (var m in charts.OrderBy(m => m == last))
         {

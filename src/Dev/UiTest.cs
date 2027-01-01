@@ -55,6 +55,7 @@ public partial class UiTest : Node, IDev
         yield return .5f; switch (scene)
         {
             case "menu": yield return 1; Shot("u_menu0"); yield return M.Num("sec", 9); Shot("u_menu"); break;
+            case "kitc6" or "kitc8" or "kitm0": foreach (var x in CityArmies(scene[3..])) yield return x; break;
             case "gp" or "rr" or "re" or "em" or "hm" or "lm" or "tyw" or "syw" or "nap": foreach (var x in CityArmies(scene)) yield return x; break;
             case "hist": foreach (var x in HistLand()) yield return x; break;
             case "waterloo": foreach (var x in Waterloo()) yield return x; break;

@@ -35,7 +35,7 @@ public sealed class SeaTex
         {
             var key = Path.GetFileNameWithoutExtension(p);
             // 长方海旗上的斜十字等跨越整幅，不作局部翻字。
-            _flag[key] = (768, 448, key is "srE" or "ssE" or "noE" ? 0 : .84f);
+            _flag[key] = (768, 448, key is "srE" or "ssE" or "noE" or "ziE" ? 0 : key == "uqE" ? 1 : .84f);
         }
         _flag["ukr"] = (144, 96, 0); _flag["irn"] = (168, 96, 0);
         foreach (var e in f.Json.GetProperty("ens").EnumerateObject()) if (e.Value.GetString() is { } v && v != "-") _ens[e.Name] = v;
@@ -56,6 +56,7 @@ public sealed class SeaTex
         "eb" => "ebE", "hj" => "hjE", "hk" => "hkE", "lv" => "lvE",
         "pl" => "plE", "tq" => "tqE", "tm" => "tmE", "sr" => "srE", "ss" => "ssE",
         "no" => "noE", "ni" => "niE",
+        "vf" or "zf" or "uf" => "frC", "zi" => "ziE", "uq" => "uqE",
         "gw" => "wuE", "qi" or "gq" => "qiE", "yk" => "ukr", "yp" => "irn", _ => null
     });   // 哪个国家挂哪面；空是不挂旗
     string Real(string k) => k.StartsWith("a:") ? _flag.ContainsKey(k[2..]) ? k[2..] : "burgE" : k;

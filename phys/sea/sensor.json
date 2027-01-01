@@ -184,6 +184,15 @@
 "spy6": {"name":"AN/SPY-6 相控阵雷达","k":"Radar","r":49,"ar":410,"air":1,"sea":1,"err":0.0008,"bear":0.12,"per":1,"night":1,"src":"估，基于 spy1d 的游戏估值，非实测，见 docs/handoff/naval-m2.md"},
 "artisan": {"name":"997 型多功能雷达","k":"Radar","r":44,"ar":185,"air":1,"sea":1,"err":0.003,"bear":0.3,"per":2,"night":1,"src":"估，基于 t996 的游戏估值，非实测，见 docs/handoff/naval-m2.md"},
 "t346a": {"name":"346A 型相控阵雷达","k":"Radar","r":46,"ar":325,"air":1,"sea":1,"err":0.001,"bear":0.2,"per":1.5,"night":1,"src":"估，基于 t346 的游戏估值，非实测，见 docs/handoff/naval-m2.md"},
-"poliment": {"name":"「多面堡」相控阵雷达","k":"Radar","r":44,"ar":285,"air":1,"sea":1,"err":0.001,"bear":0.23,"per":1.5,"night":1,"src":"估，基于 t346 的游戏估值，非实测，见 docs/handoff/naval-m2.md"}
+"poliment": {"name":"「多面堡」相控阵雷达","k":"Radar","r":44,"ar":285,"air":1,"sea":1,"err":0.001,"bear":0.23,"per":1.5,"night":1,"src":"估，基于 t346 的游戏估值，非实测，见 docs/handoff/naval-m2.md"},
+"fr23": {"name":"DRBV-23B 对空雷达","k":"Radar","r":30,"ar":370,"air":1,"sea":1,"err":0.006,"bear":4,"per":7,"night":1,"src":"估，基于 t965 的游戏参数，见 docs/handoff/naval-extra.md"},
+"fr15": {"name":"DRBV-15 对海搜索雷达","k":"Radar","r":38,"ar":90,"air":1,"sea":1,"err":0.003,"bear":1,"per":2.5,"night":1,"src":"估，基于 t992 的游戏参数，见 docs/handoff/naval-extra.md"},
+"fr26": {"name":"DRBV-26 远程搜索雷达","k":"Radar","r":40,"ar":370,"air":1,"sea":1,"err":0.002,"bear":0.5,"per":4,"night":1,"src":"估，基于 sps48a 的游戏参数，见 docs/handoff/naval-extra.md"},
+"fr20": {"name":"DRBV-20 对空雷达","k":"Radar","r":35,"ar":145,"air":1,"sea":1,"err":0.004,"bear":1.5,"per":6,"night":1,"src":"估，基于 sps6 的游戏参数，见 docs/handoff/naval-extra.md"},
+"fr31": {"name":"DRBC-31 炮瞄雷达","k":"FireRadar","r":36,"ar":110,"air":1,"sea":1,"err":0.001,"bear":0.1,"per":0.5,"night":1,"src":"估，基于 spg53 的游戏参数，见 docs/handoff/naval-extra.md"},
+"fr03": {"name":"DUBV-23 舰壳声呐","k":"Sonar","r":14,"err":0.012,"bear":1,"per":10,"sea":1,"night":1,"src":"估，基于 t2016 的游戏参数，见 docs/handoff/naval-extra.md"},
+"fr10": {"name":"DUBV-1 声呐","k":"Sonar","r":7,"err":0.02,"bear":1.5,"per":8,"sea":1,"night":1,"src":"估，基于 t177 的游戏参数，见 docs/handoff/naval-extra.md"},
+"fr90": {"name":"火控雷达","k":"FireRadar","r":32,"ar":40,"air":1,"sea":1,"err":0.0008,"bear":0.07,"per":0.5,"night":1,"src":"估，基于 t912 的游戏参数，见 docs/handoff/naval-extra.md"},
+"frar": {"name":"阿拉贝尔多功能雷达","k":"Radar","r":42,"ar":140,"air":1,"sea":1,"err":0.003,"bear":1,"per":3,"night":1,"src":"估，基于 t996 的游戏参数，见 docs/handoff/naval-extra.md"}
 }
 }

@@ -9,10 +9,10 @@ using System.Text.Json;
 using Era.Io;
 using V = System.Numerics.Vector3;
 
-public static class ModernArmBake
+public static partial class ModernArmBake
 {
     // 维持原版枪托抵肩、握把、枪管的骨骼局部坐标。Y 朝前，Z 朝上。
-    sealed class Model
+    sealed partial class Model
     {
         readonly List<float> p = new();
         readonly List<ushort> n = new(), x = new();
@@ -360,6 +360,17 @@ public static class ModernArmBake
     }
     public static void Run(string dir)
     {
+        Bake(dir,"m0",[
+            ("l85","qbz95"),("l86","qbb95"),("l85","qbu88"),("m162","m4car"),("m203","m4gl"),("drg","fgm148"),
+            ("m162","m4sd"),("m203","m4sg"),("m162","m16a4"),("m203","m16gl"),("m162","m27"),
+            ("m162","m7"),("m249","m250"),("m162","m110"),("l85","l85a3"),("m162","l129"),
+            ("ak74","ak12"),("m162","qbz191"),("m162","qbu191"),("slr","g3a6"),
+            ("m162","mk12"),(null,"m82a1"),(null,"m107")
+        ],(m,key,i)=>new Model(m,key,i).Build());
+    }
+
+    static void Bake(string dir,string pack,(string,string)[] variants,Func<RMesh,string,int,RMesh> build)
+    {
         var parts=new List<object>(); var all=new List<RMesh>(); var entries=new Dictionary<(string key,int level),RMesh>();
         foreach(int i in new[]{4,5,6}) {
             var pak=Pak.Read(File.ReadAllBytes(Path.Combine(dir,$"arm_{i}.prc")));
@@ -371,25 +382,18 @@ public static class ModernArmBake
                 entries[(near?k[2..]:k,near?0:q+1)]=meshes[e.GetProperty("m").GetInt32()];
             }
         }
-        var variants=new (string,string)[]{
-            ("l85","qbz95"),("l86","qbb95"),("l85","qbu88"),("m162","m4car"),("m203","m4gl"),("drg","fgm148"),
-            ("m162","m4sd"),("m203","m4sg"),("m162","m16a4"),("m203","m16gl"),("m162","m27"),
-            ("m162","m7"),("m249","m250"),("m162","m110"),("l85","l85a3"),("m162","l129"),
-            ("ak74","ak12"),("m162","qbz191"),("m162","qbu191"),("slr","g3a6"),
-            ("m162","mk12"),(null,"m82a1"),(null,"m107")
-        };
         foreach(var (source,key) in variants) {
             int prev=int.MaxValue;
             for(int i=0;i<3;i++) {
-                var m=new Model(source==null?null:entries[(source,i)],key,i).Build();
+                var m=build(source==null?null:entries[(source,i)],key,i);
                 if(m.Tris>=prev || m.Tris<1)throw new InvalidDataException(key);
                 prev=m.Tris;
                 var bb=new float[6]; for(int a=0;a<3;a++){bb[a]=m.Min[a];bb[a+3]=m.Min[a]+m.Ext[a];}
-                parts.Add(new{k=(i==0?"h_":"")+"m0_"+key,q=i==2?1:0,bb,m=all.Count,tris=m.Tris}); all.Add(m);
+                parts.Add(new{k=(i==0?"h_":"")+pack+"_"+key,q=i==2?1:0,bb,m=all.Count,tris=m.Tris}); all.Add(m);
                 Console.WriteLine($"{key} {i} {m.Tris} {m.Ext[1]:F3} m");
             }
         }
-        string path=Path.Combine(dir,"arm_m0.prc");
+        string path=Path.Combine(dir,"arm_"+pack+".prc");
         Pak.Write(path,JsonSerializer.SerializeToUtf8Bytes(new{parts}),[new Pak.Seg("M",RMesh.Join(all))],7);
         var result=RMesh.Split(Pak.Read(File.ReadAllBytes(path)).Get("M"));
         if(result.Length!=3*variants.Length)throw new InvalidDataException(path);

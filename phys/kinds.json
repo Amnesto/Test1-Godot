@@ -307,7 +307,9 @@
 ["gen=Modern20 cls=veh","arm=cvc mel=butt"],
 ["gen=Modern20 cls=air","arm=cvc mel=-"],
 ["id~^y[cr]_reserve$","arm=pasgt"],
-["id~^yp_(reserve|rif|81|107|d30|gpm)$","arm=pasgt"]
+["id~^yp_(reserve|rif|81|107|d30|gpm)$","arm=pasgt"],
+["nat=vf,zf,zi,uq cls=inf,gen,art","arm=hStl"],
+["nat=uf cls=inf,gen,art","arm=plate00"]
 ],
 "kinds": {
 "eg_spr":"arm=cloth sh=hideS mel=sp1b", "eg_khp":"arm=brzL sh=hideS mel=khop", "eg_axe":"arm=cloth sh=hideS mel=ax1", "eg_arc":"w=bow_comp", "eg_nub":"arm=bare w=bow_self mel=mace", "eg_shd":"arm=brzL sh=round mel=sw1", "eg_ch":"arm=brzS w=bow_char mel=sp2b", "eg_gen":"arm=brzS mel=khop",

@@ -16,12 +16,12 @@ public partial class SeaUiTest
     {
         var era = GameDb.Get.Era[key];
         bool latest = key == "m2";
-        string[] nations = latest ? ["ya","yb","yr","yc","yk","yp"] : ["ua","ub","ur","uc"];
+        string[] nations = latest ? ["ya","yb","yr","yc","yk","yp"] : ["ua","ub","ur","uc","uf","uq"];
         string uk = nations[1];
         var home = SeaOpt.Home(era.Key);
         var charts = SeaOpt.Maps(era.Key).Where(SeaOpt.Drill).ToArray();
         Ok(GameDb.Get.SeaEras.Any(e => e.Key == era.Key) && GameDb.Get.SeaEras.Length == 20, "海战年代开放到 2020 年代");
-        Ok(charts.Length == (latest ? 8 : 6) && home.Name == (latest ? "菲律宾海" : "西太平洋") && charts.Contains(home), "推演海图与默认值");
+        Ok(charts.Length == (latest ? 8 : 7) && home.Name == (latest ? "菲律宾海" : "西太平洋") && charts.Contains(home), "推演海图与默认值");
         Ok(charts.SelectMany(m => m.Nats).ToHashSet().SetEquals(nations)
             && charts.Select(m => string.Join(",", m.Nats.Order())).Distinct().Count() == charts.Length, "覆盖所有海军且对阵组合不重复");
 

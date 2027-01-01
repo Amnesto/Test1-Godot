@@ -149,7 +149,19 @@
 "misagh2":{"msl":"misagh2"},
 "mk12":{"a":"m855"},
 "m82a1":{"a":"m2ap","sm":0.25,"er":0.02},
-"m107":{"a":"m2ap","sm":0.25,"er":0.02}
+"m107":{"a":"m2ap","sm":0.25,"er":0.02},
+"mas49":{"a":"c75f"},
+"mat49":{"a":"p9"},
+"aa52":{"a":"c75f","rpm":750,"per":10,"c":1.25,"mag":16},
+"anf1":{"a":"m80","rpm":750,"per":10,"c":1.25,"mag":16},
+"frf1":{"a":"c75f"},
+"frf2":{"a":"m118"},
+"famas":{"a":"m193"},
+"minimi":{"a":"m855","rpm":800,"per":10,"c":1.1,"mag":20},
+"apx73":{"a":"apx73","sm":6},
+"apx89":{"a":"apx89","sm":3},
+"apilas":{"a":"apilas","sm":3},
+"mistral":{"msl":"mistral"}
 },
 "armDefNote": "按 ARM 的类别给默认值；auto 是连发枪每发另加的散布已经包在 sm 里",
 "armDef": {

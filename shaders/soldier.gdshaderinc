@@ -10,6 +10,7 @@ uniform vec3 skin = vec3(0.0);
 uniform bool drill = false; uniform bool horse = false;
 uniform vec4 plate = vec4(0.0);
 uniform float field = 0.0;
+uniform bool tailored = false;
 uniform vec3 fabric[4];
 uniform vec3 dc[7]; uniform vec3 dt[7]; uniform vec4 db = vec4(0.0);
 uniform float moust = 0.0; uniform float iron = 0.0; uniform float strap = 0.0; uniform float trou = 0.45; uniform float bones = 99.0; // trou 白裤子按人变旧变色的程度；bones 动作里有几根骨头，多出来的（通条）归到武器那根
@@ -133,6 +134,8 @@ float fabric_layer(vec3 p) {
 }
 vec3 field_cloth(vec3 c, vec3 p, float r, float D) {
 	vec3 q = p + r * vec3(7.0,5.5,3.0);
+	if (field == 0.) { return fabric[1] * clamp(.66 + lum(c) * 3.6, .6, 1.26); }
+	if (field < -.001) { q.y = q.y * 2.5 + q.x * .32; q.xz *= .54; }
 	if (field > 0.001) { q = floor(q / field) * field; }
 	float h = fabric_layer(q * vec3(12.0, 16.0, 13.0)) * .70;
 	h += .23 * fabric_layer(q * 46.0) + .07 * fabric_hash(floor(q * 105.0));
@@ -293,16 +296,17 @@ void fragment() {
 		c=aspis(q,vm.w*255.,vi.y,c,me,ro);
 		N=N0;
 	}
-	if (field > 0.0 && D < 28.0 && vm.w > .98) {
-		// 保留脸、领口和原来的皮带等配件。手改为战术手套。
-		bool head = vb.y > 1.595 || (vb.y > 1.54 && vb.z < .076 && abs(vb.x) > .078);
-		bool suit = vb.y < 1.408 && vb.y > .121 && (abs(vb.x) > .205 || vb.y < .942);
-		if (head || suit) {
-			vec3 cloth = abs(vb.x) > .439 && vb.y < 1.064 ? fabric[1] * .70 : field_cloth(c, vb, vi.y, D);
-			c = mix(cloth, c, smoothstep(16.0, 28.0, D));
-			ro = .84;
-			me = 0.0;
+	// 228 为底衣布料，16 为新做的迷彩盔罩。远处使用同一套配色，避免渐变回母本军服。
+	float textile = vm.w * 255.;
+	if (tailored && ((textile > 216.5 && textile < 233.) || abs(textile - 16.) < .5)) {
+		if (textile > 216.5 && textile < 225.5) {
+			vec3 base = textile < 219.5 ? vec3(.169, .128, .079) : textile < 222.5 ? vec3(.036,.032,.025) : vec3(.025,.037,.059);
+			c = base * clamp(.69 + lum(c)*3., .68, 1.23);
+		} else {
+			c = field_cloth(c, vb, vi.y, D);
 		}
+		ro = .84;
+		me = 0.;
 	}
 	#endif
 	c = tint(c, vi);

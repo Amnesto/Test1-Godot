@@ -25,7 +25,7 @@ public partial class UiTest
         var b = Walk(root).OfType<Button>().FirstOrDefault(b => b.Text == text && !b.Disabled);
         if (b == null) { Ok(false, "缺少可点的按钮 " + text); yield break; }
         for (Node p = b.GetParent(); p != null; p = p.GetParent()) if (p is ScrollContainer sc) sc.EnsureControlVisible(b);
-        yield return .1f;
+        yield return .20f;
         foreach (var x in Tap(b.GetGlobalRect().GetCenter())) yield return x;
         yield return .1f;
     }
@@ -77,7 +77,8 @@ public partial class UiTest
     IEnumerable<float> CityArmies(string era)
     {
         bool polis = era == "gp";
-        Prefs.SaveLast("skirmish", new SkirmishCfg { Funds = 10000 });
+        bool recent=era is "c6" or "c8" or "m0";
+        Prefs.SaveLast("skirmish", new SkirmishCfg { Funds = recent ? 20000 : 10000 });
         foreach (var x in Push("遭遇战")) yield return x;
         yield return 1;
         foreach (var x in Push(GameDb.Get.Era[era].Name)) yield return x;
@@ -87,7 +88,9 @@ public partial class UiTest
         if (panels.Length != 2) yield break;
         bool middle = era is "em" or "hm" or "lm";
         bool powder = era is "tyw" or "syw" or "nap";
-        string[] keys = era=="tyw" ? ["pl","tm","tq","sw","hr","sp","fb","ec","nd"] :
+        string[] keys = era=="c6" ? ["vf","va","vb","vc","vr","vn"] :
+            era=="c8" ? ["zf","zi","za","zb","zr","zc"] :
+            era=="m0" ? ["uf","uq","ua","ub","ur","uc"] : era=="tyw" ? ["pl","tm","tq","sw","hr","sp","fb","ec","nd"] :
             era=="syw" ? ["sr","ss","px","au","fk","ge"] :
             era=="nap" ? ["no","ni","fr","gb","pr","ao","ep","ru","am"] :
             era=="em" ? ["eb","et","mf","um","vk","ag","nm","tg"] :
@@ -104,8 +107,8 @@ public partial class UiTest
             yield return .1f;
             var s = panels[0].S;
             Ok(s.Nat == id && s.Army.Count > 0 && s.Army.Keys.All(n.Kinds.Contains), n.Name + "只选本国兵");
-            if (middle || powder) CheckArmyPane(panels[0],id,era,n.Name);
-            if (id is "eb" or "et" or "hj" or "hk" or "lt" or "lv" or "pl" or "tq" or "tm" or "sr" or "ss" or "no" or "ni")
+            if (recent || middle || powder) CheckArmyPane(panels[0],id,era,n.Name);
+            if (id is "vf" or "zf" or "zi" or "uf" or "uq" or "eb" or "et" or "hj" or "hk" or "lt" or "lv" or "pl" or "tq" or "tm" or "sr" or "ss" or "no" or "ni")
             {
                 foreach (var x in ClickIn(panels[0], "清空")) yield return x;
                 foreach (var k in n.Kinds)
@@ -126,9 +129,9 @@ public partial class UiTest
                 Shot("u_equites");
             }
         }
-        string last = M.Arg("deploy", era=="tyw" ? "萨尔浒" : era=="syw" ? "库讷斯多夫" : era=="nap" ? "阿萨耶" : era=="em" ? "雅尔穆克" : era=="hm" ? "博多湾" : era=="lm" ? "安卡拉" : polis ? "印度河渡口" : era=="rr" ? "垓下" : "夷陵");
+        string last = M.Arg("deploy", era=="c6" ? "运河西岸" : era=="c8" ? "沙丘遭遇" : era=="m0" ? "沙漠公路" : era=="tyw" ? "萨尔浒" : era=="syw" ? "库讷斯多夫" : era=="nap" ? "阿萨耶" : era=="em" ? "雅尔穆克" : era=="hm" ? "博多湾" : era=="lm" ? "安卡拉" : polis ? "印度河渡口" : era=="rr" ? "垓下" : "夷陵");
         var battles = Skirmish.Battles(era);
-        Ok(battles.Any(f => f.MapId == last) && (powder ? battles.Count==(era=="tyw" ? 10 : era=="syw" ? 4 : 16) : middle ? battles.Count == (era=="em" ? 6 : 5) : polis ? battles.Count == 12 : battles.Count==7 && battles.Any(f => f.MapId == (era=="rr" ? "彭城":"街亭"))), "地图齐全");
+        Ok(battles.Any(f => f.MapId == last) && (recent ? battles.Count==(era=="m0" ? 9 : 8) : powder ? battles.Count==(era=="tyw" ? 10 : era=="syw" ? 4 : 16) : middle ? battles.Count == (era=="em" ? 6 : 5) : polis ? battles.Count == 12 : battles.Count==7 && battles.Any(f => f.MapId == (era=="rr" ? "彭城":"街亭"))), "地图齐全");
         foreach (var f in battles.OrderBy(f => f.MapId == last))
         {
             foreach (var x in Push(f.Name)) yield return x;
@@ -143,7 +146,7 @@ public partial class UiTest
                 Ok(cfg.Army[i].Count > 0 && cfg.Allies[i].Select(s => s.Nat).Prepend(cfg.Nat[i]).SequenceEqual(f.Members(i)),
                     f.Name + " " + f.SideName(i) + " 参战名单");
             }
-            if (middle || powder && f.Map.File is "m147" or "m148" or "m149" or "m150" or "m151" or "m152" || f.MapId == last || f.Name is "夷陵" or "街亭" or "彭城" or "喀罗尼亚" or "留克特拉" or "马陵" or "印度河渡口" or "蕲南") Shot("u_" + f.Map.File);
+            if (recent && f.Nat.Any(n=>n is "vf" or "zf" or "zi" or "uf" or "uq") || middle || powder && f.Map.File is "m147" or "m148" or "m149" or "m150" or "m151" or "m152" || f.MapId == last || f.Name is "夷陵" or "街亭" or "彭城" or "喀罗尼亚" or "留克特拉" or "马陵" or "印度河渡口" or "蕲南") Shot("u_" + f.Map.File);
             if (f.Name is "喀罗尼亚" or "普拉提亚")
             {
                 bool mine = f.Name == "普拉提亚";

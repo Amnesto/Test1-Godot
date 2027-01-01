@@ -10,6 +10,8 @@ const ALI={a6h:'a6e',she:'shr',shb:'shr'},MOD={ahpn:'m_ahpn',tasm:'m_tasm',bul:'
 for(const T of[SSM,SAM])for(const k in T)MOD[k]??=T[k].m||'m_'+k;
 // 挂架上平时挂什么（空空弹在前）
 const HUNG={f4n:['aim7f','aim7f','aim9l','aim9l'],f14:['aim54','aim7f','aim9l'],su33:['aim7f','aim7f','aim9l'],j15:['aim7f','aim7f','aim9l'],f35c:['aim7f','aim7f'],f35b:['aim7f','aim7f'],a18:['aim9l'],f18e:['aim7f','aim7f','aim9l'],f18f:['aim9l'],a4e:['aim9b'],shr:['aim9l'],svx:['aim9b'],y38:['r60']};
+const { frenchJets } = await import('../extra/jets.mjs');
+frenchJets(JET, HUNG);
 class Mesh{constructor(){this.P=[];this.N=[];this.X=[];this.B=[];this.I=[];this.pan=new Map([['-1,-1',0]]);this.D={P:[],N:[],X:[],B:[],I:[]}}
  // g 一件；at 挪到哪；k 编号；w 第几个；hid 平时不画
  add(g,k,w=0,at=[0,0,0],hid=0){if(!g?.i.length)return;const n=g.p.length/3,o=this.P.length/3,q=v=>max(0,min(255,round(v*255)));for(let i=0;i<n;i++){const a=i*4,l=hypot(g.n[a],g.n[a+1],g.n[a+2])||1,W=g.u[a+2],H=g.u[a+3],r=v=>round(v*100)/100,pk=W<0?`${round(W)},${round(H)}`:`${r(W)},${r(H)}`;let p=this.pan.get(pk);if(p===undefined)this.pan.set(pk,p=this.pan.size);if(p>65535)throw Error('板太多');

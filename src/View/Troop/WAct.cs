@@ -113,8 +113,8 @@ public sealed partial class TroopPart
         }
         if ((_B.Dk[i] > 0 || b.Sup > 34) && _B.Up[i] == 0 && low && (!free || sta == Pose.Prone)) { p.N = sta == Pose.Prone ? Q.pduck : Q.cduck; return; } float od = _now - m.OvT; if (m.Ov == 1 && od >= 0 && od < .85f && !low && !pi) { p.T = od; p.N = Q.flinch; return; } if (m.Ov == 2 && od >= 0 && od < 1.35f && !low && !pi && C.Has(Q.duck)) { p.T = od; p.N = Q.duck; return; }
         if (sta == Pose.Prone) { p.N = free ? Q.fpr : Q.pidle; return; } if (sta == Pose.Crouch) { p.N = free ? Rest(u, i, ref m, true) : pi ? Q.fiK : Q.cidle; return; } if (_dtS > 0 && MathF.Abs(Wrap(_B.Dir[i] - _A.Dir[i])) / _dtS > .6f) { p.N = free ? Q.fwk : pi ? Q.swalk : Q.turn; return; }
-        // idle2 会倒提枪管，装有消声器时保持低持。
-        p.N = free ? Rest(u, i, ref m, false) : pi ? Q.fiS : b.Danger || rn >= .34f || a.D.Snd is "m4sd" or "m250sd" ? Q.idle : Q.idle2;
+        // 倒提姿势会把长枪管、两脚架或发射筒插进地面。重武器、喷火器和消声枪保持双手低持。
+        p.N = free ? Rest(u, i, ref m, false) : pi ? Q.fiS : b.Danger || rn >= .34f || a.Lmg || a.Atl || a.Flm || a.D.Snd is "m4sd" or "m250sd" ? Q.idle : Q.idle2;
     }
 
     // 手枪这会儿在不在手里：瞄着、打着的时候在，用完三秒收起来

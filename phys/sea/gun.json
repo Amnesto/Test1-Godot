@@ -316,6 +316,13 @@
 "thu": {"name":"霹雳炮","cal":160,"len":2.6,"t":0.8,"re":50,"el":[20,50],"turn":8,"elev":20,"crew":12,"rounds":40,"kind":"old","src":"估：按陆战同类器械和古籍记载","sh":["thu_bomb","tre_stone"]},
 "pot": {"name":"火罐抛机","cal":140,"len":2.4,"t":0.5,"re":45,"el":[20,50],"turn":10,"elev":20,"crew":8,"rounds":40,"kind":"old","src":"估：按陆战同类器械和古籍记载","sh":["pot_fire"]},
 "sip": {"name":"喷火管","cal":100,"len":2,"t":0.3,"re":20,"el":[-15,20],"turn":25,"elev":20,"crew":4,"rounds":20,"kind":"old","src":"估：按陆战同类器械和古籍记载","sh":["sip_jet"]},
-"aa_30ad": {"name":"30 毫米阿登航炮","cal":30,"len":1.6,"t":0.087,"re":0,"rpm":1300,"el":[-10,85],"turn":60,"elev":60,"crew":0,"rounds":130,"kind":"cw","src":"通","sh":["aa_30ad_aa"]}
+"aa_30ad": {"name":"30 毫米阿登航炮","cal":30,"len":1.6,"t":0.087,"re":0,"rpm":1300,"el":[-10,85],"turn":60,"elev":60,"crew":0,"rounds":130,"kind":"cw","src":"通","sh":["aa_30ad_aa"]},
+"Xf10": {"name":"法国 100 毫米 55 倍径自动炮","cal":100,"len":5.5,"t":1.7,"re":1.2,"el":[-10,85],"turn":35,"elev":30,"crew":1,"rounds":300,"kind":"cw","src":"估，基于 Xr10 的游戏参数，见 docs/handoff/naval-extra.md","sh":["Xr10_he"]},
+"Xf127": {"name":"法国 1948 型 127 毫米炮","cal":127,"len":6.86,"t":2.55,"re":4,"el":[-10,80],"turn":40,"elev":25,"crew":5,"rounds":180,"kind":"cw","src":"估，基于 Xu54 的游戏参数，见 docs/handoff/naval-extra.md","sh":["Xu54_he"]},
+"Xf57": {"name":"法国 1951 型 57 毫米炮","cal":57,"len":3.42,"t":0.35,"re":0.5,"el":[-10,85],"turn":35,"elev":30,"crew":3,"rounds":700,"kind":"cw","src":"估，基于 Xr57 的游戏参数，见 docs/handoff/naval-extra.md","sh":["Xr57_he"]},
+"Xi20": {"name":"20 毫米机关炮","cal":20,"len":1.4,"t":0.07,"re":0,"rpm":280,"el":[-5,87],"turn":60,"elev":60,"crew":1,"rounds":600,"kind":"cw","src":"估，基于 aa_oer 的游戏参数，见 docs/handoff/naval-extra.md","sh":["aa_oer_aa"]},
+"air_mk12": {"name":"20 毫米 Mk 12 航炮","cal":20,"len":1.4,"t":0.07,"re":0,"rpm":950,"el":[-5,87],"turn":60,"elev":60,"crew":0,"rounds":500,"kind":"cw","src":"估，基于 aa_oer 的游戏参数，见 docs/handoff/naval-extra.md","sh":["aa_oer_aa"]},
+"air_defa": {"name":"30 毫米德法航炮","cal":30,"len":1.6,"t":0.087,"re":0,"rpm":1300,"el":[-10,85],"turn":60,"elev":60,"crew":0,"rounds":250,"kind":"cw","src":"估，基于 aa_30ad 的游戏参数，见 docs/handoff/naval-extra.md","sh":["aa_30ad_aa"]},
+"air_30m": {"name":"30 毫米 30 M 791 航炮","cal":30,"len":1.6,"t":0.087,"re":0,"rpm":1300,"el":[-10,85],"turn":60,"elev":60,"crew":0,"rounds":125,"kind":"cw","src":"估，基于 aa_30ad 的游戏参数，见 docs/handoff/naval-extra.md","sh":["aa_30ad_aa"]}
 }
 }

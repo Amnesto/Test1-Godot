@@ -27,9 +27,9 @@ public static class SeaM0Test
         Wing("yc_002", ("j15", 16), ("j15b", 8), ("j15s", 8));
         Check(db.Ship["za_nim"].Air.Any(g => g.Plane == "f14"), "保留冷战舰载机");
         var ships = db.Ships.Where(t => t.Eras.Contains(era)).ToArray();
-        Check(ships.Length == (latest ? 40 : 34), "舰型总数");
+        Check(ships.Length == (latest ? 40 : 37), "舰型总数");
         var charts = db.Maps.Where(m => m.Eras.Contains(era) && m.Year > 0).ToArray();
-        Check(charts.Length == (latest ? 8 : 6), "海图总数");
+        Check(charts.Length == (latest ? 8 : 7), "海图总数");
         foreach (var m in charts)
         {
             var sides = string.Join(",", m.Nats.Select(n => n + ":" + era));

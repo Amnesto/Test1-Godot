@@ -27,7 +27,21 @@ public sealed partial class SeaCrew : ISeaPart
         A("mf:rw_nor|mf_spear,mf_bow;um:rw_lev|um_sword,um_bow;vk:rw_nor|vk_shield,vk_axe,vk_bow;ag:rw_nor|ag_fyrd,ag_husc,ag_bow;nm:rw_nor|nm_spear,nm_bow,nm_xbow;tg:rw_chn|tg_tiao,tg_bow,tg_spear;cr:rw_nor|cr_xbow,cr_spear;ay:rw_lev|ay_bow,ay_spear;mo:rw_chn|mo_xb,mo_inf;sg:rw_chn|sg_xbow,sg_dao,sg_spear;en:rw_nor|en_long,en_bill;fq:rw_nor|fq_xbow,fq_maa;ot:rw_lev|ot_jan,ot_azb;mg:rw_chn|mg_bow,mg_dao,mg_gun");
         A("es:es_art|es_arq,es_sword;fv:fv_art|fv_arq,fv_halb;az:az_war|az_bow,az_eag,az_jag;pt:pt_art|pt_esp,pt_rod;te:te_art|te_shot,te_bow,te_bill;jn:jn_noda|jn_tepp,jn_yumi,jn_sam;mi:mi_art|mi_shot,mi_teng,mi_spear;ic:ic_axe|ic_sling,ic_bow,ic_mace;sw:sw_art|sw_musk;hr:hr_art|hr_musk;sp:sp_art|sp_musk,sp_arq;fb:fb_art|fb_musk;ec:ec_art|ec_musk;nd:nd_art|nd_musk");
         A("px:sm_jack|px_line|sm_off;au:sm_jack|au_line|sm_off;fk:sm_jack|fk_line|sm_off;ge:sm_jack|ge_line|sm_off;pr:sm_jack|pr_line|sm_off;gb:sm_jack|sm_mar|sm_off;fr:sm_jack|sm_fus|sm_off;ep:sm_jack|sm_sp|sm_off;ao:sm_jack|ao_line|sm_off;ru:sm_jack|ru_line|sm_off;am:sm_jack|am_mar|sm_off;us:sm_jack|us_inf|sm_off;cs:sm_jack|cs_inf|sm_off;pk:sm_jack|pk_line|sm_off;fi:sm_jack|fi_line|sm_off;ah:sm_jack|ah_line|sm_off;bc:sm_jack|bc_line|sm_off;rs:sm_jack|rs_line|sm_off;qb:qb_art|qb_niao,qb_teng;bk:bk_art|bk_tepp,bk_sam");
-        A("bx,bw:sm_jack|bx_nav|sm_off;qg:qg_art|qg_mao;jp:sm_jack|jp_inf|sm_off;fz:sm_jack|fz_mar|sm_off;gz:sm_jack|gz_sea|sm_off;uz:sm_jack|uz_inf|sm_off;wb,wi,xb,xi,vb,zb:wb_tar|wb_tar|ww_noff;wd,wr,wa,xd,xr,vr,zr:wd_tar|wd_tar|ww_noff;wf,xf:wf_tar|wf_tar|ww_noff;wu:wu_tar|wu_tar|ww_noff;xu,va,za:xu_tar|xu_tar|ww_noff;xj,xc,vc,zc,vn:xj_tar|xj_tar|ww_noff"); return o;
+        A("bx,bw:sm_jack|bx_nav|sm_off;qg:qg_art|qg_mao;jp:sm_jack|jp_inf|sm_off;fz:sm_jack|fz_mar|sm_off;gz:sm_jack|gz_sea|sm_off;uz:sm_jack|uz_inf|sm_off");
+        // 两次世界大战、冷战和现代分开取甲板勤务服。军官在同一时期共用模型。
+        void Navy(string officer, params string[] groups)
+        {
+            foreach (var group in groups)
+            {
+                var nations = group.Split(',');
+                string rating = nations[0] + "_tar";
+                foreach (var nation in nations) o[nation] = (rating, [rating], officer);
+            }
+        }
+        Navy("ww_noff", "wb", "wi", "wr", "wa", "wd", "wf", "wu", "xb", "xd", "xf", "xu", "xi", "xr", "xj", "xc");
+        Navy("va_noff", "va,za", "vb,zb", "vf,zf", "vr,zr", "vc,zc", "vn", "zi");
+        Navy("ua_noff", "ua,ya", "ub,yb", "uf", "ur,yr", "uc,yc", "uq", "yk", "yp");
+        return o;
     }
     static (string tar, string[] men, string off) Of(string nat) => NK.TryGetValue(nat, out var q) ? q : NK["gb"];
     internal static bool OldLine(ShipType t) => !t.Raw.TryGetProperty("fam", out _);
