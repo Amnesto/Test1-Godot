@@ -9,6 +9,7 @@ namespace Era.Ui;
 // 一方的军队：国家、资金条、预设、兵种卡片（点名字展开数值和真实数据）、加减。遭遇战两边各一个，大乱斗在弹窗里用
 public partial class ArmyPane : PanelContainer
 {
+    public Color? Tint;
     public SideCfg S; public int Budget; public Action Changed; public Action<string> NatPicked; public Func<string, Dictionary<string, int>> Fill; public Action<string> Say; public string Who = "我军"; public float Unit = 1;
     Kind[] _ks = []; public readonly VBoxContainer Tools = Look.Col(5); readonly VBoxContainer _nat = Look.Col(6), _list = Look.Col(2); readonly HFlowContainer _pre = Look.Flow(4, 4); readonly Label _title = Look.Text("", 21, null, Look.Serif), _money = Look.Text("", 17, null, Look.Bold), _num = Look.Text("", 13, Look.Dim); readonly Meter _bar = new(5); readonly PanelContainer _head = Look.Panel(Look.Solid, 14, 9, 14, 10);
     readonly Dictionary<string, (Label n, Button sub, Button add, Control row)> _rows = []; string _key; readonly bool _pickNat;
@@ -18,10 +19,10 @@ public partial class ArmyPane : PanelContainer
     {
         _pickNat = pickNat; AddThemeStyleboxOverride("panel", Look.Box(Look.Deep)); var v = this.Add(Look.Col(0)); v.AddChild(_head); var h = _head.Add(Look.Col(7)); var title = h.Add(Look.Row(9)); title.AddChild(_flag); title.AddChild(_title); h.AddChild(_nat); _nat.Visible = pickNat; h.AddChild(Tools); var m = v.Add(Look.Margin(14, 9, 14, 6)).Add(Look.Col(7)); var r = m.Add(Look.Row(8)); r.AddChild(_money); r.AddChild(Look.Push()); r.AddChild(_num); m.AddChild(_bar); m.AddChild(_pre); var sc = v.Add(Look.Scroll()); sc.Fill(true, true); sc.Add(Look.Margin(6, 0, 6, 8).Fill()).Add(_list.Fill());
     }
-    // ks：对着现在的对手能买的兵种
+    // ks：本国在所选年代的全部可购兵种
     public void Set(SideCfg s, int budget, Kind[] ks)
     {
-        S = s; Budget = budget; _ks = ks; var db = GameDb.Get; var N = db.Nat[s.Nat]; _flag.Texture = Ico.Flag(s.Nat); _flag.Visible = _flag.Texture != null; _title.Text = _pickNat ? Who + "　" + N.Name : N.Name + "　" + db.Era[s.Era].Name; var c = CssCol(N); ((StyleBoxFlat)_head.GetThemeStylebox("panel")).BgColor = c.Darkened(.12f) with { A = .97f };
+        S = s; Budget = budget; _ks = ks; var db = GameDb.Get; var N = db.Nat[s.Nat]; _flag.Texture = Ico.Flag(s.Nat); _flag.Visible = _flag.Texture != null; _title.Text = _pickNat ? Who + "　" + N.Name : N.Name + "　" + db.Era[s.Era].Name; var c = Tint ?? CssCol(N); ((StyleBoxFlat)_head.GetThemeStylebox("panel")).BgColor = c.Darkened(Math.Clamp((c.Luminance - .12f) * 1.1f, .12f, .62f)) with { A = .97f };
         if (_pickNat) { foreach (var q in _nat.GetChildren()) q.QueueFree(); var f = _nat.Add(Look.Flow(3, 3)); var g = new ButtonGroup(); foreach (var n in db.Nations(s.Era)) { var b = Look.Push(n.Short ?? n.Name, null, "Seg", n.Name); b.AddThemeFontSizeOverride("font_size", 13); b.ToggleMode = true; b.ButtonGroup = g; b.ButtonPressed = n.Key == s.Nat; var k = n.Key; b.Pressed += () => { if (k != S.Nat) NatPicked?.Invoke(k); }; f.AddChild(b); } }
         var key = s.Nat + "|" + s.Era + "|" + string.Join(",", ks.Select(k => k.Id)); if (key != _key) { _key = key; Rebuild(); } Sync();
     }
@@ -61,7 +62,7 @@ public partial class ArmyPane : PanelContainer
         }
         Sync(); Changed?.Invoke();
     }
-    public void Sync() { var a = S.Army ?? []; int c = Skirmish.CostOf(a), n = Skirmish.CountOf(a), max = Match.MaxOf(S.Era); bool over = c > Budget; _money.Text = $"{Look.Num(c)} / {Look.Num(Budget)}"; _money.AddThemeColorOverride("font_color", over ? Look.BadT : Look.Ink); _num.Text = $"{n} 支，{Look.Num(Skirmish.MenOf(a, Unit))} 人"; _bar.Value = Budget > 0 ? (float)c / Budget : 0; _bar.Col = over ? Look.Bad : Look.Ok; foreach (var (k, r) in _rows) { int q = a.GetValueOrDefault(k); r.n.Text = q == 0 ? "" : Txt.Digits(q); r.sub.Disabled = q == 0; r.add.Disabled = n >= max; r.row.Modulate = q > 0 ? Colors.White : new Color(1, 1, 1, .72f); } }
+    public void Sync() { var a = S.Army ?? []; int c = Skirmish.CostOf(a), n = Skirmish.CountOf(a), max = Match.MaxOf(S.Era); bool over = c > Budget; _money.Text = $"{Look.Num(c)} / {Look.Num(Budget)}"; _money.AddThemeColorOverride("font_color", over ? Look.BadT : Look.Ink); _num.Text = $"{n} 支，{Look.Num(Skirmish.MenOf(a, Unit))} 人"; _bar.Value = Budget > 0 ? (float)c / Budget : 0; _bar.Col = over ? Look.Bad : Look.Ok; foreach (var (k, r) in _rows) { int q = a.GetValueOrDefault(k); r.n.Text = q == 0 ? "0" : Txt.Digits(q); r.sub.Disabled = q == 0; r.add.Disabled = n >= max; r.row.Modulate = q > 0 ? Colors.White : new Color(1, 1, 1, .72f); } }
 }
 
 // 细条

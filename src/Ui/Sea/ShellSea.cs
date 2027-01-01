@@ -25,8 +25,8 @@ public partial class Shell
         var r = Look.Seg<bool>([(false, "陆战"), (true, "海战")], sea, to =>
         {
             if (to == sea) return; var (era, nat, skill) = now(); Prefs.SaveLast("meet_at", new MeetAt { Sea = to });
-            if (to) { var c = Prefs.LoadLast<SeaMeet>("sea_meet"); bool ok = false; try { ok = nat.All(n => SeaShop.Has(n, era)); } catch (Exception e) { GD.PushError(e.ToString()); } c.Skill = skill; if (ok && (c.Era != era || !nat.SequenceEqual(c.Nat ?? []))) { if (c.Era != era) c.Map = ""; c.Era = era; c.Scene = ""; c.Nat = [.. nat]; c.Army = [null, null]; c.Form = [0, 0]; } Prefs.SaveLast("sea_meet", c); SeaSetup(false); }
-            else { var c = Prefs.LoadLast<SkirmishCfg>("skirmish"); var N = GameDb.Get.Nat; c.Skill = skill; if (nat.All(n => N.TryGetValue(n, out var q) && q.Eras.Contains(era)) && (c.Era != era || !nat.SequenceEqual(c.Nat ?? []))) { c.Era = era; c.Nat = [.. nat]; c.Map = ""; c.Rule = "open"; c.Army = new Dictionary<string, int>[2]; } Prefs.SaveLast("skirmish", c); Skirm(); }
+            if (to) { var c = Prefs.LoadLast<SeaMeet>("sea_meet"); bool ok = false; try { ok = nat.All(n => SeaShop.Has(n, era)); } catch (Exception e) { GD.PushError(e.ToString()); } c.Skill = skill; if (ok && (c.Era != era || !nat.SequenceEqual(c.Nat ?? []))) { if (c.Era != era) c.Map = ""; c.Era = era; c.Scene = ""; c.Nat = [.. nat]; c.ClearAllies(); c.Army = [null, null]; c.Form = [0, 0]; } Prefs.SaveLast("sea_meet", c); SeaSetup(false); }
+            else { var c = Prefs.LoadLast<SkirmishCfg>("skirmish"); var N = GameDb.Get.Nat; c.Skill = skill; if (nat.All(n => N.TryGetValue(n, out var q) && q.Eras.Contains(era)) && (c.Era != era || !nat.SequenceEqual(c.Nat ?? []))) { c.Era = era; c.Nat = [.. nat]; c.ClearAllies(); c.Map = ""; c.Rule = "open"; c.Army = new Dictionary<string, int>[2]; } Prefs.SaveLast("skirmish", c); Skirm(); }
         });
         r.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter; return r;
     }

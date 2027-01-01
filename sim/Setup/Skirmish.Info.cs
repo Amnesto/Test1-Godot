@@ -13,6 +13,8 @@ public static partial class Skirmish
     public sealed class Fame
     {
         public string Era, Name, MapId, Brief; public bool Hyp; public int Year, South, Attacker; public string[] Nat, Gens, SideNames, No; public Rule Rule; public Sky Sky = Sky.Clear; public float Ax = 1; public Dictionary<string, int>[] Must = [null, null]; public JsonElement[] Units = new JsonElement[2];
+        public string[][] Allies = [[], []];
+        public IEnumerable<string> Members(int team) => Allies[team].Prepend(Nat[team]);
         public MapInfo Map => Skirmish.Map(MapId); public string When => (Year < 0 ? $"前 {-Year} 年" : $"{Year} 年") + (Hyp ? " · 推演" : "");
         public string SideName(int q) => SideNames[q] ?? GameDb.Get.Nat[Nat[q]].Name;
     }
@@ -22,7 +24,12 @@ public static partial class Skirmish
     {
         JsonElement At(string k, int i) { var v = J.E(e, k); return v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > i ? v[i] : default; } string[] Two(string k) => [At(k, 0) is { ValueKind: JsonValueKind.String } a ? a.GetString() : null, At(k, 1) is { ValueKind: JsonValueKind.String } b ? b.GetString() : null];
         var f = new Fame { Era = era, Name = J.S(e, "n"), Hyp = J.I(e, "hyp") == 1, Brief = J.S(e, "brief"), MapId = J.S(e, "mapId"), Year = J.I(e, "y"), South = J.I(e, "me"), Attacker = J.S(e, "att") == "foe" ? 1 : 0, Nat = Two("nat"), Gens = Two("g"), SideNames = Two("sn"), No = J.Ss(e, "no"), Rule = J.S(e, "rule") == "hold" ? Rule.Hold : Rule.Meet, Sky = J.S(e, "wx") switch { "sun" => Sky.Sun, "dull" => Sky.Dull, "mist" => Sky.Mist, "rain" => Sky.Rain, "snow" => Sky.Snow, _ => Sky.Clear }, Ax = J.F(e, "ax", 1) };
-        for (int i = 0; i < 2; i++) { f.Units[i] = At("hs", i); if (At("add", i) is { ValueKind: JsonValueKind.Object } a) f.Must[i] = a.EnumerateObject().ToDictionary(q => q.Name, q => q.Value.GetInt32()); } return f;
+        for (int i = 0; i < 2; i++)
+        {
+            if (At("allies", i) is { ValueKind: JsonValueKind.Array } allies) f.Allies[i] = allies.EnumerateArray().Select(q => q.GetString()).ToArray();
+            f.Units[i] = At("hs", i); if (At("add", i) is { ValueKind: JsonValueKind.Object } a) f.Must[i] = a.EnumerateObject().ToDictionary(q => q.Name, q => q.Value.GetInt32());
+        }
+        return f;
     }
     // 名仗保留数据里的编号，界面按年份排序
     public static IReadOnlyList<Fame> Battles(string era) => Fames.GetValueOrDefault(era) ?? [];
@@ -31,21 +38,52 @@ public static partial class Skirmish
     // 地图正好是当年的地方、两边正好是当年的双方：返回那一仗，q0 是第 0 个阵营当年是第几方。不是就返回 null
     public static Fame Famous(MapInfo m, IReadOnlyList<Side> s, out int q0)
     {
-        q0 = 0; if (s.Count != 2 || s[0].Era != s[1].Era) return null; foreach (var f in Battles(s[0].Era)) { if (f.MapId != m.Id) continue; bool a = f.Nat[0] == s[0].Nation && f.Nat[1] == s[1].Nation, b = f.Nat[1] == s[0].Nation && f.Nat[0] == s[1].Nation; if (!a && !b) continue; q0 = a && b ? f.South : a ? 0 : 1; return f; }
+        q0 = 0;
+        if (s.Count < 2 || s.Any(x => x.Era != s[0].Era)) return null;
+        foreach (var f in Battles(s[0].Era))
+        {
+            if (f.MapId != m.Id) continue;
+            if (s.Count == 2)
+            {
+                bool a = f.Nat[0] == s[0].Nation && f.Nat[1] == s[1].Nation;
+                bool b = f.Nat[1] == s[0].Nation && f.Nat[0] == s[1].Nation;
+                if (!a && !b) continue;
+                q0 = a && b ? f.South : a ? 0 : 1;
+                return f;
+            }
+            if (s.Count != 2 + f.Allies.Sum(a => a.Length) || Teams(s) != 2) continue;
+            var teams = TeamOf(s);
+            bool Same(int team, int q) => f.Members(q).ToHashSet()
+                .SetEquals(s.Where((_, i) => teams[i] == team).Select(x => x.Nation));
+            if (Same(0, 0) && Same(1, 1)) return f;
+            if (Same(0, 1) && Same(1, 0)) { q0 = 1; return f; }
+        }
         return null;
     }
-    // 照当年开打：双方、南北、攻守、天气、当年没有的和一定在场的兵种都按那一仗
+    // 和遭遇战页相同的初始购买。没有按战例、年份和对手增减的兵种。
+    public static Dictionary<string, int> OpenArmy(string nation, string era, int funds, string preset, uint seed) =>
+        Fill(new Buy { Nation = nation, Era = era, Funds = funds, Preset = preset }, seed);
+
+    // 菜单背景也用独立盟国，以免演示画面把别国兵种混进主国部队。
+    public static Options OpenBattle(Fame f, uint seed, int funds)
+    {
+        var o = new Options { Map = f.Map, Seed = seed, Rule = f.Rule, Sky = f.Sky };
+        foreach (int q in new[] { f.South, 1 - f.South })
+        {
+            bool attack = f.Rule == Rule.Hold && f.Attacker == q;
+            int budget = attack ? (int)MathF.Round(funds * f.Ax) : funds;
+            foreach (var n in f.Members(q))
+                o.Sides.Add(new Side { Nation = n, Era = f.Era, Team = q, Funds = budget, Attacker = attack,
+                    Army = OpenArmy(n, f.Era, budget, "bal", seed * 31 + (uint)o.Sides.Count) });
+        }
+        return o;
+    }
+
+    // 以下两国限定编制只用于对照旧版历史样本。
     public static Options Historic(Fame f, uint seed = 1, int funds = 10000, string preset = "bal")
     {
         var o = new Options { Map = f.Map, Seed = seed, Rule = f.Rule, Sky = f.Sky }; for (int i = 0; i < 2; i++) { int q = i == 0 ? f.South : 1 - f.South; bool att = f.Rule == Rule.Hold && f.Attacker == q; o.Sides.Add(new Side { Nation = f.Nat[q], Era = f.Era, Preset = preset, Funds = att ? (int)(funds * f.Ax) : funds, Attacker = att }); }
         for (int i = 0; i < 2; i++) o.Sides[i].Army = HistoricArmy(f, i == 0 ? f.South : 1 - f.South, seed * 31 + (uint)i, o.Sides[i].Funds, preset); return o;
-    }
-    // 历史配兵会先买指定的部队，其中可以包括其他城邦派来的援军。
-    public static IEnumerable<Kind> HistoricKinds(Fame f, int q)
-    {
-        var home = Kinds(f.Nat[q], f.Era, [f.Nat[1 - q]]);
-        var all = f.Must[q] == null ? home : home.Concat(f.Must[q].Keys.Select(id => GameDb.Get.Kind[id]));
-        return all.Where(k => !f.No.Contains(k.Id)).DistinctBy(k => k.Id);
     }
     public static Dictionary<string, int> HistoricArmy(Fame f, int q, uint seed, int funds = 10000, string preset = "bal") => Fill(new Buy { Nation = f.Nat[q], Era = f.Era, Foes = [f.Nat[1 - q]], Funds = funds, Preset = preset, No = f.No, Must = f.Must[q] }, seed);
     // 攻方在这张图上多带几成（网页版 ax）：只对当年那个年代的仗算

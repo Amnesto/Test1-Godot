@@ -10,6 +10,60 @@ namespace Era.Dev;
 
 public partial class SeaUiTest
 {
+    // dev=SeaUiTest scene=allies。两边添加、切换指挥、清空、重配、换海图端点，再打四国海战。
+    IEnumerable<float> Allies()
+    {
+        Prefs.SaveLast("sea_meet", new SeaMeet { Era = "gp", Map = "gp_1" });
+        Prefs.SaveLast("meet_at", new Shell.MeetAt { Sea = true });
+        foreach (var t in Push("遭遇战")) yield return t;
+        yield return 1;
+        var panes = All<SeaPane>().OrderBy(p => p.GlobalPosition.X).ToArray();
+        Ok(panes.Length == 2 && panes[0].S.Nat == "gk" && panes[1].S.Nat == "gs", "阿吉纽西双方");
+        if (panes.Length != 2) yield break;
+        IEnumerable<float> Click(int i, string text)
+        {
+            var b = Walk(panes[i]).OfType<Button>().LastOrDefault(b => b.Text == text);
+            Ok(b != null, "找到" + (i == 0 ? "我" : "敌") + "方按钮 " + text);
+            if (b == null) yield break;
+            Bring(b);
+            yield return .08f;
+            foreach (var t in Tap(b.GetGlobalRect().GetCenter())) yield return t;
+            yield return .15f;
+        }
+        IEnumerable<float> Add(int i, string name)
+        {
+            foreach (var t in Click(i, "＋ 盟国")) yield return t;
+            Ok(Sh.HasPop, "出现盟国选择");
+            foreach (var t in Push(name)) yield return t;
+            yield return .15f;
+        }
+        foreach (var t in Add(0, "底比斯")) yield return t;
+        Ok(panes[0].S.Nat == "gt", "编辑底比斯舰队");
+        foreach (var t in Click(0, "由我指挥")) yield return t;
+        foreach (var t in Add(1, "齐国")) yield return t;
+        foreach (var t in Click(1, "清空")) yield return t;
+        Ok(Find("开战") is Button { Disabled: true } && panes[1].S.Army.Count == 0, "不能空编队入场");
+        foreach (var t in Click(1, "均衡")) yield return t;
+        foreach (var t in Click(1, "移除")) yield return t;
+        Ok(panes[1].S.Nat == "gs" && Prefs.LoadLast<SeaMeet>("sea_meet").Total == 3, "移除后主国不变");
+        foreach (var t in Add(1, "齐国")) yield return t;
+        foreach (var t in Push("我在西边")) yield return t;
+        var v = All<SeaView>().Single();
+        for (int i = 0; i < 200 && v.Busy; i++) yield return .05f;
+        Ok(!v.Busy && v.Now?.Set?.Fleets.Count == 4 && Find("开战") is Button { Disabled: false }, "两队四国可以开战");
+        Look1("s_allies");
+        foreach (var t in Push("开战")) yield return t;
+        foreach (var t in Loaded()) yield return t;
+        if (P == null) yield break;
+        var b = P.S.Host.Battle;
+        Ok(P.Me == 2 && b.Fac.Select(f => f.Nation).SequenceEqual(["gs", "gq", "gt", "gk"])
+            && !b.Foe(0, 1) && !b.Foe(2, 3) && b.Foe(0, 2), "四国分两队，换边后本人指挥底比斯");
+        if (P.Paused) Ky(Key.Space);
+        yield return 1.3f;
+        Ok(P.S.B.T > 0, "海战推进");
+        Pic("s_allies_battle");
+    }
+
     // dev=SeaUiTest scene=gp [chart=gp_1]。所有地图都验预览，最后进指定海图，默认江关。
     IEnumerable<float> CityFleets()
     {

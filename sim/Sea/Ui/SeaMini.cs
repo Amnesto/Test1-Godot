@@ -30,7 +30,13 @@ public static class SeaMini
     {
         var db = SeaDb.Get; string bad = o.Scenario == null ? SeaSkirmish.Unfit(o.Map ?? db.Maps[0], o) : null; var p = new Plan { Set = SeaSkirmish.Build(o), Bad = bad ?? "" }; var def = db.Map.GetValueOrDefault(p.Set.Map) ?? o.Map ?? db.Maps[0]; p.Map = SeaMap.Get(def, p.Set.R); float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f; var c = new List<(float x, float z)>();
         for (int f = 0; f < p.Set.Fleets.Count; f++) { var F = p.Set.Fleets[f]; float sx = 0, sz = 0; foreach (var s in F.Ships) { p.Dots.Add((s.X, s.Z, s.Dir, db.Ship[s.Type].L, f)); x0 = MathF.Min(x0, s.X); x1 = MathF.Max(x1, s.X); z0 = MathF.Min(z0, s.Z); z1 = MathF.Max(z1, s.Z); sx += s.X; sz += s.Z; } int n = Math.Max(1, F.Ships.Count); c.Add((sx / n, sz / n)); p.Tags.Add((sx / n, sz / n, f)); }
-        if (x1 < x0) { x0 = z0 = -1000; x1 = z1 = 1000; } for (int i = 0; i < c.Count; i++) for (int j = i + 1; j < c.Count; j++) { float d = SeaM.Dist(c[i].x, c[i].z, c[j].x, c[j].z); if (p.Sep == 0 || d < p.Sep) p.Sep = d; }
+        if (x1 < x0) { x0 = z0 = -1000; x1 = z1 = 1000; } for (int i = 0; i < c.Count; i++) for (int j = i + 1; j < c.Count; j++)
+        {
+            var a = p.Set.Fleets[i]; var b = p.Set.Fleets[j];
+            if (a.Team >= 0 && a.Team == b.Team || a.Ships.Count == 0 || b.Ships.Count == 0) continue;
+            float d = SeaM.Dist(c[i].x, c[i].z, c[j].x, c[j].z);
+            if (p.Sep == 0 || d < p.Sep) p.Sep = d;
+        }
         p.Cx = (x0 + x1) / 2; p.Cz = (z0 + z1) / 2; p.Span = MathF.Max(1500, MathF.Max((z1 - z0) * 1.35f, (x1 - x0) * 1.35f * ph / pw)) + 500; p.Px = Chart(p.Map, pw, ph, p.Cx, p.Cz, p.Span * pw / ph, p.Span); return p;
     }
 }

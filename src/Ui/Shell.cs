@@ -86,7 +86,7 @@ public partial class Shell : CanvasLayer
     Match _backQ;
     void NextBack()
     {
-        var db = GameDb.Get; var E = db.Eras[_rnd.Next(db.Eras.Length)]; var L = Skirmish.Battles(E.Key); var f = L[_rnd.Next(L.Count)]; var o = Skirmish.Historic(f, (uint)_rnd.Next(1, 1 << 30), 7000); o.Rule = Rule.Meet; o.Hour = _rnd.Next(3) switch { 0 => 6, 1 => 18.6f, _ => 12 }; o.Minutes = 30; _bMap = f.MapId; _cover.Texture = null; _bA = 0; _backQ = new Match { O = o, Me = -1, Title = f.Name, Cols = Match.Pair(ArmyPane.CssCol(db.Nat[o.Sides[0].Nation]), ArmyPane.CssCol(db.Nat[o.Sides[1].Nation])) };
+        var db = GameDb.Get; var E = db.Eras[_rnd.Next(db.Eras.Length)]; var L = Skirmish.Battles(E.Key); var f = L[_rnd.Next(L.Count)]; var o = Skirmish.OpenBattle(f, (uint)_rnd.Next(1, 1 << 30), 7000); o.Rule = Rule.Meet; o.Hour = _rnd.Next(3) switch { 0 => 6, 1 => 18.6f, _ => 12 }; o.Minutes = 30; _bMap = f.MapId; _cover.Texture = null; _bA = 0; _backQ = new Match { O = o, Me = -1, Title = f.Name, Cols = o.Sides.Count > 2 ? BrawlPage.Pal.Take(o.Sides.Count).ToArray() : Match.Pair(ArmyPane.CssCol(db.Nat[o.Sides[0].Nation]), ArmyPane.CssCol(db.Nat[o.Sides[1].Nation])) };
     }
     // 镜头对准打得最近的一处
     void BackLook(bool cut)

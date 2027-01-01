@@ -70,13 +70,20 @@ public partial class SeaUiTest
         {
             foreach (var x in Push(m.Name)) yield return x;
             yield return .2f;
+            var saved = All<SeaPane>().Select(p => (p.S.Nat, Army: new Dictionary<string, int>(p.S.Army))).ToArray();
             foreach (var x in Push("使用推演双方")) yield return x;
             foreach (var x in Preview(m)) yield return x;
             var sides = All<SeaPane>().Select(p => p.S).ToArray();
             Ok(sides.Select(s => s.Nat).SequenceEqual(m.Nats) && sides.All(s => s.Era == era.Key), m.Name + "对阵双方");
             var no = (m.No0 + "," + m.No1).Split(',', StringSplitOptions.RemoveEmptyEntries);
-            Ok(sides.All(s => s.Army.Count > 0 && SeaShop.Cost(s.Army) <= s.Funds && !s.Army.Keys.Intersect(no).Any()),
-                m.Name + "按年份和资金配舰");
+            for (int i = 0; i < sides.Length; i++)
+            {
+                var s = sides[i];
+                bool kept = s.Nat == saved[i].Nat;
+                Ok(s.Army.Count > 0 && SeaShop.Cost(s.Army) <= s.Funds
+                    && (kept ? s.Army.OrderBy(p => p.Key).SequenceEqual(saved[i].Army.OrderBy(p => p.Key))
+                             : !s.Army.Keys.Intersect(no).Any()), m.Name + (kept ? "保留本国原编队" : "新加入国按年份初配舰队"));
+            }
             if (m == home)
             {
                 bool Ready() => charts.All(q => Find(q.Name) is Button card && Walk(card).OfType<TextureRect>().Any(t => t.Texture is ImageTexture));

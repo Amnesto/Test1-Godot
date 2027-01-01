@@ -118,8 +118,49 @@ public static class SeaUiTextTest
                 }
         Console.WriteLine($"    {n} 种配法，花不到一半的 {thin}");
     }
+    static void AlliedFleets()
+    {
+        var m = new SeaMeet { Era = "gp", Map = "gp_1" };
+        m.Fix(5);
+        Eq(m.Add(0, "gt", 11), 1, "底比斯加入雅典");
+        Eq(m.Add(1, "gq", 12), 1, "齐国加入斯巴达");
+        Eq(m.Add(0, "gt", 13), 1, "同队同国切回原编队");
+        Eq(m.Add(0, "zo", 14), -1, "无海军不能加入");
+        Eq(m.Add(0, "ya", 15), -1, "不同年代不能加入");
+        m.At(0, 1).Form = (int)SeaForm.Line;
+        m.Lead(0, 1); m.Me = 1;
+        var a = m.Opt(8).Sides;
+        Ok(m.Total == 4 && m.Index(0) == 2 && a.Select(s => s.Nation).SequenceEqual(["gs", "gq", "gt", "gk"])
+            && a.Select(s => s.Team).SequenceEqual([1, 1, 0, 0])
+            && a.Count(s => s.Human) == 1 && a[2].Human && a[2].Form == SeaForm.Line, "换边后指挥新主国，队形随国");
+        for (int i = 0; i < a.Count; i++)
+            Ok(a[i].Fleet.Count > 0 && a[i].Fleet.Keys.All(k => Db.ShipsOf(a[i].Nation, m.Era).Any(t => t.Key == k))
+                && SeaShop.Cost(a[i].Fleet) <= m.Funds, a[i].Nation + "独立配舰");
+        Go("两队四国", m.Opt(8), m.Why());
+        m.At(1, 1).Army.Clear();
+        var back = JsonSerializer.Deserialize<SeaMeet>(JsonSerializer.Serialize(m, Js), Js); back.Fix(7);
+        Ok(back.Total == 4 && back.At(1, 1).Army.Count == 0 && back.Why(false).Contains("齐国")
+            && SeaMini.Build(back.Opt(7), 64, 64).Set.Fleets[1].Ships.Count == 0, "盟国清空后存档、预览均保留空编队，开战说明哪个盟国缺船");
+        back.Drop(1, 1);
+        Eq(back.Why(false), "", "移除空盟国后可以开战");
+        back.Drop(0, 0);
+        Ok(back.Nat[0] == "gk" && back.Total == 2, "移除指挥国后由另一国接替");
+        foreach (string n in new[] { "gt", "gc", "gv", "gm", "mk", "pe" }) back.Add(0, n, 22);
+        Ok(back.Total == 8 && back.Add(1, "gv", 13) < 0, "两队合计最多八国");
+        back.Me = 0; back.Army[0] = new() { [a[3].Fleet.Keys.First()] = 1 };
+        back.Preset(90, true);
+        Ok(back.Total == 2 && back.Nat.SequenceEqual(["gk", "gs"]) && back.Army[0].Values.SequenceEqual([1]),
+            "切回战例时只留参战国家，保留本国手选舰队");
+        var era = SeaOpt.Recent;
+        var early = SeaOpt.Maps(era).First(q => q.Year == 2020 && q.Nats[0] == "yr");
+        var drill = new SeaMeet { Era = era, Map = early.Key };
+        drill.Fix(5); drill.Army[0] = new() { ["yr_885"] = 1 };
+        drill.Preset(75, true);
+        Ok(early.No0.Split(',').Contains("yr_885") && drill.Opt(75).Sides[0].Fleet.ContainsKey("yr_885"), "按推演切换双方时保留手选的其他年份舰型");
+    }
     static void Saves()
     {
+        if (Db.Real) AlliedFleets();
         // 遭遇战：null 是未配兵，空字典是玩家清空。存读和海图预览都要分清两者。
         var clear = new SeaMeet(); clear.Fix(5);
         int foe = SeaShop.Ships(clear.Army[1]);

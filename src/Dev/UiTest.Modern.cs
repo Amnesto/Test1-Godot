@@ -102,32 +102,30 @@ public partial class UiTest
             foreach (var x in Push("使用推演双方")) yield return x;
             yield return .35f;
             var now = Prefs.LoadLast<SkirmishCfg>("skirmish");
-            Ok(now.Scenario && now.Map == f.MapId && now.Nat.SequenceEqual(f.Nat), f.Name + " 切换双方");
-            Ok(Panes().All(p => p.S.Army.Count > 0 && !p.S.Army.Keys.Intersect(f.No).Any()), f.Name + " 限选");
+            Ok(now.Map == f.MapId && now.Nat.SequenceEqual(f.Nat), f.Name + " 切换双方");
+            var panes = Panes();
+            for (int i = 0; i < 2; i++) CheckArmyPane(panes[i], f.Nat[i], era, f.Name);
             if (f.Year is 2001 or 2008 or 2010 or 2020 or 2025 or 2026) Shot("u_m" + f.Year);
             if (f.Year == 2024) Shot("u_" + f.Nat[0]);
-            if (f.Year == 2001)
+            if (f.Year is 2001 or 2020)
             {
-                Ok(Find("F-16C · GBU-38") == null && Find("B-52H · GBU-31") == null, "早期山谷推演没有固定翼炸弹");
-                foreach (var x in Push("恢复自由选兵")) yield return x;
+                string[] ids = recent ? ["ya_m1", "ya_b2m"] : ["ua_f16j", "ua_b52j"];
+                foreach (var x in ClickIn(panes[0], "清空")) yield return x;
+                foreach (var id in ids)
+                    foreach (var x in AddOne(panes[0], id)) yield return x;
+                foreach (var x in Push("使用推演双方")) yield return x;
                 yield return .25f;
-                Ok(!Prefs.LoadLast<SkirmishCfg>("skirmish").Scenario, "解除年份限制");
+                var selected = Prefs.LoadLast<SkirmishCfg>("skirmish").Army[0];
+                Ok(selected.Count == ids.Length && ids.All(id => selected.GetValueOrDefault(id) == 1),
+                    f.Name + " 手选原先被年份限制的装备，重选双方后仍在编队中");
+                Shot("u_open_" + f.Year);
             }
         }
         // 在最后一个剧本中点选同型机的不同挂载，验证展开详情、购物筐和实际加载使用同一套数据。
         var left = Panes()[0];
-        var reset = Walk(left).OfType<Button>().First(b => b.Text == "清空");
-        foreach (var x in Tap(reset.GetGlobalRect().GetCenter())) yield return x;
+        foreach (var x in ClickIn(left, "清空")) yield return x;
         foreach (var id in recent ? new[] { "ya_ran", "ya_113", "ya_uh", "ya_ch", "ya_ah", "ya_f35", "ya_b2", "ya_b2m", "ya_b52j" } : new[] { "ua_ran", "ua_mar", "ua_113", "ua_f16j", "ua_b2", "ua_b52j" })
-        {
-            var k = GameDb.Get.Kind[id];
-            var row = Walk(left).OfType<Button>().First(c => Walk(c).OfType<Label>().Any(l => l.Text == (J.S(k.Raw, "shop") ?? k.Label)));
-            var add = Walk(row.GetParent()).OfType<Button>().First(b => b.Text == "＋");
-            for (Node p = add.GetParent(); p != null; p = p.GetParent()) if (p is ScrollContainer sc) sc.EnsureControlVisible(add);
-            yield return .15f;
-            foreach (var x in Tap(add.GetGlobalRect().GetCenter())) yield return x;
-            Ok(left.S.Army.GetValueOrDefault(id) == 1, "已选 " + k.Label);
-        }
+            foreach (var x in AddOne(left, id)) yield return x;
         if (!recent) foreach (var x in Push("F-16C · GBU-38")) yield return x;
         yield return .5f;
         var last = Find(recent ? "B-52H · 20 枚" : "B-52H · 12 枚");

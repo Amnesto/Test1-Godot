@@ -10,7 +10,7 @@ using Era.Sim;
 namespace Era.Bench;
 
 // 开战前后的规矩：买兵、摆阵和网页版录下来的对不对得上；全部地图上有没有站不得的地方；胜负。
-// setuptest [gold] [maps] [mixed] [many] [rules] [war] [-v]，不写就全跑：gold 和网页版的记录比；maps 131 张图的名仗；mixed 131 张图上两支随机年代的军队；many 131 张图上 2 对 2、1 对 3、4 对 4、三队、八方混战；rules 占点、胜负、战果、给界面的查询；war 用替身打完整场
+// setuptest [open] [gold] [maps] [mixed] [many] [rules] [war] [-v]，不写就全跑：gold 和网页版的记录比；maps 131 张图的名仗；mixed 131 张图上两支随机年代的军队；many 131 张图上 2 对 2、1 对 3、4 对 4、三队、八方混战；rules 占点、胜负、战果、给界面的查询；war 用替身打完整场
 public static partial class SetupTest
 {
     static readonly ParallelOptions P4 = new() { MaxDegreeOfParallelism = 4 }; static int _bad; static void Ok(bool ok, string s) { if (!ok) _bad++; Console.WriteLine((ok ? "  行  " : "  错  ") + s); }
@@ -18,9 +18,57 @@ public static partial class SetupTest
     public static int Run(string[] a)
     {
         _bad = 0; bool v = a.Contains("-v"); var w = a.Where(s => !s.StartsWith('-')).ToArray(); bool On(string s) => w.Length == 0 || w.Contains(s); var sw = Stopwatch.StartNew();
+        if (On("open")) OpenRosters();
         if (On("gold")) Gold(v); if (On("maps")) Maps(v); if (On("mixed")) Mixed(v); if (On("many")) Many(v);
         if (On("rules")) { SetupRules.Run(Ok); LastSecond(); }
         if (On("war")) SetupRules.War(Ok); Console.WriteLine(_bad == 0 ? $"全部通过，{sw.Elapsed.TotalSeconds:f1} 秒" : $"{_bad} 项没过，{sw.Elapsed.TotalSeconds:f1} 秒"); return _bad == 0 ? 0 : 1;
+    }
+
+    // 正式选兵不套用旧版对照样本的 add/no。联军在模拟里是同队的不同阵营。
+    static void OpenRosters()
+    {
+        var db = GameDb.Get;
+        var battles = Skirmish.Eras.SelectMany(e => Skirmish.Battles(e.Key)).ToArray();
+        var conflicts = new List<string>();
+        var presets = new Dictionary<string, string>
+        {
+            ["普拉提亚"] = "gs+gk/pe", ["喀罗尼亚"] = "mk/gk+gt", ["奥斯特里茨"] = "fr/ru+ao"
+        };
+        int armies = 0, cards = 0;
+        foreach (var f in battles)
+        {
+            var o = Skirmish.OpenBattle(f, 83, 10000);
+            bool valid = Skirmish.WrongSides(o.Sides) == null && Skirmish.Teams(o.Sides) == 2;
+            foreach (var s in o.Sides)
+            {
+                var all = db.KindsOf(s.Nation, s.Era).Where(k => k.Cost > 0 && k.Cls != Cls.Gen);
+                valid &= Skirmish.Kinds(s.Nation, s.Era).SequenceEqual(all) && Skirmish.WrongArmy(s) == null;
+                armies++;
+                foreach (var k in all)
+                {
+                    var single = new Skirmish.Side { Nation = s.Nation, Era = s.Era, Funds = Math.Max(10000, k.Cost), Army = new() { [k.Id] = 1 } };
+                    valid &= Skirmish.WrongArmy(single) == null;
+                    cards++;
+                }
+            }
+            if (!valid) conflicts.Add(f.Name);
+            if (o.Sides.Count == 2 && !presets.ContainsKey(f.Name)) continue;
+            string Teams() => string.Join("/", Enumerable.Range(0, 2).Select(i =>
+                string.Join("+", o.Sides.Where(s => s.Team == i).Select(s => s.Nation))));
+            Ok(presets.Remove(f.Name, out var expected) && Teams() == expected, f.Name + " 分队 " + Teams());
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var b = Skirmish.Build(o);
+                var found = Skirmish.Famous(o.Map, o.Sides, out int first);
+                bool good = found == f && first == o.Sides[0].Team && b.Factions.Count == o.Sides.Count
+                    && b.Factions.All(x => x.Units.All(u => db.Kind[u.Kind].Nat == x.Nation))
+                    && b.Factions.Select(x => x.Team).SequenceEqual(Skirmish.TeamOf(o.Sides));
+                Ok(good, $"{f.Name} 方向 {pass}，各国独立部署，阵地和同盟关系正确");
+                o.Sides.Reverse();
+            }
+        }
+        Ok(presets.Count == 0 && conflicts.Count == 0,
+            $"{battles.Length} 场、{armies} 支军队，逐张选购 {cards} 次。异常战例 {string.Join("、", conflicts)}");
     }
 
     // 网页版录数据用的随机数（_stat.js 的 rnd）

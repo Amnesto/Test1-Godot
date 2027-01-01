@@ -30,7 +30,7 @@ public partial class BrawlPage : Control
         C0.Sides ??= []; L.RemoveAll(s => s?.Nat == null || s.Era == null || !Db.Nat.TryGetValue(s.Nat, out var n) || !Db.Era.ContainsKey(s.Era) || !n.Eras.Contains(s.Era)); if (L.Count > 8) L.RemoveRange(8, L.Count - 8);
         if (L.Count == 0) { L.Add(new SideCfg { Nat = "fr", Era = "nap", Human = true }); L.Add(new SideCfg { Nat = "ro", Era = "rr", Color = 1 }); C0.Map = "奥斯特里茨"; } while (L.Count < 2) AddSide(); if (!Skirmish.Maps.Any(m => m.Id == C0.Map)) C0.Map = Skirmish.Maps[Rnd.Next(Skirmish.Maps.Length)].Id;
         if (!Enum.TryParse<Sky>(C0.Sky, out _)) C0.Sky = "Clear"; if (!Match.Times.Any(t => t.v == C0.Minutes)) C0.Minutes = 20; if (!Match.Hours.Any(t => t.v == C0.Hour)) C0.Hour = 12; if (!Match.Sizes.Any(t => t.v == C0.Size)) C0.Size = 1; C0.Att = Math.Clamp(C0.Att, -1, 1);
-        foreach (var s in L) { s.Color = Math.Clamp(s.Color, 0, 7); s.Team = Math.Clamp(s.Team, -1, 3); if (!Match.FundsL.Any(f => f.v == s.Funds)) s.Funds = Skirmish.DefaultFunds(L.Count); if (!Match.Skills.Any(k => k.v == s.Skill)) s.Skill = 1; if (s.Army != null) foreach (var k in s.Army.Keys.ToArray()) if (s.Army[k] <= 0 || !Db.Kind.ContainsKey(k) || !Db.Nat[s.Nat].Kinds.Contains(k)) s.Army.Remove(k); if (s.Army?.Count == 0) s.Army = null; }
+        foreach (var s in L) { s.Color = Math.Clamp(s.Color, 0, 7); s.Team = Math.Clamp(s.Team, -1, 3); if (!Match.FundsL.Any(f => f.v == s.Funds)) s.Funds = Skirmish.DefaultFunds(L.Count); if (!Match.Skills.Any(k => k.v == s.Skill)) s.Skill = 1; if (s.Army != null) foreach (var k in s.Army.Keys.ToArray()) if (s.Army[k] <= 0 || !Skirmish.Kinds(s.Nat, s.Era).Any(q => q.Id == k)) s.Army.Remove(k); if (s.Army?.Count == 0) s.Army = null; }
     }
 
     // ---- 加减各方 ----
@@ -52,7 +52,7 @@ public partial class BrawlPage : Control
     Skirmish.Side Side(SideCfg s) => new() { Nation = s.Nat, Era = s.Era, Funds = s.Funds, Team = s.Team, Human = s.Human, Skill = s.Human ? 1 : s.Skill, Size = SizeOf(s), Preset = s.Pre, Army = s.Army };
     List<Skirmish.Side> All() => L.Select(Side).ToList(); int Teams => Skirmish.Teams(All()); int[] TeamOf => Skirmish.TeamOf(All());
     Dictionary<string, int> FillOf(SideCfg s, string pre) { s.Pre = pre; var a = All(); var q = a[L.IndexOf(s)]; q.Army = null; return Skirmish.Fill(q, a, ++_seed); }
-    Kind[] Stock(SideCfg s) { var a = All(); return Skirmish.Kinds(a[L.IndexOf(s)], a).ToArray(); }
+    static Kind[] Stock(SideCfg s) => Skirmish.Kinds(s.Nat, s.Era).ToArray();
     // ord：第几个阵营是名单里的第几方。两队对打时先列的那一队在南边，选了北边就让另一队先来
     Skirmish.Options Opts(out int[] ord)
     {
@@ -83,10 +83,8 @@ public partial class BrawlPage : Control
 
     // ---- 一方的几样设置 ---- 一对一的栏里和多方的行里用的是同一套
     Button Swatch(SideCfg s) { var sw = new Button { FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(30, 30), TooltipText = $"颜色：{PalN[s.Color]}。点一下换", SizeFlagsVertical = SizeFlags.ShrinkCenter }; foreach (var q in new[] { "normal", "hover", "pressed" }) sw.AddThemeStyleboxOverride(q, Look.Box(Pal[s.Color])); sw.Pressed += () => { int c = s.Color; for (int k = 1; k < 8; k++) { int n = (c + k) % 8; if (L.All(x => x.Color != n)) { s.Color = n; break; } } if (s.Color == c) { var o = L.First(x => x != s && x.Color == (c + 1) % 8); o.Color = c; s.Color = (c + 1) % 8; } Build(); }; return sw; }
-    void PickNat(SideCfg s) { var k = new NationPick(s.Nat, s.Era); k.On = (n, e) => { s.Nat = n; s.Era = e; s.Army = FillOf(s, "bal"); Refit(); _sh.ClosePop(); Build(); }; _sh.Pop("挑国家和年代", k, 960, 640); }
-    // 换了对手，有的兵种就用不了了
-    void Refit() { foreach (var s in L) if (s.Army != null) { var ok = Stock(s).Select(k => k.Id).ToHashSet(); foreach (var k in s.Army.Keys.ToArray()) if (!ok.Contains(k)) s.Army.Remove(k); if (s.Army.Count == 0) s.Army = null; } }
-    Button Dice(SideCfg s) => Look.Push("", () => { Redraw(s); Refit(); Build(); }, "Bare", "随机换一个", "dice", 18);
+    void PickNat(SideCfg s) { var k = new NationPick(s.Nat, s.Era); k.On = (n, e) => { s.Nat = n; s.Era = e; s.Army = FillOf(s, "bal"); _sh.ClosePop(); Build(); }; _sh.Pop("挑国家和年代", k, 960, 640); }
+    Button Dice(SideCfg s) => Look.Push("", () => { Redraw(s); Build(); }, "Bare", "随机换一个", "dice", 18);
     Button Hand(SideCfg s) { var b = Look.Push(s.Human ? "你" : "电脑", () => { bool on = !s.Human; foreach (var x in L) x.Human = false; s.Human = on; Build(); }, "Seg", s.Human ? "你指挥这一方。再点一下交给电脑，你只观战" : "点一下，由你指挥这一方", s.Human ? "person" : "chip", 16); b.ToggleMode = true; b.ButtonPressed = s.Human; return b; }
     OptionButton Money(SideCfg s) { var b = Look.Pick(Match.FundsL, s.Funds, q => { s.Funds = q; s.Army = FillOf(s, s.Pre); if (_p != null) Build(); else Sync(); }); b.TooltipText = "资金"; return b; }
     OptionButton Skill(SideCfg s) { var b = Look.Pick(Match.Skills, s.Skill, q => { s.Skill = q; Sync(); }); b.Disabled = s.Human; b.TooltipText = "电脑打得多厉害"; return b; }
@@ -100,7 +98,7 @@ public partial class BrawlPage : Control
     {
         var s = L[i]; var N = Db.Nat[s.Nat]; var E = Db.Era[s.Era]; var p = Look.Panel(Look.Deep, 12, 8, 10, 8, Pal[s.Color], 6); var r = p.Add(Look.Row(8)); void B(Control c, float w = 0) { c.SizeFlagsVertical = SizeFlags.ShrinkCenter; if (w > 0) c.CustomMinimumSize = new Vector2(w, c.CustomMinimumSize.Y); r.AddChild(c); }
         B(Swatch(s)); var nat = new Button { ThemeTypeVariation = "Bare", FocusMode = FocusModeEnum.None, TooltipText = "换国家或年代", CustomMinimumSize = new Vector2(150, 46) }; nat.Fill(); var nb = nat.Add(Look.Col(-2)).Full(); nb.OffsetLeft = 8; nb.Alignment = BoxContainer.AlignmentMode.Center; var l1 = nb.Add(Look.Text(N.Name, 18, null, Look.Serif)); l1.ClipText = true; nb.AddChild(Look.Text($"{E.Name}　{E.Yr}", 12, Look.Dim)); nat.Pressed += () => PickNat(s); r.AddChild(nat);
-        B(Dice(s)); B(Hand(s), 84); var tm = Look.Pick(Match.Teams.Select((t, k) => (k - 1, t)).ToArray(), s.Team, q => { s.Team = q; Refit(); Build(); }); tm.TooltipText = "同一队的一起看、一起赢"; B(tm, 92); B(Money(s), 88); B(Skill(s), 78);
+        B(Dice(s)); B(Hand(s), 84); var tm = Look.Pick(Match.Teams.Select((t, k) => (k - 1, t)).ToArray(), s.Team, q => { s.Team = q; Build(); }); tm.TooltipText = "同一队的一起看、一起赢"; B(tm, 92); B(Money(s), 88); B(Skill(s), 78);
         var ar = new Button { FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(150, 42), TooltipText = "看这一方的部队，自己增减" }; var ac = ar.Add(Look.Col(-2)).Full(); ac.OffsetLeft = 10; ac.Alignment = BoxContainer.AlignmentMode.Center; var a = ac.Add(Look.Text("", 14)); var b = ac.Add(Look.Text("", 12, Look.Dim)); _lab.Add((a, b)); ar.Pressed += () => Edit(s); B(ar); B(Look.Push("", () => { int was = L.Count; L.Remove(s); Refund(was); Build(); }, "Bare", "去掉这一方", "x", 13)); return p;
     }
     void Edit(SideCfg s) { var p = new ArmyPane(false) { Who = "这一方", Say = t => _sh.Say(t), Unit = SizeOf(s), Changed = Sync, Fill = pre => FillOf(s, pre) }; p.Set(s, s.Funds, Stock(s)); _sh.Pop("部队", p, 560, 760, Sync); }

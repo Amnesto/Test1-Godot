@@ -36,9 +36,9 @@ if($db.ERA.Contains('m0')){throw '基准已含 m0，请选原 18 年代版本。
 $arms=Read-ModernTable 'data/proc/arm.json'
 $tables=@{}
 foreach($f in 'kinds','guns','weapons','ammo','armour','bursts','fit','melee') {$tables[$f]=Read-ModernTable "phys/$f.json"}
-$db.ERA.m0=[ordered]@{name='21 世纪初 · 2000 年代';yr='2001–2010';ww=1;w2=1;cw=10;tip='以十年后期的编制为主。热像、攻顶导弹与装甲步战车同场。四国战例均为假想，装备随年份开放。'}
+$db.ERA.m0=[ordered]@{name='21 世纪初 · 2000 年代';yr='2001–2010';ww=1;w2=1;cw=10;tip='以十年后期的编制为主。热像、攻顶导弹与装甲步战车同场。四国战例均为假想，可自由选用本年代装备。'}
 $db.order.era+='m0'
-$db.ERA.m2=[ordered]@{name='2020 年代';yr='2020–2026';ww=1;w2=1;cw=20;tip='现代合成部队在 1.92 公里见方的战区交锋。六国推演均为假想，装备按战例限制。'}
+$db.ERA.m2=[ordered]@{name='2020 年代';yr='2020–2026';ww=1;w2=1;cw=20;tip='现代合成部队在 1.92 公里见方的战区交锋。六国推演均为假想，可自由选用本年代装备。'}
 $db.order.era+='m2'
 foreach($prefix in 'u','y'){
 $codes = if ($prefix -eq 'y') { 'a','b','r','c','k','p' } else { 'a','b','r','c' }
