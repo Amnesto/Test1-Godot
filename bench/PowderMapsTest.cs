@@ -79,7 +79,7 @@ static class PowderMapsTest
                 var meshes=RMesh.Split(v.Get("H"+lod)); var parts=v.Json.GetProperty("parts"+lod);
                 Check(meshes.Length==parts.GetArrayLength() && meshes.All(m=>m.Tris>0),"建筑网格");
                 var by=parts.EnumerateArray().Select((p,i)=>(id:p[0].GetInt32(),m:meshes[i])).ToDictionary(p=>p.id,p=>p.m);
-                Check(d.Houses.All(h=>by.TryGetValue(h.Rec,out var m) && Math.Abs(m.Min[0]+m.Ext[0]/2-h.X)<4 && Math.Abs(m.Min[2]+m.Ext[2]/2-h.Z)<4),"建筑模型错位");
+                Check(d.Houses.All(h=>by.TryGetValue(h.Rec,out var m) && Math.Abs(m.Min[0]+m.Ext[0]/2-h.X+d.Moved[h.I].X)<4 && Math.Abs(m.Min[2]+m.Ext[2]/2-h.Z+d.Moved[h.I].Z)<4),"建筑模型错位");
             }
             if(args.Contains("terrain")) continue;
             var f=Skirmish.Battles(era).Single(t=>t.Name==name);

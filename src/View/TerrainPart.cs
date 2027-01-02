@@ -136,7 +136,8 @@ public sealed partial class TerrainPart : IPart
             Extend(0, sample); Extend(l.N - 1, l.N - 1 - sample);
         }
         var wt = V3(P.GetProperty("wt")) * .35f + new Vector3(.038f, .083f, .116f);
-        foreach (var r in L.Rivers) FarBand(r.L, MathF.Max(r.Hw * 1.23f, 5.7f), wt, 1);
+        // 九百米以内有真的水面网格，底图上再涂水色会染到岸上，只涂更远的
+        foreach (var r in L.Rivers) for (int i = 0, a = -1; i <= r.L.N; i++) { bool far = i < r.L.N && MathF.Max(MathF.Abs(r.L.X[i]), MathF.Abs(r.L.Z[i])) > 860; if (far && a < 0) a = i; else if (!far && a >= 0) { int k = Math.Max(0, a - 1), e = Math.Min(r.L.N, i + 1); if (a > 0 && MathF.Max(MathF.Abs(r.L.X[k]), MathF.Abs(r.L.Z[k])) < 700) { var (x0, z0) = (r.L.X[k], r.L.Z[k]); var (x1, z1) = (r.L.X[a], r.L.Z[a]); float t = (870 - MathF.Max(MathF.Abs(x0), MathF.Abs(z0))) / MathF.Max(1, MathF.Max(MathF.Abs(x1), MathF.Abs(z1)) - MathF.Max(MathF.Abs(x0), MathF.Abs(z0))); t = Math.Clamp(t, 0, 1); FarBand(new Polyline([x0 + (x1 - x0) * t, x1], [z0 + (z1 - z0) * t, z1], 0), MathF.Max(r.Hw * 1.23f, 5.7f), wt, 1); k = a; } if (i < r.L.N && MathF.Max(MathF.Abs(r.L.X[i]), MathF.Abs(r.L.Z[i])) < 700) { var (x0, z0) = (r.L.X[i], r.L.Z[i]); var (x1, z1) = (r.L.X[i - 1], r.L.Z[i - 1]); float m0 = MathF.Max(MathF.Abs(x0), MathF.Abs(z0)), m1 = MathF.Max(MathF.Abs(x1), MathF.Abs(z1)), t = Math.Clamp((870 - m0) / MathF.Max(1, m1 - m0), 0, 1); FarBand(new Polyline([x0 + (x1 - x0) * t, x1], [z0 + (z1 - z0) * t, z1], 0), MathF.Max(r.Hw * 1.23f, 5.7f), wt, 1); e = i; } if (e - k > 1) FarBand(new Polyline(r.L.X[k..e], r.L.Z[k..e], 0), MathF.Max(r.Hw * 1.23f, 5.7f), wt, 1); a = -1; } }
         _farRiver = o.ToArray();
     }
 

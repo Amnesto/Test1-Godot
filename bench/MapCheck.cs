@@ -42,6 +42,7 @@ static class MapCheck
                 float yE = e < 0 ? b.Y0 : b.Y1, x = b.X + b.Nx * b.L * e, z = b.Z + b.Nz * b.L * e, worst = 0; for (float v = -.5f; v <= .5f; v += .25f) { float g = d.Bare(x + lx * v * b.W + b.Nx * e * .8f, z + lz * v * b.W + b.Nz * e * .8f) - yE; if (Abs(g) > Abs(worst)) worst = g; }
                 if (Abs(worst) > .3f) Add("桥头不平", $"{id} 端{e} 地面比桥面{(worst > 0 ? "高" : "低")} {Abs(worst):f2} 米", x, z);
                 if (Water(x + b.Nx * e * 1.5f, z + b.Nz * e * 1.5f)) Add("桥头在水里", id, x, z);
+                float steep = 0; for (float t = .5f; t < 16; t += 1) steep = Max(steep, Abs(d.Bare(x + b.Nx * e * (t + 3), z + b.Nz * e * (t + 3)) - d.Bare(x + b.Nx * e * t, z + b.Nz * e * t)) / 3); if (steep > .22f) Add("引道太陡", $"{id} 端{e} 坡 {steep:f2}", x, z);
             }
             float poke = 0; for (float t = -1; t <= 1; t += .05f) for (float v = -.5f; v <= .5f; v += .25f) { float x = b.X + b.Nx * b.L * t + lx * v * b.W, z = b.Z + b.Nz * b.L * t + lz * v * b.W, y = d.Deck(x, z); if (!float.IsNaN(y)) poke = Max(poke, d.Bare(x, z) - y); }
             if (poke > .05f) Add("地面顶穿桥面", $"{id} {poke:f2} 米", b.X, b.Z);
@@ -68,6 +69,8 @@ static class MapCheck
                 if (w) { wet++; float p = d.Level(x, z) - d.Bare(x, z); if (p > depth) { depth = p; wx = x; wz = z; } }
                 if ((!w || q + 1 > r.L.Len) && wet > 0) { if (wet >= 3 && depth > .6f) Add("路断在水里", $"路{i} {r.K} 长 {wet} 米 深 {depth:f1}", wx, wz); wet = 0; depth = 0; }
             }
+            for (float q = 0; q + 12 <= r.L.Len; q += 3) { var (x0, z0, _, _) = r.L.Pt(q); var (x1, z1, _, _) = r.L.Pt(q + 6); var (x2, z2, _, _) = r.L.Pt(q + 12); if (!In(x1, z1)) continue; float ax_ = x1 - x0, az_ = z1 - z0, bx_ = x2 - x1, bz_ = z2 - z1, l = Hyp(ax_, az_) * Hyp(bx_, bz_), c = l < 1e-4f ? -1 : (ax_ * bx_ + az_ * bz_) / l; if (c < .62f) { Add("路急弯", $"路{i} {r.K} 拐 {Acos(Math.Clamp(c, -1, 1)) * 57.3f:f0} 度", x1, z1); break; } }
+            foreach (var h in d.Houses) if (h.K == "cwall" && h.Wk is not ("bw" or "bw61")) for (float q = -.5f; q <= .5f; q += .1f) { h.World(q * h.W, 0, out float x, out float z); if (r.L.At(x, z).D < r.W - .3f) { Add("路穿城墙", $"路{i} 墙{h.I} {h.Wk}", x, z); break; } }
             foreach (var h in d.Houses)
             {
                 if (Wall(h) || h.K is "hog" or "pile" or "chkp" or "termite" || h.Ruined && d.Ww) continue; float deep = -1; for (float a = -.5f; a <= .5f; a += .125f) for (float c = -.5f; c <= .5f; c += .125f) { h.World(a * h.W, c * h.D, out float x, out float z); var n = r.L.At(x, z); deep = Max(deep, r.W - n.D); }

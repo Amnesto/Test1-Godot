@@ -19,7 +19,7 @@ static class LandTest
         var files = Directory.GetFiles(Path.Combine(data, "land"), "m*.land").Order().ToArray(); var sw = Stopwatch.StartNew(); long np = 0, by = 0, ys = 0, codes = 0, lv = 0, wet = 0, nq = 0, los = 0, wwq = 0, wwl = 0; var worst = new ConcurrentBag<(float, string)>(); int local = 0;
         Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = 10 }, f =>
         {
-            var d = LandData.Load(f); string id = Path.GetFileNameWithoutExtension(f), probe = Path.Combine(data, "local", "probe", id + ".json");
+            var d = LandData.Raw(f); string id = Path.GetFileNameWithoutExtension(f), probe = Path.Combine(data, "local", "probe", id + ".json");
             // 六场推演保留原战场地形和碰撞，用原版同一地貌的采样点和视线复测。
             if (!File.Exists(probe) && ModernExtraTest.Sites.FirstOrDefault(s=>s.Index==d.N && s.Map==d.Id) is { Base: >0 } site)
                 probe=Path.Combine(data,"local","probe",$"m{site.Base:000}.json");

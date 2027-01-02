@@ -34,7 +34,23 @@ public sealed partial class HousePart
             Recs = Js.GetProperty("recs").EnumerateArray().Select((e, i) => new Rec { I = i, K = e[0].GetString()[0], X = e[1].GetSingle(), Z = e[2].GetSingle() }).ToArray();
             for (int i = 0; i < _r0.Length; i++) if (_r0[i].Rec >= 0) Recs[_r0[i].Rec].P0.Add(i); for (int i = 0; i < _r1.Length; i++) if (_r1[i].Rec >= 0) Recs[_r1[i].Rec].P1.Add(i);
             foreach (var h in land.Houses) if (h.Rec >= 0 && h.Rec < Recs.Length) { Recs[h.Rec].House = h.I; Recs[h.Rec].Heap = h.K is "pile" or "shell" || h.Ruined; } foreach (var f in land.Forts) { var r = Array.Find(Recs, q => q.K == 'f' && MathF.Abs(q.X - f.X) < .6f && MathF.Abs(q.Z - f.Z) < .6f); if (r != null) r.Fort = f.I; }
+            Parallel.Invoke(() => Follow(M0, _r0, land), () => Follow(M1, _r1, land)); foreach (var h in land.Houses) if (h.Rec >= 0 && h.Rec < Recs.Length) { Recs[h.Rec].X = h.X; Recs[h.Rec].Z = h.Z; }
             foreach (var h in land.Houses) if (h.K == "windmill" && h.Rec >= 0 && h.Rec < Recs.Length) { foreach (int i in Recs[h.Rec].P0) Bald(M0[i], h); foreach (int i in Recs[h.Rec].P1) Bald(M1[i], h); }
+        }
+        // 网格是照原来的地图烘的。读图时房子挪过、地面垫过（LandData.Mend），这里跟着挪；旧的桥整座去掉，由 Spans 另画
+        void Follow(RMesh[] M, Row[] R, LandData land)
+        {
+            Parallel.For(0, M.Length, i =>
+            {
+                var m = M[i]; if (m.I.Length == 0) return; if (R[i].Rec >= 0 && Recs[R[i].Rec].House is >= 0 and var hi) { var d = land.Moved.Length > hi ? land.Moved[hi] : default; m.Min[0] += d.X; m.Min[1] += d.Y; m.Min[2] += d.Z; return; }
+                float ey = m.Ext[1], lo = 1e9f, hi2 = -1e9f; var y = new float[m.Verts]; var on = new bool[m.Verts]; bool any = false, cut = false; for (int v = 0; v < m.Verts; v++)
+                {
+                    m.Pos(v, out float x, out float h, out float z); float r = land.Rise(x, z); any |= r != 0; y[v] = h + r; lo = MathF.Min(lo, y[v]); hi2 = MathF.Max(hi2, y[v]); if (R[i].Rec >= 0) continue;
+                    foreach (var b in land.Bridges) { float a = x - b.X, c = z - b.Z; if (MathF.Abs(a * b.Nx + c * b.Nz) < b.L + 4.2f && MathF.Abs(a * b.Nz - c * b.Nx) < b.W / 2 + (b.K == "pont" ? 4.5f : 2.2f)) { on[v] = true; cut = true; break; } }
+                }
+                if (any) { m.Min[1] = lo; m.Ext[1] = MathF.Max(hi2 - lo, 1e-6f); for (int v = 0; v < m.Verts; v++) m.P[v * 3 + 1] = (ushort)Math.Clamp((int)MathF.Round((y[v] - lo) / m.Ext[1] * 65535), 0, 65535); }
+                if (!cut) return; var o = new List<int>(m.I.Length); for (int t = 0; t + 2 < m.I.Length; t += 3) if (!(on[m.I[t]] && on[m.I[t + 1]] && on[m.I[t + 2]])) { o.Add(m.I[t]); o.Add(m.I[t + 1]); o.Add(m.I[t + 2]); } m.I = [.. o];
+            });
         }
         // 网页的圆柱偶尔把退化面省了，却留下该面的 UV。后续坐标会错位三到四个点。
         // 每面检查边长比例与面积，仅重投影变形的平面。沿用原材质米数，保留圆柱自己的绕圈 UV。
@@ -290,6 +306,7 @@ public sealed partial class HousePart
             _sc = scenario; _mat = skin.Mat(); RenderingServer.MaterialSetParam(_mat, "st", _sx); _sxr = RenderingServer.TextureGetRdTexture(_sx);
             foreach (var c in _c.Values) { if (c.Near.IsValid) c.IN = Put(c.Near); if (c.Far.IsValid) c.IF = Put(c.Far); if (c.Deb.IsValid) c.ID = Put(c.Deb); }
         }
+        public Rid Mat => _mat;
         public void LitShare(float v) => RenderingServer.MaterialSetParam(_mat, "litw", v);
         Rid Put(Rid mesh) { var i = RenderingServer.InstanceCreate2(mesh, _sc); RenderingServer.InstanceGeometrySetMaterialOverride(i, _mat); RenderingServer.InstanceSetVisible(i, false); return i; }
 

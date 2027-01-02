@@ -13,9 +13,9 @@ public sealed partial class HousePart
         struct Mill { public Vector3 P; public float A, V, T; public Rid In; public bool Med, Off; }
         readonly Mill[] _m; readonly Rid[] _mesh = new Rid[2]; readonly Skin _skin; Rid _mat;
 
-        public Mills(JsonElement j, Skin skin)
+        public Mills(JsonElement j, Skin skin, Era.Sim.LandData land)
         {
-            _skin = skin; var L = new List<Mill>(); if (j.TryGetProperty("mills", out var e) && e.ValueKind == JsonValueKind.Array) foreach (var q in e.EnumerateArray()) { var p = q.GetProperty("p"); bool med = q.TryGetProperty("eu", out var u) && u.ValueKind is JsonValueKind.True or JsonValueKind.Number && u.ToString() != "0"; float r = H2(p[0].GetSingle(), p[2].GetSingle()); L.Add(new Mill { P = V3(p[0].GetSingle(), p[1].GetSingle(), p[2].GetSingle()), A = q.GetProperty("a").GetSingle(), Med = med, V = (med ? .95f : .62f) * (.85f + .3f * r), T = r * 6 }); }
+            _skin = skin; var L = new List<Mill>(); if (j.TryGetProperty("mills", out var e) && e.ValueKind == JsonValueKind.Array) foreach (var q in e.EnumerateArray()) { var p = q.GetProperty("p"); bool med = q.TryGetProperty("eu", out var u) && u.ValueKind is JsonValueKind.True or JsonValueKind.Number && u.ToString() != "0"; float r = H2(p[0].GetSingle(), p[2].GetSingle()); L.Add(new Mill { P = V3(p[0].GetSingle(), p[1].GetSingle(), p[2].GetSingle()) + Went(land, p[0].GetSingle(), p[2].GetSingle()), A = q.GetProperty("a").GetSingle(), Med = med, V = (med ? .95f : .62f) * (.85f + .3f * r), T = r * 6 }); }
             _m = L.ToArray(); for (int k = 0; k < 2; k++) if (L.Exists(m => m.Med == (k == 1))) _mesh[k] = Sails(k == 1);
         }
 

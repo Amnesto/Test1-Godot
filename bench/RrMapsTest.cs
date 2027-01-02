@@ -64,7 +64,7 @@ static class RrMapsTest
                 var mesh=RMesh.Split(view.Get("H"+q)); var parts=view.Json.GetProperty("parts"+q);
                 Check(mesh.Length==parts.GetArrayLength() && mesh.All(p=>p.Tris>0),name+" 网格");
                 var by=parts.EnumerateArray().Select((p,i)=>(id:p[0].GetInt32(),m:mesh[i])).ToDictionary(p=>p.id,p=>p.m);
-                Check(d.Houses.All(h=>by.TryGetValue(h.Rec,out var t) && Math.Abs(t.Min[0]+t.Ext[0]/2-h.X)<4 && Math.Abs(t.Min[2]+t.Ext[2]/2-h.Z)<4),name+" 村舍位置");
+                Check(d.Houses.All(h=>by.TryGetValue(h.Rec,out var t) && Math.Abs(t.Min[0]+t.Ext[0]/2-h.X+d.Moved[h.I].X)<4 && Math.Abs(t.Min[2]+t.Ext[2]/2-h.Z+d.Moved[h.I].Z)<4),name+" 村舍位置");
             }
             var o=Skirmish.OpenBattle(f,23,10000); var b=Skirmish.Build(o);
             Check(b.Rule==(camp?Rule.Hold:Rule.Meet) && b.Point?.name==(camp?"楚军营垒":null) && b.Factions[1].Attacker==camp,name+" 攻守");
