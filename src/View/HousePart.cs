@@ -28,7 +28,7 @@ public sealed partial class HousePart : IPart
 
     public void Prepare(Stage s)
     {
-        _s = s; var d = s.Land; var pk = Town.Open(s.Setup.MapFile); _town.Read(pk, d); var ramp = new Ramparts(_town, d); ramp.Build(); _skin.Load(_town.Keys.Concat(ramp.Used).Concat(["rubble", "plank", "brick", "plaster", "dark", "clay", "stony"]).Concat(d.Bridges.Length > 0 ? ["pale", "ashlar"] : []));
+        _s = s; var d = s.Land; var pk = Town.Open(s.Setup.MapFile); _town.Read(pk, d); var ramp = new Ramparts(_town, d); ramp.Build(); var homes = new Homes(_town, d); homes.Build(); _skin.Load(_town.Keys.Concat(ramp.Used).Concat(homes.Used).Concat(["rubble", "plank", "brick", "plaster", "dark", "clay", "stony"]).Concat(d.Bridges.Length > 0 ? ["pale", "ashlar"] : []));
         Parallel.Invoke(() => _town.Build(_skin, d), () => { _field = new Field(_skin, s); _field.Build(); }, () => { _spans = new Spans(_skin, d, s.Setup.MapFile); _spans.Build(); });
         var j = _town.Js; var L = new List<Smoke>(); void Pts(string k, bool camp) { if (!j.TryGetProperty(k, out var e) || e.ValueKind != JsonValueKind.Array) return; foreach (var q in e.EnumerateArray()) { var p = V3(q[0].GetSingle(), q[1].GetSingle(), q[2].GetSingle()); p += Went(d, p.X, p.Z); if (camp || H2(p.X, p.Z, 3) < .62f) L.Add(new Smoke { P = p, Q = .7f + H2(p.Z, p.X, 5) * .6f, Camp = camp, On = true }); } } // 六成的烟囱生着火
         Pts("smoke", false); Pts("camp", true); Smokes = L.ToArray(); _mills = new Mills(j, _skin, d); _rooms = new Rooms(this); _wrecks = new Wrecks(this);

@@ -83,7 +83,7 @@ void fragment() {
 		a *= mix(.70, 1., clamp((ao - .55) / .40, 0., 1.));
 		vec2 w = vu * 1300.0; float f = clamp(1.6 - max(length(dFdx(w)), length(dFdy(w))) * 0.5, 0.0, 1.0), k = sin(w.x) * sin(w.y); a *= (1.0 + 0.13 * k * f * (1.0 - smoothstep(.75, 2., D))) * (0.72 + 0.5 * n) * (.88 + .22 * texture(g_noise, vu * .38).r); ro = 0.95; sp = 0.2;
 	} else if (l == 23) { // 波纹铁：七厘米半一道
-		float x = vu.x * 83.8, f = clamp(1.5 - max(length(dFdx(vu * 83.8)), length(dFdy(vu * 83.8))) * 0.45, 0.0, 1.0), rust = smoothstep(0.42, 0.72, texture(g_noise, vu * vec2(0.22, 0.5)).r + 0.25 * n - 0.1); a = mix(a, vec3(0.17, 0.075, 0.032) * (0.6 + 0.8 * n), rust);
+		float x = vu.x * 83.8, f = clamp(1.5 - max(length(dFdx(vu * 83.8)), length(dFdy(vu * 83.8))) * 0.45, 0.0, 1.0), rust = smoothstep(0.34, 0.84, texture(g_noise, vu * vec2(0.22, 0.5)).r * 0.55 + texture(g_noise, vu * vec2(0.9, 0.31)).g * 0.45 + 0.25 * n - 0.1); a = mix(a, vec3(0.15, 0.072, 0.038) * (0.6 + 0.8 * n), rust * 0.85);
 		N = bump(N, VERTEX, vu, vec2(cos(x) * 0.62 * f, 0.0), 1.0); a *= 1.0 - 0.28 * f * (0.5 - 0.5 * sin(x)); ro = mix(0.48, 0.9, rust); sp = 0.5;
 	} else if (l == 24) { // 编条：横条在竖桩两侧来回穿
 		vec2 w = vu * vec2(4.2, 14.0); float r = floor(w.y), z = sin((w.x + r) * 3.14159), y = fract(w.y) - 0.5, f = clamp(1.4 - max(length(dFdx(w)), length(dFdy(w))), 0.0, 1.0); a *= mix(0.75, (0.45 + 0.75 * sqrt(max(0.0, 1.0 - 4.0 * y * y))) * (0.8 + 0.25 * z), f) * (0.7 + 0.6 * h11(r * 7.3 + floor(w.x * 0.5)));

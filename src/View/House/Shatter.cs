@@ -31,7 +31,7 @@ public sealed partial class HousePart
     }
     sealed class Job
     {
-        public float X, Y, Z, C = 1, S; public string M = "stone"; public float T = .36f, Max = .82f; public bool Solid, Core, Heap; public int N = 460; public House H; public Fort Fo; public (float w, float d, float h)? Fl; public List<Bx> Inner; public Vector3 Wall; public float[] Gh; public float Gx, Gz, Gd; public int Gn;
+        public float X, Y, Z, C = 1, S; public string M = "stone"; public float T = .36f, Max = .82f; public bool Solid, Core, Heap, Grey; public int N = 460; public House H; public Fort Fo; public (float w, float d, float h)? Fl; public List<Bx> Inner; public Vector3 Wall; public float[] Gh; public float Gx, Gz, Gd; public int Gn;
         public Vector3 Loc(Vector3 p) { float x = p.X - X, z = p.Z - Z; return new Vector3(C * x - S * z, p.Y, S * x + C * z); }
         public Vector3 Wor(float x, float y, float z) => new(X + C * x + S * z, y, Z - S * x + C * z);
         public float Gy(float x, float z) { float a = Math.Clamp((x - Gx) / Gd, 0, Gn - 1.001f), b = Math.Clamp((z - Gz) / Gd, 0, Gn - 1.001f); int i = (int)a, j = (int)b; float u = a - i, v = b - j; return (Gh[j * Gn + i] * (1 - u) + Gh[j * Gn + i + 1] * u) * (1 - v) + (Gh[(j + 1) * Gn + i] * (1 - u) + Gh[(j + 1) * Gn + i + 1] * u) * v; }
@@ -121,7 +121,7 @@ public sealed partial class HousePart
             foreach (var g in big) { float z = Stuff.Of(g.Cl).Sz; A += g.A / (z * z); A2 += g.A; } S = Math.Clamp(MathF.Sqrt(A / o.N), .46f, o.Max); var pl = new List<(Vector3 n, float d, string cl)>(); var cells = new Dictionary<(int, int, int), Piece>(); PV[] a0 = new PV[MX], a1 = new PV[MX];
             foreach (var g in big)
             {
-                var m = Stuff.Of(g.Cl); if (g.Cl == "brick" && g.K == 4) { var c = g.V[0].C / 255; var q = V3(c.X * c.X, c.Y * c.Y, c.Z * c.Z); if (q.X <= q.Z * 1.5f) m = m.With(q * 1.05f, q * .9f); } // 灰砖断开还是灰的
+                var m = Stuff.Of(g.Cl); if (g.Cl == "brick" && g.K == 4) { var c = g.V[0].C / 255; var q = V3(c.X * c.X, c.Y * c.Y, c.Z * c.Z); if (q.X <= q.Z * 1.5f) m = m.With(q * 1.05f, q * .9f); } else if (g.Cl == "brick" && o.Grey) m = m.With(V3(.17f, .172f, .17f), V3(.24f, .225f, .195f)); /* 抹了灰的青砖墙，断口露青砖 */ // 灰砖断开还是灰的
                 float su = S * m.Sz * m.Ax, sv = S * m.Sz * m.Ay; int qi = pl.FindIndex(p => p.cl == g.Cl && p.n.Dot(g.N) > .995f && MathF.Abs(p.d - g.D) < .05f); if (qi < 0) { qi = pl.Count; pl.Add((g.N, g.D, g.Cl)); } bool rf = g.N.Y > .25f; float th = MathF.Min(rf && !m.Own ? m.Th > 0 ? m.Th : .16f : m.Th > 0 ? m.Th : Math.Clamp(o.T, .10f, .55f), .55f); if (o.H?.Top is { } tp) { bool up = true; foreach (var q in g.V) up &= q.P.Y > o.H.By + tp.Y(o.C * (q.P.X - o.X) - o.S * (q.P.Z - o.Z)) - .06f; if (up && MathF.Abs(g.N.Y) < .5f) th = MathF.Min(th, .24f); } byte lay = Lay(g.K, g.Snow); // 垛墙才半米厚，里外两层皮各占一半
                 if (o.Solid && !o.Core && !rf) { var b = new PV[g.V.Length]; for (int i = 0; i < b.Length; i++) { b[i] = g.V[i]; b[i].P -= g.N * th * .94f; } Raw(null, b, g.N, m.Ck < 0 ? 0 : m.Ck, m.Cc * .8f, .7f); } // 实心墙：掉的是面上一层，后头还是土石
                 Vector2 Cen(int i, int j) => new(i + ((j & 1) != 0 ? .5f : 0) + .5f + (H2(i, j, qi + seed) - .5f) * .8f, j + .5f + (H2(j, i, qi * 3 + seed + 5) - .5f) * .8f); var parts = Holes(g, o); int side = -1; if (MathF.Abs(g.N.Y) < .3f) { float lx = o.C * g.N.X - o.S * g.N.Z, lz = o.S * g.N.X + o.C * g.N.Z; side = MathF.Abs(lz) > MathF.Abs(lx) ? lz > 0 ? 0 : 2 : lx > 0 ? 1 : 3; }

@@ -38,25 +38,42 @@ public sealed partial class HousePart
             foreach (var h in land.Houses) if (h.K == "windmill" && h.Rec >= 0 && h.Rec < Recs.Length) { foreach (int i in Recs[h.Rec].P0) Bald(M0[i], h); foreach (int i in Recs[h.Rec].P1) Bald(M1[i], h); }
         }
         // 有几座房子不用文件里的网格，开战前现搭：near、far 是用 Geo（Raw）搭好的近、远两档
-        public void Put(List<(int rec, Geo near, Geo far)> L)
+        // yard：房子以外的（院墙、院门、棚子）还用原来的
+        public void Put(List<(int rec, Geo near, Geo far)> L, LandData yard = null)
         {
+            bool Keep(RMesh m, House h)
+            {
+                var o = new List<int>(); for (int t = 0; t + 2 < m.I.Length; t += 3) { float f = 0; for (int k = 0; k < 3; k++) { m.Pos(m.I[t + k], out float x, out _, out float z); h.Local(x, z, out float a, out float b); f = MathF.Max(f, MathF.Max(MathF.Abs(a) - h.W / 2, MathF.Abs(b) - h.D / 2)); } if (f > 1.5f) { o.Add(m.I[t]); o.Add(m.I[t + 1]); o.Add(m.I[t + 2]); } } m.I = [.. o]; return o.Count > 0;
+            }
             Parallel.Invoke(() => Add(ref M0, ref _r0, true), () => Add(ref M1, ref _r1, false));
             void Add(ref RMesh[] M, ref Row[] R, bool near)
             {
                 int n = M.Length; Array.Resize(ref M, n + L.Count); Array.Resize(ref R, n + L.Count); foreach (var (rec, a, b) in L)
                 {
-                    var P = near ? Recs[rec].P0 : Recs[rec].P1; foreach (int i in P) M[i].I = []; P.Clear(); var g = near ? a : b; var m = new RMesh { NX = 2, NB = 8, I = [.. g.I], X = new ushort[g.V.Count * 2], N = new ushort[g.V.Count * 2], B = new byte[g.V.Count * 8] }; var p = new float[g.V.Count * 3]; var uv = new Vector2[g.V.Count];
+                    var P = rec < 0 ? [] : near ? Recs[rec].P0 : Recs[rec].P1; if (yard != null && rec >= 0) { var h = yard.Houses[Recs[rec].House]; var mm = M; P.RemoveAll(i => !Keep(mm[i], h)); } else { foreach (int i in P) M[i].I = []; P.Clear(); } /* rec 是 −1：不属于哪座房子的零碎 */ var g = near ? a : b; var m = new RMesh { NX = 2, NB = 8, I = [.. g.I], X = new ushort[g.V.Count * 2], N = new ushort[g.V.Count * 2], B = new byte[g.V.Count * 8] }; var p = new float[g.V.Count * 3]; var uv = new Vector2[g.V.Count];
                     for (int i = 0; i < g.V.Count; i++) { var v = g.V[i]; p[i * 3] = v.P.X; p[i * 3 + 1] = v.P.Y; p[i * 3 + 2] = v.P.Z; uv[i] = v.U; (m.N[i * 2], m.N[i * 2 + 1]) = MeshTier.Oct(v.N.X, v.N.Y, v.N.Z, 10); BitConverter.TryWriteBytes(m.B.AsSpan(i * 8), v.C); int k = v.L & 31; m.B[i * 8 + 4] = k == Skin.None ? (byte)255 : (byte)k; m.B[i * 8 + 5] = v.R; m.B[i * 8 + 7] = (v.L & 32) != 0 ? (byte)255 : (byte)0; }
                     m.SetPos(p); M[n] = m; R[n] = new Row(rec, uv); P.Add(n++);
                 }
             }
+        }
+        // 不属于哪座房子的零碎（栅栏、草垛、木车）合在几件大网格里。找出草垛和拉草的车：草垛是一百多片草面，车上盖的草只有三十片
+        static readonly int Hayk = Skin.K("thatch");
+        public List<(Vector3 p, bool cart)> Ricks()
+        {
+            var L = new List<(Vector3 s, int n, float y)>(); for (int i = 0; i < M0.Length; i++) { if (_r0[i].Rec >= 0) continue; var m = M0[i]; for (int t = 0; t + 2 < m.I.Length; t += 3) { int v = m.I[t]; if (m.B[v * 8 + 4] != Hayk) continue; m.Pos(v, out float x, out float y, out float z); int k = L.FindIndex(q => MathF.Abs(q.s.X / q.n - x) < 3 && MathF.Abs(q.s.Z / q.n - z) < 3); if (k < 0) L.Add((V3(x, y, z), 1, y)); else L[k] = (L[k].s + V3(x, y, z), L[k].n + 1, MathF.Min(L[k].y, y)); } }
+            return [.. L.Select(q => (V3(q.s.X / q.n, q.y, q.s.Z / q.n), q.n < 90))];
+        }
+        public void Sweep(List<(Vector3 p, bool cart)> L)
+        {
+            void Do(RMesh[] M, Row[] R) { for (int i = 0; i < M.Length; i++) { if (R[i].Rec >= 0 || M[i].I.Length == 0) continue; var m = M[i]; var o = new List<int>(m.I.Length); for (int t = 0; t + 2 < m.I.Length; t += 3) { bool off = false; foreach (var (p, cart) in L) { bool all = true; float far = 0; for (int k = 0; k < 3; k++) { m.Pos(m.I[t + k], out float x, out _, out float z); float d = MathF.Max(MathF.Abs(x - p.X), MathF.Abs(z - p.Z)); far = MathF.Max(far, d); all &= d < 3.2f; } if (!all) continue; if (cart ? far < 2.6f : m.B[m.I[t] * 8 + 4] == Hayk || far < .5f) { off = true; break; } } if (!off) { o.Add(m.I[t]); o.Add(m.I[t + 1]); o.Add(m.I[t + 2]); } } m.I = [.. o]; } }
+            Parallel.Invoke(() => Do(M0, _r0), () => Do(M1, _r1));
         }
         // 网格是照原来的地图烘的。读图时房子挪过、地面垫过（LandData.Mend），这里跟着挪；旧的桥整座去掉，由 Spans 另画
         void Follow(RMesh[] M, Row[] R, LandData land)
         {
             Parallel.For(0, M.Length, i =>
             {
-                var m = M[i]; if (m.I.Length == 0) return; if (R[i].Rec >= 0 && Recs[R[i].Rec].House is >= 0 and var hi) { var d = land.Moved.Length > hi ? land.Moved[hi] : default; m.Min[0] += d.X; m.Min[1] += d.Y; m.Min[2] += d.Z; return; }
+                var m = M[i]; if (m.I.Length == 0) return; if (R[i].Rec >= 0 && Recs[R[i].Rec].House is >= 0 and var hi) { var d = land.Moved.Length > hi ? land.Moved[hi] : default; m.Min[0] += d.X; m.Min[1] += d.Y; m.Min[2] += d.Z; if (land.Squat.Length > hi && land.Squat[hi] is < 1 and var sq) { float by = land.Houses[hi].By; m.Min[1] = by + (m.Min[1] - by) * sq; m.Ext[1] *= sq; } return; }
                 float ey = m.Ext[1], lo = 1e9f, hi2 = -1e9f; var y = new float[m.Verts]; var on = new bool[m.Verts]; bool any = false, cut = false; for (int v = 0; v < m.Verts; v++)
                 {
                     m.Pos(v, out float x, out float h, out float z); float r = land.Rise(x, z); any |= r != 0; y[v] = h + r; lo = MathF.Min(lo, y[v]); hi2 = MathF.Max(hi2, y[v]); if (R[i].Rec >= 0) continue;
@@ -263,7 +280,7 @@ public sealed partial class HousePart
                 for (int v = 0; v < m.Verts; v++)
                 {
                     int o = map == null ? ov + v : map[v]; if (o < 0) continue; m.Pos(v, out float x, out float y, out float z); Pp[o * 4] = (ushort)Math.Clamp((x - lo.X) * K.X + .5f, 0, 65535); Pp[o * 4 + 1] = (ushort)Math.Clamp((y - lo.Y) * K.Y + .5f, 0, 65535); Pp[o * 4 + 2] = (ushort)Math.Clamp((z - lo.Z) * K.Z + .5f, 0, 65535);
-                    var (nx, ny, nz) = MeshTier.UnOct(m.N[v * 2], m.N[v * 2 + 1], 10); int b = v * 8; byte lay = m.B[b + 4] < Skin.Keys.Length ? skin.Layer[heap != null && heap[v] ? Stony : m.B[b + 4]] : Skin.None;
+                    var (nx, ny, nz) = MeshTier.UnOct(m.N[v * 2], m.N[v * 2 + 1], 10); int b = v * 8; byte lay = m.B[b + 4] < Skin.Keys.Length ? skin.Layer[heap != null && heap[v] ? Stony : m.B[b + 4]] : m.B[b + 4] == 23 ? (byte)23 : Skin.None; /* 23 是瓦楞铁 */
                     var uv = r.Fixed != null ? r.Fixed[v] : new Vector2(r.U + m.X[v * 2] * su, r.V + m.X[v * 2 + 1] * sv);
                     A[o] = new Att { C = BitConverter.ToUInt32(m.B, b), L = (byte)(lay | (m.B[b + 7] > 0 ? 32 : 0)), R = m.B[b + 5], I0 = (byte)id, I1 = (byte)(id >> 8), U = uv.X, V = uv.Y, Nx = Sn(nx), Ny = Sn(ny), Nz = Sn(nz), Tag = gl == null ? (sbyte)0 : gl[v] };
                 }

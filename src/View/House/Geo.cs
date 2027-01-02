@@ -32,7 +32,7 @@ public sealed partial class HousePart
         public void At(Vector3 o, float yaw) { O = o; var (s, c) = MathF.SinCos(yaw); B = new Basis(V3(c, 0, -s), Vector3.Up, V3(s, 0, c)); }
 
         // 层号：贴图名或特殊料
-        public byte Lay(string k) { if (!Raw) return Std(k); int q = Skin.K(k ?? ""); return q >= 0 ? (byte)q : (byte)Skin.None; }
+        public byte Lay(string k) { if (!Raw) return Std(k); int q = Skin.K(k ?? ""); return q >= 0 ? (byte)q : k == "iron" ? (byte)23 : (byte)Skin.None; }
         byte Std(string k) => k switch { null or "" => Skin.None, "sack" => 22, "iron" => 23, "wattle" => 24, "hole" => 25, _ => _s.Layer[Skin.K(k)] };
         [MethodImpl(MethodImplOptions.AggressiveInlining)] public int Add(Vector3 p, Vector3 n, Vector2 u, uint c, byte lay, byte rough = 235) { V.Add(new Vtx { P = O + B * p, N = B * n, U = u, C = c, L = (byte)(lay | Snow), R = rough, Id = Id }); return V.Count - 1; }
         public void Tri(int a, int b, int c) { I.Add(a); I.Add(b); I.Add(c); }
