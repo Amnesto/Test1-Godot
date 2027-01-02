@@ -33,6 +33,7 @@ public sealed partial class HousePart
             Parallel.Invoke(() => Repair(M0, _r0), () => Repair(M1, _r1));
             Recs = Js.GetProperty("recs").EnumerateArray().Select((e, i) => new Rec { I = i, K = e[0].GetString()[0], X = e[1].GetSingle(), Z = e[2].GetSingle() }).ToArray();
             for (int i = 0; i < _r0.Length; i++) if (_r0[i].Rec >= 0) Recs[_r0[i].Rec].P0.Add(i); for (int i = 0; i < _r1.Length; i++) if (_r1[i].Rec >= 0) Recs[_r1[i].Rec].P1.Add(i);
+            var nw = land.Houses.Where(h => h.New).ToArray(); if (nw.Length > 0) { int r0 = Recs.Length; Array.Resize(ref Recs, r0 + nw.Length); for (int i = 0; i < nw.Length; i++) { nw[i].Rec = r0 + i; Recs[r0 + i] = new Rec { I = r0 + i, K = 'h', X = nw[i].X, Z = nw[i].Z }; } } // 后加的房子文件里没有，补上记录，网格由 Homes、Ramparts 现搭
             foreach (var h in land.Houses) if (h.Rec >= 0 && h.Rec < Recs.Length) { Recs[h.Rec].House = h.I; Recs[h.Rec].Heap = h.K is "pile" or "shell" || h.Ruined; } foreach (var f in land.Forts) { var r = Array.Find(Recs, q => q.K == 'f' && MathF.Abs(q.X - f.X) < .6f && MathF.Abs(q.Z - f.Z) < .6f); if (r != null) r.Fort = f.I; }
             Parallel.Invoke(() => Follow(M0, _r0, land), () => Follow(M1, _r1, land)); foreach (var h in land.Houses) if (h.Rec >= 0 && h.Rec < Recs.Length) { Recs[h.Rec].X = h.X; Recs[h.Rec].Z = h.Z; }
             foreach (var h in land.Houses) if (h.K == "windmill" && h.Rec >= 0 && h.Rec < Recs.Length) { foreach (int i in Recs[h.Rec].P0) Bald(M0[i], h); foreach (int i in Recs[h.Rec].P1) Bald(M1[i], h); }

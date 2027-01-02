@@ -69,7 +69,7 @@ public sealed partial class Cover
             {   // 城墙顶上：里外两道矮墙后头，两米一个
                 for (int e = 1; e >= -1; e -= 2) for (float u = -hw + 1.1f; u < hw - .9f; u += 2)
                     {
-                        if (e > 0 && W.Bz > 0 && MathF.Abs(u) < WallTop.BW || e < 0 && W.St.Length > 0 && MathF.Abs(u - W.St[0].U1) < 1.5f) continue; h.World(u, e > 0 ? W.Zo - .38f : W.Zi + .38f, out float x, out float z); int i = Add(CovK.Win, Src.House, x, z, h.S * e, h.C * e, h.I); if (i < 0) continue; S[i].Side = (sbyte)(e > 0 ? 0 : 2); S[i].Room = 0; S[i].Yy = W.Y(u) - h.H;
+                        if (e > 0 && W.Bz > 0 && MathF.Abs(u) < WallTop.BW || e < 0 && W.St.Length > 0 && MathF.Abs(u - W.St[0].U1) < 1.5f || !W.Free(u, e > 0 ? W.Zo - .38f : W.Zi + .38f)) continue; h.World(u, e > 0 ? W.Zo - .38f : W.Zi + .38f, out float x, out float z); int i = Add(CovK.Win, Src.House, x, z, h.S * e, h.C * e, h.I); if (i < 0) continue; S[i].Side = (sbyte)(e > 0 ? 0 : 2); S[i].Room = 0; S[i].Yy = W.Y(u) - h.H;
                     }
                 if (W.Bz > 0) for (float u = -1.1f; u < 1.5f; u += 2.2f) { h.World(u, hd + W.Bz - .88f, out float x, out float z); int i = Add(CovK.Win, Src.House, x, z, h.S, h.C, h.I); if (i >= 0) { S[i].Side = 0; S[i].Room = 0; S[i].Yy = W.Y(u) - h.H; } }
             }

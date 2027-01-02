@@ -20,7 +20,7 @@ sealed class Soil
     public void Prepare(Stage s, Pak v)
     {
         var L = s.Land; int n = _grid = L.Grid, N = n * n; _rows = L.Rows; _a = new Half[N * 4]; _b = new Half[N * 4]; short[] I(string k) => v != null && v.Has(k) ? L.ExtendField(v.Get<short>(k)) : null; byte[] U(string k) => v != null && v.Has(k) ? L.ExtendField(v.Get(k)) : null; var wood = I("WOOD"); var bog = I("BOG"); var yard = I("YARD"); var pad = I("PAD"); var bush = U("BUSHC"); var rock = U("ROCKC"); var ice = U("ICE");
-        IceMask.Fill(L, ice);
+        IceMask.Fill(L, ice); if (yard == null) { yard = new short[N]; Array.Fill(yard, short.MaxValue); } else yard = (short[])yard.Clone(); L.Tread(yard);
         Parallel.For(0, n, j => { for (int i = j * n; i < j * n + n; i++) { static Half D(short[] a, int i) => (Half)(a == null ? 40 : a[i] / 800f); static Half B(byte[] a, int i) => (Half)(a == null ? 0 : a[i] / 255f); _a[i * 4] = (Half)L.Water[i]; _a[i * 4 + 1] = D(wood, i); _a[i * 4 + 2] = D(yard, i); _a[i * 4 + 3] = B(bush, i); _b[i * 4] = D(bog, i); _b[i * 4 + 1] = B(rock, i); _b[i * 4 + 2] = B(ice, i); _b[i * 4 + 3] = D(pad, i); } });
         _c = new Half[N]; if (L.Churn != null) for (int i = 0; i < N; i++) _c[i] = (Half)L.Churn[i];
         var P = Trees.Pal(s); var D = L.Desc; Gp = D.TryGetProperty("gp", out var gp) ? gp.GetString() : "eu"; var u = new List<float>(); JsonElement? O(string k) => D.TryGetProperty(k, out var e) && e.ValueKind != JsonValueKind.Null ? e : null; float F(JsonElement e, string k, float d) => e.TryGetProperty(k, out var q) && q.ValueKind == JsonValueKind.Number ? q.GetSingle() : d; void V(JsonElement e, float w) { u.Add(e[0].GetSingle()); u.Add(e[1].GetSingle()); u.Add(e[2].GetSingle()); u.Add(w); }

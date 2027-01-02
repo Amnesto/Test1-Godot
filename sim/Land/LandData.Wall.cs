@@ -15,6 +15,8 @@ public sealed class WallTop
     public bool Hall;                                                                        // 城门上有没有木楼
     public float Nd;                                                                         // 城门楼：两边接的墙半厚多少，0 两边没墙
     public float W, D, Zi, Zo, Par, ParIn, Bz; public WallStair[] St = [];                   // Zi、Zo 走道里外边；Par、ParIn 外垛墙、里护墙高（米，挡人的平均高度）；Bz 墩台往外伸多少，0 没有墩台
+    public float[] Mx = [-1e9f, 1e9f], Mk = [0, 0]; public float Lim(int e, float z) => Mx[e] + Mk[e] * z;                                                   // 两头在 z 这条线上该到哪儿：拐角处按两段的角平分线切，垛墙才不会伸进隔壁的走道
+    public bool Free(float a, float z) => a > Lim(0, z) + .3f && a < Lim(1, z) - .3f;
     public float Y(float u) => Y0 + (Y1 - Y0) * Math.Clamp(u / W + .5f, 0, 1);
     public const float BW = 2.7f;                                                            // 墩台半宽
     // 房屋坐标 (a,b) 在不在走道或墩台上，离边至少 e 米；两头放宽，拐角处接得上
@@ -38,12 +40,16 @@ public sealed partial class LandData
                 if (done[h.I] || pass == 0 && nb[h.I * 2] >= 0 && nb[h.I * 2 + 1] >= 0) continue; var l = new List<int>(); int at = h.I, e = nb[h.I * 2] < 0 ? 1 : pass == 0 ? 0 : 1; while (at >= 0 && !done[at]) { done[at] = true; l.Add(at); int q = nb[at * 2 + e]; if (q < 0) break; at = q / 2; e = 1 - q % 2; }
                 var r = new WallRun { Id = runs.Count, H = [.. l], Ring = pass == 1 && l.Count > 3 }; runs.Add(r); for (int i = 0; i < l.Count; i++) Houses[l[i]].Top = new WallTop { Run = r, At = i };
             }
-        Runs = [.. runs]; foreach (var r in Runs) Level(r, nb); foreach (var h in W) Dress(h); foreach (var r in Runs) for (int i = 0; i < r.H.Length; i++) { var g = Houses[r.H[i]]; if (g.K == "gate") for (int e = -1; e <= 1; e += 2) { int j = i + e; if (r.Ring) j = (j + r.H.Length) % r.H.Length; if (j >= 0 && j < r.H.Length) g.Top.Nd = MathF.Max(g.Top.Nd, Houses[r.H[j]].D / 2); } } foreach (var r in Runs) Steps(r); var add = new List<Box>(); var box = new List<Box>();
+        Runs = [.. runs]; foreach (var r in Runs) Level(r, nb); foreach (var h in W) Dress(h); foreach (var r in Runs) for (int i = 0; i < r.H.Length; i++) { var g = Houses[r.H[i]]; if (g.K == "gate") for (int e = -1; e <= 1; e += 2) { int j = i + e; if (r.Ring) j = (j + r.H.Length) % r.H.Length; if (j >= 0 && j < r.H.Length) g.Top.Nd = MathF.Max(g.Top.Nd, Houses[r.H[j]].D / 2); } } foreach (var h in W) for (int e = 0; e < 2; e++) if (nb[h.I * 2 + e] is var j && j >= 0) Miter(h, e, Houses[j / 2], j % 2); foreach (var r in Runs) Steps(r); var add = new List<Box>(); var box = new List<Box>();
         foreach (var h in W)
         {
             Shape(h, null, null, box); int k = 0; for (int i = 0; i < Boxes.Length && k < box.Count; i++) if (Boxes[i].Hs is { Length: 1 } hs && hs[0] == h.I) { box[k].Id = i; Boxes[i] = box[k++]; } for (; k < box.Count; k++) { box[k].Id = Boxes.Length + add.Count; add.Add(box[k]); } box.Clear();
         }
         Boxes = [.. Boxes, .. add];
+    }
+    static void Miter(House h, int e, House b, int f)
+    {
+        if (h.K == "gate" || b.K == "gate") return; float nx = h.S + b.S, nz = h.C + b.C, l = M0.Hyp(nx, nz); if (l < .5f) return; nx /= l; nz /= l; float al = nx * h.C - nz * h.S, ou = nx * h.S + nz * h.C, k = Math.Clamp(al / MathF.Max(ou, .2f), -1.6f, 1.6f); if (Abs(k) < .1f) return; var (px, pz) = End(h, e); var (qx, qz) = End(b, f); h.Local((px + qx) / 2, (pz + qz) / 2, out float mx, out _); h.Top.Mx[e] = mx; h.Top.Mk[e] = k;
     }
     // 顶面：坡上的墙一段最多高出一米四，低的垫高；相邻两段在接头处一样高
     void Level(WallRun r, int[] nb)
@@ -81,7 +87,7 @@ public sealed partial class LandData
             return false;
         }
         for (int i = 0; i < n; i++) if (gate(i - 1) || gate(i + 1)) { int j = gate(i - 1) ? 1 : -1; for (int k = 0; k < 3; k++) { int q = i + j * k; if (r.Ring) q = (q + n) % n; if (q < 0 || q >= n) break; if (Try(q, 1)) { last = q; break; } } }
-        int since = n > 8 ? 2 : 0; for (int i = 0; i < n; i++) { if (Houses[r.H[i]].Top.St.Length > 0) { since = 0; continue; } if (++since >= 5 && Try(i, i % 2 == 0 ? 1 : -1)) since = 0; }
+        int every = Houses[r.H[0]].Wk == "inca" ? 3 : 5, since = n > 8 ? 2 : 0; for (int i = 0; i < n; i++) { if (Houses[r.H[i]].Top.St.Length > 0) { since = 0; continue; } if (++since >= every && Try(i, i % 2 == 0 ? 1 : -1)) since = 0; }
         if (r.H.All(q => Houses[q].Top.St.Length == 0)) for (int i = 0; i < n; i++) if (Try((i + n / 2) % n, 1)) break; _ = last;
     }
 
@@ -100,7 +106,7 @@ public sealed partial class LandData
         // 垛墙：坡上的墙分两截，省得一头悬空
         void Rail(Func<int, bool> ok, float z0, float z1, float ht, float cut0, float cut1)
         {
-            for (int i = 0; i < n;) { if (!ok(i)) { i++; continue; } int j = i; while (j < n && ok(j)) j++; float a = U(i), b = U(j); i = j; if (cut1 > a && cut0 < b) { if (cut0 - a > .3f) Seg(a, cut0); if (b - cut1 > .3f) Seg(cut1, b); } else Seg(a, b); }
+            for (int i = 0; i < n;) { if (!ok(i)) { i++; continue; } int j = i; while (j < n && ok(j)) j++; float a = U(i), b = U(j), zm = (z0 + z1) / 2; if (i == 0 && t.Mk[0] != 0) a = t.Lim(0, zm); if (j == n && t.Mk[1] != 0) b = t.Lim(1, zm); i = j; if (cut1 > a && cut0 < b) { if (cut0 - a > .3f) Seg(a, cut0); if (b - cut1 > .3f) Seg(cut1, b); } else Seg(a, b); }
             void Seg(float a, float b) { int k = Abs(t.Y(a) - t.Y(b)) > .4f ? 2 : 1; for (int q = 0; q < k; q++) { float u = a + (b - a) * q / k, v = a + (b - a) * (q + 1) / k, y = t.Y((u + v) / 2); Put(u, v, z0, z1, y + ht, y); } }
         }
         bool W(int i) => Fa(i) > .94f && (!Span(i) || Up(i)); bool V(int i) => Fb(i) > .94f && (!Span(i) || Up(i)); Rail(W, t.Zo, d2, t.Par, bast ? -WallTop.BW : 1e9f, bast ? WallTop.BW : 1e9f);

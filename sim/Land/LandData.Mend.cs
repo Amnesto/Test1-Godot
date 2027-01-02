@@ -49,7 +49,7 @@ public sealed partial class LandData
     // 点在不在水里（深过脚面）
     bool Dip(float x, float z, float deep = .05f) { int k = Index(x, z); if (k < 0 || Water[k] >= 0) return false; float l = Level(x, z); return !float.IsNaN(l) && Bare(x, z) < l - deep; }
     // 这一格离水多远；地图外面当没有水
-    float Shore(float x, float z) { int k = Index(x, z); return k < 0 ? 99 : Water[k]; }
+    public float Shore(float x, float z) { int k = Index(x, z); return k < 0 ? 99 : Water[k]; }
     static bool Walled(House h) => h.K is "cwall" or "gate";
     static bool Trifle(House h) => h.K is "hog" or "pile" or "termite" or "wagon" or "tomb" or "tentb" or "rock";
 
@@ -57,7 +57,7 @@ public sealed partial class LandData
     {
         Moved = new Vector3[Houses.Length]; _ways = Roads.Select(r => new Way { P = Enumerable.Range(0, r.L.N).Select(i => new Vector2(r.L.X[i], r.L.Z[i])).ToList(), W = r.W, K = r.K, T = r.T }).ToList();
         Align(); foreach (var w in _ways) Ease(w); Roads = _ways.Select(w => new Road { L = w.Bent ? new Polyline(w.P.Select(q => q.X).ToArray(), w.P.Select(q => q.Y).ToArray()) : new Polyline(w.P.Select(q => q.X).ToArray(), w.P.Select(q => q.Y).ToArray()), W = w.W, K = w.K, T = w.T }).ToArray();
-        Part(); var old = (float[])Hgt.Clone(); _keep = new float[HN * HN]; foreach (var g in Houses) if (g.K == "gate") Pave(g.X, g.Z, g.S, g.C, g.D / 2 + 9, 4.2f); foreach (var b in Bridges) Land1(b); Shove(); Grade(old); Recode(); Tops(); Clear(); _ways = null; _keep = null;
+        Fill(); Part(); var old = (float[])Hgt.Clone(); Terrace(); _keep = new float[HN * HN]; foreach (var g in Houses) if (g.K == "gate") Pave(g.X, g.Z, g.S, g.C, g.D / 2 + 9, 4.2f); foreach (var b in Bridges) Land1(b); Shove(); Grade(old); Recode(); Tops(); Clear(); _ways = null; _keep = null;
     }
 
     // 拐得太死的弯：把尖角削成两个缓角
@@ -212,12 +212,12 @@ public sealed partial class LandData
     }
     void Clear()
     {
-        var mv = Houses.Where(h => !Walled(h) && !Trifle(h)).ToArray(); var cell = new Dictionary<int, List<House>>(); int Key(float x, float z) => (int)Floor(x / 32) * 1000 + (int)Floor(z / 32); foreach (var h in mv) for (float x = h.X - h.R - 2; x < h.X + h.R + 34; x += 32) for (float z = h.Z - h.R - 2; z < h.Z + h.R + 34; z += 32) { int k = Key(x, z); if (!cell.TryGetValue(k, out var l)) cell[k] = l = []; if (!l.Contains(h)) l.Add(h); }
+        var mv = Houses.Where(h => (!Walled(h) || h.New || Moved[h.I].X != 0) && !Trifle(h)).ToArray(); var cell = new Dictionary<int, List<House>>(); int Key(float x, float z) => (int)Floor(x / 32) * 1000 + (int)Floor(z / 32); foreach (var h in mv) for (float x = h.X - h.R - 2; x < h.X + h.R + 34; x += 32) for (float z = h.Z - h.R - 2; z < h.Z + h.R + 34; z += 32) { int k = Key(x, z); if (!cell.TryGetValue(k, out var l)) cell[k] = l = []; if (!l.Contains(h)) l.Add(h); }
         bool Drop(float x, float z, bool tree)
         {
             foreach (var b in Bridges) { float a = x - b.X, c = z - b.Z; if (Abs(a * b.Nx + c * b.Nz) < b.L + 8 && Abs(a * b.Nz - c * b.Nx) < b.W / 2 + (tree ? 1.6f : .8f)) return true; }
             foreach (var r in Roads) if (r.K != "path" && r.L.At(x, z).D < (tree ? r.W * .8f + .2f : r.W * .7f)) return true;
-            if (cell.TryGetValue(Key(x, z), out var l)) foreach (var h in l) { float e = Moved[h.I] is { X: 0, Z: 0 } ? tree ? .15f : -.2f : .8f; h.Local(x, z, out float a, out float c); if (Abs(a) < h.W / 2 + e && Abs(c) < h.D / 2 + e) return true; }
+            if (cell.TryGetValue(Key(x, z), out var l)) foreach (var h in l) { float e = !h.New && Moved[h.I] is { X: 0, Z: 0 } ? tree ? .15f : -.2f : .8f; h.Local(x, z, out float a, out float c); if (Abs(a) < h.W / 2 + e && Abs(c) < h.D / 2 + e) return true; }
             return false;
         }
         Trees = Array.FindAll(Trees, t => !Drop(t.X, t.Z, true)); Bushes = Array.FindAll(Bushes, t => !Drop(t.X, t.Z, false)); var o = new List<float>(Trunk.Length); for (int i = 0; i + 2 < Trunk.Length; i += 3) if (!Drop(Trunk[i], Trunk[i + 1], true)) { o.Add(Trunk[i]); o.Add(Trunk[i + 1]); o.Add(Trunk[i + 2]); } if (o.Count == Trunk.Length) return;

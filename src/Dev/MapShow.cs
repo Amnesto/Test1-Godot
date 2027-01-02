@@ -10,6 +10,7 @@ namespace Era.Dev;
 
 // 给地图拍照，不画兵：dev=MapShow maps=m014,m025 views=all,bridge,gate,wall,town,house out=目录 [hour=10 sky=Clear] [limit=每类最多几张] [gap=每张等几帧]
 //   all 从南边高处看全图；bridge 每座桥侧面和桥头各一张；gate 城门；wall 城墙；town 房子最密的地方；house 每种房子一张
+//   plan 正上方往下的平面图，存成 mNNN.webp（选图界面用的俯视图 data/land/plan 就是这么拍的；窗口要正方形）
 //   也可以自己给机位：views=x:z:方位度:距离:俯角[:视野]
 public sealed class MapShow : IDev
 {
@@ -20,7 +21,7 @@ public sealed class MapShow : IDev
     {
         if (_m.Stage != null) { _m.Stage.Close(); _m.Stage = null; GC.Collect(); } if (_maps.Count == 0) { _m.GetTree().Quit(); return; } _map = _maps.Dequeue(); _m.Args["map"] = _map; _m.Begin(_m.FromArgs()); _v.Clear(); _i = _f = 0; _due = 34; Plan(); Aim();
     }
-    void Aim() { if (_i >= _v.Count) return; var q = _v[_i]; _m.Cam.Fov = q.fov; _m.Cam.LookAtFromPosition(q.e, q.l); }
+    void Aim() { if (_i >= _v.Count) return; var q = _v[_i]; _m.Cam.Fov = q.fov; if (q.n == "plan") { _m.Cam.Far = MathF.Max(_m.Cam.Far, 3000); _m.Cam.LookAtFromPosition(q.e, q.l, Vector3.Forward); } else _m.Cam.LookAtFromPosition(q.e, q.l); }
     void Add(string n, float x, float z, float yaw, float dist, float el, float fov = 40, float up = 1.5f)
     {
         var g = _m.Stage.Ground; var l = new Vector3(x, g.Y(x, z) + up, z); float e = Mathf.DegToRad(el), a = Mathf.DegToRad(yaw); var p = l + new Vector3(MathF.Sin(a) * MathF.Cos(e), MathF.Sin(e), MathF.Cos(a) * MathF.Cos(e)) * dist; p.Y = MathF.Max(p.Y, g.Bare(p.X, p.Z) + 1.7f); _v.Add((n, p, l, fov));
@@ -34,6 +35,7 @@ public sealed class MapShow : IDev
             if (w.Contains(':')) { var q = w.Split(':').Select(F).ToArray(); Add($"at{_v.Count}", q[0], q[1], q[2], q[3], q[4], q.Length > 5 ? q[5] : 40); continue; }
             switch (w)
             {
+                case "plan": { float y = _m.Num("high", 1500); _v.Add(("plan", new Vector3(0, y, 0), Vector3.Zero, 2 * Mathf.RadToDeg(MathF.Atan(Era.Ui.Plans.M / 2 / y)))); break; }
                 case "all": Add("all", 0, 40, 0, 900, 38, 50); break;
                 case "low": Add("low", 0, 0, 20, 420, 14, 50); break;
                 case "bridge": foreach (var (b, i) in d.Bridges.Select((b, i) => (b, i)).Take(lim)) { float a = Deg(b.Nx, b.Nz); Add($"br{i}a", b.X, b.Z, a + 62, b.L * 2.1f + 16, 22); Add($"br{i}b", b.X + b.Nx * b.L * .6f, b.Z + b.Nz * b.L * .6f, a + 8, b.L + 15, 17); } break;
@@ -48,8 +50,19 @@ public sealed class MapShow : IDev
             }
         }
     }
+    // 平面图提亮一点，水描成蓝的，路和桥描浅
+    void Ink(Image im)
+    {
+        im.Convert(Image.Format.Rgb8); var d = _m.Stage.Land; int S = Era.Ui.Plans.S; float q = Era.Ui.Plans.M / S; var p = im.GetData(); double sum = 0; foreach (byte b in p) sum += b; float k = Math.Clamp(118f / (float)(sum / p.Length), .9f, 1.5f); for (int j = 0; j < S; j++) for (int i = 0; i < S; i++)
+            {
+                float x = (i + .5f) * q - Era.Ui.Plans.M / 2, z = (j + .5f) * q - Era.Ui.Plans.M / 2; int o = (j * S + i) * 3; float r = p[o] * k, g = p[o + 1] * k, b = p[o + 2] * k; void Mix(float a, float R, float G, float B) { r += (R - r) * a; g += (G - g) * a; b += (B - b) * a; }
+                bool on = false; foreach (var t in d.Bridges) { float u = (x - t.X) * t.Nx + (z - t.Z) * t.Nz, v = (x - t.X) * t.Nz - (z - t.Z) * t.Nx; if (MathF.Abs(u) < t.L + 3 && MathF.Abs(v) < MathF.Max(1.8f, t.W / 2)) on = true; } float w = on ? 9 : d.Shore(x, z); if (w < 1) Mix(.55f * Math.Clamp(1 - w, 0, 1), 62, 104, 128); float e = 9; foreach (var t in d.Roads) e = MathF.Min(e, t.L.At(x, z).D - MathF.Max(t.W, 1.6f)); if (on || e < 1.2f && w > 0) Mix(.5f * (on ? 1 : Math.Clamp(1.2f - e, 0, 1)), 214, 200, 170);
+                p[o] = (byte)Math.Clamp(r, 0, 255); p[o + 1] = (byte)Math.Clamp(g, 0, 255); p[o + 2] = (byte)Math.Clamp(b, 0, 255);
+            }
+        im.SetData(S, S, false, Image.Format.Rgb8, p);
+    }
     public void Frame(double dt)
     {
-        if (_m.Stage == null) return; _f++; if (_i >= _v.Count) { Next(); return; } Aim(); if (_f < _due) return; _m.GetViewport().GetTexture().GetImage().SaveJpg(System.IO.Path.Combine(_m.Arg("out", "shots"), $"{_map}_{_v[_i].n}.jpg"), .92f); _due = _f + (int)_m.Num("gap", 14); _i++;
+        if (_m.Stage == null) return; _f++; if (_i >= _v.Count) { Next(); return; } Aim(); if (_f < _due) return; if (_v[_i].n == "plan") { using var im = _m.GetViewport().GetTexture().GetImage(); im.Resize(Era.Ui.Plans.S, Era.Ui.Plans.S, Image.Interpolation.Lanczos); Ink(im); im.SaveWebp(System.IO.Path.Combine(_m.Arg("out", "shots"), _map + ".webp"), true, .88f); if (_m.Args.ContainsKey("old")) { using var o = Image.CreateFromData(Era.Ui.Plans.S, Era.Ui.Plans.S, false, Image.Format.Rgba8, Era.Ui.Plans.Raw(_map).Result); o.SavePng(System.IO.Path.Combine(_m.Arg("out", "shots"), _map + "_old.png")); im.SavePng(System.IO.Path.Combine(_m.Arg("out", "shots"), _map + "_new.png")); } _due = _f + 2; _i++; return; } _m.GetViewport().GetTexture().GetImage().SaveJpg(System.IO.Path.Combine(_m.Arg("out", "shots"), $"{_map}_{_v[_i].n}.jpg"), .92f); _due = _f + (int)_m.Num("gap", 14); _i++;
     }
 }

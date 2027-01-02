@@ -52,7 +52,7 @@ public static class Walls
 
     // ---- 沿墙顶走 ----
     // 离 (x,z) 最近的一段
-    static int Near(LandState L, int hi, float x, float z) { int k = Under(L, hi, x, z, -.3f); if (k >= 0) return k; var H = L.D.Houses; var r = H[hi].Top.Run.H; float bd = 1e9f; foreach (int q in r) { var h = H[q]; h.Local(x, z, out float a, out float b); float d = MathF.Max(0, MathF.Abs(a) - h.W / 2) + MathF.Max(0, MathF.Abs(b) - h.D / 2); if (d < bd) { bd = d; k = q; } } return k; }
+    static int Near(LandState L, int hi, float x, float z) { int k = Under(L, hi, x, z, .1f); if (k < 0) k = Under(L, hi, x, z, -.3f); if (k >= 0) return k; /* 拐角上先认脚真踩着的那段，认错了会斜着往墙外走、卡住 */ var H = L.D.Houses; var r = H[hi].Top.Run.H; float bd = 1e9f; foreach (int q in r) { var h = H[q]; h.Local(x, z, out float a, out float b); float d = MathF.Max(0, MathF.Abs(a) - h.W / 2) + MathF.Max(0, MathF.Abs(b) - h.D / 2); if (d < bd) { bd = d; k = q; } } return k; }
     // 过路的人贴着里侧走，不跟站在垛墙后头的挤。这是两段相接的那一点
     static float Lane(House h) => MathF.Min(h.Top.Zi + .55f, (h.Top.Zi + h.Top.Zo) / 2);
     static void Joint(House a, House b, out float x, out float z, out float y)
@@ -165,7 +165,7 @@ public static class Walls
             float at = s > 0 ? step / 2 : -step / 2; int k = T.Top.At; var h = T; bool fwd = s > 0; float far = 0; for (int q = 0; q < N; q++)
             {   // fwd：沿本段 +x 走
                 if (!Whole(L, h.I)) break; float a0 = q == 0 ? at : fwd ? -h.W / 2 + step / 2 : h.W / 2 - step / 2; for (float a = a0; MathF.Abs(a) <= h.W / 2 - .1f && MathF.Abs(far) < reach; a += fwd ? step : -step, far += step)
-                { float b = e > 0 ? h.Top.Zo - .36f : h.Top.Zi + .36f; h.World(a, b, out float x, out float z); float nx = h.S * e, nz = h.C * e; bool bad = false; foreach (var st in h.Top.St) if (e < 0 && MathF.Abs(a - st.U1) < 1.4f) bad = true; if (!bad) S.Add((far, x, z, h.By + h.Top.Y(a) - T.By, MathF.Atan2(nx, nz), nx, nz)); }
+                { float b = e > 0 ? h.Top.Zo - .36f : h.Top.Zi + .36f; h.World(a, b, out float x, out float z); float nx = h.S * e, nz = h.C * e; bool bad = !h.Top.Free(a, b); foreach (var st in h.Top.St) if (e < 0 && MathF.Abs(a - st.U1) < 1.4f) bad = true; if (!bad) S.Add((far, x, z, h.By + h.Top.Y(a) - T.By, MathF.Atan2(nx, nz), nx, nz)); }
                 if (far >= reach) break; int to = q == 0 ? Step(H, r, k, h, fwd) : Next(H, r, k, h, fwd); if (to < 0 || to == T.Top.At) break; var p = H[r.H[to]]; fwd = End0(h, p, fwd); h = p; k = to;
             }
         }

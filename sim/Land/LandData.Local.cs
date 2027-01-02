@@ -20,17 +20,19 @@ public sealed partial class LandData
             if (h.Top != null) continue; if (Zone == "sh" && h.K == "shell") { Lower(h, h.H * .66f); Squat[h.I] = .66f; continue; }
             if (h.Ruined || h.K is "pile" or "shell") continue; h.Look = LookOf(h); if (h.Look == null) continue;
             if (Zone == "sh" && h.Look == "lilong") Storeys(h, 3);
-            string k = h.Look switch { "giwa" or "choga" or "yunnan" => "clay", "cottage" => "frame", "rohbau" => "brick", _ => null }; if (k != null && h.Mat.K != k) { h.Mat = Mt(k); h.Wk = k; }
-            if (h.Look == "aegean") h.Pr = 0;
+            string k = h.Look switch { "giwa" or "choga" or "yunnan" => "clay", "cottage" => "frame", "rohbau" or "dutch" => "brick", "streck" => h.St == "ger" ? "clay" : null, _ => null }; if (k != null && h.Mat.K != k) { h.Mat = Mt(k); h.Wk = k; }
+            if (h.Look == "aegean") h.Pr = 0; else if (h.Look == "dutch") h.Pr = 1.12f; else if (h.Look == "streck") h.Pr = .95f;
         }
     }
 
     string LookOf(House h)
     {
         int y = Year; string z = Zone, st = h.St ?? ""; bool plain = string.IsNullOrEmpty(h.K); float v = h.V;
+        if (h.New && st == "mud" && plain) return "mud";
         if (st == "cn" && plain) return z switch { "ko" => h.I % 5 == 0 ? "giwa" : "choga", "cs" => y > 1400 ? "huizhou" : "jiangnan", "sh" => "jiangnan", "yn" => "yunnan", _ => y > 1950 ? "north80" : "north" };
         if (st == "cnt" && plain) return y > 1950 ? "north80" : y > 1300 ? "north" : y > 0 ? "tang" : "zhou"; if (st == "cnt" && h.K == "flat" && z == "sh") return "lilong";
-        if (st == "med" && z == "vh") return h.K == "h1" ? "hue1" : h.K == "h2" ? "hue2" : null;
+        if (st == "med" && z == "vh") return h.K == "h1" ? "hue1" : h.K == "h2" ? "hue2" : h.K == "tower" ? "dongba" : null;
+        if (Num == 51 && st == "med" && plain) return "dutch"; if (Num is 98 or 101 or 102 or 120 && plain && st is ("ger" or "med")) return "streck"; // 这几张图的文件里是地中海、德国式的房
         if (st == "gre" && plain && y < -650) return "aegean";
         if (st == "eur" && plain && y < 1700 && h.Wk != "stone") return "cottage";
         if (st == "ger" && plain && y > 1950 && (h.I * 7 + (int)(v * 50)) % 10 < 7) return "rohbau";      // 战后新修的占七成，剩下的还是老木架房

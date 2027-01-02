@@ -21,7 +21,7 @@ public sealed partial class HousePart
                 case "cottage": Cottage(); break; case "rohbau": Postwar(); break; case "aegean": Flat(true); break; case "mud": Flat(false); break;
                 case "zhou": Earth(false); break; case "tang": Earth(true); break; case "north": North(); break; case "north80": North80(); break;
                 case "jiangnan": South(false); break; case "huizhou": South(true); break; case "yunnan": Yunnan(); break; case "giwa": Korea(true); break; case "choga": Korea(false); break;
-                case "hue1": Hue1(); break; case "hue2": Hue2(); break; case "lilong": Lilong(); break; default: throw new Exception("没有这种房子的画法：" + h.Look);
+                case "hue1": Hue1(); break; case "hue2": Hue2(); break; case "lilong": Lilong(); break; case "dutch": Dutch(); break; case "streck": Streck(); break; case "dongba": Gatehouse(); break; default: throw new Exception("没有这种房子的画法：" + h.Look);
             }
         }
 
