@@ -33,11 +33,11 @@ public sealed partial class Phys
             int i = _bi[k]; if (!M.Here(i)) continue; float rh = MathF.Sqrt(_bd[k]), dx = M.X[i] - P.X, dz = M.Z[i] - P.Z; int un = M.Un[i]; var body = Db.Bodies[M.Body[i]]; var mt = M.Mnt[i]; bool flat = mt == Mount.Foot && (M.Sta[i] == Pose.Prone || M.Stunned(i, B.T)), low = mt == Mount.Foot && M.Sta[i] == Pose.Crouch;
             float top = mt switch { Mount.Horse => 2.4f, Mount.Elephant => 3.2f, Mount.Chariot => 2.2f, _ => flat ? .35f : low ? 1.05f : 1.72f }, y = M.Y[i], dy = Math.Clamp(P.Y, y + .1f, y + top) - P.Y, dist = MathF.Max(.3f, MathF.Sqrt(rh * rh + dy * dy)); if (dist < _ud[un]) { if (_ud[un] > 1e8f) _ul.Add(un); _ud[un] = dist; }
             float area = mt switch { Mount.Horse => 1.3f, Mount.Elephant => 5, Mount.Chariot => 3, _ => flat ? air ? .20f : .12f : low ? .35f : .55f }, fr = 1, fp = 1;
-            if (inside != M.In[i] >= 0 || inside && M.In[i] != b.In) { fr = .08f; fp = .15f; }                                                                // 隔着外墙，只有门窗漏一点
+            bool roof = L.Roofed(M.In[i]); if (inside != roof || inside && M.In[i] != b.In) { fr = .08f; fp = .15f; }                                                                // 隔着外墙，只有门窗漏一点
             else if (inside && !hall && M.Rm[i] != room) { bool lvl = MathF.Abs(y - P.Y + .9f) < 1.9f; fr = (lvl ? .25f : .08f) * (w > 1 ? 2 : 1); fp = (lvl ? .35f : .15f) * (w > 1 ? 1.5f : 1); }   // 隔壁、楼上楼下
             float dp = Terminal.Kpa(wg, dist) * fp * (flat ? .7f : 1) * (inside && fp == 1 ? 1.6f : 1) * (mt == Mount.Elephant ? .4f : mt != Mount.Foot ? .8f : 1), mu = rf > 0 && dist < rf ? frag * area * fr / (4 * C.PI * dist * dist) : 0;
             float sh = 1; if (mu > 0 && !inside && h < 2.5f && rh > .5f) sh = Shade(dx, dz, rh, mt == Mount.Foot ? .24f : .6f, flat ? .25f : low ? .5f : .8f); mu *= sh; if (mu < .003f && dp < 24) continue;
-            bool part0 = false; if (!inside && M.In[i] < 0 && rh > .9f) { var q = new Vector3(M.X[i], y + top * .8f, M.Z[i]); if (Block(eye, q)) { mu = 0; dp *= .35f; } else { q.Y = y + top * .3f; if (Block(eye, q)) { mu *= .45f; part0 = true; } } if (mt == Mount.Foot) mu *= Cov[L.At(M.X[i], M.Z[i]) & 15]; }
+            bool part0 = false; if (!inside && !roof && rh > .9f) { var q = new Vector3(M.X[i], y + top * .8f, M.Z[i]); if (Block(eye, q)) { mu = 0; dp *= .35f; } else { q.Y = y + top * .3f; if (Block(eye, q)) { mu *= .45f; part0 = true; } } if (mt == Mount.Foot && M.In[i] < 0) mu *= Cov[L.At(M.X[i], M.Z[i]) & 15]; }
             if (mu < .003f && dp < 24) continue; var o = Outcome.None; var z = Zone.Thorax; var by = Cause.Blast; float x = r.F(), dead = Terminal.Ramp(dp, 250, 600), dis = MathF.Max(dead, Terminal.Ramp(dp, 120, 350)); if (x < dead) o = Outcome.Dead; else if (x < dis) o = Outcome.Disabled; else if (x < dis + Terminal.Ramp(dp, 25, 70)) o = Outcome.Stunned;
             if (mt is Mount.Elephant or Mount.Chariot) { if (dis > 0) { var q = new Wound { O = Outcome.Disabled, P = MathF.Max(dis, .1f) }; Harm(i, PBeast, q, Cause.Blast, b.Man, b.Un, b.Fac, fx, fz, z, 1, ref r); } }
             if (o < Outcome.Disabled && mu > 0)
@@ -87,7 +87,7 @@ public sealed partial class Phys
             foreach (int i in B.Grid.Around(m.X, m.Z, rr))
             {
                 if (!M.Here(i)) continue; var p = new Vector3(M.X[i], M.Y[i] + 1, M.Z[i]); float q; if (h.Len > 0) { float t = Math.Clamp(Vector3.Dot(p - h.P, h.Dir), 0, h.Len), w = .4f + (h.R - .4f) * t / h.Len; q = (p - h.P - h.Dir * t).Length() / w; if (t < .5f) continue; } else { if (MathF.Abs(p.Y - 1 - h.P.Y) > 2.5f) continue; q = M0.Hyp(p.X - h.P.X, p.Z - h.P.Z) / h.R; }
-                if (q > 1.5f || M.In[i] != f.In && M.In[i] >= 0 | f.In >= 0) continue; Bake(i, f.Rate * (q < 1 ? 1 : .16f) * C.DT, h.Un, h.Fac, h.P); if (q < 1) { if (_burnT[i] == 0) _burn.Add(i); _burnT[i] = B.T + 4; _burnU[i] = h.Un; _burnF[i] = h.Fac; }   // 出了火，衣服还要烧 4 秒
+                if (q > 1.5f || M.In[i] != f.In && B.L.Roofed(M.In[i]) | f.In >= 0) continue; Bake(i, f.Rate * (q < 1 ? 1 : .16f) * C.DT, h.Un, h.Fac, h.P); if (q < 1) { if (_burnT[i] == 0) _burn.Add(i); _burnT[i] = B.T + 4; _burnU[i] = h.Un; _burnF[i] = h.Fac; }   // 出了火，衣服还要烧 4 秒
             }
             if (f.N % 5 == 0) { var r = new Rand(B.Seed, B.Tick, s, Use.Burn, 9); var e = h.P + h.Dir * h.Len; foreach (var q in B.Hulls) q.Burn(e, h.R, h.Kw, MathF.Min(.25f, MathF.Max(C.DT, h.Dur)), h.Un, h.Fac, ref r); } f.N++; if (f.End > B.T + 1e-4f) _fl[k++] = f;
         }

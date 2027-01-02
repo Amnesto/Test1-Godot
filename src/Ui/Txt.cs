@@ -61,10 +61,10 @@ public static class Txt
         {
             if (q.Pinned) return ("被压制", 'x'); if (q.Charge) return ("冲锋", 'w'); if (q.Morale < 30) return ("动摇", 'x'); if (o.T == Ord.Bomb) return ("炮击", ' '); if (o.T == Ord.Load) return ("上车", 'w'); if (q.GunN > 0) { var g = s.B.Guns[q.GunO]; if (g.Limbered) return ("牵引", ' '); if (!g.Set) return (g.Moving ? "推炮" : "架设", ' '); }
             if (friendly && q.FpvBusy) return ("操控中", 'w');
-            if (q.Speed > .3f) return (q.Run ? "突进" : "前进", ' '); if (T - q.ShotT < 3.5f) return ("交火", ' '); int h = InHouse(s, id); return h >= 0 ? ("守在屋里", ' ') : q.Cover > .5f ? ("在掩体后", ' ') : ("待命", ' ');
+            if (q.Speed > .3f) return (q.Run ? "突进" : "前进", ' '); if (T - q.ShotT < 3.5f) return ("交火", ' '); int h = InHouse(s, id); return h >= 0 ? (s.Ground.Top(h) ? "守在城墙上" : "守在屋里", ' ') : q.Cover > .5f ? ("在掩体后", ' ') : ("待命", ' ');
         }
         if (q.Charge) return ("冲锋", 'w'); if (q.Morale < 34) return ("动摇", 'x'); if (q.GunN > 0) { var g = s.B.Guns[q.GunO]; if (g.Limbered) return (q.Run ? "快步牵引" : "马拉牵引", ' '); } if (T - q.ShotT < 2.5f || q.CanFire) return (o.T == Ord.Bomb ? "炮击" : "射击", ' ');
-        if (o.T == Ord.Bomb) return ("就位", ' '); if (q.Speed > .25f) return (q.Run ? "跑步" : "行进", ' '); var f = FormName(q.Form, K); return (f == "" ? "待命" : f, ' ');
+        if (o.T == Ord.Bomb) return ("就位", ' '); if (q.Speed > .25f) return (q.Run ? "跑步" : "行进", ' '); var f = q.Form == Form.Garrison && InHouse(s, id) is var w && w >= 0 && s.Ground.Top(w) ? "守城墙" : FormName(q.Form, K); return (f == "" ? "待命" : f, ' ');
     }
     // 全队第一个活人所在的房子，−1 不在屋里
     public static int InHouse(Stage s, int id) { ref var q = ref s.B.U[id]; if (q.N < 1) return -1; for (int i = q.O; i < q.O + q.N0; i++) if (s.B.Alive[i] != 0) return s.B.In[i]; return -1; }

@@ -65,7 +65,7 @@ public sealed partial class Chief
 
     void Inf(Unit u)
     {
-        var a = _a[u.Id]; if (u.Form == Form.Garrison) return; bool pk = u.Pike, mel = !(u.K.Range > 0) || u.Spent; if (u.Spent && a.J == Job.Skirm) a.J = Job.Line; var c = Threat(u, out float cd); bool big = c != null && c.Big != BigK.No;
+        var a = _a[u.Id]; if (u.Form == Form.Garrison) { if (OnWall(u)) Wall(u); return; } bool pk = u.Pike, mel = !(u.K.Range > 0) || u.Spent; if (u.Spent && a.J == Job.Skirm) a.J = Job.Line; var c = Threat(u, out float cd); bool big = c != null && c.Big != BigK.No;
         if (c != null && Staked(u) && u.Engaged <= 0) return;                                                       // 站在木桩后面照样放箭
         if (c != null && (pk || u.Spear) && u.Form != Form.Square && u.Engaged <= 0)
         {
@@ -93,7 +93,7 @@ public sealed partial class Chief
         // 白刃：对方动摇就上；高地兵、老近卫更敢上
         if (!mel && n != null && nd < 78 && Foot(n) && n.Form != Form.Garrison && u.Fat < .6f && a.Cd <= 0 && n.Morale < 44 + hard && u.Morale > n.Morale + 12 - hard * .7f) { Hit(u, n); a.Cd = 25; return; }
         if (n != null && nd < 62 && n.Cls == Cls.Art && a.Cd <= 0) { Hit(u, n); a.Cd = 20; return; } if (u.Charge && a.Cd < 8) Halt(u); if (u.Charge) return;
-        if (a.J == Job.Skirm) { Skirm(u, n, nd, v, vd); return; }
+        if (L.D.Runs.Length > 0 && Man(u)) return; if (a.J == Job.Skirm) { Skirm(u, n, nd, v, vd); return; }
         // 火枪手让开扑上来的刀枪
         if (u.K.NoSq && !mel) { if (a.Back > 0) { a.Back--; return; } if (n != null && Foot(n) && !(n.K.Range > 0) && nd < 46 && a.Cd <= 0 && NearShooter(u, 130)) { Go(u, u.X - Fx * 48, u.Z - Fz * 48, _fd, true); a.Back = 7; a.Cd = 20; return; } }
         if (a.J == Job.Farm) { Farm(u); return; }
@@ -103,7 +103,7 @@ public sealed partial class Chief
             var e = Nr(E, _pt.X, _pt.Z, Q.Fight | Q.NoArt, out float ed); if (e != null && ed < _pt.R + 40 && D(e, u) < 95 && u.Morale > 42 && a.Cd <= 0 && e.Form != Form.Garrison) { Hit(u, e); a.Cd = 24; return; }
             if (_pt.Fort >= 0 && _pt.Unit >= 0 && B.Foe(F.I, B.Units[_pt.Unit].Fac)) { Storm(u, B.Units[_pt.Unit], _pt.Fort); return; } if (!(v != null && vd < 85)) { float s = (u.Id % 3 - 1) * 34; Go(u, _pt.X + Rx * s - Fx * 14, _pt.Z + Rz * s - Fz * 14, _fd, D(u, _pt.X, _pt.Z) > 40); return; }
         }
-        if (_deep && u.K.NoSq && !mel && Slot(u)) return; if (mel && Fray(u)) return; if (_mode == Mode.Hold) { Stand(u, n, nd, mel ? null : v, vd); return; } Push(u, n, nd, mel ? null : v, vd);
+        if (Scale(u, mel, v, vd)) return; if (_deep && u.K.NoSq && !mel && Slot(u)) return; if (mel && Fray(u)) return; if (_mode == Mode.Hold) { Stand(u, n, nd, mel ? null : v, vd); return; } Push(u, n, nd, mel ? null : v, vd);
     }
     // 在离 (x,z) 近的步兵里排第几。only：只算前线的
     int Rank(Unit u, float x, float z, bool only) { int n = 0; float d = D(u, x, z); foreach (var m in _ln) if (m != u && (!only || _a[m.Id].J == Job.Line) && (D(m, x, z) is var q && (q < d || q == d && m.Id < u.Id))) n++; return n; }

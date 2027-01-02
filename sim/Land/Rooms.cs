@@ -11,34 +11,36 @@ public sealed class RoomGate
 {
     public int S, F, R; public char K; public float U, W, H, Nx, Nz, Ix, Iz, Ox, Oz, Mx, Mz, Y;     // S 墙面 F 楼层 R 通哪间 K d门 h洞 w窗；U 沿墙的位置；Y 窗台比房基高多少；Nx Nz 朝外
     public bool Blocked, Open, Bar; public float Kt, Q;                                         // 外头被堵死；门开着；从里头顶上了；撞门撞到什么时候；下一个人什么时候能过
+    public int At = -1; public float Sx, Sz, Tx, Tz, Uh, Way;                                    // 城墙的台阶 K=s、云梯 K=l：在哪一段、上口（房屋坐标，高度是 Y）、落脚点、沿那段墙的位置、沿墙顶到本段当中有多远
 }
 public struct RoomStairs { public int R; public float X, Z0, Z1, W; public int Sd, Dn; }            // 楼梯：R 底层哪间，靠 X 这一侧，从 Z0（下口）到 Z1（上口）
 
 // 一座房子这一仗里的情形
 public sealed class HouseNow
 {
-    public readonly House H; public readonly RoomPlan P; public readonly List<RoomGate> Gates = []; public readonly RoomStairs[] St; public readonly int Nr;
-    public int[] Cnt = [], Tot = []; public float[] Cl = []; public int Side = -1; public bool Both; public float Since, Hot = -99, Cens = -1; internal float Void = -1; internal int Holes = -1, Ver = -1; // Cnt[阵营·Nr+房间]、Tot[阵营]：半秒数一遍；Cl 哪一方什么时候清过这间；Side 谁占着，−1 没人；Both 两边都有人；Void 从什么时候起一个人都没有
+    internal LandState L; public readonly House H; public readonly RoomPlan P; public readonly List<RoomGate> Gates = []; public readonly RoomStairs[] St; public readonly int Nr;
+    public int[] Cnt = [], Tot = []; public float[] Cl = []; public int Side = -1; public bool Both; public float Since, Hot = -99, Cens = -1; internal float Void = -1; internal int Holes = -1, Ver = -1, Lad; // Cnt[阵营·Nr+房间]、Tot[阵营]：半秒数一遍；Cl 哪一方什么时候清过这间；Side 谁占着，−1 没人；Both 两边都有人；Void 从什么时候起一个人都没有
     public HouseNow(House h, RoomStairs[] st) { H = h; P = h.Rooms; St = st; Nr = P.Rm.Length; }
     public int In(int fac, int room) => fac * Nr + room < Cnt.Length ? Cnt[fac * Nr + room] : 0;
     public int Foes(Battle b, int fac, int room = -1) { int n = 0; for (int f = 0; f < Tot.Length; f++) if (b.Foe((byte)fac, (byte)f)) n += room < 0 ? Tot[f] : Cnt[f * Nr + room]; return n; }
 }
 
 // 一个人在屋里走的一串点。对象可以反复用，不再分配
-public struct RoomHop { public float X, Z, Fl; public short Room; public byte Kind; }                // Room：到了这一点算进了哪间，−1 不变或在门槛上；Kind 0 平地 1 门槛 2 翻窗 3 楼梯 4 门外
+public struct RoomHop { public float X, Z, Fl; public short Room; public byte Kind; }                // Room：到了这一点算进了哪间，−1 在门槛上，−2 不变，RoomWalk.Off 一动身就离开了墙顶；Kind 0 平地 1 门槛 2 翻窗 3 楼梯 4 门外 5 云梯
 public sealed class RoomWalk
 {
     public RoomHop[] H = new RoomHop[16]; public int N, I, House = -1; public bool Done => I >= N; public ref RoomHop Next => ref H[I];
     public void Clear(int house) { N = I = 0; House = house; }
     public void Add(float x, float z, float fl, int room, int kind) { if (N == H.Length) Array.Resize(ref H, N * 2); H[N++] = new RoomHop { X = x, Z = z, Fl = fl, Room = (short)room, Kind = (byte)kind }; }
     // 下一段最多走多快（米/秒）：楼梯上 1.5 下 1.7，翻窗 .75
-    public float Limit(float fl) { if (Done) return 0; ref var h = ref H[I]; float d = h.Fl - fl; return h.Kind == 2 ? .75f : h.Kind == 3 && MathF.Abs(d) > .3f ? d > 0 ? 1.5f : 1.72f : 9; }
+    public float Limit(float fl) { if (Done) return 0; ref var h = ref H[I]; float d = h.Fl - fl; return h.Kind == 2 ? .75f : h.Kind == 5 && MathF.Abs(d) > .1f ? Walls.LAD * Ramp(h, d) : h.Kind == 3 && MathF.Abs(d) > .3f ? d > 0 ? 1.5f : 1.72f : 9; }
+    public const int Off = -3; static float Ramp(in RoomHop h, float d) => .42f;                                            // 梯子陡：水平挪一点就是一大截高
     // 走 s 米。返回 false：走完了
     public bool Go(ref float x, ref float z, ref float fl, ref short room, float s)
     {
         while (I < N)
         {
-            ref var h = ref H[I]; float dx = h.X - x, dz = h.Z - z, d = MathF.Sqrt(dx * dx + dz * dz); if (d > s + .03f) { x += dx / d * s; z += dz / d * s; fl += (h.Fl - fl) * (s / d); return true; }
+            ref var h = ref H[I]; if (h.Room == Off) room = -1; float dx = h.X - x, dz = h.Z - z, d = MathF.Sqrt(dx * dx + dz * dz); if (d > s + .03f) { x += dx / d * s; z += dz / d * s; fl += (h.Fl - fl) * (s / d); return true; }
             x = h.X; z = h.Z; fl = h.Fl; if (h.Room >= 0) room = h.Room; else if (h.Kind is 1 or 2 or 4) room = -1; s = MathF.Max(0, s - d); I++; if (s <= 0) break;
         }
         return I < N;
@@ -62,10 +64,10 @@ public sealed partial class LandState
 public static class Rooms
 {
     // ---- 基本 ----
-    public static bool Livable(LandState L, int h) { var o = L.D.Houses[h]; return o.Rooms != null && !o.Ruined && L.Houses[h]?.Razed != true; }
+    public static bool Livable(LandState L, int h) { var o = L.D.Houses[h]; return o.Rooms != null && !o.Ruined && L.Houses[h]?.Razed != true && (o.Top == null || Walls.Whole(L, h)); }
     public static float Y(House h, float fl) => h.By + fl;                                      // 脚底的绝对高度
     // (x,z) 在哪座能进的房子里，m 是放宽多少米；没有返回 −1
-    public static int At(LandState L, float x, float z, float m = 0) { foreach (int i in L.BoxesAt(x, z)) { var b = L.Boxes[i]; if (b.Hs.Length == 0 || !b.Has(x, z, m)) continue; foreach (int h in b.Hs) { if (h < 0 || !Livable(L, h)) continue; var o = L.D.Houses[h]; o.Local(x, z, out float a, out float c); if (MathF.Abs(a) < o.W / 2 + m && MathF.Abs(c) < o.D / 2 + m) return h; } } return -1; }
+    public static int At(LandState L, float x, float z, float m = 0) { foreach (int i in L.BoxesAt(x, z)) { var b = L.Boxes[i]; if (b.Hs.Length == 0 || !b.Has(x, z, m)) continue; foreach (int h in b.Hs) { if (h < 0 || !Livable(L, h)) continue; var o = L.D.Houses[h]; float e = o.Top != null ? -.3f : m; o.Local(x, z, out float a, out float c); if (MathF.Abs(a) < o.W / 2 + e && MathF.Abs(c) < o.D / 2 + e) return h; } } return -1; } // 站在城墙根下不算上了墙
     public static int Floor(RoomPlan p, float fl) { int f = 0; while (f < p.Fl.Length - 1 && fl > p.Fl[f + 1] - .6f) f++; return f; }
     // 房屋坐标 (a,b)、第 f 层是哪一间
     public static int RoomAt(RoomPlan p, int f, float a, float b) { int r = -1; float bd = 1e9f; foreach (var q in p.Rm) { if (q.F != f) continue; float d = MathF.Max(0, MathF.Max(q.X0 - a, a - q.X1)) + MathF.Max(0, MathF.Max(q.Z0 - b, b - q.Z1)); if (d < bd) { bd = d; r = q.Id; } } return r; }
@@ -87,28 +89,28 @@ public static class Rooms
     internal static HouseNow Make(LandState L, int hi)
     {
         var h = L.D.Houses[hi]; var p = h.Rooms; var st = new RoomStairs[p.Stairs.Length]; for (int i = 0; i < st.Length; i++) { var j = p.Stairs[i].Raw; float G(string k, float d = 0) => j.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetSingle() : d; st[i] = new RoomStairs { R = (int)G("r"), X = G("x"), Z0 = G("z0"), Z1 = G("z1"), W = G("w", .86f), Sd = (int)G("sd", 1), Dn = (int)G("dn", 1) }; }
-        var n = new HouseNow(h, st); foreach (var e in p.Exts) { var g = Hole(p, e.K, e.S, e.U, e.W, e.H, e.F); g.Blocked = !Usable(L, h, g); n.Gates.Add(g); } Refresh(L, n); return n;
+        var n = new HouseNow(h, st) { L = L }; foreach (var e in p.Exts) { var g = Hole(p, e.K, e.S, e.U, e.W, e.H, e.F); g.Blocked = !Usable(L, h, g); n.Gates.Add(g); } Refresh(L, n); return n;
     }
     // 门全堵死了就翻窗，最多用三扇
     static void Windows(LandState L, HouseNow n) { foreach (var g in n.Gates) if (!g.Blocked || g.K == 'w') return; int k = 0; foreach (var w in n.P.Wins) { if (w.F != 0) continue; var g = Hole(n.P, 'w', w.S, w.U, .9f, 1.2f, 0, w.Y); if (!Usable(L, n.H, g)) continue; n.Gates.Add(g); if (++k == 3) return; } }
     // 墙板倒了就多一个洞；外头的房子塌了，堵着的门可能又通了（串行）
     public static void Refresh(LandState L, HouseNow n)
     {
-        var h = n.H; var p = n.P; var u = L.Houses[h.I]; int fell = 0; if (u != null) foreach (var k in u.K) foreach (float v in k) if (v <= 0) fell++; if (n.Ver == L.Version && fell == n.Holes) return; n.Ver = L.Version;      // 倒一块墙板不一定动盒子，Version 不一定变，所以墙板要自己数
+        var h = n.H; var p = n.P; var u = L.Houses[h.I]; int fell = 0; if (h.Top != null) { if (n.Ver != L.Version || n.Lad != L.Ladders.Count) { n.Ver = L.Version; Walls.Gates(L, n); } return; } if (u != null) foreach (var k in u.K) foreach (float v in k) if (v <= 0) fell++; if (n.Ver == L.Version && fell == n.Holes) return; n.Ver = L.Version;      // 倒一块墙板不一定动盒子，Version 不一定变，所以墙板要自己数
         if (fell != n.Holes) { n.Holes = fell; for (int s = 0; s < 4 && fell > 0; s++) { var k = u.K[s]; float len = HouseHurt.Len(h, s); for (int i = 0; i < k.Length; i++) { if (k[i] > 0 || n.Gates.Count >= 14) continue; float a = Math.Clamp(((i + .5f) / k.Length - .5f) * len, -len / 2 + .9f, len / 2 - .9f); bool has = false; foreach (var g in n.Gates) if (g.K == 'h' && g.S == s && MathF.Abs(g.U - a) < 1.3f) { has = true; break; } if (!has) n.Gates.Add(Hole(p, 'h', s, a, MathF.Max(1.2f, len / k.Length * .8f), 2.2f)); } } }
         foreach (var g in n.Gates) g.Blocked = !Usable(L, h, g); Windows(L, n);
     }
     // 从外头 (x,z) 去这座房子走哪个口子。(tx,tz) 是敌人的方向（单位向量，没有就给 0,0），迎着敌人的门不好；storm 是强攻；not 不要这一个。cost 是要多走的路
     public static RoomGate Entry(HouseNow n, float x, float z, float tx, float tz, bool storm, out float cost, RoomGate not = null)
     {
-        n.H.Local(x, z, out float a, out float b); RoomGate r = null; cost = 1e9f; foreach (var g in n.Gates) { if (g.Blocked || g == not) continue; float dx = a - g.Ox, dz = b - g.Oz, c = M0.Hyp(dx, dz) + (dx * g.Nx + dz * g.Nz < -1 ? n.H.R * .9f : 0) + (g.K == 'w' ? 7 : 0) + (storm ? (g.K == 'h' ? -6 : 0) + (g.Bar ? 4 : 0) : 0); Turn(n.H, g.Nx, g.Nz, out float nx, out float nz); c += MathF.Max(0, nx * tx + nz * tz) * (storm ? 6 : 9); if (c < cost) { cost = c; r = g; } } return r;
+        if (n.H.Top != null) return Walls.Entry(n.L, n, x, z, storm, out cost, not); n.H.Local(x, z, out float a, out float b); RoomGate r = null; cost = 1e9f; foreach (var g in n.Gates) { if (g.Blocked || g == not) continue; float dx = a - g.Ox, dz = b - g.Oz, c = M0.Hyp(dx, dz) + (dx * g.Nx + dz * g.Nz < -1 ? n.H.R * .9f : 0) + (g.K == 'w' ? 7 : 0) + (storm ? (g.K == 'h' ? -6 : 0) + (g.Bar ? 4 : 0) : 0); Turn(n.H, g.Nx, g.Nz, out float nx, out float nz); c += MathF.Max(0, nx * tx + nz * tz) * (storm ? 6 : 9); if (c < cost) { cost = c; r = g; } } return r;
     }
     // 门外站点（世界坐标），off 再往外退几米：排队、下令寻路用
     public static void Out(House h, RoomGate g, float off, out float x, out float z) => h.World(g.Ox + g.Nx * off, g.Oz + g.Nz * off, out x, out z);
     // 第 k 个人贴在门边墙根的位置：两边轮着站（世界坐标）
-    public static void Stack(HouseNow n, RoomGate g, int k, out float x, out float z) { E(n.P, g.S, g.U + (k % 2 == 1 ? 1 : -1) * (g.W / 2 + .6f + .78f * (k / 2)), -.56f - ((g.S & 1) == 1 ? n.P.Sx : n.P.Sz), out float a, out float b); n.H.World(a, b, out x, out z); }
+    public static void Stack(HouseNow n, RoomGate g, int k, out float x, out float z) { if (n.H.Top != null) { Walls.Stack(n, g, k, out x, out z); return; } E(n.P, g.S, g.U + (k % 2 == 1 ? 1 : -1) * (g.W / 2 + .6f + .78f * (k / 2)), -.56f - ((g.S & 1) == 1 ? n.P.Sx : n.P.Sz), out float a, out float b); n.H.World(a, b, out x, out z); }
     // 轮到我过门了吗（串行）。enemy：门是敌人关的，要撞。gap 是人和人隔几秒
-    public static bool Admit(RoomGate g, float t, bool enemy, float gap = 0) { if (!g.Open) { if (g.Kt <= 0) g.Kt = t + (g.Bar && enemy ? 1.6f : .5f); if (t < g.Kt) return false; g.Open = true; g.Bar = false; g.Kt = 0; } if (t < g.Q) return false; g.Q = t + (gap > 0 ? gap : g.W > 1.8f ? .28f : .5f); return true; }
+    public static bool Admit(RoomGate g, float t, bool enemy, float gap = 0) { if (!g.Open) { if (g.Kt <= 0) g.Kt = t + (g.Bar && enemy ? 1.6f : .5f); if (t < g.Kt) return false; g.Open = true; g.Bar = false; g.Kt = 0; } if (t < g.Q) return false; g.Q = t + (g.K == 'l' ? 1.7f : gap > 0 ? gap : g.W > 1.8f ? .28f : .5f); return true; }
 
     // ---- 房间到房间 ----
     // 经过哪些门：链路号写进 path（from 间的第几个邻接），返回几段；走不通 −1。bad(房间) 是额外的路程，≥1e9 不能走，可以为 null
@@ -130,19 +132,19 @@ public static class Rooms
     // 楼梯走到一半改主意：先走完这一截
     static void Settle(HouseNow n, int room, float x, float z, float fl, RoomWalk w) { var r = n.P.Rm[room]; if (MathF.Abs(fl - r.Y) <= .9f || n.St.Length == 0) return; n.H.Local(x, z, out float a, out float b); RoomStairs s = n.St[0]; float bd = 1e9f; foreach (var q in n.St) { float d = MathF.Abs(q.X - a) + MathF.Max(0, MathF.Max(MathF.Min(q.Z0, q.Z1) - b, b - MathF.Max(q.Z0, q.Z1))); if (d < bd) { bd = d; s = q; } } n.H.World(s.X, fl > r.Y ? s.Z0 : s.Z1, out float X, out float Z); w.Add(X, Z, r.Y, room, 3); }
     // 屋里：从 (x,z,fl) 在 from 间，去 to 间的 (X,Z)，站高 Fl。走不通返回 false
-    public static bool Inside(HouseNow n, int from, float x, float z, float fl, int to, float X, float Z, float Fl, RoomWalk w, Func<int, float> bad = null) { w.Clear(n.H.I); if (from < 0) from = RoomOf(n, x, z, fl); Settle(n, from, x, z, fl, w); if (!Chain(n, from, to, bad, w)) return false; w.Add(X, Z, Fl, to, 0); return true; }
+    public static bool Inside(HouseNow n, int from, float x, float z, float fl, int to, float X, float Z, float Fl, RoomWalk w, Func<int, float> bad = null) { if (n.H.Top != null) return Walls.Inside(n.L, n, x, z, fl, X, Z, Fl, w); w.Clear(n.H.I); if (from < 0) from = RoomOf(n, x, z, fl); Settle(n, from, x, z, fl, w); if (!Chain(n, from, to, bad, w)) return false; w.Add(X, Z, Fl, to, 0); return true; }
     public static int RoomOf(HouseNow n, float x, float z, float fl) { n.H.Local(x, z, out float a, out float b); return RoomAt(n.P, Floor(n.P, fl), a, b); }
     static float Ground(LandState L, House h, float x, float z) => L.Y(x, z) - h.By;
     // 进门：从门外站点过门槛到 to 间的 (X,Z)。人要先走到门外站点（Out），等 Admit 放行
     public static bool In(LandState L, HouseNow n, RoomGate g, int to, float X, float Z, float Fl, RoomWalk w, Func<int, float> bad = null)
     {
-        w.Clear(n.H.I); var h = n.H; float y = n.P.Fl[g.F]; h.World(g.Ox, g.Oz, out float x, out float z); float gy = Ground(L, h, x, z); h.World(g.Mx, g.Mz, out x, out z); w.Add(x, z, g.K == 'w' ? g.Y - .12f : MathF.Max(y, gy * .4f), -1, g.K == 'w' ? 2 : 1); h.World(g.Ix, g.Iz, out x, out z); w.Add(x, z, y, g.R, g.K == 'w' ? 2 : 1);
+        if (n.H.Top != null) return Walls.In(L, n, g, X, Z, Fl, w); w.Clear(n.H.I); var h = n.H; float y = n.P.Fl[g.F]; h.World(g.Ox, g.Oz, out float x, out float z); float gy = Ground(L, h, x, z); h.World(g.Mx, g.Mz, out x, out z); w.Add(x, z, g.K == 'w' ? g.Y - .12f : MathF.Max(y, gy * .4f), -1, g.K == 'w' ? 2 : 1); h.World(g.Ix, g.Iz, out x, out z); w.Add(x, z, y, g.R, g.K == 'w' ? 2 : 1);
         if (!Chain(n, g.R, to, bad, w)) return false; w.Add(X, Z, Fl, to, 0); return true;
     }
     // 出去，往 (gx,gz) 方向。hot(房间)：那间有没有敌人；rout 溃逃时二楼也跳窗。困在里头返回 null；jump 是从几楼跳的
     public static RoomGate Leave(LandState L, HouseNow n, int from, float x, float z, float fl, float gx, float gz, Func<int, bool> hot, bool rout, RoomWalk w, out int jump)
     {
-        jump = 0; w.Clear(n.H.I); if (from < 0) from = RoomOf(n, x, z, fl); if (hot != null && hot(from) && !rout) return null; Func<int, float> bad = hot == null ? null : r => hot(r) ? 1e9f : 0; n.H.Local(gx, gz, out float a, out float b); RoomGate best = null; float bs = 1e9f; Span<int> T = stackalloc int[64]; bool foe = false;
+        jump = 0; if (n.H.Top != null) return Walls.Leave(L, n, x, z, fl, gx, gz, rout, w); w.Clear(n.H.I); if (from < 0) from = RoomOf(n, x, z, fl); if (hot != null && hot(from) && !rout) return null; Func<int, float> bad = hot == null ? null : r => hot(r) ? 1e9f : 0; n.H.Local(gx, gz, out float a, out float b); RoomGate best = null; float bs = 1e9f; Span<int> T = stackalloc int[64]; bool foe = false;
         foreach (var g in n.Gates) { if (g.Blocked || hot != null && hot(g.R) && g.R != from) { foe |= !g.Blocked; continue; } if (Way(n.P, from, g.R, bad, T, out float len) < 0) continue; float dx = a - g.Ox, dz = b - g.Oz, c = len + M0.Hyp(dx, dz) * .7f + (dx * g.Nx + dz * g.Nz < 0 ? n.H.R * .6f : 0) + (g.K == 'w' ? 6 : 0); if (c < bs) { bs = c; best = g; } }
         if (best == null || rout || bs > 45 && foe) foreach (var q in n.P.Wins)
             {
@@ -205,14 +207,14 @@ public static class Rooms
     // 屋里的人看不看得到外头 (x,z)：只能从自己那扇窗、敞着的门、墙上的洞往外看；外头的人也只能从那儿看见他。没在屋里返回 true
     public static bool Looks(LandState L, Men M, int i, float x, float z)
     {
-        int hi = M.In[i]; if (hi < 0 || M.Rm[i] < 0) return true; float dx = x - M.X[i], dz = z - M.Z[i], d = MathF.Sqrt(dx * dx + dz * dz); if (d < .1f) return true; dx /= d; dz /= d; var cv = L.Cover; int c = cv.Of(i); if (c >= 0) { ref var s = ref cv.S[c]; if (s.K == CovK.Win && s.Ref == hi && MathF.Abs(s.X - M.X[i]) + MathF.Abs(s.Z - M.Z[i]) < 1.2f) return dx * s.Nx + dz * s.Nz > .19f; }
+        int hi = M.In[i]; if (hi < 0 || M.Rm[i] < 0) return true; float dx = x - M.X[i], dz = z - M.Z[i], d = MathF.Sqrt(dx * dx + dz * dz); if (d < .1f) return true; if (L.D.Houses[hi].Top != null) return d > M.Fl[i] * .8f; /* 墙根底下是死角 */ dx /= d; dz /= d; var cv = L.Cover; int c = cv.Of(i); if (c >= 0) { ref var s = ref cv.S[c]; if (s.K == CovK.Win && s.Ref == hi && MathF.Abs(s.X - M.X[i]) + MathF.Abs(s.Z - M.Z[i]) < 1.2f) return dx * s.Nx + dz * s.Nz > .19f; }
         var n = L.Now(hi); if (n == null) return true; var h = n.H; h.Local(M.X[i], M.Z[i], out float a, out float b); float u = h.C * dx - h.S * dz, v = h.S * dx + h.C * dz; int f = Floor(n.P, M.Fl[i]); foreach (var w in n.P.Wins) if (w.F == f && w.Nx * u + w.Nz * v > .19f && MathF.Abs(w.X - a) + MathF.Abs(w.Z - b) < 1.3f) return true;
         foreach (var g in n.Gates) if (g.Open && !g.Blocked && g.F == f && g.Nx * u + g.Nz * v > .3f) { float t = (g.Mx - a) * g.Nx + (g.Mz - b) * g.Nz; if (t > 6) continue; float k = t / MathF.Max(.05f, u * g.Nx + v * g.Nz), o = (g.S & 1) == 0 ? a + u * k - g.U : b + v * k - g.U; if (MathF.Abs(o) < g.W / 2) return true; } return false;
     }
     // 同一座房子里 i 看不看得见 j：同一间、隔着开着的门、隔着楼梯
     public static bool SeeIn(LandState L, Men M, int i, int j)
     {
-        if (M.In[i] != M.In[j]) return false; var n = L.Now(M.In[i]); if (n == null) return true; int a = M.Rm[i], b = M.Rm[j]; if (a < 0 && b < 0) return true; if (a < 0) a = RoomOf(n, M.X[i], M.Z[i], M.Fl[i]); if (b < 0) b = RoomOf(n, M.X[j], M.Z[j], M.Fl[j]); if (a == b) return MathF.Abs(M.Fl[i] - M.Fl[j]) < 2.2f; var A = n.P.Rm[a]; var B = n.P.Rm[b];
+        if (!L.Same(M.In[i], M.In[j])) return false; if (L.Top(M.In[i])) return L.LosY(M.X[i], M.Z[i], M.Y[i] + 1.5f, M.X[j], M.Z[j], M.Y[j] + 1.3f); var n = L.Now(M.In[i]); if (n == null) return true; int a = M.Rm[i], b = M.Rm[j]; if (a < 0 && b < 0) return true; if (a < 0) a = RoomOf(n, M.X[i], M.Z[i], M.Fl[i]); if (b < 0) b = RoomOf(n, M.X[j], M.Z[j], M.Fl[j]); if (a == b) return MathF.Abs(M.Fl[i] - M.Fl[j]) < 2.2f; var A = n.P.Rm[a]; var B = n.P.Rm[b];
         if (A.F != B.F) { if (Math.Abs(A.F - B.F) > 1 || A.I != B.I || A.J != B.J) return false; foreach (var s in n.St) { var q = n.P.Rm[s.R]; if (q.I != A.I || q.J != A.J) continue; int lo = A.F < B.F ? i : j, hi = lo == i ? j : i; n.H.Local(M.X[hi], M.Z[hi], out float x, out float z); return M.Fl[lo] - MathF.Min(A.Y, B.Y) > .9f && M0.Hyp(x - s.X, z - s.Z1) < 3.6f; } return false; } // 一头在楼梯口，一头已经上了楼梯
         if (n.P.Hall || n.P.Hull) return M0.Hyp(M.X[i] - M.X[j], M.Z[i] - M.Z[j]) < 30;
         foreach (var d in n.P.Doors) { if (!(d.A == a && d.B == b || d.A == b && d.B == a)) continue; n.H.Local(M.X[i], M.Z[i], out float x0, out float z0); n.H.Local(M.X[j], M.Z[j], out float x1, out float z1); float s = d.Ax == 0 ? x0 : z0, e = d.Ax == 0 ? x1 : z1, o = d.Ax == 0 ? d.X : d.Z; if ((s - o) * (e - o) > 0) return true; float f = MathF.Abs(e - s) < 1e-4f ? .5f : (o - s) / (e - s), c = d.Ax == 0 ? z0 + (z1 - z0) * f : x0 + (x1 - x0) * f; return MathF.Abs(c - (d.Ax == 0 ? d.Z : d.X)) < MathF.Max(.44f, d.W / 2 - .04f); } return false;
@@ -242,26 +244,32 @@ public static class Rooms
     // 房屋号、房间、药量（公斤 TNT）的爆炸，对房屋 hj、房间 rj 的人还剩几成。hs −1 是在屋外炸；rj −1 是在门槛上
     public static float Blast(LandState L, int hs, int rs, float kg, int hj, int rj)
     {
-        if (hj < 0) return hs >= 0 ? .12f : 1; if (hs != hj) return rj < 0 ? 1 : .10f; var n = L.Now(hs); if (n == null) return 1; var a = n.P.Rm[Math.Max(0, rs)]; var b = n.P.Rm[Math.Max(0, rj)]; if (a.Id == b.Id) return 1.7f; // 屋里炸开，冲击波没处跑
+        if (L.Top(hj)) hj = -1; if (L.Top(hs)) hs = -1; if (hj < 0) return hs >= 0 ? .12f : 1; if (hs != hj) return rj < 0 ? 1 : .10f; var n = L.Now(hs); if (n == null) return 1; var a = n.P.Rm[Math.Max(0, rs)]; var b = n.P.Rm[Math.Max(0, rj)]; if (a.Id == b.Id) return 1.7f; // 屋里炸开，冲击波没处跑
         if (a.F == b.F) { if (n.P.Hall || n.P.Hull) return .9f; bool nb = false; foreach (var e in a.Nb) if (e.R == b.Id) nb = true; return kg > 3 ? nb ? .8f : .35f : nb ? .28f : .03f; } return Math.Abs(a.F - b.F) == 1 && a.I == b.I && a.J == b.J ? kg > 3 ? .5f : .10f : kg > 10 ? .2f : 0;
     }
     // 从外头 (x,z) 往 room 间扔东西：找最近、最低的窗口或开着的门。p 是扔得进去的机会（网页版估的），(wx,wz,wy) 是口子的位置
     public static bool Lob(HouseNow n, int room, float x, float z, out float wx, out float wz, out float wy, out float p)
     {
-        n.H.Local(x, z, out float a, out float b); float bd = 1e9f, X = 0, Z = 0; wy = 0; foreach (var w in n.P.Wins) { if (w.R != room) continue; E(n.P, w.S, w.U, -.3f, out float ox, out float oz); if ((a - ox) * w.Nx + (b - oz) * w.Nz < .4f) continue; float d = M0.Hyp(a - ox, b - oz); if (d < bd) { bd = d; X = ox; Z = oz; wy = w.Y + w.H / 2; } }
+        n.H.Local(x, z, out float a, out float b); float bd = 1e9f, X = 0, Z = 0; wy = 0; if (n.H.Top != null) { wx = wz = p = 0; return false; } foreach (var w in n.P.Wins) { if (w.R != room) continue; E(n.P, w.S, w.U, -.3f, out float ox, out float oz); if ((a - ox) * w.Nx + (b - oz) * w.Nz < .4f) continue; float d = M0.Hyp(a - ox, b - oz); if (d < bd) { bd = d; X = ox; Z = oz; wy = w.Y + w.H / 2; } }
         foreach (var g in n.Gates) if (g.Open && !g.Blocked && g.R == room) { float d = M0.Hyp(a - g.Ox, b - g.Oz); if ((a - g.Ox) * g.Nx + (b - g.Oz) * g.Nz > .2f && d < bd) { bd = d; X = g.Ox; Z = g.Oz; wy = n.P.Fl[g.F] + 1; } } n.H.World(X, Z, out wx, out wz); wy += n.H.By; p = bd < 1e8f ? Math.Clamp(.95f - .048f * bd - .2f * n.P.Rm[room].F, .06f, .92f) : 0; return bd < 1e8f;
     }
 
     // ---- 半秒数一遍屋里的人（串行，由视野模块调用）----
     public static void Census(Battle B)
     {
-        var L = B.L; var M = B.M; float t = B.T; int nf = B.Fac.Count; foreach (var n in L.Asked) if (n != null && Livable(L, n.H.I)) Refresh(L, n); foreach (var n in L.Lived) { if (n.Cnt.Length < nf * n.Nr) { n.Cnt = new int[nf * n.Nr]; n.Tot = new int[nf]; } Array.Clear(n.Cnt); Array.Clear(n.Tot); }
+        var L = B.L; var M = B.M; float t = B.T; int nf = B.Fac.Count; foreach (var n in L.Asked) if (n != null && Livable(L, n.H.I)) { Refresh(L, n); if (n.H.Top != null && n.Cens < 0) { n.Cens = t; n.Cnt = new int[nf * n.Nr]; n.Tot = new int[nf]; L.Lived.Add(n); } } foreach (var n in L.Lived) { if (n.Cnt.Length < nf * n.Nr) { n.Cnt = new int[nf * n.Nr]; n.Tot = new int[nf]; } Array.Clear(n.Cnt); Array.Clear(n.Tot); }
         foreach (var u in B.Units) { if (!u.Here || u.Cls is Cls.Veh or Cls.Air) continue; for (int i = u.O; i < u.O + u.N0; i++) { int h = M.In[i]; if (h < 0 || !M.Here(i)) continue; var n = L.Now(h); if (n == null) continue; if (n.Cens < 0) { n.Cens = t; n.Cnt = new int[nf * n.Nr]; n.Tot = new int[nf]; L.Lived.Add(n); } n.Tot[u.Fac]++; if (M.Rm[i] >= 0 && M.Rm[i] < n.Nr) n.Cnt[u.Fac * n.Nr + M.Rm[i]]++; } }
         for (int k = L.Lived.Count - 1; k >= 0; k--)
         {
-            var n = L.Lived[k]; if (!Livable(L, n.H.I)) { L.Lived.RemoveAt(k); n.Cens = -1; continue; } n.Cens = t; int s = n.Side >= 0 && n.Side < nf && n.Tot[n.Side] > 0 ? n.Side : -1; bool both = false; for (int f = 0; f < nf; f++) if (n.Tot[f] > 0) { if (s < 0 || s != n.Side && n.Tot[f] > n.Tot[s] && !B.Foe((byte)f, (byte)s)) s = f; else if (B.Foe((byte)f, (byte)s)) both = true; } n.Both = both; if (both) { n.Hot = t; n.Since = t; n.Void = -1; continue; }
+            var n = L.Lived[k]; if (!Livable(L, n.H.I)) { L.Lived.RemoveAt(k); n.Cens = -1; continue; } n.Cens = t; if (n.H.Top != null) Crowd(B, n); int s = n.Side >= 0 && n.Side < nf && n.Tot[n.Side] > 0 ? n.Side : -1; bool both = false; for (int f = 0; f < nf; f++) if (n.Tot[f] > 0) { if (s < 0 || s != n.Side && n.Tot[f] > n.Tot[s] && !B.Foe((byte)f, (byte)s)) s = f; else if (B.Foe((byte)f, (byte)s)) both = true; } n.Both = both; if (both) { n.Hot = t; n.Since = t; n.Void = -1; continue; }
             if (s >= 0 && s != n.Side) { n.Side = s; n.Since = t; } if (s >= 0) n.Void = -1; else { if (n.Void < 0) n.Void = t; if (n.Side >= 0 && t - n.Void >= 3) { n.Side = -1; foreach (var g in n.Gates) g.Bar = false; } continue; } if (t - n.Since > 14 && t > 14) foreach (var g in n.Gates) if (g.K == 'd' && !g.Bar && !g.Blocked && t > g.Q + 5) { g.Bar = true; g.Open = false; } // 站稳 14 秒就把门顶上
         }
+    }
+
+    // 城墙：这一段左右四十几米里同一条墙上的人都算
+    static void Crowd(Battle B, HouseNow n)
+    {
+        var M = B.M; var L = B.L; Array.Clear(n.Cnt); Array.Clear(n.Tot); foreach (int i in B.Grid.Around(n.H.X, n.H.Z, 44)) { if (M.Alive[i] == 0 || !M.Here(i) || !L.Same(M.In[i], n.H.I)) continue; int f = B.Units[M.Un[i]].Fac; n.Tot[f]++; n.Cnt[f]++; }
     }
 
     // ---- 院子（没有房间，只有围墙和南北两道门）----

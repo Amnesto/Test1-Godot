@@ -80,10 +80,16 @@ public sealed partial class Bodies
         }
     }
 
+    // 城墙顶上的人：不许踩空。正在爬台阶、梯子的不管
+    void OnWall(int i, int hi, House H, float px, float pz, ref float x, ref float z)
+    {
+        var M = B.M; var L = B.L; if (M.Rm[i] < 0) return; int k = global::Era.Sim.Walls.Under(L, hi, x, z); if (k < 0) { if ((k = global::Era.Sim.Walls.Under(L, hi, x, pz)) >= 0) z = pz; else if ((k = global::Era.Sim.Walls.Under(L, hi, px, z)) >= 0) x = px; else if ((k = global::Era.Sim.Walls.Under(L, hi, px, pz, .1f)) >= 0) { x = px; z = pz; } else return; }
+        var h = L.D.Houses[k]; h.Local(x, z, out float a, out _); M.Fl[i] = h.By + h.Top.Y(a) - H.By; M.Y[i] = H.By + M.Fl[i];
+    }
     // 屋里的人：待在自己那间，除非站在门口、楼梯、破口那条道上。隔壁房间由管房子的模块改 M.Rm
     void Indoors(int i, float px, float pz, ref float x, ref float z)
     {
-        var M = B.M; int hi = M.In[i]; if (hi >= B.L.D.Houses.Length) return; var H = B.L.D.Houses[hi]; M.Y[i] = H.By + M.Fl[i]; var P = H.Rooms; if (P == null || B.L.Razed(hi)) return; H.Local(x, z, out float a, out float b); var R = M.Rm[i] >= 0 && M.Rm[i] < P.Rm.Length ? P.Rm[M.Rm[i]] : null; if (May(hi, P, R, a, b)) return;
+        var M = B.M; int hi = M.In[i]; if (hi >= B.L.D.Houses.Length) return; var H = B.L.D.Houses[hi]; M.Y[i] = H.By + M.Fl[i]; if (H.Top != null) { OnWall(i, hi, H, px, pz, ref x, ref z); return; } var P = H.Rooms; if (P == null || B.L.Razed(hi)) return; H.Local(x, z, out float a, out float b); var R = M.Rm[i] >= 0 && M.Rm[i] < P.Rm.Length ? P.Rm[M.Rm[i]] : null; if (May(hi, P, R, a, b)) return;
         H.Local(px, pz, out float pa, out float pb); if (May(hi, P, R, pa, pb)) { if (May(hi, P, R, a, pb)) b = pb; else if (May(hi, P, R, pa, b)) a = pa; else { a = pa; b = pb; } }                                                          // 顺着墙滑，滑不了就停
         else { float x0 = R?.X0 ?? -P.Ix, x1 = R?.X1 ?? P.Ix, z0 = R?.Z0 ?? -P.Iz, z1 = R?.Z1 ?? P.Iz, ca = Math.Clamp(pa, x0 + ROOM, MathF.Max(x0 + ROOM, x1 - ROOM)) - pa, cb = Math.Clamp(pb, z0 + ROOM, MathF.Max(z0 + ROOM, z1 - ROOM)) - pb, l = M0.Hyp(ca, cb), k = l > .2f ? .2f / l : 1; a = pa + ca * k; b = pb + cb * k; } // 刚换了房间：一步步挪进去
         H.World(a, b, out x, out z);

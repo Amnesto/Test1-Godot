@@ -54,7 +54,7 @@ public sealed class WallMat { public string K; public float A, B, T, Bl, Sp, Cr,
 
 public sealed class House
 {
-    public int I, Rec, Rw; public string St, K, Wk; public float X, Z, A, W, D, H, R, Pr, V, By, Gd; public bool Ruined, Hard, Cored, Cut; public int Seg, SegN; public Opening[] Ops; public WallMat Mat; public RoomPlan Rooms; public float C, S;
+    public int I, Rec, Rw; public string St, K, Wk; public float X, Z, A, W, D, H, R, Pr, V, By, Gd; public bool Ruined, Hard, Cored, Cut; public int Seg, SegN; public Opening[] Ops; public WallMat Mat; public RoomPlan Rooms; public float C, S; public WallTop Top; // Top 不是 null：墙顶能上人
     public void Local(float x, float z, out float lx, out float lz) { float dx = x - X, dz = z - Z; lx = C * dx - S * dz; lz = S * dx + C * dz; }
     public void World(float lx, float lz, out float x, out float z) { x = X + C * lx + S * lz; z = Z - S * lx + C * lz; }
 }
@@ -133,7 +133,7 @@ public sealed partial class LandData
 
     // ---- 读文件 ----
     static readonly ConcurrentDictionary<string, LandData> _all = new();
-    public static LandData Load(string file) => _all.GetOrAdd(Path.GetFullPath(file), f => { var d = Raw(f); d.Mend(); return d; });
+    public static LandData Load(string file) => _all.GetOrAdd(Path.GetFullPath(file), f => { var d = Raw(f); (d.Year, d.Zone) = Locale.Of(f); d.Mend(); return d; }); public int Year; public string Zone;                           // 哪一年、什么地方（Locale）
     static readonly ConcurrentDictionary<string, JsonElement> _cm = new();
     public static JsonElement Common(string dir) => _cm.GetOrAdd(dir, d => JsonDocument.Parse(File.ReadAllBytes(Path.Combine(d, "common.json"))).RootElement);
 

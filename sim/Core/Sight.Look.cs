@@ -55,7 +55,7 @@ public sealed partial class Sight
         if (u.Cls == Cls.Veh) { u.Cn = since < 6 ? 1 : (u.Still > 20 ? .75f : 1) * (L.At(u.X, u.Z) == 1 ? .6f : 1); u.SeeR = Hull * u.Cn; return; }
         int st = Math.Max(1, u.N0 / 40), n = 0, wood = 0, crop = 0; float s = 0; for (int i = u.O + id % st; i < u.O + u.N0; i += st) // 大队伍抽 40 个人
         {
-            if (!M.Here(i)) continue; n++; float x = M.X[i], z = M.Z[i]; int c = cv.Of(i); if (M.In[i] >= 0) { s += M.Rm[i] < 0 ? .8f : c >= 0 && cv.S[c].K == CovK.Win ? .34f : .12f; continue; }
+            if (!M.Here(i)) continue; n++; float x = M.X[i], z = M.Z[i]; int c = cv.Of(i); if (M.In[i] >= 0) { s += M.Rm[i] < 0 ? .8f : c >= 0 && cv.S[c].K == CovK.Win ? .34f : L.Top(M.In[i]) ? .5f : .12f; continue; }
             bool horse = M.Mnt[i] is Mount.Horse or Mount.Elephant or Mount.Chariot; float dp = L.Deep(x, z), h = horse ? 2.4f : M.Sta[i] switch { Pose.Prone => .45f, Pose.Crouch => 1.1f, _ => 1.7f }, v = M.V[i] > .7f && M.Sta[i] == Pose.Stand ? dp > 1.2f ? .3f : 1 : c >= 0 ? .34f : dp > 1.2f ? .2f : M.Sta[i] switch { Pose.Prone => .3f, Pose.Crouch => .5f, _ => .8f };
             if (horse) v = MathF.Min(1.3f, v * 1.25f); int g = L.At(x, z); if (g == 1) { wood++; v *= .55f; } else if (g == 2 && !horse) v *= .8f; if (g != 1 && L.CropAt(x, z) > (h - dp) * .8f && L.CropAt(x, z) > .35f) { crop++; v *= .3f; } s += v;
         }
@@ -80,7 +80,7 @@ public sealed partial class Sight
     // 一个人看不看得见另一个人（不管扎不扎眼，只看中间挡没挡）。屋里的人从窗口往外看
     public bool Clear(int i, int j)
     {
-        var M = B.M; if (M.In[i] >= 0 && M.In[i] == M.In[j]) return Rooms.SeeIn(B.L, M, i, j); float x = M.X[i], z = M.Z[i]; if (!Rooms.Looks(B.L, M, i, M.X[j], M.Z[j])) return false;
+        var M = B.M; if (M.In[i] >= 0 && B.L.Same(M.In[i], M.In[j])) return Rooms.SeeIn(B.L, M, i, j); float x = M.X[i], z = M.Z[i]; if (!Rooms.Looks(B.L, M, i, M.X[j], M.Z[j])) return false;
         if (M.In[i] < 0 && M.In[j] < 0 && M0.Hyp(M.X[j] - x, M.Z[j] - z) < 12 && B.L.Deep(x, z) > .8f && B.L.Deep(M.X[j], M.Z[j]) > .8f) return true;                  // 在一条壕里碰上
         return From(x, z, Peek(i), j);
     }

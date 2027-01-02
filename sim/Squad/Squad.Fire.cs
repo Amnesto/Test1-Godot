@@ -135,18 +135,18 @@ public sealed partial class SquadBrain
     // ---- 手榴弹 ----
     bool Bombs(int i, Sol s)
     {
-        if (B.T < _hgT || _hg == null || s.Th != 0) return false; float R = _hg.Range; bool bold = K.Sto || U.Charge, inside = M.In[i] >= 0; int best = -1; float bd = R; Unit be = null; var r = B.Rng(i, Use.Fire, 7); foreach (var c in U.Near)
+        if (B.T < _hgT || _hg == null || s.Th != 0) return false; float R = _hg.Range; bool bold = K.Sto || U.Charge, inside = L.Roofed(M.In[i]); int best = -1; float bd = R; Unit be = null; var r = B.Rng(i, Use.Fire, 7); foreach (var c in U.Near)
         {
             if (c.D > R + 14 + (c.E.K.Modern ? 0 : 30)) continue; var e = c.E; if (e.Cls == Cls.Air || e.Cls == Cls.Veh) continue; int j = Any(e, ref r); if (j < 0) continue; if (e.N0 > 30) for (int m = 0; m < 3; m++) { int v = Any(e, ref r); if (v >= 0 && Far(i, v) < Far(i, j)) j = v; } if (inside && (M.In[j] == M.In[i] || !Rooms.Looks(L, M, i, M.X[j], M.Z[j]))) continue;
-            float d = Far(i, j); if (d < bd && d > (inside ? 1.2f : M.In[j] >= 0 ? 4 : 7.5f)) { bd = d; best = j; be = e; }
+            float d = Far(i, j); if (d < bd && d > (inside ? 1.2f : L.Roofed(M.In[j]) ? 4 : 7.5f)) { bd = d; best = j; be = e; }
         }
         if (best < 0 || !r.P(bold ? .8f : .42f)) return false; bool worth = be.Cover >= .3f || be.Guns != null || !be.K.Modern && be.N > 15; if (bd > 15 && (s.Gr < 2 || !worth && !r.P(bold ? .4f : .15f))) return false;    // 空地上的散兵交给枪，最后一颗留着防身
-        float X = M.X[best], Z = M.Z[best]; foreach (var f in B.Units) if (f.Brain is SquadBrain q && !B.Foe(U, f) && B.T - q._qt < 2.6f && M0.Hyp(q._qx - X, q._qz - Z) < _hgR) return false; int h = M.In[best]; s.ThH = -1; if (h >= 0)
+        float X = M.X[best], Z = M.Z[best]; foreach (var f in B.Units) if (f.Brain is SquadBrain q && !B.Foe(U, f) && B.T - q._qt < 2.6f && M0.Hyp(q._qx - X, q._qz - Z) < _hgR) return false; int h = M.In[best]; s.ThH = -1; if (L.Roofed(h))
         {
             var n = L.Now(h); if (n == null || !Rooms.Lob(n, Math.Max(0, (int)M.Rm[best]), M.X[i], M.Z[i], out float wx, out float wz, out float wy, out float p) || M0.Hyp(wx - M.X[i], wz - M.Z[i]) > R * .8f) return false; for (int f = 0; f < B.Fac.Count; f++) if (!B.Foe(U.Fac, (byte)f) && n.In(f, Math.Max(0, (int)M.Rm[best])) > 0) return false; // 屋里有自己人就不往里扔
             if (r.P(p)) { s.ThH = h; s.ThV = new(X, L.D.Houses[h].By + M.Fl[best] + .1f, Z); } s.ThP = new(wx, wy, wz);
         }
-        else { foreach (int k in B.Grid.Around(X, Z, _hgR * .72f)) if (M.Alive[k] == 1 && !B.Foe(U, B.Units[M.Un[k]]) && M0.Hyp(M.X[k] - X, M.Z[k] - Z) < _hgR * .72f) return false; float sd = .8f + bd * .05f; X += r.Tri() * sd + M.Vx[best] * .6f; Z += r.Tri() * sd + M.Vz[best] * .6f; s.ThP = new(X, L.Y(X, Z) + .06f, Z); }
+        else { foreach (int k in B.Grid.Around(X, Z, _hgR * .72f)) if (M.Alive[k] == 1 && !B.Foe(U, B.Units[M.Un[k]]) && M0.Hyp(M.X[k] - X, M.Z[k] - Z) < _hgR * .72f) return false; float sd = .8f + bd * .05f; X += r.Tri() * sd + M.Vx[best] * .6f; Z += r.Tri() * sd + M.Vz[best] * .6f; s.ThP = new(X, L.Top(h) ? M.Y[best] + .06f : L.Y(X, Z) + .06f, Z); }
         s.Gr--; Wind(i, s, 1, _hg); _hgT = B.T + (bold ? .7f + .7f * r.F() : 2.2f + 2.2f * r.F()); return true;
     }
     void Wind(int i, Sol s, byte th, WeaponDef w) { s.Th = th; s.ThT = B.T; s.ThW = w; s.Bn = 0; M.St[i] = Do.Throw; M.T0[i] = B.T; M.WalkT[i] = -1; _nx = s.ThP.X; _nz = s.ThP.Z; _nt = B.T; Face2(i, MathF.Atan2(s.ThP.X - M.X[i], s.ThP.Z - M.Z[i]), 60); }
@@ -222,7 +222,7 @@ public sealed partial class SquadBrain
 
     // ---- 白刃 ----
     static float Fat(Mount m) => m switch { Mount.Horse => .45f, Mount.Elephant => 1.7f, Mount.Chariot => 1.6f, _ => 0 };
-    bool Near(int i, int j, float r) { if (!M.Here(j) || M.In[i] != M.In[j] || M.In[i] >= 0 && (M.Rm[i] != M.Rm[j] || MathF.Abs(M.Fl[i] - M.Fl[j]) > 1)) return false; return Far(i, j) - Fat(M.Mnt[j]) < r; }
+    bool Near(int i, int j, float r) { if (!M.Here(j) || !L.Same(M.In[i], M.In[j]) || M.In[i] >= 0 && (M.Rm[i] != M.Rm[j] || MathF.Abs(M.Fl[i] - M.Fl[j]) > 1 && !L.Top(M.In[i]))) return false; return Far(i, j) - Fat(M.Mnt[j]) < r; }
     bool Blade(int i, Sol s)
     {
         int j = M.Foe[i]; float R = U.Charge || K.Sto ? 2.6f : 1.9f; if (j >= 0 && !Near(i, j, R + .5f)) j = -1; if (j < 0 && (M.Foe[i] >= 0 || (B.Tick + i) % 6 == 0))

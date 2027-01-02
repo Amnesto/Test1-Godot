@@ -65,7 +65,15 @@ public sealed partial class Cover
         {
             for (int a = -1; a <= 1; a += 2) for (int b = -1; b <= 1; b += 2) { P(CovK.Corner, a * (hw + .5f), b * (hd - .45f), -.55f * a, .835f * b); P(CovK.Corner, a * (hw - .45f), b * (hd + .5f), .835f * a, -.55f * b); }
             for (int q = -1; q <= 1; q += 2) { for (float u = -hw + 2.2f; u < hw - 2; u += 2) P(CovK.Back, u, q * (hd + .6f), 0, -q); for (float u = -hd + 2.2f; u < hd - 2; u += 2) P(CovK.Back, q * (hw + .6f), u, -q, 0); }
-            _w0[h.I] = N; if (h.Rooms is { } R)
+            _w0[h.I] = N; if (h.Top is { } W)
+            {   // 城墙顶上：里外两道矮墙后头，两米一个
+                for (int e = 1; e >= -1; e -= 2) for (float u = -hw + 1.1f; u < hw - .9f; u += 2)
+                    {
+                        if (e > 0 && W.Bz > 0 && MathF.Abs(u) < WallTop.BW || e < 0 && W.St.Length > 0 && MathF.Abs(u - W.St[0].U1) < 1.5f) continue; h.World(u, e > 0 ? W.Zo - .38f : W.Zi + .38f, out float x, out float z); int i = Add(CovK.Win, Src.House, x, z, h.S * e, h.C * e, h.I); if (i < 0) continue; S[i].Side = (sbyte)(e > 0 ? 0 : 2); S[i].Room = 0; S[i].Yy = W.Y(u) - h.H;
+                    }
+                if (W.Bz > 0) for (float u = -1.1f; u < 1.5f; u += 2.2f) { h.World(u, hd + W.Bz - .88f, out float x, out float z); int i = Add(CovK.Win, Src.House, x, z, h.S, h.C, h.I); if (i >= 0) { S[i].Side = 0; S[i].Room = 0; S[i].Yy = W.Y(u) - h.H; } }
+            }
+            else if (h.Rooms is { } R)
             {   // 每个窗口一个位置；门后、楼梯口有人看着；各间再留几个预备的
                 foreach (var w in R.Wins) { h.World(w.X, w.Z, out float x, out float z); int i = Add(CovK.Win, Src.House, x, z, h.C * w.Nx + h.S * w.Nz, -h.S * w.Nx + h.C * w.Nz, h.I, w.F); if (i >= 0) { S[i].Side = (sbyte)w.S; S[i].Room = (short)w.R; S[i].Yy = MathF.Max(0, w.Y - R.Fl[w.F] - 1.12f); } } // 窗台高就垫个箱子
                 foreach (var o in R.Posts) { h.World(o.X, o.Z, out float x, out float z); int i = Add(CovK.Post, Src.House, x, z, h.C * o.Nx + h.S * o.Nz, -h.S * o.Nx + h.C * o.Nz, h.I, o.F); if (i >= 0) { S[i].Side = (sbyte)(o.E == -2 ? -2 : -1); S[i].Room = (short)o.R; } }
@@ -121,7 +129,7 @@ public sealed partial class Cover
     }
     int _fell; bool _live;                                                                  // _live：开打以后路网可能还没重算，不拿它挑
     // 城墙这一段塌了：贴墙躲的位置没了
-    void Slide(int house, float a, float w) { var h = L.D.Houses[house]; for (int i = 0; i < N; i++) if (_src[i] == Src.House && S[i].Ref == house && !S[i].Dead && S[i].K is CovK.Back or CovK.Corner) { h.Local(S[i].X, S[i].Z, out float x, out _); if (MathF.Abs(x - a) < w) Kill(i); } }
+    void Slide(int house, float a, float w) { var h = L.D.Houses[house]; if (h.Top != null) for (int i = _w0[house]; i < _w1[house]; i++) Kill(i); for (int i = 0; i < N; i++) if (_src[i] == Src.House && S[i].Ref == house && !S[i].Dead && S[i].K is CovK.Back or CovK.Corner) { h.Local(S[i].X, S[i].Z, out float x, out _); if (MathF.Abs(x - a) < w) Kill(i); } }
     // 墙板倒了：那扇窗连墙一起没了，屋外贴着这块墙躲的也没了
     void Panel(House h, int s, int p, int n)
     {

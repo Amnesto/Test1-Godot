@@ -89,8 +89,8 @@ static class MapCheck
         // ---- 城墙：同一道墙前后两段要接上，顶面要接平 ----
         for (int i = 0; i + 1 < H.Length; i++)
         {
-            var a = H[i]; var b = H[i + 1]; if (a.K != "cwall" || b.K != "cwall" || b.Seg != a.Seg + 1) continue; float best = 1e9f, bx = 0, bz = 0; for (int p = -1; p <= 1; p += 2) for (int q = -1; q <= 1; q += 2) { a.World(p * a.W / 2, 0, out float x0, out float z0); b.World(q * b.W / 2, 0, out float x1, out float z1); float g = Hyp(x1 - x0, z1 - z0); if (g < best) { best = g; bx = x0; bz = z0; } }
-            if (best > .8f && best < 4.5f) Add("城墙有缝", $"墙{i}-{i + 1} {a.Wk} 缝 {best:f1} 米", bx, bz); float dy = Abs(a.By + a.H - b.By - b.H); if (best < 4.5f && dy > 1.2f) Add("城墙顶错台", $"墙{i}-{i + 1} {a.Wk} 差 {dy:f1} 米", bx, bz);
+            var a = H[i]; var b = H[i + 1]; if (a.K != "cwall" || b.K != "cwall" || b.Seg != a.Seg + 1) continue; float best = 1e9f, bx = 0, bz = 0, dy = 0; float Y(House h, int e) => h.By + (h.Top?.Y(e * h.W / 2) ?? h.H); for (int p = -1; p <= 1; p += 2) for (int q = -1; q <= 1; q += 2) { a.World(p * a.W / 2, 0, out float x0, out float z0); b.World(q * b.W / 2, 0, out float x1, out float z1); float g = Hyp(x1 - x0, z1 - z0); if (g < best) { best = g; bx = x0; bz = z0; dy = Abs(Y(a, p) - Y(b, q)); } }
+            if (best > .8f && best < 4.5f) Add("城墙有缝", $"墙{i}-{i + 1} {a.Wk} 缝 {best:f1} 米", bx, bz); if (best < 4.5f && dy > (a.Top != null ? .3f : 1.2f)) Add("城墙顶错台", $"墙{i}-{i + 1} {a.Wk} 差 {dy:f1} 米", bx, bz);
         }
         foreach (var g in H.Where(h => h.K == "gate"))
         {

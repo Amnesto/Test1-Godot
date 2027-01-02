@@ -62,7 +62,7 @@ public sealed partial class SquadBrain
     {
         bool hq = false; foreach (var g in B.Units) if (g.Cls == Cls.Gen && g.Fights && !g.GenDead && !B.Foe(U, g) && g != U && M0.Hyp(g.X - U.X, g.Z - U.Z) < 70) { hq = true; break; } U.GenNear = hq; int c = 0, tr = 0; for (int i = O; i < O + N0; i++) if (Up(i)) { bool deep = M.Deep[i] > .8f; if (S[i - O].On && S[i - O].Slot >= 0 || deep) c++; if (M.Deep[i] > 1.15f) tr++; } U.Cover = (float)c / U.N; _halfTr = tr * 2 >= U.N;
         Salvage(); bool d = U.Sup > 5 || B.T - _hot < 3 || B.T - U.LastHit < 9; if (!d) foreach (var q in U.Near) if (q.L && q.D < 430 && q.E.Cls != Cls.Gen) { d = true; break; } U.Danger = d; for (int k = 0; k < U.Ledger.Length; k++) U.Ledger[k] *= .93f; U.MoraleTrend = U.MoraleTrend * .6f + (U.Morale - _mp) * .4f; _mp = U.Morale;
-        if (_hin >= 0 && !Rooms.Livable(L, _hin)) { _hin = -1; _gate = null; } int home = HomeOf(U); if (home >= 0) Lodging(home);
+        if (_hin >= 0 && !Rooms.Livable(L, _hin)) { bool wall = L.Top(_hin); _hin = -1; _gate = null; int w = wall && U.State == UState.Ok && _as == null ? HomeOf(U) : -1; if (w >= 0) { Post(L.D.Houses[w].X, L.D.Houses[w].Z, Face); Start(.6f); } } int home = HomeOf(U); if (home >= 0) Lodging(home);
     }
     // 骑兵、大象、密密麻麻的方阵朝自己冲过来：近了就都站起来打，不再趴着；人数差得多，心里发慌
     void Rushed()

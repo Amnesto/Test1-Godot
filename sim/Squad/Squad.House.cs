@@ -13,7 +13,7 @@ public sealed partial class SquadBrain
     sealed class Raid { public int H, N; public Party[] T; public float T0, Since; public Unit Tg; }
     Raid _as; float _evT, _csT, _tsT, _mtT = -99; bool _fought; int _held = -1;
     static readonly Dictionary<string, string> Names = new() { ["slab"] = "板楼", ["hut6"] = "营房", ["h1"] = "瓦房", ["h2"] = "小洋楼", ["tower8"] = "岗楼", ["tower6"] = "瞭望塔", ["chkp"] = "岗亭", ["flat"] = "公寓楼", ["shell"] = "烧空的公寓", ["plant"] = "厂房", ["frame"] = "厂房废墟", ["depot"] = "仓库大楼", ["reich"] = "国会大厦", ["abbey"] = "修道院", ["silo"] = "谷仓塔", ["church"] = "教堂", ["chapel"] = "小教堂", ["manor"] = "庄园", ["barn"] = "谷仓", ["hall"] = "长屋", ["station"] = "车站", ["castle"] = "城堡", ["windmill"] = "风车", ["granary"] = "粮仓", ["cntemple"] = "庙" };
-    string Name(int h) => Names.TryGetValue(L.D.Houses[h].K ?? "", out var s) ? s : "那栋房子"; void Tell(string s) => B.Say(new Ev { T = EvT.Msg, S = s, A = U.Id, Fac = 255 });
+    string Name(int h) => L.Top(h) ? L.D.Houses[h].K == "gate" ? "城门楼" : "城墙" : Names.TryGetValue(L.D.Houses[h].K ?? "", out var s) ? s : "那栋房子"; void Tell(string s) => B.Say(new Ev { T = EvT.Msg, S = s, A = U.Id, Fac = 255 });
     public string Status => _as == null ? $"{U.Order.T}{(_path != null ? " 走" : "")}" : string.Join(' ', Array.ConvertAll(_as.T, q => $"组{q.N}人段{q.Ph}清{q.Go}/{q.St}"));                // 调试用：强攻进行到哪一步
     public bool Wants(int i) { var s = S[i - O]; return !s.On && _path != null && s.Th == 0 && M.Foe[i] < 0 && !U.Pinned && !U.Low && B.T > s.Ab + 1; }  // 测试用：这个人想去别处、又没有别的事
     public string Man(int i) { var s = S[i - O]; return $"屋{M.In[i]} 间{M.Rm[i]} 高{M.Fl[i]:0.0} 过门{s.Pass} 位{s.Slot} 到{s.On} 路{(s.W == null ? "无" : $"{s.W.I}/{s.W.N}@{s.W.House}")} 盯{s.Hf} 等{s.Wait:0.0} 动身{s.Ab - B.T:0.0} 口{(s.Gate == null ? "无" : s.Gate.K + $"{s.Gate.F}")} 速{M.V[i]:0.0} {M.St[i]}"; }
@@ -39,7 +39,7 @@ public sealed partial class SquadBrain
     // 每秒一次：着火了走人；敌人进了屋、自己人手够就反过来清；占下、守住了说一声
     void Lodging(int h)
     {
-        var n = L.Now(h); if (n == null) return; float t = B.T; if (n.Both) { _hot = t; if (!_fought) { _fought = true; _held = n.Side; if (n.Side != U.Fac && t - _mtT > 12 && Speaker(h)) { _mtT = t; Tell($"{U.Name} 打进了{Name(h)}，正在逐屋争夺"); } } } else if (_fought && t - n.Hot > 1.5f) { _fought = false; if (n.Foes(B, U.Fac) == 0 && Speaker(h)) Tell($"{U.Name} {(_held == U.Fac ? "守住" : "夺下")}了{Name(h)}"); }
+        var n = L.Now(h); if (n == null) return; float t = B.T; if (n.Both) { _hot = t; if (!_fought) { _fought = true; _held = n.Side; if (n.Side != U.Fac && t - _mtT > 12 && Speaker(h)) { _mtT = t; Tell(L.Top(h) ? $"{U.Name} 登上了{Name(h)}，正在争夺" : $"{U.Name} 打进了{Name(h)}，正在逐屋争夺"); } } } else if (_fought && t - n.Hot > 1.5f) { _fought = false; if (n.Foes(B, U.Fac) == 0 && Speaker(h)) Tell($"{U.Name} {(_held == U.Fac ? "守住" : "夺下")}了{Name(h)}"); }
         if (Burning(h) && t > _evT) { _evT = t + 14; Quit(); Tell($"{Name(h)}烧起来了，{U.Name} 往外撤"); Flee(h); return; }
         if (!n.Both || _as != null || U.Cls != Cls.Inf || Mode != 0 || U.Order.T == Ord.Move || U.Morale <= 38 || t < _csT) return; _csT = t + 3; int me = 0; for (int f = 0; f < n.Tot.Length; f++) if (!B.Foe(U.Fac, (byte)f)) me += n.Tot[f]; if (InHouse(h) >= 2 && me >= n.Foes(B, U.Fac) * 1.25f) Storm(h, null, true);
     }
@@ -90,7 +90,7 @@ public sealed partial class SquadBrain
     {
         float t = B.T, dx = M.Px[j] - M.X[i], dz = M.Pz[j] - M.Z[i], d = MathF.Max(.01f, M0.Hyp(dx, dz)), off = Face2(i, MathF.Atan2(dx, dz), 9); var w = s.G?.W; bool gun = w != null && s.G.T != Arms.Tube; M.Up[i] = 1; if (s.Same && d > 1.5f && (a != null || !gun || M.Mag[i] <= 0 && d < 4) && (!gun || w.Cycle > 1.1f && M.Tm[i] > .35f || M.Mag[i] <= 0) && off < 1)
         {
-            float k = MathF.Min(d - 1.1f, InGo * 1.1f * DT); M.X[i] += dx / d * k; M.Z[i] += dz / d * k; if (M.Rm[i] >= 0) { var r = n.P.Rm[M.Rm[i]]; n.H.Local(M.X[i], M.Z[i], out float u, out float v); n.H.World(Math.Clamp(u, r.X0 + .3f, r.X1 - .3f), Math.Clamp(v, r.Z0 + .3f, r.Z1 - .3f), out M.X[i], out M.Z[i]); } M.V[i] = InGo; Pos(i, Pose.Stand); Act(i, Do.Run); s.W?.Clear(-1); s.Spot = -1; return true;
+            float k = MathF.Min(d - 1.1f, InGo * 1.1f * DT); M.X[i] += dx / d * k; M.Z[i] += dz / d * k; if (M.Rm[i] >= 0 && n.H.Top == null) { var r = n.P.Rm[M.Rm[i]]; n.H.Local(M.X[i], M.Z[i], out float u, out float v); n.H.World(Math.Clamp(u, r.X0 + .3f, r.X1 - .3f), Math.Clamp(v, r.Z0 + .3f, r.Z1 - .3f), out M.X[i], out M.Z[i]); } M.V[i] = InGo; Pos(i, Pose.Stand); Act(i, Do.Run); s.W?.Clear(-1); s.Spot = -1; return true;
         }
         M.V[i] = 0; if (gun && M.Mag[i] <= 0) { Pos(i, Pose.Crouch); if (M.St[i] != Do.Reload) { Act(i, Do.Reload); M.Tm[i] = w.Reload * (.9f + .25f * B.Rng(i, Use.Reload).F()); } else if (M.Tm[i] <= 0) { M.Mag[i] = (short)w.MagN; Act(i, Do.Ready); M.Tm[i] = .2f; } return true; } if (!gun && !s.Same) return false;
         bool win = s.On && s.Slot >= 0 && Cv.S[s.Slot].K == CovK.Win; Pos(i, a == null && (i - O) % 3 != 0 && !win ? Pose.Crouch : Pose.Stand); if (M.St[i] != Do.Fire || t - M.T0[i] > .4f) Act(i, Do.Aim); if (a == null && s.W != null && !s.On) s.W.Clear(-1); s.Exp = true; return true;
@@ -104,9 +104,9 @@ public sealed partial class SquadBrain
     // Act：看看屋里谁在眼前。猛一照面要愣一下，守着门口的反应快
     void Eyes(int i, Sol s)
     {
-        int h = M.In[i]; var n = L.Now(h); if (n == null || n.Foes(B, U.Fac) == 0) { s.Hf = -1; return; } int j = s.Hf; if (j < 0 || !M.Here(j) || M.In[j] != h || (B.Tick + i) % 8 == 0)
+        int h = M.In[i]; var n = L.Now(h); if (n == null || n.Foes(B, U.Fac) == 0) { s.Hf = -1; return; } int j = s.Hf; if (j < 0 || !M.Here(j) || !L.Same(M.In[j], h) || (B.Tick + i) % 8 == 0)
         {
-            int b = -1; float bd = 1e9f; foreach (int k in B.Grid.Around(M.X[i], M.Z[i], MathF.Min(30, n.H.R * 2))) { if (M.Alive[k] != 1 || M.In[k] != h) continue; var e = B.Units[M.Un[k]]; if (!B.Foe(U, e)) continue; float d = Far(i, k) + (M.Rm[k] == M.Rm[i] ? 0 : 3) + (e.State == UState.Rout ? 4 : 0); if (d < bd && Rooms.SeeIn(L, M, i, k)) { bd = d; b = k; } }
+            int b = -1; float bd = 1e9f; foreach (int k in B.Grid.Around(M.X[i], M.Z[i], n.H.Top != null ? 30 : MathF.Min(30, n.H.R * 2))) { if (M.Alive[k] != 1 || !L.Same(M.In[k], h)) continue; var e = B.Units[M.Un[k]]; if (!B.Foe(U, e)) continue; float d = Far(i, k) + (M.Rm[k] == M.Rm[i] ? 0 : 3) + (e.State == UState.Rout ? 4 : 0); if (d < bd && Rooms.SeeIn(L, M, i, k)) { bd = d; b = k; } }
             if (j < 0 && b >= 0) M.Tm[i] = MathF.Max(M.Tm[i], .22f + .35f * B.Rng(i, Use.House).F() + (s.On ? 0 : .2f) + U.Sup * .004f); j = b;
         }
         s.Hf = j; s.Same = j >= 0 && M.Rm[j] == M.Rm[i]; if (s.Eye >= 0 && j < 0 && s.Gr > 0 && s.Th == 0 && (B.Tick + i) % 20 == 0 && B.Rng(i, Use.House, 1).P(.05f)) Into(i, s, n, s.Eye);
@@ -114,14 +114,14 @@ public sealed partial class SquadBrain
     // 往一间屋里扔手榴弹：只炸这一间。屋里有自己人不扔
     bool Into(int i, Sol s, HouseNow n, int room)
     {
-        if (B.T < _tsT || _hg == null || s.Th != 0) return false; for (int f = 0; f < B.Fac.Count; f++) if (!B.Foe(U.Fac, (byte)f) && n.In(f, room) > 0) return false; var R = n.P.Rm[room]; var r = B.Rng(i, Use.House, 2); float X = (R.X0 + R.X1) / 2, Z = (R.Z0 + R.Z1) / 2; n.H.World(X, Z, out float x, out float z); foreach (int k in B.Grid.Around(x, z, M0.Hyp(R.X1 - R.X0, R.Z1 - R.Z0) / 2 + .5f)) if (M.Alive[k] == 1 && M.In[k] == n.H.I && M.Rm[k] == room && B.Foe(U, B.Units[M.Un[k]]) && r.P(.5f)) n.H.Local(M.X[k], M.Z[k], out X, out Z);
+        if (B.T < _tsT || _hg == null || s.Th != 0 || n.H.Top != null) return false; for (int f = 0; f < B.Fac.Count; f++) if (!B.Foe(U.Fac, (byte)f) && n.In(f, room) > 0) return false; var R = n.P.Rm[room]; var r = B.Rng(i, Use.House, 2); float X = (R.X0 + R.X1) / 2, Z = (R.Z0 + R.Z1) / 2; n.H.World(X, Z, out float x, out float z); foreach (int k in B.Grid.Around(x, z, M0.Hyp(R.X1 - R.X0, R.Z1 - R.Z0) / 2 + .5f)) if (M.Alive[k] == 1 && M.In[k] == n.H.I && M.Rm[k] == room && B.Foe(U, B.Units[M.Un[k]]) && r.P(.5f)) n.H.Local(M.X[k], M.Z[k], out X, out Z);
         X = Math.Clamp(X + r.R(-1.1f, 1.1f), R.X0 + .4f, R.X1 - .4f); Z = Math.Clamp(Z + r.R(-1.1f, 1.1f), R.Z0 + .4f, R.Z1 - .4f); n.H.World(X, Z, out x, out z); s.Gr--; _tsT = B.T + 1.6f + r.F(); s.ThP = s.ThV = new(x, n.H.By + R.Y + .1f, z); s.ThH = n.H.I; s.ThD = 1; Wind(i, s, 1, _hg); return true;
     }
 
     // ---- 强攻（串行）----
     bool Storm(int h, Unit tg, bool inside = false)
     {
-        if (U.Cls != Cls.Inf || L.Now(h) is not { } n || U.N < 1 || Burning(h)) return false; float t = B.T; var H = n.H; Threat(H.X, H.Z, float.NaN, out float tx, out float tz); var g1 = Rooms.Entry(n, U.X, U.Z, tx, tz, true, out float c1); if (g1 == null && !inside) return false; int nt = U.N >= 8 ? 3 : U.N >= 4 ? 2 : 1; float c2 = 1e9f; var g2 = nt > 1 && g1 != null ? Rooms.Entry(n, U.X, U.Z, tx, tz, true, out c2, g1) : null; bool two = g2 != null && c2 < c1 + 26; _gate = null; _hin = -1; _trp = false; _path = null; _pw = null;
+        if (U.Cls != Cls.Inf || L.Now(h) is not { } n || U.N < 1 || Burning(h)) return false; float t = B.T; var H = n.H; Threat(H.X, H.Z, float.NaN, out float tx, out float tz); var g1 = Rooms.Entry(n, U.X, U.Z, tx, tz, true, out float c1); if (H.Top != null && !inside && (g1 == null || c1 > 60)) { bool up = false; for (int k = 0; k < 1 + U.N / 8; k++) up |= Walls.Raise(B, h, U.X, U.Z); if (up) { Rooms.Refresh(L, n); g1 = Rooms.Entry(n, U.X, U.Z, tx, tz, true, out c1); } } if (g1 == null && !inside) return false; int nt = U.N >= 8 ? 3 : U.N >= 4 ? 2 : 1; float c2 = 1e9f; var g2 = nt > 1 && g1 != null ? Rooms.Entry(n, U.X, U.Z, tx, tz, true, out c2, g1) : null; bool two = g2 != null && c2 < c1 + 26; _gate = null; _hin = -1; _trp = false; _path = null; _pw = null;
         var T = new Party[nt]; for (int k = 0; k < nt; k++) T[k] = new Party { G = two && k == nt - 1 ? g2 : g1, T = t }; Span<int> inn = stackalloc int[3]; inn.Clear(); int q = 0; for (int i = O; i < O + N0; i++) { if (!Up(i)) continue; var s = S[i - O]; var r = B.Rng(i, Use.House, 3); Cv.Release(i); s.Slot = -1; s.On = false; s.Door = false; s.Spot = -1; s.Mp = null; s.Wi = 0; s.Stk = 0; s.Best = 1e9f; s.Try = 0; s.Ab = t + r.F() * .4f; if (s.Pass == 0) s.W?.Clear(-1); M.Foe[i] = -1; s.Team = Math.Min(nt - 1, q * nt / U.N); s.Seat = T[s.Team].N++; if (M.In[i] == h) inn[s.Team]++; q++; }
         bool all = true; for (int k = 0; k < nt; k++) if (inn[k] * 2 >= T[k].N) T[k].Ph = 3; else all = false; _as = new Raid { H = h, T = T, T0 = t, Since = t, Tg = tg, N = U.N }; U.Order = tg != null ? Order.Attack(tg.Id, true, true) : new Order { T = Ord.Garrison, X = H.X, Z = H.Z, Target = -1, Run = true, Charge = true }; U.Order.House = h; U.Charge = true; U.Run = true; if (tg != null) U.Tgt = tg;
         if (!all && g1 != null)

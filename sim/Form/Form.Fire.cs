@@ -46,7 +46,7 @@ public sealed partial class FormBrain
     // 打光了：散兵收拢成队，投枪骑兵拔刀，从此只能近战
     void Dry() { var u = U; u.Spent = true; Kite = 0; u.Tgt = null; u.CanFire = _can = false; if (u.Order.T == Ord.Attack && !u.Charge) Stop(); if (u.Form == Form.Skirm) Reform(Form.Line); Msg($"{u.Name} {J.S(K.Raw, "dryT") ?? (Jav ? "投枪掷光了，改用刀矛" : Bow ? "箭射光了，改用刀矛" : "弹药打光了，只能拼刺刀")}"); }
     // 轮得到这个人放吗：站在前几排
-    bool Turn(int i) { if (House >= 0) return B.M.In[U.O + i] >= 0; int q = F[i].S; return q < SN && (Garr ? B.M.Rnd[U.O + i] < .8f : U.Form == Form.Skirm || S[q].R < (K.Fd > 0 ? K.Fd : U.HorseArcher ? 4 : 2)); }
+    bool Turn(int i) { if (House >= 0) return B.M.In[U.O + i] >= 0 && (Bow || Jav || Row(i) < 2); int q = F[i].S; return q < SN && (Garr ? B.M.Rnd[U.O + i] < .8f : U.Form == Form.Skirm || S[q].R < (K.Fd > 0 ? K.Fd : U.HorseArcher ? 4 : 2)); }
 
     // ---------- 装填、瞄准、放（并行）----------
     public override void Act()
@@ -73,7 +73,7 @@ public sealed partial class FormBrain
     {
         var M = B.M; var u = U; var e = u.Tgt; int j = e.Veh != null && e.N < 1 ? -1 : Aimed(m, e, u.Edge ? 14 : 4, .4f, u.Edge); if (j < 0) { M.Set(m, Do.Ready, B.T); return; } float da = M0.Wrap(MathF.Atan2(M.X[j] - M.X[m], M.Z[j] - M.Z[m]) - M.Dir[m]); if (!u.HorseArcher) M.Dir[m] = M0.Wrap(M.Dir[m] + Math.Clamp(da, -.09f, .09f));
         // 后几排的弓弩从前排头顶吊射；枪和前两排平着打，前头有自己人就等一等
-        int rank = F[i].S < SN ? S[F[i].S].R : 0; bool form = u.Form is Form.Line or Form.Column, high = Bow && form && rank >= 2; float d = M0.Hyp(M.X[j] - M.X[m], M.Z[j] - M.Z[m]);
+        int rank = F[i].S < SN ? S[F[i].S].R : 0; bool form = u.Form is Form.Line or Form.Column, high = Bow && (form && rank >= 2 || Row(i) >= 1); float d = M0.Hyp(M.X[j] - M.X[m], M.Z[j] - M.Z[m]);
         if (!high && !Jav && u.Form != Form.Garrison && M.In[m] < 0)
         {
             var a = new Vector3(M.X[m], M.Y[m] + W.MuzzleY, M.Z[m]);

@@ -57,7 +57,7 @@ public sealed partial class LandData
     {
         Moved = new Vector3[Houses.Length]; _ways = Roads.Select(r => new Way { P = Enumerable.Range(0, r.L.N).Select(i => new Vector2(r.L.X[i], r.L.Z[i])).ToList(), W = r.W, K = r.K, T = r.T }).ToList();
         Align(); foreach (var w in _ways) Ease(w); Roads = _ways.Select(w => new Road { L = w.Bent ? new Polyline(w.P.Select(q => q.X).ToArray(), w.P.Select(q => q.Y).ToArray()) : new Polyline(w.P.Select(q => q.X).ToArray(), w.P.Select(q => q.Y).ToArray()), W = w.W, K = w.K, T = w.T }).ToArray();
-        Part(); var old = (float[])Hgt.Clone(); _keep = new float[HN * HN]; foreach (var g in Houses) if (g.K == "gate") Pave(g.X, g.Z, g.S, g.C, g.D / 2 + 9, 4.2f); foreach (var b in Bridges) Land1(b); Shove(); Grade(old); Recode(); Clear(); _ways = null; _keep = null;
+        Part(); var old = (float[])Hgt.Clone(); _keep = new float[HN * HN]; foreach (var g in Houses) if (g.K == "gate") Pave(g.X, g.Z, g.S, g.C, g.D / 2 + 9, 4.2f); foreach (var b in Bridges) Land1(b); Shove(); Grade(old); Recode(); Tops(); Clear(); _ways = null; _keep = null;
     }
 
     // 拐得太死的弯：把尖角削成两个缓角

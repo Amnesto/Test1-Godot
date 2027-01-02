@@ -19,7 +19,7 @@ public sealed partial class HousePart
         const float CS = 64; const int CN = 24;
         public sealed class Rec { public char K; public float X, Z; public int I; public List<int> P0 = [], P1 = []; public byte Hide, Soot, Dark; public bool Heap; public int House = -1, Fort = -1; }
         sealed class Chunk { public Rid Near, Far, IN, IF, Deb, ID; public Vector3 Lo = new(1e9f, 1e9f, 1e9f), Hi = new(-1e9f, -1e9f, -1e9f); public int Mode = -1; public readonly List<(bool far, bool wide, int part, int off, int[] tri)> Fr = []; public readonly List<(int part, int[] tri)> A = [], B = []; } // tri 为 null 表示整件
-        sealed class Row(JsonElement e) { public Vector2[] Fixed; public readonly int Rec = e[0].GetInt32(); public readonly float U = F(e[2]), V = F(e[3]), Du = F(e[4]), Dv = F(e[5]); static float F(JsonElement q) => q.ValueKind == JsonValueKind.Number ? q.GetSingle() : 0; }
+        sealed class Row { public Vector2[] Fixed; public readonly int Rec; public readonly float U, V, Du, Dv; public Row(JsonElement e) { Rec = e[0].GetInt32(); U = F(e[2]); V = F(e[3]); Du = F(e[4]); Dv = F(e[5]); } public Row(int rec, Vector2[] uv) { Rec = rec; Fixed = uv; } static float F(JsonElement q) => q.ValueKind == JsonValueKind.Number ? q.GetSingle() : 0; }
 
         public RMesh[] M0, M1; Row[] _r0, _r1; public Rec[] Recs = []; public string[] Keys = []; readonly Dictionary<int, Chunk> _c = []; byte[] _st; Rid _sx, _sxr, _mat; int _sw, _sh; bool _dirty; Rid _sc; public long Tris0, Tris1, Verts; public JsonElement Js;
         public Aabb Box(Rec r) { var lo = V3(1e9f, 1e9f, 1e9f); var hi = -lo; foreach (int p in r.P0) { var m = M0[p]; lo = lo.Min(V3(m.Min[0], m.Min[1], m.Min[2])); hi = hi.Max(V3(m.Min[0] + m.Ext[0], m.Min[1] + m.Ext[1], m.Min[2] + m.Ext[2])); } return new Aabb(lo, hi - lo); }
@@ -36,6 +36,20 @@ public sealed partial class HousePart
             foreach (var h in land.Houses) if (h.Rec >= 0 && h.Rec < Recs.Length) { Recs[h.Rec].House = h.I; Recs[h.Rec].Heap = h.K is "pile" or "shell" || h.Ruined; } foreach (var f in land.Forts) { var r = Array.Find(Recs, q => q.K == 'f' && MathF.Abs(q.X - f.X) < .6f && MathF.Abs(q.Z - f.Z) < .6f); if (r != null) r.Fort = f.I; }
             Parallel.Invoke(() => Follow(M0, _r0, land), () => Follow(M1, _r1, land)); foreach (var h in land.Houses) if (h.Rec >= 0 && h.Rec < Recs.Length) { Recs[h.Rec].X = h.X; Recs[h.Rec].Z = h.Z; }
             foreach (var h in land.Houses) if (h.K == "windmill" && h.Rec >= 0 && h.Rec < Recs.Length) { foreach (int i in Recs[h.Rec].P0) Bald(M0[i], h); foreach (int i in Recs[h.Rec].P1) Bald(M1[i], h); }
+        }
+        // 有几座房子不用文件里的网格，开战前现搭：near、far 是用 Geo（Raw）搭好的近、远两档
+        public void Put(List<(int rec, Geo near, Geo far)> L)
+        {
+            Parallel.Invoke(() => Add(ref M0, ref _r0, true), () => Add(ref M1, ref _r1, false));
+            void Add(ref RMesh[] M, ref Row[] R, bool near)
+            {
+                int n = M.Length; Array.Resize(ref M, n + L.Count); Array.Resize(ref R, n + L.Count); foreach (var (rec, a, b) in L)
+                {
+                    var P = near ? Recs[rec].P0 : Recs[rec].P1; foreach (int i in P) M[i].I = []; P.Clear(); var g = near ? a : b; var m = new RMesh { NX = 2, NB = 8, I = [.. g.I], X = new ushort[g.V.Count * 2], N = new ushort[g.V.Count * 2], B = new byte[g.V.Count * 8] }; var p = new float[g.V.Count * 3]; var uv = new Vector2[g.V.Count];
+                    for (int i = 0; i < g.V.Count; i++) { var v = g.V[i]; p[i * 3] = v.P.X; p[i * 3 + 1] = v.P.Y; p[i * 3 + 2] = v.P.Z; uv[i] = v.U; (m.N[i * 2], m.N[i * 2 + 1]) = MeshTier.Oct(v.N.X, v.N.Y, v.N.Z, 10); BitConverter.TryWriteBytes(m.B.AsSpan(i * 8), v.C); int k = v.L & 31; m.B[i * 8 + 4] = k == Skin.None ? (byte)255 : (byte)k; m.B[i * 8 + 5] = v.R; m.B[i * 8 + 7] = (v.L & 32) != 0 ? (byte)255 : (byte)0; }
+                    m.SetPos(p); M[n] = m; R[n] = new Row(rec, uv); P.Add(n++);
+                }
+            }
         }
         // 网格是照原来的地图烘的。读图时房子挪过、地面垫过（LandData.Mend），这里跟着挪；旧的桥整座去掉，由 Spans 另画
         void Follow(RMesh[] M, Row[] R, LandData land)

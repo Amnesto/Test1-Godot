@@ -27,12 +27,13 @@ public sealed partial class HousePart
     // 随手搭网格用的：点按 CCW 给，送显卡时翻成 Godot 要的顺时针
     sealed class Geo
     {
-        public readonly List<Vtx> V = []; public readonly List<int> I = []; public Vector3 O; public Basis B = Basis.Identity; public ushort Id = 65535; public byte Snow = 32; readonly Skin _s; public Geo(Skin s) { _s = s; }
+        public readonly List<Vtx> V = []; public readonly List<int> I = []; public Vector3 O; public Basis B = Basis.Identity; public ushort Id = 65535; public byte Snow = 32; public bool Raw; public Vector3 Uo; readonly Skin _s; /* Raw：层号里直接存材质号，给 Town.Put 用；Uo：贴图坐标的起点，相邻两件接得上 */ public Geo(Skin s) { _s = s; }
         public bool Empty => I.Count == 0; public int Tris => I.Count / 3;
         public void At(Vector3 o, float yaw) { O = o; var (s, c) = MathF.SinCos(yaw); B = new Basis(V3(c, 0, -s), Vector3.Up, V3(s, 0, c)); }
 
         // 层号：贴图名或特殊料
-        public byte Lay(string k) => k switch { null or "" => Skin.None, "sack" => 22, "iron" => 23, "wattle" => 24, "hole" => 25, _ => _s.Layer[Skin.K(k)] };
+        public byte Lay(string k) { if (!Raw) return Std(k); int q = Skin.K(k ?? ""); return q >= 0 ? (byte)q : (byte)Skin.None; }
+        byte Std(string k) => k switch { null or "" => Skin.None, "sack" => 22, "iron" => 23, "wattle" => 24, "hole" => 25, _ => _s.Layer[Skin.K(k)] };
         [MethodImpl(MethodImplOptions.AggressiveInlining)] public int Add(Vector3 p, Vector3 n, Vector2 u, uint c, byte lay, byte rough = 235) { V.Add(new Vtx { P = O + B * p, N = B * n, U = u, C = c, L = (byte)(lay | Snow), R = rough, Id = Id }); return V.Count - 1; }
         public void Tri(int a, int b, int c) { I.Add(a); I.Add(b); I.Add(c); }
 
@@ -40,7 +41,7 @@ public sealed partial class HousePart
         public void Face(string k, ReadOnlySpan<Vector3> p, Vector3 col, ReadOnlySpan<float> ao = default, float sc = 0, byte rough = 235, bool turn = false)
         {
             var n = Vector3.Zero; for (int i = 2; i < p.Length; i++) n += (p[i - 1] - p[0]).Cross(p[i] - p[0]); if (n.LengthSquared() < 1e-12f) return; n = n.Normalized(); var t = MathF.Abs(n.Y) > .9f ? Vector3.Right : V3(n.Z, 0, -n.X).Normalized(); var b = n.Cross(t); if (turn) (t, b) = (b, -t);
-            byte l = Lay(k); int ki = Skin.K(k ?? ""); float s = 1 / (sc > 0 ? sc : ki >= 0 ? Skin.Sc[ki] : 1); int o = V.Count; for (int i = 0; i < p.Length; i++) Add(p[i], n, new Vector2(p[i].Dot(t) * s, -p[i].Dot(b) * s), Pk(col, ao.Length > i ? ao[i] : 1), l, rough); for (int i = 2; i < p.Length; i++) Tri(o, o + i - 1, o + i);
+            byte l = Lay(k); int ki = Skin.K(k ?? ""); float s = 1 / (sc > 0 ? sc : ki >= 0 ? Skin.Sc[ki] : 1); int o = V.Count; for (int i = 0; i < p.Length; i++) Add(p[i], n, new Vector2((p[i] + Uo).Dot(t) * s, -(p[i] + Uo).Dot(b) * s), Pk(col, ao.Length > i ? ao[i] : 1), l, rough); for (int i = 2; i < p.Length; i++) Tri(o, o + i - 1, o + i);
         }
         // 箱子：底面中心在 (x,y,z)。bot 为真时底面也画
         public void Box(string k, float x, float y, float z, float w, float h, float d, Vector3 col, float ao = 1, bool bot = false, float sc = 0, byte rough = 235, bool top = true)

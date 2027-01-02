@@ -68,7 +68,7 @@ public sealed partial class Play
     // 右键会让它去哪：房子描绿边（空着能进）或红边（里头有敌人）
     void HoverSpot(MarkPart m, float D, float t)
     {
-        if (OverGui || Obs || Mode != Md.No || Busy_ || Sel.Count == 0) return; if (HovHouse >= 0 && Now - _hovT > .12 && Hov < 0) { bool foot = false; foreach (var i in Sel) if (Mine(i) && OnFoot(U[i].K) && U[i].K.Modern) foot = true; var H = S.Land.Houses[HovHouse]; if (foot && H.Rooms != null) { bool foe = FoeIn(HovHouse) >= 0; m.Box(H.X, H.Z, H.A, H.W / 2 + .5f, H.D / 2 + .5f, foe ? MarkPart.Red : MarkPart.Ride, .9f, t * 1.1f, false); } } else if (HovFort >= 0 && Hov < 0) { bool cl = false; foreach (var i in Sel) if (Mine(i) && U[i].Cls == Cls.Inf && !U[i].K.Modern) cl = true; if (cl) { var F = S.Land.Forts[HovFort]; m.Box(F.X, F.Z, 0, (F.X1 - F.X0) / 2, (F.Z1 - F.Z0) / 2, MarkPart.Ride, .8f, t * 1.2f, false); } }
+        if (OverGui || Obs || Mode != Md.No || Busy_ || Sel.Count == 0) return; if (HovHouse >= 0 && Now - _hovT > .12 && Hov < 0) { bool foot = false; foreach (var i in Sel) if (Mine(i) && CanIn(i, HovHouse)) foot = true; var H = S.Land.Houses[HovHouse]; if (foot && H.Rooms != null) { bool foe = FoeIn(HovHouse) >= 0; m.Box(H.X, H.Z, H.A, H.W / 2 + .5f, H.D / 2 + .5f, foe ? MarkPart.Red : MarkPart.Ride, .9f, t * 1.1f, false); } } else if (HovFort >= 0 && Hov < 0) { bool cl = false; foreach (var i in Sel) if (Mine(i) && U[i].Cls == Cls.Inf && !U[i].K.Modern) cl = true; if (cl) { var F = S.Land.Forts[HovFort]; m.Box(F.X, F.Z, 0, (F.X1 - F.X0) / 2, (F.Z1 - F.Z0) / 2, MarkPart.Ride, .8f, t * 1.2f, false); } }
     }
     // 弹带：飞机从哪边来、炸弹落多长一条
     void Strip(MarkPart m, float t)

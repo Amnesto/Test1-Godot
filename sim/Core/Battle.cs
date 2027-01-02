@@ -77,7 +77,7 @@ public sealed partial class Battle
         foreach (var u in Units) { foreach (var e in u.Out.Evs) Say(e); }
         Phys.Step();                                                                                  // 8 弹道、近战、爆炸、火焰，结算伤亡（调用 Hurt）
         foreach (var s in Systems) s.After();
-        L.Step(this); if (Tick % C.HZ == 0) { if (!Over) Setup.Story?.Second(); Judge(); }                                                  // 9 房屋、火势、路网；10 胜负
+        L.Step(this); L.Tumbling(this); if (Tick % C.HZ == 0) { if (!Over) Setup.Story?.Second(); Judge(); }                                                  // 9 房屋、火势、路网；10 胜负
     }
 
     // 士兵受伤的唯一入口，只在串行阶段调用
@@ -85,7 +85,7 @@ public sealed partial class Battle
     {
         if (o == Outcome.None || M.Alive[i] == 0) return; var u = Units[M.Un[i]];
         if (o == Outcome.Stunned || o == Outcome.Wounded) { if (o == Outcome.Wounded) { M.Wounds[i]++; if (M.Wounds[i] >= 3) { Hurt(i, Outcome.Disabled, by, byMan, byUnit, byFac, fx, fz, z, push); return; } } else { var r = Rng(i, Use.Stun); M.Stun[i] = MathF.Max(M.Stun[i], T + r.R(1.5f, 6)); } u.Brain.OnHurt(i, o, by); return; }
-        bool counted = M.Alive[i] == 1; M.Alive[i] = 0; M.DeadT[i] = T; M.DeadBy[i] = by; float dx = M.X[i] - fx, dz = M.Z[i] - fz, d = MathF.Max(.01f, M0.Hyp(dx, dz)); M.Kx[i] = dx / d * push + M.V[i] * MathF.Sin(M.Dir[i]) * .5f; M.Kz[i] = dz / d * push + M.V[i] * MathF.Cos(M.Dir[i]) * .5f; var q = Rng(i, Use.Fall); float a = MathF.Abs(M0.Wrap(MathF.Atan2(-dx, -dz) - M.Dir[i])); M.Fall[i] = (byte)(a < 1.6f ? q.P(.62f) ? 1 : 2 : q.P(.7f) ? 0 : 2); M.St[i] = Do.Dead; M.T0[i] = T; M.V[i] = 0;
+        bool counted = M.Alive[i] == 1; M.Alive[i] = 0; M.DeadT[i] = T; M.DeadBy[i] = by; float dx = M.X[i] - fx, dz = M.Z[i] - fz, d = MathF.Max(.01f, M0.Hyp(dx, dz)); M.Kx[i] = dx / d * push + M.V[i] * MathF.Sin(M.Dir[i]) * .5f; M.Kz[i] = dz / d * push + M.V[i] * MathF.Cos(M.Dir[i]) * .5f; var q = Rng(i, Use.Fall); float a = MathF.Abs(M0.Wrap(MathF.Atan2(-dx, -dz) - M.Dir[i])); M.Fall[i] = (byte)(a < 1.6f ? q.P(.62f) ? 1 : 2 : q.P(.7f) ? 0 : 2); M.St[i] = Do.Dead; M.T0[i] = T; M.V[i] = 0; if (M.In[i] >= 0 && L.Top(M.In[i])) Walls.Slain(this, i);
         if (!counted) return; u.N--; Fac[u.Fac].Lost++; if (byFac < Fac.Count && Foe(byFac, u.Fac)) { Fac[byFac].Kills++; if (byUnit >= 0 && byUnit < Units.Count) Units[byUnit].Kills++; } u.LastHit = T; var l = new Loss(i, by, byMan, byUnit, byFac, fx, fz, z, o == Outcome.Dead); u.Brain.OnLoss(l); LossX(u, l); Say(new Ev { T = EvT.Fall, P = new(M.X[i], M.Y[i], M.Z[i]), A = u.Id, B = i, C = (int)by, Fac = u.Fac });
         if (u.N <= 0 && u.State != UState.Gone && u.Cls != Cls.Air) u.State = UState.Gone;
     }

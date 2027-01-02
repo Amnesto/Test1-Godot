@@ -31,11 +31,14 @@ public sealed partial class Play
     // 点的是房子：装得下几个班就进几个，其余围在外头
     void House(List<Goal> L, List<int> G, int h)
     {
-        var H = S.Land.Houses[h]; int cap = Room(h), ins = 0; var O = new List<int>(G); O.Sort((a, b) => D(a).CompareTo(D(b))); float D(int i) => (OnFoot(U[i].K) ? 0 : 1e6f) + M0.Hyp(S.B.U[i].X - H.X, S.B.U[i].Z - H.Z); var rest = new List<int>(); foreach (var i in O) { if (OnFoot(U[i].K) && U[i].K.Modern && H.Rooms != null && (cap >= S.B.U[i].N * .6f || ins == 0)) { cap -= S.B.U[i].N; ins++; L.Add(new Goal { U = i, X = H.X, Z = H.Z, House = h, Dir = S.B.U[i].Dir }); } else rest.Add(i); }
+        var H = S.Land.Houses[h]; int cap = Room(h), ins = 0; var O = new List<int>(G); O.Sort((a, b) => D(a).CompareTo(D(b))); float D(int i) => (OnFoot(U[i].K) ? 0 : 1e6f) + M0.Hyp(S.B.U[i].X - H.X, S.B.U[i].Z - H.Z); var rest = new List<int>(); foreach (var i in O) { if (CanIn(i, h) && H.Rooms != null && (cap >= S.B.U[i].N * .6f || ins == 0)) { cap -= S.B.U[i].N; ins++; L.Add(new Goal { U = i, X = H.X, Z = H.Z, House = h, Dir = S.B.U[i].Dir }); } else rest.Add(i); }
         for (int q = 0; q < rest.Count; q++) { int i = rest[q]; float a = MathF.Atan2(S.B.U[i].X - H.X, S.B.U[i].Z - H.Z) + (q - (rest.Count - 1) / 2f) * .6f, r = H.R + 9 + (U[i].K.Modern ? 0 : S.B.U[i].Hw * .6f); L.Add(new Goal { U = i, X = Cl(H.X + MathF.Sin(a) * r), Z = Cl(H.Z + MathF.Cos(a) * r), Dir = S.B.U[i].Dir }); }
     }
     // 屋里还站得下几个人：窗口、门后各一个，房间里再加几个；已经在里头的算占着（自己选中的不算）
-    public int Room(int h) { var P = S.Land.Houses[h].Rooms; if (P == null) return 0; int n = (P.Wins?.Length ?? 0) + (P.Posts?.Length ?? 0) + (P.Rm?.Length ?? 0); for (int i = 0; i < S.B.In.Length; i++) if (S.B.In[i] == h && S.B.Alive[i] != 0) { int u = OwnerOf(i); if (!Sel.Contains(u)) n--; } return Math.Max(0, n); }
+    public int Room(int h) { var P = S.Land.Houses[h].Rooms; if (P == null) return 0; if (OnTop(h)) { int f = Walls.Fit(S.Ground, h); var H = S.Land.Houses[h]; for (int i = 0; i < S.B.In.Length; i++) if (S.B.In[i] >= 0 && S.B.Alive[i] != 0 && M0.Hyp(S.B.X[i] - H.X, S.B.Z[i] - H.Z) < 62 && S.Ground.Same(S.B.In[i], h) && !Sel.Contains(OwnerOf(i))) f--; return Math.Max(0, f); } int n = (P.Wins?.Length ?? 0) + (P.Posts?.Length ?? 0) + (P.Rm?.Length ?? 0); for (int i = 0; i < S.B.In.Length; i++) if (S.B.In[i] == h && S.B.Alive[i] != 0) { int u = OwnerOf(i); if (!Sel.Contains(u)) n--; } return Math.Max(0, n); }
+    bool OnTop(int h) => h >= 0 && S.Ground.Top(h);                                                                // 能上人的城墙
+    bool Upon(int man, int h) { int q = S.B.In[man]; if (q < 0 || !S.Ground.Same(q, h)) return false; var H = S.Land.Houses[h]; return M0.Hyp(S.B.X[man] - H.X, S.B.Z[man] - H.Z) < H.W / 2 + 2; }   // 站在这一段墙上
+    bool CanIn(int i, int h) => OnFoot(U[i].K) && (U[i].K.Modern || U[i].Cls == Cls.Inf && OnTop(h));
     int OwnerOf(int man) { int a = 0, b = U.Length - 1; while (a < b) { int m = (a + b + 1) / 2; if (S.B.U[m].O <= man) a = m; else b = m - 1; } return a; }
     // 农庄、院子：最近的一支步兵进去，别的在外头
     void Fort(List<Goal> L, List<int> G, int f, float x, float z)

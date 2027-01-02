@@ -65,7 +65,7 @@ public sealed partial class Bodies
         _n = n; int s = 0; for (int i = 0; i < HB; i++) { _bk[i] = s; s += _bc[i]; _bc[i] = _bk[i]; } _bk[HB] = s; for (int i = 0; i < n; i++) _id[_bc[_tk[i]]++] = _ti[i];
     }
     // 在哪一层：地面 0，城头、台子上 1，屋里每层各算各的。不同层的人碰不着
-    int Level(int i) { int h = B.M.In[i]; float f = B.M.Fl[i]; return h < 0 ? f > .8f ? 1 : 0 : 8 + h * 8 + Math.Clamp((int)(f / 1.6f + .1f), 0, 7); }
+    int Level(int i) { int h = B.M.In[i]; float f = B.M.Fl[i]; if (B.L.Top(h)) return B.M.Rm[i] < 0 || B.M.V[i] > .6f ? 1 << 30 | i : 8 + B.L.Key(h) * 8; /* 墙顶窄，走动的人侧身就过去了；台阶、梯子上不挤 */ return h < 0 ? f > .8f ? 1 : 0 : 8 + h * 8 + Math.Clamp((int)(f / 1.6f + .1f), 0, 7); }
     [MethodImpl(FAST)] void Load(int ch)
     {
         var M = B.M; var P = B.Ph.Bodies; float t = B.T; int e = Math.Min(_n, (ch + 1) * CH); for (int p = ch * CH; p < e; p++)

@@ -135,7 +135,7 @@ public sealed partial class Phys
                     else
                     {
                         if (MathF.Abs(al - L) < 2.2f && a < 2.2f) a = MathF.Max(0, a - .6f);                                                                                         // 正和靶子扭在一起，站不住位置
-                        float k = M.In[j] >= 0 && M.In[j] != M.In[man] ? .3f : 1; core = Over(a, hw, y0, y1, s1 * al) * k; p = pa * core + (1 - pa) * k * Over(a, hw, y0 - .05f * al, y1 - .05f * al, s2 * al, rise); core *= hit;
+                        float k = B.L.Roofed(M.In[j]) && M.In[j] != M.In[man] ? .3f : 1; core = Over(a, hw, y0, y1, s1 * al) * k; p = pa * core + (1 - pa) * k * Over(a, hw, y0 - .05f * al, y1 - .05f * al, s2 * al, rise); core *= hit;
                     }
                     f.Own += p; if (core > f.Core) f.Core = core; if (p > f.Top) { f.Top = p; f.Side = la; f.At = al; f.V = M0.Hyp(M.Vx[j], M.Vz[j]); }
                 }
