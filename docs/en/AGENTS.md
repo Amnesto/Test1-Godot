@@ -23,7 +23,7 @@ A remake of the web game Warfront (real-time battles on a large scale, 20 eras o
 - Everything in `data/` is in the repository except `data/local` (comparison data for this machine) and `data/phys` (old physics tables), and every working directory has its own copy. In the old directories in `D:\Claude\wt` created before 21:00 on 2026-12-30, `data` is still a directory junction that points to the real data of the main directory: recursive deletion and `git clean -x` are **not allowed** there. First remove the junction with `cmd /c rmdir <directory>\data`, then run `git worktree remove`.
 - Ask the user before downloading or installing anything (name, source, size). No force pushes, no skipping of hooks.
 - Commit with the noreply identity. Do not write the user's name, e-mail address or user folder into files or commits. Search for them once before pushing.
-- The web version is in `D:\Claude\Test1-main` and is already live. It may only be read, not changed, and not pushed.
+- The web version is in the GitHub repository Amnesto/Test1 and is already live. It may only be read, not changed, and not pushed.
 - Do not report "finished" before it is finished: say clearly what has been tested and what has not.
 
 ## Commands (Windows PowerShell 5.1, no Node and no Python)

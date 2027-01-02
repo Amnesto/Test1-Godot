@@ -16,7 +16,12 @@ public sealed class MapShow : IDev
 {
     Main _m; Queue<string> _maps; string _map; readonly List<(string n, Vector3 e, Vector3 l, float fov)> _v = []; int _i, _f, _due;
     static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
-    public void Start(Main m) { _m = m; m.Args["shot"] = ""; m.Args["wait"] = "999999999"; m.Args["pause"] = "1"; m.Args["cam"] = "0,50,0"; if (!m.Args.ContainsKey("parts")) m.Args["parts"] = "Sky,Terrain,Water,Plant,House"; _maps = new(m.Arg("maps", "m000").Split(',')); Next(); }
+    // dev=MapShow sheet=目录 out=图.png：把目录里的 webp 平面图拼成一张大图看
+    static void Sheet(string dir, string to)
+    {
+        var f = System.IO.Directory.GetFiles(dir, "*.webp").OrderBy(q => q).ToArray(); const int W = 16, D = 160; using var o = Image.CreateEmpty(W * D, (f.Length + W - 1) / W * D, false, Image.Format.Rgb8); for (int i = 0; i < f.Length; i++) { using var p = new Image(); p.LoadWebpFromBuffer(System.IO.File.ReadAllBytes(f[i])); p.Convert(Image.Format.Rgb8); p.Resize(D - 2, D - 2, Image.Interpolation.Lanczos); o.BlitRect(p, new(0, 0, D - 2, D - 2), new(i % W * D, i / W * D)); } o.SavePng(to);
+    }
+    public void Start(Main m) { _m = m; if (m.Args.TryGetValue("sheet", out var sd)) { Sheet(sd, m.Arg("out", "sheet.png")); _maps = []; m.GetTree().Quit(); return; } m.Args["shot"] = ""; m.Args["wait"] = "999999999"; m.Args["pause"] = "1"; m.Args["cam"] = "0,50,0"; if (!m.Args.ContainsKey("parts")) m.Args["parts"] = "Sky,Terrain,Water,Plant,House"; _maps = new(m.Arg("maps", "m000").Split(',')); Next(); }
     void Next()
     {
         if (_m.Stage != null) { _m.Stage.Close(); _m.Stage = null; GC.Collect(); } if (_maps.Count == 0) { _m.GetTree().Quit(); return; } _map = _maps.Dequeue(); _m.Args["map"] = _map; _m.Begin(_m.FromArgs()); _v.Clear(); _i = _f = 0; _due = 34; Plan(); Aim();
@@ -50,12 +55,12 @@ public sealed class MapShow : IDev
             }
         }
     }
-    // 平面图提亮一点，水描成蓝的，路和桥描浅
+    // 平面图提亮一点，山坡加上明暗（光从西北来），水描成蓝的，路和桥描浅
     void Ink(Image im)
     {
         im.Convert(Image.Format.Rgb8); var d = _m.Stage.Land; int S = Era.Ui.Plans.S; float q = Era.Ui.Plans.M / S; var p = im.GetData(); double sum = 0; foreach (byte b in p) sum += b; float k = Math.Clamp(118f / (float)(sum / p.Length), .9f, 1.5f); for (int j = 0; j < S; j++) for (int i = 0; i < S; i++)
             {
-                float x = (i + .5f) * q - Era.Ui.Plans.M / 2, z = (j + .5f) * q - Era.Ui.Plans.M / 2; int o = (j * S + i) * 3; float r = p[o] * k, g = p[o + 1] * k, b = p[o + 2] * k; void Mix(float a, float R, float G, float B) { r += (R - r) * a; g += (G - g) * a; b += (B - b) * a; }
+                float x = (i + .5f) * q - Era.Ui.Plans.M / 2, z = (j + .5f) * q - Era.Ui.Plans.M / 2; int o = (j * S + i) * 3; float r = p[o] * k, g = p[o + 1] * k, b = p[o + 2] * k; float sl = 1 + Math.Clamp((d.Bare(x + 5, z + 5) - d.Bare(x - 5, z - 5)) * .07f, -.3f, .22f); r *= sl; g *= sl; b *= sl; void Mix(float a, float R, float G, float B) { r += (R - r) * a; g += (G - g) * a; b += (B - b) * a; }
                 bool on = false; foreach (var t in d.Bridges) { float u = (x - t.X) * t.Nx + (z - t.Z) * t.Nz, v = (x - t.X) * t.Nz - (z - t.Z) * t.Nx; if (MathF.Abs(u) < t.L + 3 && MathF.Abs(v) < MathF.Max(1.8f, t.W / 2)) on = true; } float w = on ? 9 : d.Shore(x, z); if (w < 1) Mix(.55f * Math.Clamp(1 - w, 0, 1), 62, 104, 128); float e = 9; foreach (var t in d.Roads) e = MathF.Min(e, t.L.At(x, z).D - MathF.Max(t.W, 1.6f)); if (on || e < 1.2f && w > 0) Mix(.5f * (on ? 1 : Math.Clamp(1.2f - e, 0, 1)), 214, 200, 170);
                 p[o] = (byte)Math.Clamp(r, 0, 255); p[o + 1] = (byte)Math.Clamp(g, 0, 255); p[o + 2] = (byte)Math.Clamp(b, 0, 255);
             }

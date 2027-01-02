@@ -21,7 +21,7 @@
 - `data/` 除 `data/local`（本机对照数据）和 `data/phys`（旧物理表）以外都在仓库里，每个工作目录自带一份。`D:\Claude\wt` 里 2026-12-30 21 点以前建的旧目录，`data` 还是目录联接，指向主目录的真实数据：**不许**递归删除或 `git clean -x`，先 `cmd /c rmdir <目录>\data` 拆掉联接，再 `git worktree remove`。
 - 下载、安装任何东西之前先问用户（名字、来源、大小）。不强推，不跳过钩子。
 - 提交时用 noreply 身份，不要把用户的名字、邮箱、用户目录写进文件或提交。推送前搜一遍。
-- 网页版在 `D:\Claude\Test1-main`，已经上线，只许看，不许改，也不许推送。
+- 网页版在 GitHub 仓库 Amnesto/Test1，已经上线，只许看，不许改，也不许推送。
 - 完成以前不要报“做完了”：说清楚哪些测过、哪些没测。
 
 ## 命令（Windows PowerShell 5.1，没有 Node 和 Python）

@@ -2,7 +2,7 @@
 
 目标：把网页版（three.js，当时是 18 个年代的陆战和海战）用 Godot 4.8 + C# 重做。全年代共用一套物理；同年代打起来和网页版差不多；另有大乱斗：2 到 8 方，默认 1v1，能分队，每方来自任何年代的任何国家，跨年代不管平衡。陆战和海战都已做完，现在各有 20 个年代。
 
-规格在 `docs/spec/`（从网页版源码读出来的，英文）。**先看 `review.md`**：它列出了各规格写错的 17 处（W1–W17）和互相矛盾处的裁定（C1–C21），以它为准。网页版源码在 `D:\Claude\Test1-main\game\js`，只读，拿不准就去查源码。
+规格在 `docs/spec/`（从网页版源码读出来的，英文）。**先看 `review.md`**：它列出了各规格写错的 17 处（W1–W17）和互相矛盾处的裁定（C1–C21），以它为准。网页版源码在 GitHub 仓库 Amnesto/Test1 的 `game/js`，只读，拿不准就去查源码。
 
 ## 1. 目录
 
@@ -192,3 +192,14 @@ dotnet <工程>\bench\bin\Release\net10.0\Bench.dll landtest <工程>\data
 - 查缺：`Bench.dll langtest` 查规则和数据；`dotnet run --project tools/lang -c Release -- check` 连代码里的字一起查，`missing 表.tsv` 列出缺的，`merge 表.tsv 译文.tsv 文件.json` 收进去，`try en '一句话'` 看翻成什么。界面自检加 `lang=en` 会在退出时报出缺的译文，加 `words=文件` 把显示过的每一句和译文倒出来。
 - 命令行 `lang=en` 或 `lang=zh` 只管这一次，不改用户的设置。`data/` 在本机被排除在 git 外，新加的语言文件要 `git add -f data/lang`。
 - 再加一种语言：建 `data/lang/代码/`，在 `Lang.All` 里加一行，按上面的办法补齐；设置页和主菜单的按钮现在只按中英两种写，要改成列表。
+
+## 11. 地图的修正
+
+`data/land/mNNN.land`、`.view` 是从网页版烘焙来的，**不改文件**，读进来以后在内存里改。顺序在 `LandData.Mend()`（`sim/Land/LandData.Mend.cs`）：挪位置不对的东西 → 桥对准河道和路 → 顺路 → 补房子和城墙（`LandData.Fill.cs`）→ 修台地 → 铺桥头 → 把压在路上、水里、桥上的房子挪开 → 修坡 → 重算地面代码 → 修墙顶（`LandData.Wall.cs`）→ 清掉长在房子、路、墙里的树。模拟和画面都走这一份，所以两边永远一致；画面里那几张只管画的图层（踩秃的地、路面）由 `LandData.Tread`、`LandData.Roads` 现算。
+
+- **桥**：桥身和路、和水流方向对齐，两头落在岸上，桥头不高不低接着路。桥身底下有船的是浮桥，船是托着桥面的。
+- **城墙**：墙顶能站人。`House.Top` 不是空的就是能上人的墙：走道、垛墙、台阶、城门楼都在 `WallTop` 里，同一道墙的各段串成一个 `WallRun`。人归在一段名下（`M.In`），可以走到同一道墙的别段上，`M.Fl` 一直从名下那段的房基算起。走路、找站位、架云梯在 `Walls.cs`，攻守的命令在 `Chief.Wall.cs`。墙打塌一段，上面的人会掉下来，走道从那里断开。
+- **房子**：按年代和地区认样子在 `LandData.Local.cs`（`House.Look`），真正的网格开局时现搭（`src/View/House/Homes*.cs`、`Roofs.cs`、`Ramparts.cs`、`Ladders.cs`），不进数据包。加一种样子：`LookOf` 认出来，`Homes` 里加一个搭法，材料和门窗高矮写在同一个文件里。
+- **俯视图**：选图界面用 `data/land/plan/mNNN.webp`，没有才用 `.view` 里的旧图。改了地图就重拍：`dev=MapShow maps=m000,m001 views=plan hour=11 sky=Sun out=<目录>`，窗口 1240×1240，拍好的拷进 `data/land/plan`。
+
+改完地图要过的检查：`Bench.dll mapcheck`（159 张图：桥、路、房子、墙、树互不相压，门口走得通）、`walltest`（守墙、架云梯、塌墙）、`navtest`、`landtest`、`roomtest`、`presstest`。查一张图用 `mappeek m001`、`mapascii m001`、`wallpeek m038`、`gatepeek m046`、`housepeek m071 105`、`deploypeek m001 t=180`；拍照用 `dev=MapShow maps=m001 views=all,bridge,gate,wall,stair,town,house,look out=<目录>`。

@@ -12,7 +12,7 @@ using Godot;
 
 namespace Era.Ui;
 
-// 俯视图：从 .view 文件里只取 PLAN 那一块（496×496，WebP 或原始 RGBA，盖住 ±620 米），不解别的
+// 俯视图：data/land/plan 里有现拍的就用现拍的（dev=MapShow views=plan，路、桥、房子都是改正过的），没有就从 .view 文件里只取 PLAN 那一块（496×496，WebP 或原始 RGBA，盖住 ±620 米），不解别的
 public static class Plans
 {
     public const int S = 496; public const float M = 1240;
@@ -81,12 +81,16 @@ public static class Plans
         return _big[key] = ImageTexture.CreateFromImage(img);
     }
     static readonly ConcurrentDictionary<string, Task<byte[]>> _raw = new(); static readonly Dictionary<string, ImageTexture> _big = [], _small = []; static readonly System.Threading.SemaphoreSlim _gate = new(4);
-    public static Task<byte[]> Raw(string file) => _raw.GetOrAdd(file, f => Task.Run(async () => { await _gate.WaitAsync(); try { return Read(Path.Combine(Paths.Data, "land", f + ".view")); } finally { _gate.Release(); } }));
+    public static Task<byte[]> Raw(string file) => _raw.GetOrAdd(file, f => Task.Run(async () => { await _gate.WaitAsync(); try { var s = Path.Combine(Paths.Data, "land", "plan", f + ".webp"); return File.Exists(s) ? Webp(File.ReadAllBytes(s), s) : Read(Path.Combine(Paths.Data, "land", f + ".view")); } finally { _gate.Release(); } }));
     static byte[] Read(string path)
     {
         using var r = new BinaryReader(File.OpenRead(path)); if (Encoding.ASCII.GetString(r.ReadBytes(4)) != "ERC1") throw new InvalidDataException("不是数据包 " + path); r.ReadInt32(); int z = r.ReadInt32(); r.BaseStream.Position += z; int n = r.ReadInt32(); long off = 0, at = -1; int len = 0, raw = 0, flt = 0;
         for (int i = 0; i < n; i++) { var k = r.ReadString(); int a = r.ReadInt32(), b = r.ReadInt32(); int f = r.ReadByte(); r.ReadInt32(); if (k == "PLAN") { at = off; len = b; raw = a; flt = f; } off += b; }
-        if (at < 0) throw new InvalidDataException("没有俯视图 " + path); if (flt != 0) throw new InvalidDataException($"俯视图格式不对 {path} {flt}"); r.BaseStream.Position += at; var c = r.ReadBytes(len); var o = new byte[raw]; if (!BrotliDecoder.TryDecompress(c, o, out int w) || w != raw) throw new InvalidDataException("俯视图解不开 " + path); if (raw == S * S * 4) return o;
+        if (at < 0) throw new InvalidDataException("没有俯视图 " + path); if (flt != 0) throw new InvalidDataException($"俯视图格式不对 {path} {flt}"); r.BaseStream.Position += at; var c = r.ReadBytes(len); var o = new byte[raw]; if (!BrotliDecoder.TryDecompress(c, o, out int w) || w != raw) throw new InvalidDataException("俯视图解不开 " + path); return raw == S * S * 4 ? o : Webp(o, path);
+    }
+    static byte[] Webp(byte[] o, string path)
+    {
+        int raw = o.Length;
         if (raw < 16 || o[8] != 'W' || o[9] != 'E' || o[10] != 'B' || o[11] != 'P') throw new InvalidDataException($"俯视图格式不对 {path} {raw}"); using var im = new Image(); var e = im.LoadWebpFromBuffer(o); if (e != Error.Ok) throw new InvalidDataException($"俯视图解不开 {path} {e}"); im.Convert(Image.Format.Rgba8); if (im.GetWidth() != S || im.GetHeight() != S) im.Resize(S, S, Image.Interpolation.Lanczos); return im.GetData();
     }
     // 还没读好返回 null，过一会儿再来要
